@@ -12,6 +12,10 @@ const ambient=new THREE.HemisphereLight(0xdceef2,0x606354,2);scene.add(ambient);
 const materialCache=new Map();const mat=c=>{if(!materialCache.has(c))materialCache.set(c,new THREE.MeshStandardMaterial({color:c,roughness:.8}));return materialCache.get(c)};const roadMat=mat(0x444d4b), sidewalk=mat(0xa5aaa0), white=mat(0xe2dfcb), grass=mat(0x778a69), dark=mat(0x303b3b), glass=mat(0x597477), yellow=mat(0xe9c86b);
 function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 box(500,.2,500,grass,0,-.2,0);const roads=[-96,-64,-32,0,32,64,96];for(const v of roads){box(224,.05,11,roadMat,0,.01,v);box(11,.05,224,roadMat,v,.02,0);for(let q=-110;q<110;q+=8){box(3,.03,.15,yellow,q,.05,v);box(.15,.03,3,yellow,v,.06,q)}}
+// Crosswalks are batched with the road markings below.
+for(const x of roads)for(const z of roads)for(let stripe=-4;stripe<=4;stripe+=2){
+ for(const side of [-1,1]){box(1,.03,.7,white,x+stripe,.09,z+side*7);box(.7,.03,1,white,x+side*7,.09,z+stripe)}
+}
 const buildingColors=[0xc2b8a5,0x969f98,0xc6b69a,0x8a9995,0xb4a18f,0xd1c5ae];let seed=42;function rand(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}const buildings=[];
 const buildingModels=['predio_apartamentos','predio_alto','predio_economico','escritorio','hotel','loja_esquina','restaurante'];
 for(let x=-80;x<=80;x+=32)for(let z=-80;z<=80;z+=32){
@@ -46,6 +50,7 @@ for(const [x,z] of [[-26,-26],[6,-26],[38,-26],[70,-26],[-26,38],[6,38],[38,38],
 for(const [x,z] of [[-90,-6],[-58,-6],[-26,-6],[38,-6],[70,-6]])addProp(scene,'ipe_amarelo',x,z,6,4);
 for(const [x,z] of [[-40,6],[24,6],[56,-58],[-72,70]])addProp(scene,'ponto_onibus',x,z,3,4);
 for(const [x,z] of [[-5,-5],[27,27],[-37,59],[59,-37]])addProp(scene,'hidrante',x,z,1.2,1.2);
+for(const [x,z] of [[-57,-57],[7,-57],[71,-57],[-57,7],[7,7],[71,7],[-57,71],[7,71],[71,71]])addProp(scene,'semaforo',x,z,5,1.5);
 preloadAssets().then(results=>{document.documentElement.dataset.models=results.every(r=>r.status==='fulfilled')?'ready':'partial'});
 function person(color=0x273b39){const g=new THREE.Group();box(1,1.5,.55,mat(color),0,1.65,0,g);box(.65,.7,.62,mat(0xb98767),0,2.75,0,g);box(.32,1.1,.35,dark,-.3,.55,0,g);box(.32,1.1,.35,dark,.3,.55,0,g);box(.3,1.2,.35,mat(color),-.7,1.65,0,g);box(.3,1.2,.35,mat(color),.7,1.65,0,g);g.userData.legs=[g.children[2],g.children[3]];for(const child of g.children)child.userData.placeholder=true;addPerson(g,color===0x895f50||color===0x9a9075?'Casual2_Female':'Casual2_Male');return g}
 const player=person(0x293f35);scene.add(player);player.position.set(2,0,5);let facing=0;
