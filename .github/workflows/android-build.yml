@@ -20,7 +20,9 @@ jobs:
       - run: npm run sync
       - name: Build debug APK
         working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug > build-log.txt 2>&1 || { tail -50 build-log.txt | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: neon-district-android-debug
