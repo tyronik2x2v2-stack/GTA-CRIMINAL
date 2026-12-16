@@ -10,6 +10,10 @@ test('two players join, chat, use a vehicle and save', async ({ browser }) => {
   await p.locator('#player-name').fill('Аня');await q.locator('#player-name').fill('Борис');await q.locator('#player-role').selectOption('medic');
   await p.locator('#room-name').fill('smoke');await q.locator('#room-name').fill('smoke');
   await p.locator('#play').click();await q.locator('#play').click();
+  await expect(p.locator('html')).toHaveAttribute('data-models','ready',{timeout:45000});
+  await expect.poll(()=>p.evaluate(()=>Number(document.documentElement.dataset.assetBuildings||0)),{timeout:30000}).toBeGreaterThan(20);
+  await expect.poll(()=>p.evaluate(()=>Number(document.documentElement.dataset.assetVehicles||0)),{timeout:30000}).toBeGreaterThan(3);
+  await expect.poll(()=>p.evaluate(()=>Number(document.documentElement.dataset.assetPeople||0)),{timeout:30000}).toBeGreaterThan(3);
   await expect(p.locator('#online-status')).toContainText('2/8', {timeout:30000});
   await expect(q.locator('#online-status')).toContainText('2/8', {timeout:30000});
   await q.evaluate(()=>document.exitPointerLock?.());

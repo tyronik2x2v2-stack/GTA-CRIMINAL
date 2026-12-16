@@ -30,7 +30,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   }
   function removePeer(id) {
     const peer=peers.get(id);if(!peer)return;scene.remove(peer.group);
-    peer.group.traverse(child=>{if(child.isMesh)child.geometry.dispose()});peer.nameplate.material.map.dispose();peer.nameplate.material.dispose();peers.delete(id);
+    peer.group.traverse(child=>{if(child.isMesh&&!child.userData.sharedAsset)child.geometry.dispose()});peer.nameplate.material.map.dispose();peer.nameplate.material.dispose();peers.delete(id);
   }
   function pushSample(peer,p) {
     if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(p.angle))return;
@@ -77,7 +77,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
         const a=samples[0],b=samples[1]||a;const t=a===b?1:THREE.MathUtils.clamp((renderAt-a.time)/(b.time-a.time||1),0,1);
         peer.group.position.set(THREE.MathUtils.lerp(a.x,b.x,t),0,THREE.MathUtils.lerp(a.z,b.z,t));
         const diff=Math.atan2(Math.sin(b.angle-a.angle),Math.cos(b.angle-a.angle));peer.group.rotation.y=a.angle+diff*t;
-        peer.body.visible=!b.vehicle;peer.car.visible=b.vehicle;
+        peer.body.visible=!b.vehicle;peer.car.visible=b.vehicle;const moved=Math.hypot(b.x-a.x,b.z-a.z);peer.body.userData.tickModel?.(moved>.05?'Walk':'Idle',dt);
       }
     },
     positions(){return [...peers.values()].map(p=>p.group.position)},

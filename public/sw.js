@@ -1,4 +1,4 @@
-const CACHE = 'neon-district-shell-v2';
+const CACHE = 'neon-district-shell-v3';
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache=await caches.open(CACHE);
@@ -7,7 +7,9 @@ self.addEventListener('install', event => {
     const html=await response.clone().text();
     const assets=[...html.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map(match=>match[1]);
     await cache.put('/',response);
-    await cache.addAll(['/manifest.webmanifest','/icon-192.png','/icon-512.png',...assets]);
+    const models=['carro','carro_eletrico','taxi','escritorio','hotel','loja_esquina','restaurante','predio_alto','predio_apartamentos','predio_economico','buriti','ipe_amarelo','ponto_onibus','hidrante','semaforo'].map(n=>'/models/city/'+n+'.glb');
+    models.push('/models/characters/Casual2_Male.glb','/models/characters/Casual2_Female.glb');
+    await cache.addAll(['/manifest.webmanifest','/icon-192.png','/icon-512.png',...assets,...models]);
   })());
 });
 self.addEventListener('activate', event => {

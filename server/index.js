@@ -6,7 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 
 const root = path.resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
-const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.webmanifest':'application/manifest+json', '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon' };
+const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.webmanifest':'application/manifest+json', '.png':'image/png', '.glb':'model/gltf-binary', '.svg':'image/svg+xml', '.ico':'image/x-icon' };
 const safeText = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '';
 const cleanRoom = (value) => safeText(value, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'city';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
