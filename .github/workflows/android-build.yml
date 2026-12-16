@@ -3,6 +3,8 @@ on:
   push:
     branches: [ 'arena/063adcf0-gta-criminal' ]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -28,3 +30,9 @@ jobs:
           name: neon-district-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish Android preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk neon-district-android-preview.apk
+          gh release create v0.1.0-android-preview neon-district-android-preview.apk --target "$GITHUB_SHA" --title "Neon District — Android preview" --notes "Тестовая debug-сборка для Android. Установка не через Google Play; работа на устройствах ещё не проверена. Версия для iOS пока не опубликована." --prerelease
