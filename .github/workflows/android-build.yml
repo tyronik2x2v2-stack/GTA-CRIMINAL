@@ -22,7 +22,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug > build-log.txt 2>&1 || { tail -50 build-log.txt | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
+          ./gradlew assembleDebug > build-log.txt 2>&1 || { grep -E -A 12 "FAILURE:|What went wrong:|failed|error:" build-log.txt | tail -9 | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: neon-district-android-debug
