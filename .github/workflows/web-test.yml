@@ -19,4 +19,5 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - name: Browser smoke tests
-        run: npx playwright test
+        run: |
+          npx playwright test --reporter=line > /tmp/browser-test.log 2>&1 || { python3 -c "s=open('/tmp/browser-test.log').read()[-14000:]; print('::error::'+s.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))"; exit 1; }
