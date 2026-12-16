@@ -1,0 +1,15 @@
+{
+  "name": "Neon District: City Online",
+  "short_name": "Neon District",
+  "description": "Мобильный трёхмерный прототип города с онлайн-комнатами.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#101a17",
+  "theme_color": "#101a17",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

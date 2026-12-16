@@ -4,3 +4,5 @@ dist/
 *.keystore
 *.p12
 *.mobileprovision
+test-results/
+playwright-report/
