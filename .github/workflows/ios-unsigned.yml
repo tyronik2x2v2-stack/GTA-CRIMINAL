@@ -1,0 +1,40 @@
+name: Build unsigned iOS IPA
+on:
+  push:
+    branches: [ 'arena/063adcf0-gta-criminal' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npm run sync
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/NeonDistrict.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/ios-build.log" 2>&1 || { grep -E -i 'error:|fatal error:|\*\* ARCHIVE FAILED' "$RUNNER_TEMP/ios-build.log" | head -9 | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          cp -R "$RUNNER_TEMP/NeonDistrict.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/package/Payload/"
+          cd "$RUNNER_TEMP/package"
+          zip -qry "$GITHUB_WORKSPACE/neon-district-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neon-district-ios-unsigned
+          path: neon-district-ios-unsigned.ipa
+          if-no-files-found: error
+      - name: Add unsigned IPA to preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.0-android-preview --json assets --jq '.assets[].name' | grep -Fxq neon-district-ios-unsigned.ipa; then
+            echo 'IPA already published; skipping upload.'
+          else
+            gh release upload v0.1.0-android-preview neon-district-ios-unsigned.ipa
+          fi
