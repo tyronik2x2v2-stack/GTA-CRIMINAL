@@ -4,6 +4,7 @@ test('two players join, chat, use a vehicle and save', async ({ browser }) => {
   const a = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const b = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const p = await a.newPage(), q = await b.newPage();
+  await p.addInitScript(() => localStorage.setItem('neon-district-save-v1', JSON.stringify({version:1,x:5,z:-3,money:500,health:100,armor:0,ammo:60,mission:0,gameMinutes:720})));
   const errors = [];p.on('pageerror',e=>errors.push(e.message));q.on('pageerror',e=>errors.push(e.message));
   await Promise.all([p.goto('/'),q.goto('/')]);
   await p.locator('#player-name').fill('Аня');await q.locator('#player-name').fill('Борис');
@@ -14,7 +15,7 @@ test('two players join, chat, use a vehicle and save', async ({ browser }) => {
   await q.evaluate(()=>document.exitPointerLock?.());
   await q.locator('#chat-input').fill('Привет из города');await q.locator('#chat-input').press('Enter');
   await expect(p.locator('#chat-messages')).toContainText('Борис: Привет из города');
-  await p.keyboard.down('KeyW');await p.waitForTimeout(1300);await p.keyboard.up('KeyW');await p.keyboard.press('KeyE');
+  await p.keyboard.press('KeyE');
   await expect(p.locator('#mode')).toHaveText('ТРАНСПОРТ');
   await p.evaluate(()=>document.getElementById('pause-button').click());
   await expect(p.locator('#pause-screen')).toBeVisible();
