@@ -43,3 +43,12 @@ test('PWA shell loads after the server becomes unavailable',async ({browser})=>{
   await expect(page.locator('#play')).toBeVisible({timeout:30000});
   await context.close();
 });
+
+test('native wrapper asks for an external server and remains playable offline',async ({browser})=>{
+  const context=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+  await context.addInitScript(()=>{window.Capacitor={isNativePlatform:()=>true}});
+  const page=await context.newPage();await page.goto('/');
+  await expect(page.locator('#server-field')).toBeVisible();await page.locator('#play').click();
+  await expect(page.locator('#online-status')).toContainText('НУЖЕН СЕРВЕР');
+  await expect(page.locator('#joystick')).toBeVisible();await context.close();
+});

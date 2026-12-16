@@ -7,7 +7,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   const form = document.getElementById('chat-form');
   const field = document.getElementById('chat-input');
   const peers = new Map();
-  let socket = null, identity = null, room = '', role = 'citizen', ownId = '', online = false;
+  let socket = null, identity = null, room = '', role = 'citizen', ownId = '', online = false, endpoint = ''; 
   const roleNames={citizen:'ЖИТЕЛЬ',police:'ПОЛИЦИЯ',medic:'ВРАЧ',taxi:'ТАКСИ',courier:'КУРЬЕР'};
   let elapsed = 0, retryTimer = null, retryCount = 0, stopped = false;
   const notify = (message, kind = '') => {
@@ -41,8 +41,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   function connect() {
     if(stopped)return;
     updateStatus('ПОДКЛЮЧЕНИЕ...');
-    const protocol=location.protocol==='https:'?'wss:':'ws:';
-    socket=new WebSocket(`${protocol}//${location.host}/ws`);
+    socket=new WebSocket(endpoint);
     socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',name:identity,room,role})));
     socket.addEventListener('message',event=>{
       let msg;try{msg=JSON.parse(event.data)}catch{return}
@@ -60,7 +59,16 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   }
   form.addEventListener('submit',event=>{event.preventDefault();const text=field.value.trim().slice(0,160);if(!text)return;if(online&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'chat',text}));field.value='';}else notify('Нет соединения с сервером','system');field.blur()});
   return {
-    start(name,roomName,chosenRole){identity=(name||'Гость').trim().slice(0,20) || 'Гость';room=(roomName||'city').trim();role=roleNames[chosenRole]?chosenRole:'citizen';stopped=false;connect()},
+    start(name,roomName,chosenRole,address='',native=false){
+      identity=(name||'Гость').trim().slice(0,20) || 'Гость';room=(roomName||'city').trim();role=roleNames[chosenRole]?chosenRole:'citizen';stopped=false;
+      if(native&&!address){updateStatus('ОФЛАЙН · НУЖЕН СЕРВЕР');notify('Для онлайн-игры укажи HTTPS-адрес сервера на начальном экране.','system');return}
+      try{
+        const url=address?new URL(address):new URL(location.origin);
+        if(url.username||url.password||!['https:','wss:','http:','ws:'].includes(url.protocol)||(native&&!['https:','wss:'].includes(url.protocol)))throw new Error('invalid endpoint');
+        url.protocol=['https:','wss:'].includes(url.protocol)?'wss:':'ws:';url.pathname='/ws';url.search='';url.hash='';endpoint=url.href;
+      }catch{updateStatus('ОФЛАЙН · НЕВЕРНЫЙ АДРЕС');notify('Укажи полный HTTPS-адрес сервера без логина и пароля.','system');return}
+      connect();
+    },
     update(dt){
       if(online&&socket?.readyState===WebSocket.OPEN){elapsed+=dt;if(elapsed>=.1){elapsed=0;socket.send(JSON.stringify({type:'move',...getState()}));}}
       const renderAt=performance.now()-150;
