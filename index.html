@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d13">
+<title>CRIMINAL CITY — Open World</title>
+<style>
+:root{--cyan:#58e0dc;--amber:#f5bd67;--panel:rgba(8,13,19,.78);--line:rgba(255,255,255,.13);--muted:#aab7c3}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b10;color:#fff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+#game{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgba(0,0,0,.38) 100%);z-index:2}
+#topbar{position:fixed;top:22px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:flex-start;z-index:5;pointer-events:none}
+.brand{font-weight:950;letter-spacing:.22em;font-size:13px;text-shadow:0 2px 16px #000}.brand span{color:var(--cyan)}
+#missionCard{width:min(340px,45vw);padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-left:2px solid var(--cyan);backdrop-filter:blur(14px);box-shadow:0 12px 36px #0005}
+.eyebrow{font-size:9px;letter-spacing:.2em;color:var(--cyan);font-weight:800;text-transform:uppercase;margin-bottom:7px}
+#missionTitle{font-size:14px;font-weight:800;margin-bottom:5px}#missionText{font-size:11px;line-height:1.45;color:#c1ccd5}
+#rightHud{display:flex;gap:10px;align-items:flex-start}
+.hudPill{padding:10px 13px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);font-size:11px;letter-spacing:.06em;min-width:90px}
+.hudPill small{display:block;color:var(--muted);font-size:8px;letter-spacing:.17em;margin-bottom:4px}.hudPill strong{font-size:15px}
+#wanted{color:#f3c76f;letter-spacing:3px;font-size:17px}
+#bottomHud{position:fixed;bottom:22px;left:24px;right:24px;display:flex;align-items:flex-end;justify-content:space-between;z-index:5;pointer-events:none}
+#status{width:210px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px)}
+.statrow{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);letter-spacing:.13em;margin-bottom:6px}.bar{height:5px;background:#ffffff18;border-radius:9px;overflow:hidden;margin-bottom:9px}.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#52d6bd,#b4e5a3);transition:width .2s}
+#healthbar i{background:linear-gradient(90deg,#ff765f,#ffc06a)}#staminabar i{background:linear-gradient(90deg,#63c8ed,#9ce4ff)}
+#speedBox{text-align:right;padding:10px 14px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);min-width:112px}
+#speed{font-size:30px;font-weight:900;line-height:1;letter-spacing:-.06em}#speedBox small{font-size:8px;letter-spacing:.2em;color:var(--muted)}
+#minimapWrap{position:fixed;right:24px;bottom:100px;width:154px;height:154px;border-radius:50%;overflow:hidden;border:1px solid #ffffff55;box-shadow:0 8px 30px #0008;z-index:5;background:#101820;pointer-events:none}
+#minimap{width:100%;height:100%}
+#crosshair{position:fixed;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);z-index:4;pointer-events:none;opacity:0;transition:opacity .2s}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 5px #000}
+#crosshair:before{left:8px;top:1px;width:2px;height:16px}#crosshair:after{top:8px;left:1px;width:16px;height:2px}
+#hint{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);z-index:5;padding:9px 15px;background:#080d13d9;border:1px solid var(--line);font-size:11px;color:#e6edf3;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;top:45%;left:50%;transform:translate(-50%,-50%);z-index:8;padding:13px 22px;background:#071017e8;border:1px solid #58e0dc77;box-shadow:0 12px 40px #0008;font-size:12px;letter-spacing:.05em;opacity:0;transition:opacity .25s;pointer-events:none}
+#loading,#menu,#pause,#mapScreen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20;background:linear-gradient(120deg,rgba(5,10,15,.97),rgba(10,19,27,.9)),radial-gradient(circle at 70% 30%,#17434c,transparent 45%)}
+#loading{z-index:30;flex-direction:column;gap:14px}
+.loaderMark{font-size:30px;font-weight:1000;letter-spacing:.24em}.loaderMark b{color:var(--cyan)}
+#loadText{font-size:10px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase}
+.loadTrack{width:220px;height:3px;background:#ffffff1a;overflow:hidden}.loadTrack i{display:block;width:25%;height:100%;background:var(--cyan);animation:load 1.4s ease-in-out infinite alternate}
+@keyframes load{from{transform:translateX(0)}to{transform:translateX(300%)}}
+.menuPanel{width:min(920px,92vw);min-height:490px;display:grid;grid-template-columns:1.2fr .8fr;background:rgba(8,14,20,.83);border:1px solid #ffffff20;box-shadow:0 30px 100px #000b;backdrop-filter:blur(20px)}
+.menuArt{padding:52px 48px;position:relative;overflow:hidden;background:linear-gradient(145deg,#172b36,#0b121a 65%);display:flex;flex-direction:column;justify-content:space-between}
+.menuArt:before{content:"";position:absolute;width:420px;height:420px;border:1px solid #58e0dc26;border-radius:50%;right:-90px;top:10px;box-shadow:0 0 0 35px #58e0dc09,0 0 0 75px #58e0dc07}
+.menuArt:after{content:"";position:absolute;inset:auto -10% -30% -10%;height:55%;background:linear-gradient(0deg,#080d13,transparent);pointer-events:none}
+.menuBrand{font-size:11px;letter-spacing:.3em;color:var(--cyan);font-weight:900;position:relative;z-index:1}
+.menuTitle{font-size:clamp(42px,6vw,74px);line-height:.86;letter-spacing:-.075em;font-weight:1000;margin:0;position:relative;z-index:1;text-shadow:0 12px 35px #0008}
+.menuTitle span{color:var(--cyan)}.menuSub{max-width:330px;color:#c0cbd3;font-size:12px;line-height:1.65;position:relative;z-index:1}
+.menuMeta{font-size:9px;letter-spacing:.2em;color:#7f929f;position:relative;z-index:1}
+.menuActions{padding:46px 38px;display:flex;flex-direction:column;justify-content:center;gap:13px}
+.menuActions h2{font-size:10px;letter-spacing:.22em;color:#8da0ac;margin:0 0 16px;text-transform:uppercase}
+.actionBtn{border:1px solid #ffffff22;background:#ffffff08;color:#fff;padding:15px 17px;text-align:left;font-weight:800;font-size:12px;letter-spacing:.08em;cursor:pointer;transition:.2s}
+.actionBtn:hover{border-color:var(--cyan);background:#58e0dc13;transform:translateX(3px)}
+.actionBtn.primary{background:var(--cyan);color:#071014;border-color:var(--cyan)}.actionBtn.primary:hover{background:#8cf0e9}
+.controlList{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:9px;color:#aab7c3;font-size:10px}
+.controlList b{color:#fff;display:inline-block;min-width:58px}
+#pause,#mapScreen{display:none;z-index:18;background:#050a10c9;backdrop-filter:blur(12px)}
+.modal{width:min(480px,90vw);padding:30px;background:#0a121b;border:1px solid #ffffff24;box-shadow:0 30px 90px #000b}
+.modal h2{margin:0 0 8px;font-size:24px;letter-spacing:-.04em}.modal p{color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 20px}
+#mapScreen{z-index:16;flex-direction:column;gap:14px}#bigMap{width:min(70vh,80vw);height:min(70vh,80vw);max-width:600px;max-height:600px;border-radius:8px;border:1px solid #ffffff40;background:#101820}
+#mapScreen small{color:#c3d0d9;letter-spacing:.2em;font-size:10px}
+#assetNote{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:6;color:#ffffff60;font-size:8px;letter-spacing:.1em;pointer-events:none}
+@media(max-width:720px){#topbar{top:10px;left:10px;right:10px}.brand{display:none}#missionCard{width:58vw;padding:10px}#missionText{font-size:10px}#rightHud{gap:5px}.hudPill{min-width:65px;padding:8px}.hudPill strong{font-size:12px}#bottomHud{left:10px;right:10px;bottom:10px}#status{width:155px;padding:9px}#minimapWrap{right:10px;bottom:100px;width:112px;height:112px}#speedBox{min-width:80px}#speed{font-size:24px}.menuPanel{grid-template-columns:1fr}.menuArt{min-height:260px;padding:28px}.menuActions{padding:24px}.menuTitle{font-size:50px}.controlList{display:none}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas><div id="vignette"></div>
+<div id="loading"><div class="loaderMark">CRIMINAL<b> CITY</b></div><div id="loadText">Подготовка города</div><div class="loadTrack"><i></i></div></div>
+<div id="menu" style="display:none">
+ <div class="menuPanel">
+  <div class="menuArt">
+   <div class="menuBrand">AN ORIGINAL OPEN-WORLD EXPERIENCE</div>
+   <div><h1 class="menuTitle">CRIMINAL<br><span>CITY</span></h1><p class="menuSub">Город не спит. У каждого района свои правила, у каждого решения — последствия. Построй свою историю на улицах Нортсайда.</p></div>
+   <div class="menuMeta">NORTHSIDE DISTRICT / SINGLE PLAYER / BUILD 0.1</div>
+  </div>
+  <div class="menuActions">
+   <h2>Главное меню</h2>
+   <button class="actionBtn primary" id="startBtn">НАЧАТЬ ИГРУ →</button>
+   <button class="actionBtn" id="continueBtn">ПРОДОЛЖИТЬ</button>
+   <button class="actionBtn" id="settingsBtn">УПРАВЛЕНИЕ И НАСТРОЙКИ</button>
+   <div class="controlList"><span><b>WASD</b> Движение</span><span><b>SHIFT</b> Бег</span><span><b>E</b> Действие</span><span><b>V</b> Камера</span><span><b>ЛКМ</b> Стрелять</span><span><b>M</b> Карта</span><span><b>SPACE</b> Прыжок</span><span><b>ESC</b> Пауза</span></div>
+  </div>
+ </div>
+</div>
+<div id="pause"><div class="modal"><div class="eyebrow">Игра приостановлена</div><h2>Передышка</h2><p>Город никуда не денется. Вернись на улицы, когда будешь готов.</p><button class="actionBtn primary" id="resumeBtn">ПРОДОЛЖИТЬ</button><button class="actionBtn" id="saveBtn">СОХРАНИТЬ ПРОГРЕСС</button><button class="actionBtn" id="quitBtn">В ГЛАВНОЕ МЕНЮ</button></div></div>
+<div id="mapScreen"><small>КАРТА НОРТСАЙДА · M — ЗАКРЫТЬ</small><canvas id="bigMap" width="700" height="700"></canvas><small>ГОЛУБАЯ ТОЧКА — ТЫ · ЗОЛОТАЯ — ЦЕЛЬ</small></div>
+<div id="topbar" style="display:none"><div class="brand">CRIMINAL <span>/</span> NORTHSIDE</div><div id="missionCard"><div class="eyebrow">Текущее дело</div><div id="missionTitle">Первый день</div><div id="missionText">Доберись до гаража механика.</div></div><div id="rightHud"><div class="hudPill"><small>НАЛИЧНЫЕ</small><strong id="money">$ 750</strong></div><div class="hudPill"><small>РОЗЫСК</small><strong id="wanted">☆☆☆☆☆</strong></div></div></div>
+<div id="bottomHud" style="display:none"><div id="status"><div class="statrow"><span>ЗДОРОВЬЕ</span><span id="healthVal">100%</span></div><div class="bar" id="healthbar"><i></i></div><div class="statrow"><span>ВЫНОСЛИВОСТЬ</span><span id="staminaVal">100%</span></div><div class="bar" id="staminabar"><i></i></div><div class="statrow"><span>ПАТРОНЫ</span><span id="ammo">12 / 48</span></div></div><div id="speedBox"><div id="speed">0</div><small>KM/H</small></div></div>
+<div id="minimapWrap" style="display:none"><canvas id="minimap" width="220" height="220"></canvas></div>
+<div id="crosshair"></div><div id="hint"></div><div id="toast"></div><div id="assetNote">МОДЕЛИ И ТЕКСТУРЫ: CC0 ASSETS · THREE.JS</div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = (id)=>document.getElementById(id);
+const canvas=$('game'), loading=$('loading'), menu=$('menu'), pauseScreen=$('pause'), mapScreen=$('mapScreen');
+const topbar=$('topbar'), bottomHud=$('bottomHud'), minimapWrap=$('minimapWrap'), hint=$('hint'), toast=$('toast');
+const loader=new GLTFLoader();
+const ASSETS={
+ city:'https://raw.githubusercontent.com/mintdotgg/free-3d-models/main/scenes/city/city.glb',
+ car:'https://cdn.mint.gg/owned-artifacts/42a0f99062bfefa9120f20c6cc3c3697fb1585c9099beef04576a3668bbfea78',
+ police:'https://cdn.mint.gg/owned-artifacts/4ca9977517ee4cd3c8c1a12a44be9796942fc34b1e3f9334f9b6e0ca58af716c',
+ pedestrian:'https://cdn.mint.gg/owned-artifacts/2c43441b5f006e9135f6d543a525de9a526974ab46730abe3f29d250473092ed',
+ woman:'https://cdn.mint.gg/owned-artifacts/66e2c9b3078ec18a6d13e050da17e2ae2d26496ead6a54cd25b0e6bf119a56bc',
+ business:'https://cdn.mint.gg/owned-artifacts/d52d6615009fe29fe71967b71bbe933560bf6237cddb1cb72d70c677aff75ec0'
+};
+let scene,camera,renderer,clock;
+let player,playerVisual,playerYaw=0,cameraYaw=0,cameraPitch=.16,firstPerson=false,currentVehicle=null;
+let vehicles=[],pedestrians=[],colliders=[],policeUnits=[],missionMarkers=[],rain=null;
+let carTemplate=null,policeTemplate=null,pedTemplates=[],cityReady=false;
+let gameStarted=false,isPaused=true,mapOpen=false,keys={},wanted=0,lastCrime=0,lastPoliceHit=0;
+let money=750,health=100,stamina=100,ammo=12,reserveAmmo=48,missionIndex=0,missionStage=0;
+let currentMission=null,missionMarker=null,toastTimer=0,fireCooldown=0,weaponReload=0,weatherRain=false,worldTime=15.5;
+let pointerLocked=false,audioCtx=null,engineOsc=null,engineGain=null,ambientOsc=null;
+const raycaster=new THREE.Raycaster(),tempV=new THREE.Vector3();
+const WORLD=560,ROAD=16,GRID=80;
+const missions=[
+ {title:'Первый день',text:'Доберись до гаража механика и поговори с ним.',target:[80,0,0],name:'Гараж механика',reward:450},
+ {title:'Нечистая работа',text:'Забери кейс на парковке у старого склада.',target:[160,0,120],name:'Кейс',reward:900},
+ {title:'Доставка без вопросов',text:'Отвези кейс на южную окраину.',target:[-160,0,200],name:'Точка передачи',reward:1350},
+ {title:'Хвост на бампере',text:'Сбрось полицейский розыск и доберись до убежища.',target:[-200,0,-160],name:'Убежище',reward:1800},
+ {title:'Новая репутация',text:'Ты уже не новичок. Исследуй город и заработай ещё денег.',target:[0,0,0],name:'Нортсайд',reward:0}
+];
+
+function init(){
+ try{
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+ }catch(e){$('loadText').textContent='WebGL недоступен в этом браузере';return;}
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
+ renderer.setSize(window.innerWidth,window.innerHeight);
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x91aebd);scene.fog=new THREE.FogExp2(0x91aebd,.00125);
+ camera=new THREE.PerspectiveCamera(68,window.innerWidth/window.innerHeight,.1,950);
+ clock=new THREE.Clock();
+ const hemi=new THREE.HemisphereLight(0xdcecff,0x4a4d49,1.45);scene.add(hemi);
+ const sun=new THREE.DirectionalLight(0xffe2bd,2.6);sun.position.set(-100,170,90);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-170;sun.shadow.camera.right=170;sun.shadow.camera.top=170;sun.shadow.camera.bottom=-170;sun.shadow.bias=-.0002;scene.add(sun);
+ scene.userData.sun=sun;scene.userData.hemi=hemi;
+ createWorld();createPlayer();createMissionMarker();createRain();
+ setupEvents();restoreSave();animate();loadAssets();
+}
+function mat(color,rough=.8,metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});}
+function box(parent,x,y,z,w,h,d,material,cast=true,receive=true){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=receive;parent.add(m);return m;
+}
+function plane(parent,x,y,z,w,d,material){
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),material);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;
+}
+function createWorld(){
+ const grass=mat(0x45564b),asphalt=mat(0x242a30,.95),sidewalk=mat(0x747a78),line=mat(0xd9dedb,.75),yellow=mat(0xd5ad59,.7),roofMats=[0x626b70,0x777b78,0x555e66,0x867c70].map(c=>mat(c));
+ plane(scene,0,-.42,0,WORLD,WORLD,grass);
+ for(let n=-3;n<=3;n++){
+  const p=n*GRID;
+  plane(scene,p,-.22,0,ROAD,WORLD,asphalt);plane(scene,0,-.21,p,WORLD,ROAD,asphalt);
+  for(let s=-3;s<=3;s++){
+   const c=s*GRID+GRID/2;
+   for(let k=-3;k<=3;k++){
+    const z=k*GRID+GRID/2;
+    if(Math.abs(c)>WORLD/2-30||Math.abs(z)>WORLD/2-30)continue;
+    if(Math.abs(c)<45&&Math.abs(z)<45)continue;
+    const park=Math.random()<.12;
+    if(park){createPark(c,z);continue;}
+    const spots=[[-17,-17],[17,-17],[-17,17],[17,17]];
+    spots.forEach((off,i)=>{
+     if(Math.random()<.18)return;
+     const bw=12+Math.random()*7,bd=13+Math.random()*8,bh=10+Math.random()*42;
+     createBuilding(c+off[0],z+off[1],bw,bd,bh,roofMats[Math.floor(Math.random()*roofMats.length)],i);
+    });
+   }
+  }
+  for(let q=-3;q<=3;q++){
+   const z=q*GRID+GRID/2;
+   for(let x=-3;x<=3;x++){
+    const xx=x*GRID+GRID/2;
+    if(Math.abs(xx)>WORLD/2-25||Math.abs(z)>WORLD/2-25)continue;
+    if(Math.abs(xx)<42&&Math.abs(z)<42)continue;
+    if(Math.random()<.23)continue;
+    createStreetLamp(xx+(Math.random()-.5)*5,z+(Math.random()-.5)*5);
+   }
+  }
+ }
+ for(let n=-3;n<=3;n++){
+  const p=n*GRID;
+  for(let i=-3;i<=3;i++){
+   const q=i*GRID+GRID/2;
+   for(let k=-2;k<=2;k++){
+    const z=q+k*2.8;
+    if(Math.abs(z-p)<ROAD/2+1)continue;
+    plane(scene,p+ROAD/2+1,-.12,z,1.8,.12,line);
+   }
+   for(let k=-2;k<=2;k++){
+    const x=q+k*2.8;
+    if(Math.abs(x-p)<ROAD/2+1)continue;
+    plane(scene,x,-.12,p+ROAD/2+1,.12,1.8,line);
+   }
+  }
+ }
+ createStreetProps();
+}
+function createBuilding(x,z,w,d,h,roof,index){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const facade=mat([0x9a9b91,0x8b9498,0x6d7b82,0xb2a28e,0x6e7771,0x8c8580][Math.floor(Math.random()*6)],.9);
+ box(g,0,h/2,0,w,h,d,facade,true,true);
+ box(g,0,h+.18,0,w+.6,.36,d+.6,roof,true,true);
+ const glass=new THREE.MeshStandardMaterial({color:0x294451,roughness:.24,metalness:.28,emissive:0x142d39,emissiveIntensity:.28});
+ const winGeo=new THREE.BoxGeometry(1.15,1.05,.08);
+ const rows=Math.max(2,Math.floor(h/4)),cols=Math.max(2,Math.floor(w/3.2));
+ const count=(rows*cols)*2;
+ const front=new THREE.InstancedMesh(winGeo,glass,count);let id=0;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  const yy=2.2+r*(h-3)/rows,xx=-w/2+1.7+c*(w-3)/cols;
+  const a=new THREE.Object3D();a.position.set(xx,yy,d/2+.045);a.updateMatrix();front.setMatrixAt(id++,a.matrix);
+  const b=new THREE.Object3D();b.position.set(xx,yy,-d/2-.045);b.rotation.y=Math.PI;b.updateMatrix();front.setMatrixAt(id++,b.matrix);
+ }
+ g.add(front);
+ const side=new THREE.InstancedMesh(new THREE.BoxGeometry(.08,1.05,1.15),glass,rows*Math.max(2,Math.floor(d/3.2))*2);id=0;
+ const sideCols=Math.max(2,Math.floor(d/3.2));
+ for(let r=0;r<rows;r++)for(let c=0;c<sideCols;c++){
+  const yy=2.2+r*(h-3)/rows,zz=-d/2+1.7+c*(d-3)/sideCols;
+  for(const sx of [-1,1]){const o=new THREE.Object3D();o.position.set(sx*(w/2+.045),yy,zz);o.updateMatrix();side.setMatrixAt(id++,o.matrix);}
+ }
+ g.add(side);
+ if(Math.random()<.45){const sign=box(g,0,Math.min(h-2,5+Math.random()*5),d/2+.12,w*.55,.7,.2,mat([0x243b45,0x62413b,0x334b3d,0x3c394d][Math.floor(Math.random()*4)],.5,.2));}
+ if(Math.random()<.5){box(g,0,h+.7,0,w*.25,.8,d*.25,mat(0x353b3d));}
+ colliders.push({x,z,hw:w/2+.8,hd:d/2+.8});
+}
+function createPark(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ plane(g,0,-.16,0,57,57,mat(0x52664f));
+ for(let i=0;i<13;i++){const tx=(Math.random()-.5)*46,tz=(Math.random()-.5)*46;createTree(g,tx,tz);}
+ for(let i=0;i<4;i++){const b=box(g,(Math.random()-.5)*35,.6,(Math.random()-.5)*35,3,.35,1.1,mat(0x594b3e));}
+}
+function createTree(parent,x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+ const trunk=mat(0x584434),leaf=mat([0x365d46,0x426c4c,0x55764d][Math.floor(Math.random()*3)]);
+ const h=2.7+Math.random()*1.5;const t=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,h,7),trunk);t.position.y=h/2;g.add(t);
+ const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.25+Math.random()*.45,1),leaf);crown.position.y=h+.6;crown.castShadow=true;g.add(crown);
+}
+function createStreetLamp(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const dark=mat(0x303b42,.42,.65),glow=new THREE.MeshStandardMaterial({color:0xffe5b2,emissive:0xffc56d,emissiveIntensity:.8});
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,6.2,8),dark);pole.position.y=3.1;pole.castShadow=true;g.add(pole);
+ const arm=box(g,.85,6.05,0,1.7,.12,.12,dark);const lamp=box(g,1.55,5.95,0,.65,.18,.42,glow,false);
+ const light=new THREE.PointLight(0xffdca3,0,18,2);light.position.set(1.5,5.5,0);g.add(light);g.userData.light=light;g.userData.glow=glow;
+ if(!scene.userData.lamps)scene.userData.lamps=[];scene.userData.lamps.push(g);
+}
+function createStreetProps(){
+ const stopMat=mat(0x333b40),red=mat(0xd64d43),green=mat(0x54b47d);
+ for(let x=-240;x<=240;x+=80)for(let z=-240;z<=240;z+=80){
+  const g=new THREE.Group();g.position.set(x+10,0,z+10);scene.add(g);
+  box(g,0,1.7,0,.16,3.4,.16,stopMat);
+  box(g,0,3.25,0,.48,.72,.38,stopMat);
+  const r=box(g,0,3.43,.205,.2,.16,.04,red),gg=box(g,0,3.08,.205,.2,.16,.04,green);
+  if(Math.random()<.5)gg.material=mat(0x244437);
+ }
+}
+function createPlayer(){
+ player=new THREE.Group();player.position.set(-9,0,-10);scene.add(player);
+ playerVisual=new THREE.Group();player.add(playerVisual);createHumanFallback(playerVisual);
+}
+function createHumanFallback(parent){
+ const skin=mat(0xb98465),shirt=mat(0x263f4d),pants=mat(0x202a31),shoe=mat(0x151a1d);
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.55,4,8),shirt);body.position.y=1.05;body.castShadow=true;parent.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),skin);head.position.y=1.82;head.castShadow=true;parent.add(head);
+ for(const x of [-.17,.17]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.56,3,7),pants);leg.position.set(x,.48,0);parent.add(leg);const foot=box(parent,x,.13,.1,.27,.18,.46,shoe);}
+}
+function createMissionMarker(){
+ const g=new THREE.Group();scene.add(g);missionMarker=g;
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(3.2,.16,10,48),new THREE.MeshBasicMaterial({color:0xf5bd67}));ring.rotation.x=Math.PI/2;ring.position.y=.25;g.add(ring);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.12,.9,8,24,1,true),new THREE.MeshBasicMaterial({color:0xf5bd67,transparent:true,opacity:.14,side:THREE.DoubleSide,depthWrite:false}));beam.position.y=4;g.add(beam);
+ const cap=new THREE.Mesh(new THREE.SphereGeometry(.38,16,12),new THREE.MeshBasicMaterial({color:0xffd28a}));cap.position.y=8;g.add(cap);
+ setMission(0);
+}
+function setMission(i){
+ missionIndex=i;currentMission=missions[Math.min(i,missions.length-1)];
+ if(missionMarker){missionMarker.position.set(currentMission.target[0],0,currentMission.target[2]);}
+ $('missionTitle').textContent=currentMission.title;$('missionText').textContent=currentMission.text;
+}
+function createRain(){
+ const count=1200,geo=new THREE.BufferGeometry(),arr=new Float32Array(count*3);
+ for(let i=0;i<count;i++){arr[i*3]=(Math.random()-.5)*180;arr[i*3+1]=Math.random()*55;arr[i*3+2]=(Math.random()-.5)*180;}
+ geo.setAttribute('position',new THREE.BufferAttribute(arr,3));
+ rain=new THREE.Points(geo,new THREE.PointsMaterial({color:0xa7c8da,size:.11,transparent:true,opacity:.48,depthWrite:false}));rain.visible=false;scene.add(rain);
+}
+function createCarPlaceholder(root,police=false){
+ const body=mat(police?0xd9dfe1:[0x151c23,0x8c302b,0x263d52,0x858b88,0x9b814f][Math.floor(Math.random()*5)],.34,.42);
+ const dark=mat(0x151a20,.28,.25),glass=mat(0x263d49,.18,.55);
+ box(root,0,.78,0,2.05,.72,4.1,body);
+ box(root,0,1.25,-.2,1.75,.62,2.1,glass);
+ for(const x of [-.95,.95])for(const z of [-1.35,1.35]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.24,16),dark);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.42,z);root.add(wheel);
+ }
+ if(police){const bar=box(root,0,1.62,-.2,.9,.12,.22,mat(0x26313a));box(root,-.28,1.72,-.2,.32,.16,.18,mat(0x266bdb));box(root,.28,1.72,-.2,.32,.16,.18,mat(0xd83d4a));}
+}
+function createVehicle(x,z,heading=0,ai=true,type='traffic'){
+ const root=new THREE.Group();root.position.set(x,0,z);root.rotation.y=heading;scene.add(root);
+ const v={root,heading,speed:0,ai,type,axis:Math.random()<.5?'x':'z',sign:Math.random()<.5?1:-1,turnAt:0,player:false,flash:0};
+ createCarPlaceholder(root,type==='police');
+ vehicles.push(v);if(type==='police')policeUnits.push(v);return v;
+}
+function mountVehicle(v,template,type){
+ if(!template)return;
+ while(v.root.children.length)v.root.remove(v.root.children[0]);
+ const model=template.clone(true);const b=new THREE.Box3().setFromObject(model);const size=b.getSize(new THREE.Vector3());
+ const longest=Math.max(size.x,size.z);const scale=(type==='police'?4.55:4.15)/longest;
+ model.scale.setScalar(scale);
+ const bb=new THREE.Box3().setFromObject(model);model.position.y-=bb.min.y;
+ v.root.add(model);v.root.userData.visual=model;
+}
+function mountPedestrian(p,template){
+ if(!template)return;
+ while(p.group.children.length)p.group.remove(p.group.children[0]);
+ const model=template.clone(true);const b=new THREE.Box3().setFromObject(model);const size=b.getSize(new THREE.Vector3());const scale=1.76/size.y;
+ model.scale.setScalar(scale);const bb=new THREE.Box3().setFromObject(model);model.position.y-=bb.min.y;p.group.add(model);p.group.userData.visual=model;
+}
+function spawnPedestrians(){
+ const models=pedTemplates.length?pedTemplates:[null];
+ for(let i=0;i<32;i++){
+  const g=new THREE.Group();const x=(Math.random()-.5)*440,z=(Math.random()-.5)*440;
+  g.position.set(x,0,z);scene.add(g);
+  if(models[i%models.length])mountPedestrian({group:g},models[i%models.length]);else createHumanFallback(g);
+  const a=Math.random()*Math.PI*2;
+  pedestrians.push({group:g,angle:a,speed:.55+Math.random()*.45,turn:Math.random()*8,panic:0,homeX:x,homeZ:z,modelIndex:i%models.length});
+ }
+}
+function spawnTraffic(){
+ for(let i=0;i<16;i++){
+  const horizontal=Math.random()<.5,road=(Math.floor(Math.random()*5)-2)*GRID;
+  const lane=(Math.random()<.5?-1:1)*(ROAD*.25);
+  const x=horizontal?(Math.random()-.5)*440:road+lane;
+  const z=horizontal?road+lane:(Math.random()-.5)*440;
+  const heading=horizontal?(Math.random()<.5?Math.PI/2:-Math.PI/2):(Math.random()<.5?0:Math.PI);
+  const v=createVehicle(x,z,heading,true,'traffic');v.axis=horizontal?'x':'z';v.sign=heading===Math.PI/2||heading===0?1:-1;v.speed=5+Math.random()*5;
+ }
+}
+async function loadModel(url,label){
+ try{
+  $('loadText').textContent='Загрузка: '+label;
+  const gltf=await Promise.race([loader.loadAsync(url),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),18000))]);
+  return gltf.scene;
+ }catch(e){console.warn('Asset unavailable:',label,e);return null;}
+}
+async function loadAssets(){
+ const cityP=loadModel(ASSETS.city,'городской квартал');
+ const carP=loadModel(ASSETS.car,'автомобиль игрока');
+ const policeP=loadModel(ASSETS.police,'полицейская машина');
+ const pedP=loadModel(ASSETS.pedestrian,'пешеход');
+ const womanP=loadModel(ASSETS.woman,'пешеход 2');
+ const businessP=loadModel(ASSETS.business,'пешеход 3');
+ const [city,car,police,ped,woman,business]=await Promise.all([cityP,carP,policeP,pedP,womanP,businessP]);
+ if(city){const cityGroup=new THREE.Group();cityGroup.add(city);cityGroup.position.set(40,0,40);scene.add(cityGroup);cityReady=true;}
+ carTemplate=car;policeTemplate=police;pedTemplates=[ped,woman,business].filter(Boolean);
+ if(car){vehicles.filter(v=>v.type!=='police').forEach(v=>mountVehicle(v,car,'car'));}
+ if(police){vehicles.filter(v=>v.type==='police').forEach(v=>mountVehicle(v,police,'police'));}
+ if(pedTemplates.length){pedestrians.forEach((p,i)=>mountPedestrian(p,pedTemplates[i%pedTemplates.length]));}
+ $('loadText').textContent='Город готов';
+ setTimeout(()=>{loading.style.display='none';menu.style.display='flex';isPaused=true;},350);
+}
+function setupEvents(){
+ window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);});
+ window.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  if(e.code==='Escape'){if(mapOpen){toggleMap(false);}else if(gameStarted){togglePause(!isPaused);}}
+  if(e.code==='KeyM'&&gameStarted&&!isPaused)toggleMap(!mapOpen);
+  if(e.code==='KeyV'&&gameStarted&&!isPaused){firstPerson=!firstPerson;$('crosshair').style.opacity=firstPerson?'1':'0';}
+  if(e.code==='KeyE'&&gameStarted&&!isPaused)interact();
+  if(e.code==='KeyR'&&gameStarted&&!isPaused)reloadWeapon();
+  if(e.code==='KeyN'&&gameStarted&&!isPaused){weatherRain=!weatherRain;rain.visible=weatherRain;notify(weatherRain?'Начался дождь':'Дождь закончился');}
+  if(e.code==='KeyF'&&gameStarted&&!isPaused)fireWeapon();
+ });
+ window.addEventListener('keyup',e=>keys[e.code]=false);
+ canvas.addEventListener('click',()=>{if(gameStarted&&!isPaused&&!mapOpen){if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();else fireWeapon();}});
+ document.addEventListener('pointerlockchange',()=>{pointerLocked=document.pointerLockElement===canvas;});
+ document.addEventListener('mousemove',e=>{if(pointerLocked&&gameStarted&&!isPaused){cameraYaw-=e.movementX*.0024;cameraPitch=THREE.MathUtils.clamp(cameraPitch-e.movementY*.0018,-.12,.72);playerYaw=cameraYaw;}});
+ $('startBtn').addEventListener('click',()=>startGame(false));
+ $('continueBtn').addEventListener('click',()=>startGame(true));
+ $('resumeBtn').addEventListener('click',()=>togglePause(false));
+ $('saveBtn').addEventListener('click',()=>{saveGame();notify('Прогресс сохранён');});
+ $('quitBtn').addEventListener('click',()=>{saveGame();togglePause(false);gameStarted=false;menu.style.display='flex';topbar.style.display='none';bottomHud.style.display='none';minimapWrap.style.display='none';document.exitPointerLock?.();});
+ $('settingsBtn').addEventListener('click',()=>notify('WASD · SHIFT · SPACE · E · ЛКМ · V · M · N'));
+}
+function startGame(load){
+ if(load)restoreSave();
+ gameStarted=true;isPaused=false;menu.style.display='none';pauseScreen.style.display='none';
+ topbar.style.display='flex';bottomHud.style.display='flex';minimapWrap.style.display='block';
+ if(!audioCtx)startAudio();
+ canvas.requestPointerLock?.();
+ notify('Добро пожаловать в Нортсайд');
+}
+function togglePause(value){
+ isPaused=value;pauseScreen.style.display=value?'flex':'none';
+ if(value)document.exitPointerLock?.();else canvas.requestPointerLock?.();
+}
+function toggleMap(value){
+ mapOpen=value;mapScreen.style.display=value?'flex':'none';
+ if(value){document.exitPointerLock?.();drawBigMap();}
+ else if(gameStarted&&!isPaused)canvas.requestPointerLock?.();
+}
+function notify(message){
+ toast.textContent=message;toast.style.opacity='1';toastTimer=2.4;
+}
+function saveGame(){
+ const data={money,health,stamina,ammo,reserveAmmo,missionIndex,wanted,player:{x:player.position.x,z:player.position.z,yaw:playerYaw},vehicle:currentVehicle?{x:currentVehicle.root.position.x,z:currentVehicle.root.position.z,heading:currentVehicle.heading}:null};
+ try{localStorage.setItem('criminalCitySave',JSON.stringify(data));}catch(e){}
+}
+function restoreSave(){
+ try{const d=JSON.parse(localStorage.getItem('criminalCitySave')||'null');if(!d)return;
+  money=d.money??money;health=d.health??health;stamina=d.stamina??stamina;ammo=d.ammo??ammo;reserveAmmo=d.reserveAmmo??reserveAmmo;missionIndex=Math.min(d.missionIndex??0,missions.length-1);wanted=d.wanted??0;
+  if(d.player&&player){player.position.set(d.player.x||-9,0,d.player.z||-10);playerYaw=d.player.yaw||0;cameraYaw=playerYaw;}
+  if(currentMission)setMission(missionIndex);
+ }catch(e){}
+}
+function nearestVehicle(){
+ let best=null,dist=5.5;
+ for(const v of vehicles){if(v.type==='police'&&v.ai)continue;const d=v.root.position.distanceTo(player.position);if(d<dist){best=v;dist=d;}}
+ return best;
+}
+function interact(){
+ if(currentVehicle){exitVehicle();return;}
+ const v=nearestVehicle();
+ if(v){enterVehicle(v);return;}
+ const d=player.position.distanceTo(new THREE.Vector3(currentMission.target[0],0,currentMission.target[2]));
+ if(d<8){completeMission();return;}
+ notify('Подойди ближе к машине или маркеру задания');
+}
+function enterVehicle(v){
+ currentVehicle=v;v.ai=false;v.player=true;v.speed=0;player.visible=false;firstPerson=false;$('crosshair').style.opacity='0';
+ if(v.type!=='player'){wanted=Math.min(5,wanted+1);lastCrime=performance.now()/1000;notify('Угон автомобиля: полиция насторожилась');}
+ else notify('Ты за рулём');
+}
+function exitVehicle(){
+ if(!currentVehicle)return;
+ const v=currentVehicle;player.position.set(v.root.position.x+Math.cos(v.heading)*3,0,v.root.position.z-Math.sin(v.heading)*3);
+ player.visible=true;currentVehicle=null;notify('Ты вышел из автомобиля');
+}
+function completeMission(){
+ if(missionIndex===3&&wanted>0){notify('Сначала сбрось розыск');return;}
+ money+=currentMission.reward;notify('Задание выполнено · +$'+currentMission.reward);
+ missionIndex=Math.min(missionIndex+1,missions.length-1);setMission(missionIndex);saveGame();
+ if(missionIndex===missions.length-1)notify('Нортсайд открыт. Исследуй город!');
+}
+function fireWeapon(){
+ if(!gameStarted||isPaused||mapOpen||fireCooldown>0)return;
+ if(ammo<=0){notify('Нет патронов · нажми R');return;}
+ ammo--;fireCooldown=.24;lastCrime=performance.now()/1000;wanted=Math.min(5,wanted+1);
+ raycaster.setFromCamera(new THREE.Vector2(0,0),camera);const targets=pedestrians.map(p=>p.group);
+ const hits=raycaster.intersectObjects(targets,true);
+ if(hits.length){const root=hits[0].object;let group=root;while(group.parent&&!pedestrians.some(p=>p.group===group))group=group.parent;const npc=pedestrians.find(p=>p.group===group);if(npc){npc.panic=7;notify('Гражданские вызвали полицию');}}
+ spawnMuzzleFlash();
+}
+function spawnMuzzleFlash(){
+ const p=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0xffd28b}));p.position.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(1.1));scene.add(p);setTimeout(()=>{scene.remove(p);p.geometry.dispose();p.material.dispose();},65);
+}
+function reloadWeapon(){
+ if(weaponReload>0||ammo===12||reserveAmmo<=0)return;
+ weaponReload=1.25;notify('Перезарядка');
+}
+function startAudio(){
+ try{
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  engineOsc=audioCtx.createOscillator();engineOsc.type='sawtooth';engineGain=audioCtx.createGain();engineGain.gain.value=.0001;engineOsc.connect(engineGain);engineGain.connect(audioCtx.destination);engineOsc.start();
+  ambientOsc=audioCtx.createOscillator();const ag=audioCtx.createGain();ag.gain.value=.012;ambientOsc.frequency.value=52;ambientOsc.type='sine';ambientOsc.connect(ag);ag.connect(audioCtx.destination);ambientOsc.start();
+ }catch(e){}
+}
+function updateAudio(speed){
+ if(!audioCtx||!engineOsc)return;
+ const s=Math.abs(speed);engineOsc.frequency.setTargetAtTime(52+s*13,audioCtx.currentTime,.08);engineGain.gain.setTargetAtTime(s>.3?.018:.0001,audioCtx.currentTime,.15);
+}
+function blocked(x,z,r=1){
+ for(const b of colliders){if(Math.abs(x-b.x)<b.hw+r&&Math.abs(z-b.z)<b.hd+r)return true;}
+ return false;
+}
+function updatePlayer(dt){
+ if(currentVehicle){
+  const v=currentVehicle;
+  const throttle=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+  const steer=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
+  v.speed+=throttle*dt*17;v.speed*=Math.pow(.985,dt*60);v.speed=THREE.MathUtils.clamp(v.speed,-13,34);
+  v.heading-=steer*dt*(.55+Math.abs(v.speed)*.025)*(v.speed<0?-1:1);
+  const nx=v.root.position.x+Math.sin(v.heading)*v.speed*dt,nz=v.root.position.z+Math.cos(v.heading)*v.speed*dt;
+  if(!blocked(nx,nz,1.9)){v.root.position.set(nx,0,nz);}else{v.speed*=-.22;health=Math.max(0,health-.15);}
+  v.root.rotation.y=v.heading;updateAudio(v.speed);
+  $('speed').textContent=Math.round(Math.abs(v.speed)*3.6);
+  return;
+ }
+ const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+ const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+ const sprint=keys.ShiftLeft||keys.ShiftRight;
+ let speed=sprint&&stamina>1?9.2:5.4;
+ if(forward||side){
+  let dx=Math.sin(cameraYaw)*forward+Math.cos(cameraYaw)*side;
+  let dz=Math.cos(cameraYaw)*forward-Math.sin(cameraYaw)*side;
+  const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  const nx=player.position.x+dx*speed*dt,nz=player.position.z+dz*speed*dt;
+  if(!blocked(nx,nz,.55)){player.position.x=nx;player.position.z=nz;}
+  playerYaw=Math.atan2(dx,dz);player.rotation.y=playerYaw;
+  if(sprint)stamina=Math.max(0,stamina-24*dt);
+  else stamina=Math.min(100,stamina+13*dt);
+  playerVisual.position.y=Math.abs(Math.sin(performance.now()*.012))*.055;
+ }else{stamina=Math.min(100,stamina+18*dt);playerVisual.position.y=0;}
+ if(keys.Space&&player.position.y<=.02)player.userData.vy=5.4;
+ if(player.userData.vy!==undefined){player.position.y+=player.userData.vy*dt;player.userData.vy-=14*dt;if(player.position.y<0){player.position.y=0;player.userData.vy=0;}}
+ $('speed').textContent='0';
+ updateAudio(0);
+}
+function updateTraffic(dt){
+ for(const v of vehicles){
+  if(!v.ai||v.type==='police')continue;
+  if(v.axis==='x'){
+   v.root.position.x+=Math.cos(v.heading)*v.speed*dt;
+   if(Math.abs(v.root.position.x)>WORLD/2)v.root.position.x=-Math.sign(v.root.position.x)*WORLD/2;
+  }else{
+   v.root.position.z+=Math.sin(v.heading)*v.speed*dt;
+   if(Math.abs(v.root.position.z)>WORLD/2)v.root.position.z=-Math.sign(v.root.position.z)*WORLD/2;
+  }
+  v.root.rotation.y=v.heading;
+ }
+}
+function updatePedestrians(dt,t){
+ for(const p of pedestrians){
+  p.turn-=dt;if(p.turn<=0){p.angle+=(Math.random()-.5)*1.5;p.turn=3+Math.random()*7;}
+  if(p.panic>0){p.panic-=dt;p.angle=Math.atan2(p.group.position.x-player.position.x,p.group.position.z-player.position.z);}
+  const s=p.panic>0?2.8:p.speed;
+  const nx=p.group.position.x+Math.sin(p.angle)*s*dt,nz=p.group.position.z+Math.cos(p.angle)*s*dt;
+  if(Math.abs(nx-p.homeX)>19||Math.abs(nz-p.homeZ)>19||blocked(nx,nz,.5)){p.angle+=Math.PI*(.6+Math.random()*.8);}
+  else{p.group.position.x=nx;p.group.position.z=nz;p.group.rotation.y=p.angle;}
+  const vis=p.group.userData.visual;if(vis)vis.position.y=Math.sin(t*5+p.homeX)*.025;
+ }
+}
+function spawnPolice(){
+ if(wanted<=0)return;
+ const desired=Math.min(4,wanted);
+ while(policeUnits.length<desired){
+  const a=Math.random()*Math.PI*2,dist=65+Math.random()*35;
+  const v=createVehicle(player.position.x+Math.sin(a)*dist,player.position.z+Math.cos(a)*dist,a,true,'police');
+  v.speed=10;v.heading=a+Math.PI;
+  if(policeTemplate)mountVehicle(v,policeTemplate,'police');
+ }
+}
+function updatePolice(dt){
+ spawnPolice();
+ for(let i=policeUnits.length-1;i>=0;i--){
+  const v=policeUnits[i];
+  if(wanted<=0){scene.remove(v.root);vehicles=vehicles.filter(q=>q!==v);policeUnits.splice(i,1);continue;}
+  const target=currentVehicle?currentVehicle.root.position:player.position;
+  const dx=target.x-v.root.position.x,dz=target.z-v.root.position.z,d=Math.hypot(dx,dz);
+  const desired=Math.atan2(dx,dz);let diff=((desired-v.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
+  v.heading+=THREE.MathUtils.clamp(diff,-1.35*dt,1.35*dt);
+  v.speed=THREE.MathUtils.lerp(v.speed,Math.min(23,10+wanted*2),dt*.6);
+  const nx=v.root.position.x+Math.sin(v.heading)*v.speed*dt,nz=v.root.position.z+Math.cos(v.heading)*v.speed*dt;
+  if(!blocked(nx,nz,2))v.root.position.set(nx,0,nz);else v.heading+=Math.PI*.7;
+  v.root.rotation.y=v.heading;
+  if(d<5&&performance.now()/1000-lastPoliceHit>2.5){
+   lastPoliceHit=performance.now()/1000;health=Math.max(0,health-12);money=Math.max(0,money-100);
+   notify('Полиция задерживает тебя · штраф $100');
+   if(health<=0){health=65;wanted=0;player.position.set(-9,0,-10);if(currentVehicle)exitVehicle();}
+  }
+ }
+}
+function updateWanted(dt){
+ const now=performance.now()/1000;
+ if(wanted>0&&now-lastCrime>48&&policeUnits.length===0){wanted=Math.max(0,wanted-1);lastCrime=now;}
+ if(wanted>0&&now-lastCrime>95){wanted=0;}
+}
+function updateMission(dt,t){
+ if(missionMarker){missionMarker.rotation.y=t*.45;missionMarker.children[0].rotation.z=t*.8;missionMarker.children[1].scale.y=1+Math.sin(t*2)*.05;}
+}
+function updateCamera(dt){
+ const target=currentVehicle?currentVehicle.root.position:player.position;
+ if(currentVehicle)cameraYaw=currentVehicle.heading;
+ const pitch=cameraPitch;
+ if(firstPerson&&!currentVehicle){
+  camera.position.lerp(new THREE.Vector3(target.x,target.y+1.64,target.z),.35);
+  const dir=new THREE.Vector3(Math.sin(cameraYaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(cameraYaw)*Math.cos(pitch));
+  camera.lookAt(camera.position.clone().add(dir.multiplyScalar(10)));
+ }else{
+  const dist=currentVehicle?10:7.8,height=currentVehicle?4.3:3.4;
+  const desired=new THREE.Vector3(target.x-Math.sin(cameraYaw)*dist,target.y+height+Math.sin(pitch)*2,target.z-Math.cos(cameraYaw)*dist);
+  camera.position.lerp(desired,1-Math.pow(.001,dt));
+  camera.lookAt(target.x,target.y+(currentVehicle?1.1:1.25),target.z);
+ }
+}
+function updateWorld(dt,t){
+ worldTime=(worldTime+dt*.012)%24;
+ const daylight=Math.max(0,Math.sin((worldTime-6)/12*Math.PI));
+ const sun=scene.userData.sun,hemi=scene.userData.hemi;
+ sun.intensity=.22+daylight*2.45;hemi.intensity=.34+daylight*1.1;
+ sun.position.set(Math.cos(worldTime/24*Math.PI*2)*150,45+daylight*160,Math.sin(worldTime/24*Math.PI*2)*150);
+ const night=1-daylight;scene.background.setHSL(.56,.22,.16+daylight*.36);scene.fog.color.copy(scene.background);scene.fog.density=.0011+night*.0009;
+ if(scene.userData.lamps)scene.userData.lamps.forEach(l=>{l.userData.light.intensity=night>.55?2.2:0;l.userData.glow.emissiveIntensity=night>.55?1.7:.12;});
+ if(rain.visible){const a=rain.geometry.attributes.position;for(let i=0;i<a.count;i++){a.array[i*3+1]-=dt*28;if(a.array[i*3+1]<0){a.array[i*3+1]=50+Math.random()*8;a.array[i*3]=camera.position.x+(Math.random()-.5)*140;a.array[i*3+2]=camera.position.z+(Math.random()-.5)*140;}}a.needsUpdate=true;}
+}
+function drawMiniMap(ctx,size){
+ ctx.clearRect(0,0,size,size);ctx.save();ctx.translate(size/2,size/2);
+ ctx.fillStyle='#101b22';ctx.fillRect(-size/2,-size/2,size,size);
+ const scale=size/180,px=currentVehicle?currentVehicle.root.position.x:player.position.x,pz=currentVehicle?currentVehicle.root.position.z:player.position.z;
+ ctx.scale(scale,scale);ctx.translate(-px,-pz);
+ ctx.fillStyle='#38434a';
+ for(let i=-3;i<=3;i++){ctx.fillRect(i*GRID-ROAD/2,-WORLD/2,ROAD,WORLD);ctx.fillRect(-WORLD/2,i*GRID-ROAD/2,WORLD,ROAD);}
+ ctx.fillStyle='#65736e';for(const b of colliders){ctx.fillRect(b.x-b.hw,b.z-b.hd,b.hw*2,b.hd*2);}
+ ctx.fillStyle='#f5bd67';ctx.beginPath();ctx.arc(currentMission.target[0],currentMission.target[2],3.2,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#e55d55';policeUnits.forEach(v=>{ctx.beginPath();ctx.arc(v.root.position.x,v.root.position.z,2.3,0,Math.PI*2);ctx.fill();});
+ ctx.save();ctx.translate(px,pz);ctx.rotate(-playerYaw);ctx.fillStyle='#58e0dc';ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(-3.4,4);ctx.lineTo(3.4,4);ctx.closePath();ctx.fill();ctx.restore();
+ ctx.restore();
+}
+function drawBigMap(){
+ const c=$('bigMap'),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);
+ const s=c.width/WORLD;ctx.fillStyle='#17232b';ctx.fillRect(0,0,c.width,c.height);
+ ctx.fillStyle='#3d484e';for(let i=-3;i<=3;i++){const p=(i*GRID+WORLD/2)*s;ctx.fillRect(p-ROAD*s/2,0,ROAD*s,c.height);ctx.fillRect(0,p-ROAD*s/2,c.width,ROAD*s);}
+ ctx.fillStyle='#718078';colliders.forEach(b=>ctx.fillRect((b.x-b.hw+WORLD/2)*s,(b.z-b.hd+WORLD/2)*s,b.hw*2*s,b.hd*2*s));
+ const tx=(currentMission.target[0]+WORLD/2)*s,tz=(currentMission.target[2]+WORLD/2)*s;ctx.fillStyle='#f5bd67';ctx.beginPath();ctx.arc(tx,tz,7,0,Math.PI*2);ctx.fill();
+ const px=(player.position.x+WORLD/2)*s,pz=(player.position.z+WORLD/2)*s;ctx.fillStyle='#58e0dc';ctx.beginPath();ctx.arc(px,pz,7,0,Math.PI*2);ctx.fill();
+}
+function updateHud(){
+ $('money').textContent='$ '+Math.round(money).toLocaleString('en-US');$('wanted').textContent='★'.repeat(wanted)+'☆'.repeat(5-wanted);
+ $('healthVal').textContent=Math.round(health)+'%';$('healthbar').firstElementChild.style.width=health+'%';
+ $('staminaVal').textContent=Math.round(stamina)+'%';$('staminabar').firstElementChild.style.width=stamina+'%';
+ $('ammo').textContent=ammo+' / '+reserveAmmo;
+ const c=$('minimap').getContext('2d');drawMiniMap(c,220);
+}
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+ if(gameStarted&&!isPaused&&!mapOpen){
+  updatePlayer(dt);updateTraffic(dt);updatePedestrians(dt,t);updatePolice(dt);updateWanted(dt);updateMission(dt,t);updateCamera(dt);updateWorld(dt,t);
+  if(fireCooldown>0)fireCooldown-=dt;if(weaponReload>0){weaponReload-=dt;if(weaponReload<=0){const need=12-ammo,load=Math.min(need,reserveAmmo);ammo+=load;reserveAmmo-=load;}}
+  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)toast.style.opacity='0';}
+  updateHud();if(Math.random()<.002)saveGame();
+ }else if(!gameStarted){camera.position.lerp(new THREE.Vector3(28,25,34),.008);camera.lookAt(0,2,0);}
+ renderer.render(scene,camera);
+}
+init();
+</script>
+</body>
+</html>
