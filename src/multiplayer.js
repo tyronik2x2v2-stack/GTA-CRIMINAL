@@ -7,7 +7,8 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   const form = document.getElementById('chat-form');
   const field = document.getElementById('chat-input');
   const peers = new Map();
-  let socket = null, identity = null, room = '', ownId = '', online = false;
+  let socket = null, identity = null, room = '', role = 'citizen', ownId = '', online = false;
+  const roleNames={citizen:'ЖИТЕЛЬ',police:'ПОЛИЦИЯ',medic:'ВРАЧ',taxi:'ТАКСИ',courier:'КУРЬЕР'};
   let elapsed = 0, retryTimer = null, retryCount = 0, stopped = false;
   const notify = (message, kind = '') => {
     const row = document.createElement('div'); row.className = kind; row.textContent = message; list.appendChild(row);
@@ -23,13 +24,13 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   function makePeer(p) {
     if(!p || typeof p.id!=='string' || p.id===ownId || peers.has(p.id)) return;
     const group = new THREE.Group(), body = makePerson(0x566d9b), car=makeCar(0x748eab,0,0).g;
-    scene.remove(car);group.add(body,car);const nameplate=label(p.name || 'Игрок');group.add(nameplate);
+    scene.remove(car);group.add(body,car);const nameplate=label(`${p.name || 'Игрок'} · ${roleNames[p.role]||'ЖИТЕЛЬ'}`);group.add(nameplate);
     group.position.set(Number(p.x)||0,0,Number(p.z)||0);scene.add(group);
     const entry={group,body,car,nameplate,samples:[],name:p.name || 'Игрок'};peers.set(p.id,entry);pushSample(entry,p);
   }
   function removePeer(id) {
     const peer=peers.get(id);if(!peer)return;scene.remove(peer.group);
-    peer.nameplate.material.map.dispose();peer.nameplate.material.dispose();peers.delete(id);
+    peer.group.traverse(child=>{if(child.isMesh)child.geometry.dispose()});peer.nameplate.material.map.dispose();peer.nameplate.material.dispose();peers.delete(id);
   }
   function pushSample(peer,p) {
     if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(p.angle))return;
@@ -42,7 +43,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
     updateStatus('ПОДКЛЮЧЕНИЕ...');
     const protocol=location.protocol==='https:'?'wss:':'ws:';
     socket=new WebSocket(`${protocol}//${location.host}/ws`);
-    socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',name:identity,room})));
+    socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',name:identity,room,role})));
     socket.addEventListener('message',event=>{
       let msg;try{msg=JSON.parse(event.data)}catch{return}
       if(msg.type==='welcome'){
@@ -51,7 +52,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
       } else if(msg.type==='join') {makePeer(msg.player);updateStatus(`ОНЛАЙН · ${peers.size+1}/8`);notify(`${msg.player.name} в городе`,'system');}
       else if(msg.type==='leave'){removePeer(msg.id);updateStatus(`ОНЛАЙН · ${peers.size+1}/8`);notify(`${msg.name} покинул город`,'system');}
       else if(msg.type==='move'){let peer=peers.get(msg.player?.id);if(!peer){makePeer(msg.player);peer=peers.get(msg.player?.id)}if(peer)pushSample(peer,msg.player);}
-      else if(msg.type==='chat')notify(`${msg.name}: ${msg.text}`);
+      else if(msg.type==='chat'){const tag=roleNames[msg.role]||'ЖИТЕЛЬ';if(msg.style==='me')notify(`* ${msg.name} ${msg.text}`,'roleplay');else if(msg.style==='do')notify(`* ${msg.text} (${msg.name})`,'roleplay');else notify(`[${tag}] ${msg.name}: ${msg.text}`)}
       else if(msg.type==='error'){notify(msg.message || 'Ошибка подключения','system');if(msg.code==='room_full')stopped=true;}
     });
     socket.addEventListener('close',()=>{online=false;ownId='';clearPeers();updateStatus(stopped?'КОМНАТА ЗАПОЛНЕНА':'ОФЛАЙН');if(!stopped){retryTimer=setTimeout(connect,Math.min(15000,2000*2**retryCount++));}});
@@ -59,7 +60,7 @@ export function createMultiplayer({ scene, makePerson, makeCar, getState }) {
   }
   form.addEventListener('submit',event=>{event.preventDefault();const text=field.value.trim().slice(0,160);if(!text)return;if(online&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'chat',text}));field.value='';}else notify('Нет соединения с сервером','system');field.blur()});
   return {
-    start(name,roomName){identity=(name||'Гость').trim().slice(0,20) || 'Гость';room=(roomName||'city').trim();stopped=false;connect()},
+    start(name,roomName,chosenRole){identity=(name||'Гость').trim().slice(0,20) || 'Гость';room=(roomName||'city').trim();role=roleNames[chosenRole]?chosenRole:'citizen';stopped=false;connect()},
     update(dt){
       if(online&&socket?.readyState===WebSocket.OPEN){elapsed+=dt;if(elapsed>=.1){elapsed=0;socket.send(JSON.stringify({type:'move',...getState()}));}}
       const renderAt=performance.now()-150;

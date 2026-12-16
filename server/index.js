@@ -10,6 +10,7 @@ const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; chars
 const safeText = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '';
 const cleanRoom = (value) => safeText(value, 20).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'city';
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const roles = new Set(['citizen','police','medic','taxi','courier']);
 
 export function createGameServer() {
   const rooms = new Map();
@@ -31,7 +32,7 @@ export function createGameServer() {
   const wss = new WebSocketServer({ server, path:'/ws', maxPayload: 4096 });
   const send = (ws, msg) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
   const broadcast = (room, msg, except = null) => { for (const peer of room.values()) if (peer.ws !== except) send(peer.ws, msg); };
-  const publicPlayer = (p) => ({ id:p.id, name:p.name, x:p.x, z:p.z, angle:p.angle, vehicle:p.vehicle });
+  const publicPlayer = (p) => ({ id:p.id, name:p.name, x:p.x, z:p.z, angle:p.angle, vehicle:p.vehicle, role:p.role });
   wss.on('connection', (ws) => {
     let player = null, room = null, roomName = null, lastMove = 0, lastChat = 0;
     let alive = true; ws.on('pong', () => { alive = true; });
@@ -47,7 +48,7 @@ export function createGameServer() {
         roomName = cleanRoom(msg.room); room = rooms.get(roomName);
         if (!room) { room = new Map(); rooms.set(roomName, room); }
         if (room.size >= 8) { send(ws, {type:'error', code:'room_full', message:'Комната заполнена: максимум 8 игроков.'}); ws.close(1008, 'Room full'); return; }
-        player = { id:randomUUID(), name:safeText(msg.name, 20) || 'Гость', x:2, z:5, angle:0, vehicle:false, ws };
+        player = { id:randomUUID(), name:safeText(msg.name, 20) || 'Гость', role:roles.has(msg.role)?msg.role:'citizen', x:2, z:5, angle:0, vehicle:false, ws };
         room.set(player.id, player); clearTimeout(joinTimeout);
         send(ws, {type:'welcome', id:player.id, room:roomName, players:[...room.values()].map(publicPlayer)});
         broadcast(room, {type:'join', player:publicPlayer(player)}, ws);
@@ -61,7 +62,8 @@ export function createGameServer() {
       } else if (msg.type === 'chat') {
         const now=Date.now(); if(now-lastChat<700) return;
         const text=safeText(msg.text,160); if(!text) return; lastChat=now;
-        broadcast(room,{type:'chat', id:player.id, name:player.name, text});
+        const match=text.match(/^\/(me|do)\s+(.+)/i);
+        broadcast(room,{type:'chat', id:player.id, name:player.name, role:player.role, style:match?match[1].toLowerCase():'say', text:match?match[2]:text});
       }
     });
     ws.on('close', () => { clearInterval(heartbeat);clearTimeout(joinTimeout); if (!player || !room) return;room.delete(player.id);broadcast(room,{type:'leave',id:player.id,name:player.name});if(!room.size) rooms.delete(roomName); });

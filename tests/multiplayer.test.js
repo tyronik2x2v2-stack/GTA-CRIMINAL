@@ -17,12 +17,12 @@ test('rooms, movement, chat and capacity',async t=>{
   const health=await fetch(base+'/health');assert.equal(health.status,200);assert.equal((await health.json()).ok,true);
   assert.equal((await fetch(base+'/manifest.webmanifest')).status,200);
   assert.equal((await fetch(base+'/missing')).status,404);
-  async function join(name,room){const ws=new WebSocket(url);sockets.push(ws);const next=inbox(ws);await once(ws,'open');ws.send(JSON.stringify({type:'join',name,room}));return {ws,next}}
+  async function join(name,room,role='citizen'){const ws=new WebSocket(url);sockets.push(ws);const next=inbox(ws);await once(ws,'open');ws.send(JSON.stringify({type:'join',name,room,role}));return {ws,next}}
   const a=await join('Аня','test');const aw=await a.next(x=>x.type==='welcome');assert.equal(aw.room,'test');assert.equal(aw.players.length,1);
-  const b=await join('Борис','test');const bw=await b.next(x=>x.type==='welcome');assert.equal(bw.players.length,2);assert.equal((await a.next(x=>x.type==='join')).player.name,'Борис');
+  const b=await join('Борис','test','medic');const bw=await b.next(x=>x.type==='welcome');assert.equal(bw.players.length,2);assert.equal(bw.players.find(x=>x.id===bw.id).role,'medic');assert.equal((await a.next(x=>x.type==='join')).player.name,'Борис');
   const c=await join('Вика','other');await c.next(x=>x.type==='welcome');assert.equal(rooms.size,2);
   a.ws.send(JSON.stringify({type:'move',x:999,z:-999,angle:9,vehicle:true}));const movement=await b.next(x=>x.type==='move');assert.equal(movement.player.x,110);assert.equal(movement.player.z,-110);assert.equal(movement.player.vehicle,true);
-  b.ws.send(JSON.stringify({type:'chat',text:'Привет\nгород!'}));const chat=await a.next(x=>x.type==='chat');assert.equal(chat.text,'Приветгород!');assert.equal(chat.name,'Борис');
+  b.ws.send(JSON.stringify({type:'chat',text:'Привет\nгород!'}));const chat=await a.next(x=>x.type==='chat');assert.equal(chat.text,'Приветгород!');assert.equal(chat.name,'Борис');assert.equal(chat.role,'medic');await new Promise(resolve=>setTimeout(resolve,710));b.ws.send(JSON.stringify({type:'chat',text:'/me осматривает пациента'}));const action=await a.next(x=>x.type==='chat');assert.equal(action.style,'me');assert.equal(action.text,'осматривает пациента');
   assert.equal(await Promise.race([c.next(x=>x.type==='chat',150).then(()=>true).catch(()=>false),new Promise(resolve=>setTimeout(()=>resolve(false),200))]),false);
   for(let i=0;i<6;i++){const extra=await join('P'+i,'test');await extra.next(x=>x.type==='welcome')}
   const ninth=await join('лишний','test');const error=await ninth.next(x=>x.type==='error');assert.equal(error.code,'room_full');
