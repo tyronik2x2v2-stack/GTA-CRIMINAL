@@ -34,5 +34,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view v0.1.0-android-preview >/dev/null 2>&1; then echo "Preview release already exists; skipping publication."; exit 0; fi
           cp android/app/build/outputs/apk/debug/app-debug.apk neon-district-android-preview.apk
           gh release create v0.1.0-android-preview neon-district-android-preview.apk --target "$GITHUB_SHA" --title "Neon District — Android preview" --notes "Тестовая debug-сборка для Android. Установка не через Google Play; работа на устройствах ещё не проверена. Версия для iOS пока не опубликована." --prerelease
