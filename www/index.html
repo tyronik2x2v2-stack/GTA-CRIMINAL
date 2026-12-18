@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Criminal RP">
+<meta name="theme-color" content="#0b0f17">
+<title>Criminal RP</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ===== Загрузчик / проверка обновлений ===== -->
+<section id="boot" class="screen active">
+  <div class="boot-bg"></div>
+  <div class="boot-center">
+    <div class="logo big"><span class="l1">CRIMINAL</span><span class="l2">ROLE PLAY</span></div>
+    <div class="boot-status" id="boot-status">Запуск...</div>
+    <div class="bar"><div class="bar-fill" id="boot-bar"></div></div>
+    <div class="boot-sub" id="boot-sub"></div>
+  </div>
+  <div class="boot-ver" id="boot-ver"></div>
+</section>
+
+<!-- ===== Главное меню лаунчера ===== -->
+<section id="menu" class="screen">
+  <div class="menu-bg"><div class="skyline"></div></div>
+  <div class="menu-top">
+    <div class="logo"><span class="l1">CRIMINAL</span><span class="l2">ROLE PLAY</span></div>
+    <div class="menu-top-right">
+      <button class="icon-btn" id="btn-news" title="Новости">📰</button>
+      <button class="icon-btn" id="btn-settings" title="Настройки">⚙️</button>
+    </div>
+  </div>
+  <div class="menu-body">
+    <div class="servers">
+      <div class="servers-title">Выберите сервер</div>
+      <div id="server-list"></div>
+    </div>
+    <div class="menu-side">
+      <div class="news-card" id="news-card"></div>
+      <button class="play-btn" id="btn-play">ИГРАТЬ</button>
+      <div class="menu-acc" id="menu-acc"></div>
+    </div>
+  </div>
+  <div class="menu-footer"><span id="menu-ver"></span> · <a href="#" id="btn-check-upd">Проверить обновления</a> · <a href="#" id="btn-install">Установить на телефон</a></div>
+</section>
+
+<!-- ===== Вход / Регистрация ===== -->
+<section id="auth" class="screen">
+  <div class="menu-bg"><div class="skyline"></div></div>
+  <div class="auth-wrap">
+    <div class="auth-panel">
+      <div class="auth-server" id="auth-server"></div>
+      <div class="tabs"><button class="tab active" data-tab="login">Вход</button><button class="tab" data-tab="reg">Регистрация</button></div>
+      <div class="tab-body" id="tab-login">
+        <label>Никнейм<input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></label>
+        <label>Пароль<input id="login-pass" type="password" autocomplete="current-password" maxlength="32"></label>
+        <button class="btn primary" id="btn-login">Войти</button>
+      </div>
+      <div class="tab-body hidden" id="tab-reg">
+        <label>Никнейм (формат Имя_Фамилия)<input id="reg-name" placeholder="Ivan_Petrov" maxlength="24"></label>
+        <label>Пароль<input id="reg-pass" type="password" autocomplete="new-password" maxlength="32"></label>
+        <div class="row2">
+          <label>Пол<select id="reg-gender"><option value="m">Мужской</option><option value="f">Женский</option></select></label>
+          <label>Возраст<input id="reg-age" type="number" min="18" max="70" value="21"></label>
+        </div>
+        <button class="btn primary" id="btn-reg">Создать персонажа</button>
+      </div>
+      <div class="auth-err" id="auth-err"></div>
+      <button class="btn ghost" id="btn-auth-back">← Назад к серверам</button>
+    </div>
+    <div class="skin-panel" id="skin-panel">
+      <canvas id="skin-canvas"></canvas>
+      <div class="skin-ctrl">
+        <button class="btn" id="skin-prev">◀</button>
+        <div id="skin-name">Скин</div>
+        <button class="btn" id="skin-next">▶</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Игра ===== -->
+<section id="game" class="screen">
+  <div id="canvas-wrap"></div>
+  <div id="touch-area"></div>
+
+  <div id="minimap-wrap"><canvas id="minimap"></canvas><div class="mm-n">N</div></div>
+
+  <div id="chat">
+    <div id="chat-lines"></div>
+  </div>
+  <div id="chat-input-wrap" class="hidden">
+    <input id="chat-input" maxlength="120" placeholder="Сообщение или /команда (/help)" autocomplete="off">
+    <button class="btn primary" id="chat-send">➤</button>
+    <button class="btn" id="chat-close">✕</button>
+  </div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-time" id="hud-time">08:00</div>
+      <div class="hud-money" id="hud-money">$0</div>
+    </div>
+    <div class="hud-bars">
+      <div class="hbar"><span>❤</span><div class="hb"><div id="hb-health" class="hb-f red"></div></div></div>
+      <div class="hbar"><span>🍔</span><div class="hb"><div id="hb-hunger" class="hb-f orange"></div></div></div>
+      <div class="hbar"><span>⚡</span><div class="hb"><div id="hb-stam" class="hb-f blue"></div></div></div>
+    </div>
+    <div class="hud-lvl"><span id="hud-lvl">LVL 1</span><div class="hb thin"><div id="hb-exp" class="hb-f green"></div></div></div>
+    <div class="hud-srv" id="hud-srv"></div>
+  </div>
+
+  <div id="top-buttons">
+    <button class="tb" data-act="phone">📱</button>
+    <button class="tb" data-act="map">🗺</button>
+    <button class="tb" data-act="inventory">🎒</button>
+    <button class="tb" data-act="chat">💬</button>
+    <button class="tb" data-act="menu">☰</button>
+  </div>
+
+  <div id="fps"></div>
+  <div id="notices"></div>
+  <div id="job-bar" class="hidden"><div id="job-text"></div><div class="bar small"><div class="bar-fill" id="job-prog"></div></div></div>
+  <div id="speedo" class="hidden">
+    <div class="sp-val"><span id="sp-speed">0</span><small>км/ч</small></div>
+    <div class="sp-row"><span id="sp-fuel">⛽ 0л</span><span id="sp-eng">ДВС</span><span id="sp-lock">🔓</span><span id="sp-hp">🔧</span></div>
+  </div>
+
+  <div id="joystick"><div id="joy-knob"></div></div>
+
+  <div id="controls">
+    <button class="cb big hidden" id="btn-action" data-act="action"><span id="action-label">Действие</span></button>
+    <button class="cb" id="btn-enter" data-act="enter">🚗</button>
+    <div class="foot-ctrl">
+      <button class="cb" id="btn-run" data-hold="runBtn">🏃</button>
+      <button class="cb" id="btn-jump" data-act="jumpBtn">⤒</button>
+    </div>
+    <div class="car-ctrl hidden">
+      <button class="cb" data-act="engine" id="btn-engine">🔑</button>
+      <button class="cb" data-act="lock">🔒</button>
+      <button class="cb" data-act="horn">📯</button>
+      <button class="cb" data-hold="brake">🛑</button>
+    </div>
+  </div>
+
+  <!-- Телефон -->
+  <div id="phone" class="hidden">
+    <div class="phone-body">
+      <div class="phone-bar"><span id="ph-time">08:00</span><span>📶 🔋</span></div>
+      <div class="phone-screen" id="phone-screen"></div>
+      <div class="phone-home" id="phone-home"></div>
+    </div>
+  </div>
+
+  <!-- Полная карта -->
+  <div id="bigmap" class="hidden">
+    <div class="bigmap-head"><span>Карта штата · нажмите, чтобы поставить метку GPS</span><button class="btn" id="bigmap-close">✕</button></div>
+    <canvas id="bigmap-canvas"></canvas>
+  </div>
+
+  <div id="death" class="hidden"><div>ВЫ БЕЗ СОЗНАНИЯ</div><small>Вас доставят в больницу...</small></div>
+  <div id="rotate">Поверните телефон горизонтально 📱↻</div>
+</section>
+
+<!-- ===== Диалоги (как на RP-серверах) ===== -->
+<div id="dialog-layer" class="hidden">
+  <div class="dialog">
+    <div class="dlg-title" id="dlg-title"></div>
+    <div class="dlg-body" id="dlg-body"></div>
+    <div class="dlg-list" id="dlg-list"></div>
+    <input class="dlg-input hidden" id="dlg-input">
+    <div class="dlg-btns"><button class="btn primary" id="dlg-ok">Выбрать</button><button class="btn" id="dlg-cancel">Закрыть</button></div>
+  </div>
+</div>
+
+<!-- ===== Настройки ===== -->
+<div id="settings" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head">Настройки<button class="btn" id="settings-close">✕</button></div>
+    <div class="modal-body" id="settings-body"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

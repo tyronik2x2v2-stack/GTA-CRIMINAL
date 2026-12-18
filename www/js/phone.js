@@ -1,0 +1,141 @@
+// Игровой телефон: приложения статистики, GPS, банка, транспорта, работы, настроек.
+import { G, fmtMoney } from './state.js';
+import { $, notify, openBigMap, expNeed } from './ui.js';
+import { input } from './input.js';
+import { sfx } from './audio.js';
+import { CAR_MODELS } from './models.js';
+
+const APPS = [
+  ['stats', '👤', 'Профиль', '#5c7cfa'],
+  ['gps', '📍', 'GPS', '#20c997'],
+  ['map', '🗺', 'Карта', '#40c057'],
+  ['bank', '💳', 'Банк', '#2f9e44'],
+  ['cars', '🚗', 'Транспорт', '#1c7ed6'],
+  ['job', '💼', 'Работа', '#f08c00'],
+  ['house', '🏠', 'Дом', '#e8590c'],
+  ['inv', '🎒', 'Инвентарь', '#9c36b5'],
+  ['help', '❓', 'Помощь', '#868e96'],
+  ['settings', '⚙️', 'Настройки', '#495057'],
+  ['exit', '🚪', 'В меню', '#c92a2a'],
+];
+
+export class Phone {
+  constructor(gp, hooks) {
+    this.gp = gp;
+    this.hooks = hooks;
+    this.isOpen = false;
+    $('phone').addEventListener('click', (e) => { if (e.target.id === 'phone') this.close(); });
+    $('phone-home').onclick = () => this.home();
+  }
+
+  toggle() { this.isOpen ? this.close() : this.open(); }
+
+  open(app) {
+    this.isOpen = true;
+    input.enabled = false;
+    $('phone').classList.remove('hidden');
+    sfx.open();
+    if (app) this.app(app); else this.home();
+  }
+
+  close() {
+    this.isOpen = false;
+    input.enabled = true;
+    $('phone').classList.add('hidden');
+  }
+
+  home() {
+    const s = $('phone-screen');
+    s.innerHTML = `<div class="apps">${APPS.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
+    s.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
+  }
+
+  page(title, html) {
+    const s = $('phone-screen');
+    s.innerHTML = `<div class="ph-title"><button class="ph-back">‹ Назад</button>${title}</div>${html}`;
+    s.querySelector('.ph-back').onclick = () => { sfx.click(); this.home(); };
+    return s;
+  }
+
+  rows(list) {
+    return list.map(([l, r, act]) => `<div class="ph-row${act ? ' click' : ''}"${act ? ` data-act="${act}"` : ''}><span>${l}</span><b>${r ?? ''}</b></div>`).join('');
+  }
+
+  bind(s, handlers) {
+    s.querySelectorAll('[data-act]').forEach((el) => (el.onclick = () => { sfx.click(); handlers[el.dataset.act]?.(); }));
+  }
+
+  app(id) {
+    const p = G.profile, gp = this.gp;
+    switch (id) {
+      case 'stats': {
+        const h = Math.floor(p.playedMin / 60), m = Math.floor(p.playedMin % 60);
+        this.page('Профиль', this.rows([
+          ['Имя', p.name], ['ID', G.playerId], ['Сервер', G.serverName], ['Уровень', p.level], ['Опыт', `${p.exp}/${expNeed(p.level)}`],
+          ['Наличные', fmtMoney(p.cash)], ['Банк', fmtMoney(p.bank)], ['Здоровье', Math.round(p.health)], ['Сытость', Math.round(p.hunger)],
+          ['Права (B)', p.licenses.car ? 'есть' : 'нет'], ['Работа', G.job ? G.job.name : 'безработный'], ['В игре', `${h} ч ${m} мин`],
+        ]));
+        break;
+      }
+      case 'gps': {
+        const pois = G.world.pois.filter((x) => x.type !== 'atm');
+        const s = this.page('GPS', this.rows(pois.map((x, i) => [`${x.icon} ${x.name}`, Math.round(Math.hypot(x.x - G.player.x, x.z - G.player.z)) + ' м', 'p' + i])) + this.rows([['❌ Убрать метку', '', 'clear']]));
+        const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); } };
+        pois.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name, 'info'); this.close(); }));
+        this.bind(s, h);
+        break;
+      }
+      case 'map': this.close(); openBigMap(); break;
+      case 'bank': {
+        const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
+        this.bind(s, {
+          tr: () => { this.close(); gp.transferDialog(true); },
+          atm: () => {
+            const atms = G.world.pois.filter((x) => x.type === 'atm' || x.type === 'bank');
+            atms.sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z));
+            G.waypoint = { x: atms[0].x, z: atms[0].z }; notify('Метка: ' + atms[0].name, 'info'); this.close();
+          },
+        });
+        break;
+      }
+      case 'cars': {
+        const list = p.cars.map((c, i) => [CAR_MODELS[c.model].name, '📲 вызвать', 'c' + i]);
+        const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], ['🛵 Аренда скутера', '', 'rent']]));
+        const h = {
+          dealer: () => { const d = G.world.pois.find((x) => x.type === 'dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          rent: () => { const d = G.world.pois.find((x) => x.type === 'rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+        };
+        p.cars.forEach((c, i) => (h['c' + i] = () => { gp.spawnOwnedCar(i); this.close(); }));
+        this.bind(s, h);
+        break;
+      }
+      case 'job': {
+        const s = this.page('Работа', G.job
+          ? this.rows([['Должность', G.job.name], ['Заработано', fmtMoney(G.job.earned)], ['Выполнено', G.job.count], ['🚫 Уволиться', '', 'quit']])
+          : this.rows([['Вы безработный', ''], ['📍 Центр занятости (мэрия)', '', 'list']]));
+        this.bind(s, { quit: () => { gp.quitJob(); this.close(); }, list: () => { this.close(); gp.jobsList(); } });
+        break;
+      }
+      case 'house': {
+        const s = this.page('Дом', p.house != null ? this.rows([['Дом', '№' + p.house], ['📍 Метка домой', '', 'go']]) : this.rows([['У вас нет дома', ''], ['Дома продаются в жилых районах (зелёные маркеры)', '']]));
+        this.bind(s, { go: () => { gp.goHome(); this.close(); } });
+        break;
+      }
+      case 'inv': this.close(); gp.inventory(); break;
+      case 'help': {
+        this.page('Помощь', this.rows([
+          ['Начало', 'Возьмите пособие в мэрии, затем работа грузчиком'],
+          ['PayDay', 'каждые 5 минут: опыт +1'],
+          ['Права', 'Автошкола, $300'],
+          ['Транспорт', 'Автосалон или аренда у вокзала'],
+          ['Еда', 'Магазин 24/7'],
+          ['Команды', '/help в чате'],
+          ['RP', '/me /do /try — отыгрыш'],
+        ]));
+        break;
+      }
+      case 'settings': this.close(); this.hooks.settings(); break;
+      case 'exit': this.close(); this.hooks.exit(); break;
+    }
+  }
+}
