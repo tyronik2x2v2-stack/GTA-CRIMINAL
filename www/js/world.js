@@ -2,6 +2,15 @@
 import * as THREE from '../lib/three.module.min.js';
 import * as TX from './textures.js';
 import { mat, makeCar, CAR_COLORS } from './models.js';
+import { A, propParts } from './assets.js';
+import { mergeVertices } from '../lib/addons/utils/BufferGeometryUtils.js';
+
+function smoothIco(r, d) {
+  const g = new THREE.IcosahedronGeometry(r, d);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  return mergeVertices(g);
+}
 import { rand, randi, pick } from './state.js';
 
 export const N = 10;          // кварталов по стороне
@@ -61,7 +70,7 @@ function groundPlane(x, z, w, d, y, uRep, vRep, rotate = false) {
 }
 
 // Стены здания с UV по размерам (1 окно = 4м x 3.5м, текстура = 4x4 окна)
-function wallsGeo(x, z, w, d, h, y0 = 0, floorH = 3.5) {
+function wallsGeo(x, z, w, d, h, y0 = 0, floorH = 3.5, vOff = 0, uScale = 16, vScale = floorH * 4) {
   const parts = [];
   const faces = [
     [w, 0, d / 2, 0],
@@ -72,12 +81,49 @@ function wallsGeo(x, z, w, d, h, y0 = 0, floorH = 3.5) {
   for (const [len, ox, oz, ry] of faces) {
     const g = new THREE.PlaneGeometry(len, h);
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * len) / 16, (uv.getY(i) * h) / (floorH * 4));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * len) / uScale, (uv.getY(i) * h + vOff) / vScale);
     g.rotateY(ry);
     g.translate(x + ox, y0 + h / 2, z + oz);
     parts.push(g);
   }
   return parts;
+}
+
+// Полоса дороги шириной ROAD вдоль Z (или вдоль X при horiz). Текстура: 14 м поперёк, 28 м вдоль
+function roadGeo(cx, cz, len, horiz, vPer = 28, uRep = 1) {
+  const g = new THREE.PlaneGeometry(ROAD, len);
+  g.rotateX(-Math.PI / 2);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRep, (uv.getY(i) * len) / vPer);
+  if (horiz) g.rotateY(Math.PI / 2);
+  g.translate(cx, 0, cz);
+  return g;
+}
+
+function boxGeo(x, y, z, w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(w, d) / 8, uv.getY(i) * 0.1);
+  g.translate(x, y, z);
+  return g;
+}
+
+// Камень: икосаэдр с шумовым смещением вершин
+function rockGeo(r) {
+  const g = smoothIco(r, 3);
+  const pos = g.attributes.position;
+  const ph = Math.random() * 10;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n = 1 + 0.16 * Math.sin(v.x * 2.1 + ph) * Math.cos(v.z * 1.7 + ph) + 0.07 * Math.sin(v.y * 5 + v.x * 3);
+    v.multiplyScalar(n);
+    if (v.y < 0) v.y *= 0.4;
+    v.y *= 0.75;
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 function roofGeo(x, z, w, d, y) {
@@ -189,101 +235,143 @@ export class World {
     this.buildTrees();
     this.buildHills();
     this.flushBuckets();
+    this.buildProps();
     this.buildMinimap();
   }
 
   makeMaterials() {
-    const pal = [
-      ['#8f9aa6', '#2b3d52', '#5d6670', 1],
-      ['#c9b79c', '#34465a', '#7a6b58', 0],
-      ['#b8bcc2', '#1f3b5c', '#9aa3ad', 1],
-      ['#9e6d55', '#2f3f4f', '#6a4a3a', 0],
-      ['#d8d2c4', '#3a4b5e', '#8b857a', 0],
-      ['#5d6b7a', '#3d6e9e', '#3a4550', 1],
-    ];
-    pal.forEach((p, i) => {
-      const f = TX.facade(p[0], p[1], p[2], p[3]);
-      const m = new THREE.MeshLambertMaterial({ map: f.map, emissiveMap: f.emissive, emissive: '#ffffff', emissiveIntensity: 0 });
-      this.mats['f' + i] = m;
+    const T = A.tex;
+    const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, ...o });
+    const facade = (name, o = {}) => {
+      const m = std({ map: T[name], emissiveMap: T[name + '_e'], emissive: '#ffe2b0', emissiveIntensity: 0, roughness: 0.8, ...o });
       this.nightMats.push(m);
-    });
-    const houseCols = ['#e8dcc0', '#c8d8e0', '#e0c0b0', '#d0e0c0'];
-    houseCols.forEach((c, i) => {
-      const f = TX.facade(c, '#3a4b5e', '#ffffff', 0);
-      const m = new THREE.MeshLambertMaterial({ map: f.map, emissiveMap: f.emissive, emissive: '#ffffff', emissiveIntensity: 0 });
-      this.mats['h' + i] = m;
-      this.nightMats.push(m);
-    });
-    const b = TX.brick();
-    this.mats.brick = new THREE.MeshLambertMaterial({ map: b });
-    this.mats.roof = new THREE.MeshLambertMaterial({ map: TX.roof() });
-    this.mats.houseRoof = new THREE.MeshLambertMaterial({ color: '#7a3b2e', flatShading: true });
-    this.mats.road = new THREE.MeshLambertMaterial({ map: TX.asphalt(true) });
-    this.mats.inter = new THREE.MeshLambertMaterial({ map: TX.asphalt(false) });
-    this.mats.cross = new THREE.MeshLambertMaterial({ map: TX.crosswalk() });
-    this.mats.side = new THREE.MeshLambertMaterial({ map: TX.sidewalk() });
-    this.mats.grass = new THREE.MeshLambertMaterial({ map: TX.grass() });
-    this.mats.dirt = new THREE.MeshLambertMaterial({ map: TX.dirt() });
-    this.mats.concrete = new THREE.MeshLambertMaterial({ color: '#b5b1a8' });
-    this.mats.plaza = new THREE.MeshLambertMaterial({ map: TX.sidewalk(), color: '#d8d0c0' });
-    this.mats.metal = new THREE.MeshLambertMaterial({ color: '#8a9096' });
-    this.mats.hangar = new THREE.MeshLambertMaterial({ color: '#7d8a94' });
+      return m;
+    };
+    this.mats.f0 = facade('facade0', { roughness: 0.3, metalness: 0.35 });
+    this.mats.f1 = facade('facade1');
+    this.mats.f2 = facade('facade2');
+    this.mats.f3 = facade('facade3', { roughness: 0.4, metalness: 0.25 });
+    this.mats.f4 = facade('facade4');
+    this.mats.f5 = facade('facade5', { roughness: 0.6 });
+    this.mats.h0 = facade('house0');
+    this.mats.h1 = facade('house1');
+    this.mats.h2 = facade('house2');
+    this.mats.h3 = facade('house0', { color: '#e8d8c8' });
+    this.mats.store = facade('store', { roughness: 0.45 });
+    this.mats.brick = facade('facade1', { color: '#d8c8c0' });
+    this.mats.roof = std({ map: T.roof, roughness: 0.95 });
+    this.mats.cornice = std({ map: T.concrete, color: '#e2ddd2', roughness: 0.85 });
+    this.mats.houseRoof = std({ map: T.roof, color: '#b0584a', roughness: 0.8, flatShading: true });
+    this.mats.road = std({ map: T.asphalt, normalMap: T.asphalt_n, roughness: 0.92 });
+    this.mats.inter = std({ map: T.asphalt_plain, normalMap: T.asphalt_n, roughness: 0.92 });
+    this.mats.cross = std({ map: T.crosswalk, normalMap: T.asphalt_n, roughness: 0.9 });
+    this.mats.side = std({ map: T.sidewalk, normalMap: T.sidewalk_n, roughness: 0.88 });
+    this.mats.grass = std({ map: T.grass, roughness: 1 });
+    this.mats.dirt = std({ map: T.dirt, roughness: 1 });
+    this.mats.concrete = std({ map: T.concrete, roughness: 0.9 });
+    this.mats.plaza = std({ map: T.sidewalk, normalMap: T.sidewalk_n, color: '#efe6d6', roughness: 0.8 });
+    this.mats.metal = std({ color: '#9aa2a8', roughness: 0.45, metalness: 0.7 });
+    this.mats.hangar = std({ color: '#7d8a94', roughness: 0.6, metalness: 0.4 });
+    this.propInst = {};
+    this.pointLights = [];
+  }
+
+  // Отложенная расстановка пропа из props.glb (InstancedMesh)
+  prop(name, x, y, z, ry = 0, s = 1, collide = 0) {
+    (this.propInst[name] || (this.propInst[name] = [])).push([x, y, z, ry, s]);
+    if (collide) this.addCollider(x - collide, z - collide, x + collide, z + collide, 'prop');
   }
 
   buildGround() {
-    const g = new THREE.PlaneGeometry(4000, 4000);
+    const g = new THREE.PlaneGeometry(4000, 4000, 64, 64);
     g.rotateX(-Math.PI / 2);
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 400, uv.getY(i) * 400);
     const m = new THREE.Mesh(g, this.mats.grass);
-    m.position.y = -0.02;
+    m.position.y = -0.12;
     m.receiveShadow = true;
     this.scene.add(m);
   }
 
   buildRoads() {
     const r = ROAD;
+    const cw = 4; // пешеходный переход
     for (let i = 0; i <= N; i++) {
       for (let j = 0; j < N; j++) {
         const a = roadLine(j) + r / 2, b = roadLine(j + 1) - r / 2;
-        const len = b - a, mid = (a + b) / 2;
-        const cw = 4; // пешеходный переход
-        // вдоль Z (вертикальные дороги x = const)
-        this.bucket('road', groundPlane(roadLine(i), mid, r, len - cw * 2, 0, 1, (len - cw * 2) / 12));
-        this.bucket('cross', groundPlane(roadLine(i), a + cw / 2, r, cw, 0, r / 12, 1, true));
-        this.bucket('cross', groundPlane(roadLine(i), b - cw / 2, r, cw, 0, r / 12, 1, true));
-        // вдоль X
-        const h = groundPlane(mid, roadLine(i), len - cw * 2, r, 0, (len - cw * 2) / 12, 1, true);
-        // повернём UV: текстура разметки идёт вдоль V, для горизонтальных дорог меняем местами
-        const uv = h.attributes.uv;
-        for (let k = 0; k < uv.count; k++) { const u = uv.getX(k), v = uv.getY(k); uv.setXY(k, v, u); }
-        this.bucket('road', h);
-        const c1 = groundPlane(a + cw / 2, roadLine(i), cw, r, 0, 1, r / 12);
-        const c2 = groundPlane(b - cw / 2, roadLine(i), cw, r, 0, 1, r / 12);
-        this.bucket('cross', [c1, c2]);
+        const len = b - a - cw * 2, mid = (a + b) / 2;
+        // вдоль Z (x = const) и вдоль X (z = const)
+        this.bucket('road', roadGeo(roadLine(i), mid, len, false));
+        this.bucket('road', roadGeo(mid, roadLine(i), len, true));
+        for (const c of [a + cw / 2, b - cw / 2]) {
+          this.bucket('cross', roadGeo(roadLine(i), c, cw, false, 4, 2));
+          this.bucket('cross', roadGeo(c, roadLine(i), cw, true, 4, 2));
+        }
       }
       for (let j = 0; j <= N; j++) {
         this.bucket('inter', groundPlane(roadLine(i), roadLine(j), r, r, 0, 1, 1));
       }
     }
+    // кольцевая дорога вокруг города продолжается в лес
   }
 
   // Бордюр/тротуар квартала + внутренняя площадка
   lotBase(cx, cz, inner = 'grass') {
     const g = new THREE.BoxGeometry(LOT, SIDEWALK_H, LOT);
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * LOT / 3, uv.getY(i) * LOT / 3);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * LOT / 4, uv.getY(i) * LOT / 4);
     g.translate(cx, SIDEWALK_H / 2, cz);
     this.bucket('side', g);
-    if (inner) this.bucket(inner, groundPlane(cx, cz, LOT - 6, LOT - 6, SIDEWALK_H + 0.01, (LOT - 6) / 6, (LOT - 6) / 6));
+    const rep = inner === 'grass' || inner === 'dirt' ? 8 : inner === 'concrete' ? 8 : 4;
+    if (inner) this.bucket(inner, groundPlane(cx, cz, LOT - 6, LOT - 6, SIDEWALK_H + 0.01, (LOT - 6) / rep, (LOT - 6) / rep));
+    this.streetProps(cx, cz);
   }
 
-  building(x, z, w, d, h, matName, y0 = SIDEWALK_H, collide = true) {
-    this.bucket(matName, wallsGeo(x, z, w, d, h, y0));
-    this.bucket('roof', roofGeo(x, z, w, d, y0 + h));
-    // парапет
-    if (h > 8) this.bucket('roof', wallsGeo(x, z, w + 0.4, d + 0.4, 0.8, y0 + h));
+  building(x, z, w, d, h, matName, y0 = SIDEWALK_H, collide = true, opts = {}) {
+    const isHouse = matName[0] === 'h';
+    const store = opts.store ?? (!isHouse && matName !== 'brick' && h > 9 && Math.random() < 0.7);
+    if (store) {
+      const sh = 4.5;
+      this.bucket('store', wallsGeo(x, z, w, d, sh, y0, 3.5, 0, 16, sh));
+      this.bucket(matName, wallsGeo(x, z, w, d, h - sh, y0 + sh, 3.5, sh));
+      // карниз над витринами
+      this.bucket('cornice', boxGeo(x, y0 + sh, z, w + 0.5, 0.35, d + 0.5));
+    } else {
+      this.bucket(matName, wallsGeo(x, z, w, d, h, y0));
+    }
+    if (!isHouse) {
+      // верхний карниз/парапет
+      this.bucket('cornice', boxGeo(x, y0 + h + 0.2, z, w + 0.5, 0.5, d + 0.5));
+      this.bucket('roof', roofGeo(x, z, w - 0.2, d - 0.2, y0 + h + 0.46));
+      if (h > 12) {
+        // техника на крыше
+        const ry = Math.random() < 0.5 ? 0 : Math.PI / 2;
+        const n = randi(1, 3);
+        for (let i = 0; i < n; i++) this.prop('acunit', x + rand(-w / 3, w / 3), y0 + h + 0.45, z + rand(-d / 3, d / 3), ry);
+        if (Math.random() < 0.45) this.prop('watertank', x + rand(-w / 4, w / 4), y0 + h + 0.45, z + rand(-d / 4, d / 4), 0, 1);
+      }
+    } else {
+      this.bucket('roof', roofGeo(x, z, w, d, y0 + h));
+    }
     if (collide) this.addCollider(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
+  }
+
+  // Уличные объекты вдоль тротуара квартала: фонари, урны, гидранты, скамейки
+  streetProps(cx, cz) {
+    const o = LOT / 2 - 0.75;
+    const edges = [[0, o, Math.PI], [0, -o, 0], [o, 0, -Math.PI / 2], [-o, 0, Math.PI / 2]];
+    for (const [ex, ez, ry] of edges) {
+      for (const t of [-20, 20]) {
+        const x = cx + (ex ? ex : t), z = cz + (ez ? ez : t);
+        this.prop('streetlight', x, SIDEWALK_H, z, ry, 1, 0.2);
+        this.lamps.push([x, z, ry]);
+      }
+      const t2 = rand(-12, 12);
+      const k = Math.random();
+      const x = cx + (ex ? ex : t2), z = cz + (ez ? ez : t2);
+      if (k < 0.35) this.prop('trashbin', x, SIDEWALK_H, z, ry, 1, 0.3);
+      else if (k < 0.55) this.prop('hydrant', x, SIDEWALK_H, z, ry, 1, 0.2);
+    }
   }
 
   sign(text, x, y, z, ry = 0, w = 12, h = 3, bg = '#0d4fa8') {
@@ -331,8 +419,10 @@ export class World {
           const hx = cx + sx * 14, hz = cz + sz * 13;
           const id = this.houses.length;
           const price = 25000 + randi(0, 10) * 2500 + (bx >= 7 ? 20000 : 0);
-          const w = 13, dd = 11, h = randi(0, 2) ? 7 : 4;
+          const w = 13, dd = 11, h = randi(0, 2) ? 7 : 3.5;
           this.building(hx, hz, w, dd, h, 'h' + randi(0, 3));
+          this.prop(pick(['tree1', 'tree2', 'tree3']), hx + sx * 9, SIDEWALK_H, hz - sz * 2, rand(0, 6), rand(0.8, 1.1), 0.4);
+          if (Math.random() < 0.5) this.prop('planter', hx - 4, SIDEWALK_H, hz + sz * (dd / 2 + 1.2), 0, 1);
           const roof = new THREE.ConeGeometry(Math.hypot(w, dd) / 2 + 0.5, 3.5, 4);
           roof.rotateY(Math.PI / 4);
           roof.scale(w / Math.hypot(w, dd) * 1.42, 1, dd / Math.hypot(w, dd) * 1.42);
@@ -363,6 +453,8 @@ export class World {
         this.addCollider(cx - 22, cz - 23, cx + 22, cz + 7, 'bld');
         this.sign('МЭРИЯ', cx, SIDEWALK_H + 16, cz + 3.1, 0, 16, 2.5, '#8a6d1a');
         this.flag(cx, cz + 20);
+        for (const px of [-14, -7, 7, 14]) this.prop('planter', cx + px, SIDEWALK_H, cz + 18, 0, 1, 0.7);
+        for (const px of [-20, 20]) this.prop('palm', cx + px, SIDEWALK_H, cz + 22, rand(0, 6), 1, 0.4);
         this.poi('cityhall', 'Мэрия', cx, cz + 10, '#ffd24d', 'М');
         break;
       }
@@ -372,6 +464,7 @@ export class World {
         this.sign('БАНК', cx, SIDEWALK_H + 18, cz + 8.1, 0, 12, 3, '#1a7a3a');
         this.poi('bank', 'Банк', cx, cz + 11, '#3ddc84', '$');
         this.atm(cx + 22, front - 1);
+        for (const px of [-12, 12]) this.prop('planter', cx + px, SIDEWALK_H, cz + 14, 0, 1, 0.7);
         break;
       }
       case 'shop': {
@@ -386,7 +479,7 @@ export class World {
         this.lotBase(cx, cz, 'concrete');
         this.building(cx - 14, cz - 16, 22, 14, 5, 'f1');
         this.sign('АЗС', cx - 14, SIDEWALK_H + 4, cz - 8.9, 0, 6, 2, '#e67e22');
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(26, 0.8, 16), new THREE.MeshLambertMaterial({ color: '#e8e8e8', emissive: '#fff8e0', emissiveIntensity: 0 }));
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(26, 0.8, 16), new THREE.MeshStandardMaterial({ color: '#e8e8e8', emissive: '#fff8e0', emissiveIntensity: 0 }));
         canopy.position.set(cx + 6, SIDEWALK_H + 6, cz + 10);
         this.props.add(canopy);
         this.nightMats.push(canopy.material);
@@ -394,10 +487,10 @@ export class World {
         stripe.position.set(cx + 6, SIDEWALK_H + 6.4, cz + 10); this.props.add(stripe);
         for (const px of [-1, 1]) for (const pz of [-1, 1]) this.column(cx + 6 + px * 11, cz + 10 + pz * 6, 6, 0.6, '#ddd');
         for (const px of [-5, 5]) {
-          const pump = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.8), mat('#c0392b'));
-          pump.position.set(cx + 6 + px, SIDEWALK_H + 0.9, cz + 10); this.props.add(pump);
+          this.prop('fuelpump', cx + 6 + px, SIDEWALK_H, cz + 10, 0, 1);
           this.addCollider(cx + 6 + px - 0.6, cz + 9.6, cx + 6 + px + 0.6, cz + 10.4, 'prop');
         }
+        for (let i = 0; i < 3; i++) this.prop('barrier', cx - 2 + i * 8, SIDEWALK_H, cz + 22, 0, 1);
         this.poi('gas', 'Заправка', cx + 6, cz + 14, '#ffa94d', '⛽');
         break;
       }
@@ -421,10 +514,7 @@ export class World {
         this.building(cx - 8, cz - 10, 34, 22, 10, 'f4');
         this.sign('АВТОШКОЛА', cx - 8, SIDEWALK_H + 8, cz + 1.1, 0, 14, 2.4, '#2c7be5');
         // площадка с конусами
-        for (let i = 0; i < 6; i++) {
-          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 8), mat('#ff7f00'));
-          cone.position.set(cx + 18, SIDEWALK_H + 0.4, cz - 20 + i * 6); this.props.add(cone);
-        }
+        for (let i = 0; i < 8; i++) this.prop('cone', cx + 18 + (i % 2) * 3, SIDEWALK_H, cz - 22 + i * 5, rand(0, 6));
         this.poi('school', 'Автошкола', cx - 8, cz + 6, '#74c0fc', 'A');
         break;
       }
@@ -444,7 +534,7 @@ export class World {
         for (let i = 0; i < 18; i++) this.trees.push([cx + rand(-26, 26), cz + rand(-26, 26)]);
         const f = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.5, 0.8, 20), mat('#9a9a9a'));
         f.position.set(cx, SIDEWALK_H + 0.4, cz); this.props.add(f);
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 0.1, 20), new THREE.MeshLambertMaterial({ color: '#3a8fd0', emissive: '#103050' }));
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 0.1, 20), new THREE.MeshStandardMaterial({ color: '#3a8fd0', emissive: '#103050' }));
         w.position.set(cx, SIDEWALK_H + 0.75, cz); this.props.add(w);
         const s = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 3, 8), mat('#bbb'));
         s.position.set(cx, SIDEWALK_H + 1.5, cz); this.props.add(s);
@@ -471,6 +561,8 @@ export class World {
         for (let i = -3; i <= 3; i++) this.column(cx + i * 8, cz - 2, 7, 0.5, '#eee');
         this.bucket('roof', roofGeo(cx, cz - 2.5, 56, 6, SIDEWALK_H + 7));
         this.bench(cx - 10, cz + 8, Math.PI); this.bench(cx + 10, cz + 8, Math.PI);
+        this.prop('busstop', cx - 16, SIDEWALK_H, cz + LOT / 2 - 2.2, Math.PI, 1);
+        this.addCollider(cx - 18, cz + LOT / 2 - 3, cx - 14, cz + LOT / 2 - 1.4, 'prop');
         for (let i = 0; i < 4; i++) this.trees.push([cx - 25 + i * 16.6, cz + 24]);
         this.poi('station', 'Вокзал (спавн)', cx, cz + 4, '#fff', 'S');
         this.spawn = { x: cx, z: cz + 12 };
@@ -495,13 +587,14 @@ export class World {
         this.lotBase(cx, cz, 'dirt');
         this.building(cx - 22, cz - 22, 14, 12, 5, 'brick');
         this.sign('ШАХТА', cx - 22, SIDEWALK_H + 4, cz - 15.9, 0, 8, 2, '#6b4f2a');
-        const rockMat = new THREE.MeshLambertMaterial({ color: '#7a7067', flatShading: true });
-        const oreMat = new THREE.MeshLambertMaterial({ color: '#c9a24a', emissive: '#3a2a00', flatShading: true });
+        const rockMat = new THREE.MeshStandardMaterial({ color: '#5a544e', roughness: 0.95 });
+        const oreMat = new THREE.MeshStandardMaterial({ color: '#a8853a', roughness: 0.45, metalness: 0.6, emissive: '#1a1000' });
         for (let i = 0; i < 7; i++) {
           const a = (i / 7) * Math.PI * 2;
           const x = cx + 6 + Math.cos(a) * 16, z = cz + Math.sin(a) * 16;
-          const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(1.8, 2.6), 0), i % 2 ? oreMat : rockMat);
-          r.position.set(x, SIDEWALK_H + 1, z); r.rotation.set(rand(0, 3), rand(0, 3), 0);
+          const r = new THREE.Mesh(rockGeo(rand(1.8, 2.6)), i % 2 ? oreMat : rockMat);
+          r.castShadow = r.receiveShadow = true;
+          r.position.set(x, SIDEWALK_H + 0.6, z); r.rotation.set(0, rand(0, 6), 0);
           this.props.add(r);
           this.addCollider(x - 1.5, z - 1.5, x + 1.5, z + 1.5, 'prop');
           this.minerRocks.push({ x: x + Math.cos(a) * -3.2, z: z + Math.sin(a) * -3.2, mesh: r });
@@ -510,6 +603,8 @@ export class World {
         cart.position.set(cx - 18, SIDEWALK_H + 0.9, cz + 16); this.props.add(cart);
         this.addCollider(cx - 19.3, cz + 14.2, cx - 16.7, cz + 17.8, 'prop');
         this.mineDrop = { x: cx - 18, z: cz + 20 };
+        for (let i = 0; i < 4; i++) this.prop('barrier', cx + 10 + i * 4, SIDEWALK_H, cz - 26, 0, 1);
+        for (let i = 0; i < 5; i++) this.prop('cone', cx - 4 + i * 2.5, SIDEWALK_H, cz + 24, rand(0, 6));
         this.poi('miner', 'Работа: Шахтёр', cx - 22, cz - 12, '#adb5bd', '⛏');
         break;
       }
@@ -547,18 +642,9 @@ export class World {
   }
 
   bench(x, z, ry) {
-    const g = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.6), mat('#8b5a2b'));
-    seat.position.y = 0.5; g.add(seat);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.1), mat('#8b5a2b'));
-    back.position.set(0, 0.8, -0.3); g.add(back);
-    for (const sx of [-0.9, 0.9]) {
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.5), mat('#333'));
-      l.position.set(sx, 0.25, 0); g.add(l);
-    }
-    g.position.set(x, SIDEWALK_H, z);
-    g.rotation.y = ry;
-    this.props.add(g);
+    // модель скамейки смотрит в -Z (спинка в +Z)
+    this.prop('bench', x, SIDEWALK_H, z, ry + Math.PI, 1);
+    this.addCollider(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 'prop');
   }
 
   flag(x, z) {
@@ -572,20 +658,17 @@ export class World {
   }
 
   atm(x, z) {
-    const a = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshLambertMaterial({ color: '#1a7a3a', emissive: '#0a3a1a' }));
+    const a = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshStandardMaterial({ color: '#1a7a3a', emissive: '#0a3a1a' }));
     a.position.set(x, SIDEWALK_H + 1, z); this.props.add(a);
     this.addCollider(x - 0.5, z - 0.4, x + 0.5, z + 0.4, 'prop');
     this.poi('atm', 'Банкомат', x, z + 1.4, '#3ddc84', '$');
   }
 
   crates(x, z, n) {
-    const m = mat('#a0743c');
     for (let i = 0; i < n; i++) {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 1.6), m);
-      c.position.set(x + (i % 3) * 1.7 - 1.7, SIDEWALK_H + 0.8 + Math.floor(i / 6) * 1.6, z + (Math.floor(i / 3) % 2) * 1.7);
-      this.props.add(c);
+      this.prop('crate', x + (i % 3) * 1.25 - 1.25, SIDEWALK_H + Math.floor(i / 6) * 1.2, z + (Math.floor(i / 3) % 2) * 1.25, rand(-0.15, 0.15));
     }
-    this.addCollider(x - 2.6, z - 0.9, x + 2.6, z + 2.6, 'prop');
+    this.addCollider(x - 2.2, z - 0.8, x + 2.2, z + 2.2, 'prop');
   }
 
   hangar(x, z, w, d, h) {
@@ -600,67 +683,141 @@ export class World {
     door.position.set(x, SIDEWALK_H + h * 0.275, z + d / 2 + 0.05); this.props.add(door);
   }
 
+  // Светофоры на перекрёстках внутри города
   buildLamps() {
-    const pts = [];
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const cx = blockCenter(i), cz = blockCenter(j);
-      const o = LOT / 2 - 1;
-      pts.push([cx - o, cz - o], [cx + o, cz - o], [cx - o, cz + o], [cx + o, cz + o]);
+    const c = ROAD / 2 + 0.9;
+    this.tlights = [[], []];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const X = roadLine(i), Z = roadLine(j);
+      // базовая конфигурация: поток +X, столб в углу (-c,+c), консоль в -Z
+      for (let k = 0; k < 4; k++) {
+        const th = (k * Math.PI) / 2;
+        const ox = -c * Math.cos(th) + c * Math.sin(th), oz = c * Math.cos(th) + c * Math.sin(th);
+        const x = X + ox, z = Z + oz;
+        if (Math.abs(x) > HALF || Math.abs(z) > HALF) continue;
+        this.tlights[k % 2].push([x, SIDEWALK_H, z, th, 1]);
+        this.addCollider(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'prop');
+      }
     }
-    const poleG = new THREE.CylinderGeometry(0.12, 0.15, 7, 6); poleG.translate(0, 3.5 + SIDEWALK_H, 0);
-    const headG = new THREE.BoxGeometry(0.6, 0.25, 0.6); headG.translate(0, 7.1 + SIDEWALK_H, 0);
-    const poles = new THREE.InstancedMesh(poleG, mat('#3a3f44'), pts.length);
-    this.lampMat = new THREE.MeshLambertMaterial({ color: '#fff6d0', emissive: '#ffd98a', emissiveIntensity: 0 });
-    const heads = new THREE.InstancedMesh(headG, this.lampMat, pts.length);
-    const m = new THREE.Matrix4();
-    pts.forEach(([x, z], i) => {
-      m.makeTranslation(x, 0, z);
-      poles.setMatrixAt(i, m); heads.setMatrixAt(i, m);
-      this.addCollider(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'prop');
-    });
-    this.scene.add(poles, heads);
-    this.lamps = pts;
   }
 
   buildTrees() {
     // деревья по краям тротуаров в жилых/средних районах
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const d = this.district(i, j);
+      const cx = blockCenter(i), cz = blockCenter(j);
       if (d === 'residential' || d === 'midrise') {
-        const cx = blockCenter(i), cz = blockCenter(j);
-        for (let k = -1; k <= 1; k++) this.trees.push([cx + k * 18, cz + LOT / 2 - 1.5]);
+        for (let k = -1; k <= 1; k++) this.trees.push([cx + k * 12 - 4, cz + LOT / 2 - 1.5]);
+      } else if (d === 'downtown') {
+        for (const k of [-1, 1]) this.prop('palm', cx + k * 10, SIDEWALK_H, cz + LOT / 2 - 1.5, rand(0, 6), rand(0.9, 1.1), 0.3);
       }
     }
-    // лес за городом
-    for (let i = 0; i < 260; i++) {
-      const a = Math.random() * Math.PI * 2, r = HALF + rand(25, 200);
-      this.trees.push([Math.cos(a) * r, Math.sin(a) * r]);
+    for (const [x, z] of this.trees) this.prop(pick(['tree1', 'tree2', 'tree3']), x, this.groundY(x, z), z, rand(0, 6), rand(0.8, 1.25), 0.35);
+    // лес за городом (без коллизий)
+    const forest = this.trees.length;
+    for (let i = 0; i < 420; i++) {
+      const a = Math.random() * Math.PI * 2, r = HALF + rand(25, 260);
+      this.prop(pick(['tree1', 'tree2', 'tree3', 'tree1']), Math.cos(a) * r, 0, Math.sin(a) * r, rand(0, 6), rand(0.9, 1.6));
     }
-    const count = this.trees.length;
-    const trunkG = new THREE.CylinderGeometry(0.25, 0.35, 3, 6); trunkG.translate(0, 1.5, 0);
-    const leafG = new THREE.IcosahedronGeometry(2.2, 0); leafG.translate(0, 4.5, 0);
-    const trunks = new THREE.InstancedMesh(trunkG, mat('#5b4026'), count);
-    const leaves = new THREE.InstancedMesh(leafG, new THREE.MeshLambertMaterial({ color: '#3f7f34', flatShading: true }), count);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    this.trees.forEach(([x, z], i) => {
-      const sc = rand(0.8, 1.4);
-      const y = this.groundY(x, z);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand(0, 6));
-      m.compose(p.set(x, y, z), q, s.set(sc, sc, sc));
-      trunks.setMatrixAt(i, m); leaves.setMatrixAt(i, m);
-      if (Math.abs(x) < HALF + 10 && Math.abs(z) < HALF + 10) this.addCollider(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 'prop');
+    this.forestCount = forest;
+  }
+
+  // Создание InstancedMesh для всех пропов
+  buildProps() {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    const shadowProps = /tree|palm|streetlight|trafficlight|busstop|fuelpump|watertank/;
+    const make = (name, list, matOverride) => {
+      const parts = propParts(name);
+      for (const part of parts) {
+        const material = matOverride?.(part.material) || part.material;
+        const im = new THREE.InstancedMesh(part.geometry, material, list.length);
+        list.forEach(([x, y, z, ry, s], i) => {
+          m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, ry), sv.set(s, s, s)).multiply(part.matrix);
+          im.setMatrixAt(i, m);
+        });
+        im.computeBoundingSphere();
+        im.castShadow = shadowProps.test(name) && this.quality !== 'low';
+        im.receiveShadow = true;
+        this.scene.add(im);
+        if (/LampGlow/.test(material.name)) this.lampMats.add(material);
+      }
+    };
+    this.lampMats = new Set();
+    for (const [name, list] of Object.entries(this.propInst)) make(name, list);
+    // светофоры: две группы с противоположными фазами
+    this.tlMats = [{}, {}];
+    this.tlights.forEach((list, gi) => make('trafficlight', list, (mt) => {
+      const n = mt.name;
+      if (!/^TL_/.test(n)) return null;
+      if (!this.tlMats[gi][n]) { this.tlMats[gi][n] = mt.clone(); this.tlMats[gi][n].emissive.set(n === 'TL_Red' ? '#ff2010' : n === 'TL_Yellow' ? '#ffb000' : '#20ff60'); }
+      return this.tlMats[gi][n];
+    }));
+    this.propInst = {};
+    // точечные источники света от ближайших фонарей (ночью)
+    const nl = this.quality === 'high' ? 6 : this.quality === 'medium' ? 3 : 0;
+    for (let i = 0; i < nl; i++) {
+      const l = new THREE.PointLight('#ffcf8a', 0, 22, 1.6);
+      this.scene.add(l);
+      this.pointLights.push(l);
+    }
+  }
+
+  // Вызывается каждый кадр: фазы светофоров и свет фонарей рядом с игроком
+  update(dt, px, pz) {
+    this.tlT = (this.tlT || 0) + dt;
+    const cyc = this.tlT % 24;
+    // фаза A: зелёный 0-10, жёлтый 10-12, красный 12-24; B наоборот
+    const st = (t) => (t < 10 ? 'TL_Green' : t < 12 ? 'TL_Yellow' : 'TL_Red');
+    const phase = [st(cyc), st((cyc + 12) % 24)];
+    this.tlMats.forEach((mats, gi) => {
+      for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
     });
-    leaves.castShadow = true;
-    this.scene.add(trunks, leaves);
+    if (!this.pointLights.length) return;
+    if (this.night < 0.3) { for (const l of this.pointLights) l.intensity = 0; return; }
+    this.plT = (this.plT || 0) - dt;
+    if (this.plT > 0) return;
+    this.plT = 0.5;
+    const near = this.lamps
+      .map((l) => [l, (l[0] - px) ** 2 + (l[1] - pz) ** 2])
+      .sort((a, b) => a[1] - b[1]);
+    this.pointLights.forEach((pl, i) => {
+      const [x, z, ry] = near[i][0];
+      // голова фонаря вынесена на 1.75 м над дорогой
+      pl.position.set(x - Math.sin(ry) * 1.75, 6.8, z - Math.cos(ry) * 1.75);
+      pl.intensity = 60 * this.night;
+    });
   }
 
   buildHills() {
-    const m = new THREE.MeshLambertMaterial({ color: '#58744a', flatShading: true });
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2;
-      const r = HALF + rand(320, 480);
-      const h = new THREE.Mesh(new THREE.ConeGeometry(rand(100, 180), rand(60, 140), 7), m);
-      h.position.set(Math.cos(a) * r, 20, Math.sin(a) * r);
+    // холмы вокруг города: сглаженные «бугры» с цветом по высоте
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    const parts = [];
+    const low = new THREE.Color('#58763f'), high = new THREE.Color('#7d8a6a'), rock = new THREE.Color('#8a857a');
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2 + rand(-0.05, 0.05);
+      const r = HALF + rand(330, 520);
+      const R = rand(120, 200), H = rand(50, 130);
+      const g = smoothIco(1, 4);
+      const pos = g.attributes.position;
+      const col = new Float32Array(pos.count * 3);
+      const ph = rand(0, 10);
+      for (let k = 0; k < pos.count; k++) {
+        let x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+        const n = 1 + 0.18 * Math.sin(x * 3 + ph) * Math.cos(z * 3 + ph) + 0.08 * Math.sin(x * 9 + z * 7);
+        y = Math.max(y, -0.05);
+        pos.setXYZ(k, x * R * n, y * H * n, z * R * n);
+        const t = Math.min(1, Math.max(0, y));
+        const c = low.clone().lerp(high, t).lerp(rock, Math.max(0, t - 0.6) * 1.5);
+        c.toArray(col, k * 3);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      g.translate(Math.cos(a) * r, -2, Math.sin(a) * r);
+      parts.push(g.toNonIndexed ? g : g);
+    }
+    for (const g of parts) {
+      const h = new THREE.Mesh(g, m);
+      h.receiveShadow = false;
       this.scene.add(h);
     }
   }
@@ -676,8 +833,9 @@ export class World {
   }
 
   setNight(k) {
-    for (const m of this.nightMats) m.emissiveIntensity = k * 0.9;
-    if (this.lampMat) this.lampMat.emissiveIntensity = k * 1.5;
+    this.night = k;
+    for (const m of this.nightMats) m.emissiveIntensity = k * 1.4;
+    for (const m of this.lampMats || []) m.emissiveIntensity = 0.2 + k * 8;
   }
 
   // Предрендер миникарты

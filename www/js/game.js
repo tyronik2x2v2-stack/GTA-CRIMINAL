@@ -12,6 +12,8 @@ import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
 import { sfx, engineSound, setVolume } from './audio.js';
 import { makeHuman } from './models.js';
+import { A } from './assets.js';
+import { Sky } from '../lib/addons/objects/Sky.js';
 
 const COUNTS = {
   low: { traffic: 8, peds: 10, bots: 8 },
@@ -19,7 +21,7 @@ const COUNTS = {
   high: { traffic: 20, peds: 28, bots: 16 },
 };
 
-let sun, hemi, stars;
+let sun, hemi, stars, sky, envDay, envNight, curEnv = null;
 
 export async function startGame({ profile, server, settings, saveProfile, openSettings, onLoad }) {
   G.profile = profile;
@@ -36,27 +38,47 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   G.renderer = renderer;
   const scene = new THREE.Scene();
   G.scene = scene;
-  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1200);
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.25, 4500);
   G.camera = camera;
 
-  hemi = new THREE.HemisphereLight('#cfe6ff', '#4a5a3a', 1.1);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // окружение из HDR-панорам (отражения на машинах, мягкий свет)
+  const pm = new THREE.PMREMGenerator(renderer);
+  if (A.hdr.day) envDay = pm.fromEquirectangular(A.hdr.day).texture;
+  if (A.hdr.night) envNight = pm.fromEquirectangular(A.hdr.night).texture;
+  pm.dispose();
+  scene.environment = envDay || null;
+
+  hemi = new THREE.HemisphereLight('#dbe9ff', '#5a5548', 0.6);
   scene.add(hemi);
-  sun = new THREE.DirectionalLight('#fff4e0', 1.6);
-  sun.shadow.mapSize.set(1024, 1024);
+  sun = new THREE.DirectionalLight('#fff1dc', 2.6);
+  const shadowRes = settings.graphics === 'high' ? 2048 : 1024;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -60; sc.right = sc.top = 60; sc.near = 1; sc.far = 300;
-  sun.shadow.bias = -0.0008;
+  sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
-  scene.fog = new THREE.Fog('#a9c8e8', 50, settings.drawDistance);
+  scene.fog = new THREE.Fog('#b9cde0', 60, settings.drawDistance);
+  // небо (физическая модель рассеяния)
+  sky = new Sky();
+  sky.scale.setScalar(4000);
+  sky.material.uniforms.turbidity.value = 4;
+  sky.material.uniforms.rayleigh.value = 1.2;
+  sky.material.uniforms.mieCoefficient.value = 0.004;
+  sky.material.uniforms.mieDirectionalG.value = 0.8;
+  scene.add(sky);
   // звёзды
   const sg = new THREE.BufferGeometry();
-  const sp = new Float32Array(900 * 3);
-  for (let i = 0; i < 900; i++) {
+  const sp = new Float32Array(1500 * 3);
+  for (let i = 0; i < 1500; i++) {
     const a = Math.random() * Math.PI * 2, b = Math.random() * 0.45 * Math.PI + 0.05;
-    sp[i * 3] = Math.cos(a) * Math.cos(b) * 900; sp[i * 3 + 1] = Math.sin(b) * 900; sp[i * 3 + 2] = Math.sin(a) * Math.cos(b) * 900;
+    sp[i * 3] = Math.cos(a) * Math.cos(b) * 1500; sp[i * 3 + 1] = Math.sin(b) * 1500; sp[i * 3 + 2] = Math.sin(a) * Math.cos(b) * 1500;
   }
   sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#fff', size: 2, sizeAttenuation: false, fog: false, transparent: true }));
+  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#fff', size: 1.6, sizeAttenuation: false, fog: false, transparent: true }));
   scene.add(stars);
 
   await tick();
@@ -102,6 +124,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     G.scene.remove(pl.group);
     pl.carryMesh = null;
     pl.h = makeHuman(profile.skin);
+    if (pl.tag) pl.h.group.add(pl.tag);
     pl.group = pl.h.group;
     G.scene.add(pl.group);
     pl.setCarry(pl.carry);
@@ -152,7 +175,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     renderer.shadowMap.enabled = !!s.shadows;
     sun.castShadow = !!s.shadows;
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
-    camera.far = s.drawDistance + 400;
+    camera.far = Math.max(4500, s.drawDistance + 400);
     camera.updateProjectionMatrix();
     scene.fog.far = s.drawDistance;
     scene.fog.near = s.drawDistance * 0.25;
@@ -205,6 +228,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     net?.update(dt);
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
+    G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
     updateSky();
@@ -218,6 +242,11 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   frame();
 }
 
+const _sunDir = new THREE.Vector3();
+const C = (c) => new THREE.Color(c);
+const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#d9a080');
+let lightT = 0;
+
 function updateSky() {
   const h = G.time / 60;
   // 0 = день, 1 = ночь
@@ -226,22 +255,45 @@ function updateSky() {
   else if (h > 19 && h < 21) night = (h - 19) / 2;
   else if (h > 5 && h < 7) night = 1 - (h - 5) / 2;
   else night = 1;
-  const dusk = Math.max(0, 1 - Math.abs(h - 19.5) / 1.5) + Math.max(0, 1 - Math.abs(h - 6) / 1.2);
-  const day = new THREE.Color('#a9c8e8'), nightC = new THREE.Color('#0b1224'), duskC = new THREE.Color('#e8906a');
-  const c = day.clone().lerp(nightC, night).lerp(duskC, clamp(dusk, 0, 1) * 0.45);
-  G.scene.background = c;
-  G.scene.fog.color.copy(c);
-  hemi.intensity = lerp(1.15, 0.35, night);
-  sun.intensity = lerp(1.6, 0.15, night);
-  sun.color.set(night > 0.5 ? '#8fa8ff' : dusk > 0.3 ? '#ffb27a' : '#fff4e0');
-  const ang = ((h - 6) / 12) * Math.PI;
+  const dusk = clamp(Math.max(0, 1 - Math.abs(h - 19.5) / 1.5) + Math.max(0, 1 - Math.abs(h - 6) / 1.2), 0, 1);
+  // солнце: восход 6:00, закат 20:00
+  const ang = ((h - 6) / 14) * Math.PI;
+  const elev = Math.sin(ang);
+  _sunDir.set(Math.cos(ang) * 0.8, Math.max(elev, -0.3), 0.45).normalize();
+  sky.material.uniforms.sunPosition.value.copy(_sunDir);
+  sky.visible = night < 0.97;
+  renderer().toneMappingExposure = lerp(0.85, 0.55, night);
+  const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.35 * (1 - night));
+  G.scene.fog.color.copy(fogC);
+  G.scene.background = fogC;
+  const env = night > 0.6 && envNight ? envNight : envDay;
+  if (env !== curEnv) { G.scene.environment = env; curEnv = env; }
+  G.scene.environmentIntensity = night > 0.6 ? lerp(0.6, 1.2, (night - 0.6) / 0.4) : lerp(1, 0.3, night / 0.6);
+  hemi.intensity = lerp(0.6, 0.25, night);
+  hemi.color.set(night > 0.5 ? '#6a7cb0' : '#dbe9ff');
+  sun.intensity = lerp(2.8, 0.25, night) * (elev > 0.05 || night > 0.5 ? 1 : 0.4);
+  sun.color.set(night > 0.5 ? '#8fa8ff' : dusk > 0.3 ? '#ffb27a' : '#fff1dc');
+  // ночью «солнце» — это луна сверху
   const pl = G.player;
-  sun.position.set(pl.x + Math.cos(ang) * 80, 40 + Math.abs(Math.sin(ang)) * 80, pl.z + 40);
+  const L = night > 0.5 ? _sunDir.set(-0.3, 1, 0.4).normalize() : _sunDir;
+  sun.position.set(pl.x + L.x * 150, Math.max(30, L.y * 150), pl.z + L.z * 150);
   sun.target.position.set(pl.x, 0, pl.z);
   stars.material.opacity = night;
   stars.visible = night > 0.05;
   stars.position.set(pl.x, 0, pl.z);
   G.world.setNight(night);
+  // фары, стоп-сигналы и мигалки
+  lightT += 1 / 60;
+  for (const m of A.lightMats) {
+    const n = m.name;
+    if (m.userData.base == null) m.userData.base = m.emissiveIntensity;
+    if (/HeadLight/.test(n)) m.emissiveIntensity = lerp(1, 12, night);
+    else if (/TailLight/.test(n)) m.emissiveIntensity = lerp(1, 5, night);
+    else if (/SirenRed/.test(n)) m.emissiveIntensity = (Math.sin(lightT * 14) > 0 ? 6 : 0.3);
+    else if (/SirenBlue/.test(n)) m.emissiveIntensity = (Math.sin(lightT * 14) <= 0 ? 6 : 0.3);
+    else if (/TaxiSign/.test(n)) m.emissiveIntensity = lerp(1, 4, night);
+  }
 }
+const renderer = () => G.renderer;
 
 const tick = () => new Promise((r) => setTimeout(r, 16));

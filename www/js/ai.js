@@ -62,8 +62,8 @@ export class AI {
       v.ai = { fi: i, fj: j, ti: i + di, tj: j + dj, wait: 0 };
       const dx = di, dz = dj;
       v.ry = Math.atan2(dx, dz);
-      v.x = x + (-dz) * 3.4 + dx * 8;
-      v.z = z + dx * 3.4 + dz * 8;
+      v.x = x + (-dz) * 4.2 + dx * 8;
+      v.z = z + dx * 4.2 + dz * 8;
       v.speed = 6;
       v.sync();
       return;
@@ -86,8 +86,8 @@ export class AI {
     const a = v.ai;
     const di = Math.sign(a.ti - a.fi), dj = Math.sign(a.tj - a.fj);
     // полоса: правая сторона дороги
-    const tx = roadLine(a.ti) + (-dj) * 3.4;
-    const tz = roadLine(a.tj) + di * 3.4;
+    const tx = roadLine(a.ti) + (-dj) * 4.2;
+    const tz = roadLine(a.tj) + di * 4.2;
     const dx = tx - v.x, dz = tz - v.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 5.5) {

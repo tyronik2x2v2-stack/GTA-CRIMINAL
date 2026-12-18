@@ -427,7 +427,7 @@ export class Gameplay {
   }
 
   clothes() {
-    dialog({ title: 'Магазин одежды', items: SKINS.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : '$500' })), ok: 'Купить' }).then((r) => {
+    dialog({ title: 'Магазин одежды', items: SKINS.filter((s) => !s.hidden).map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : '$500' })), ok: 'Купить' }).then((r) => {
       if (!r.ok || r.index === this.p.skin) return;
       if (!this.spend(500)) return;
       this.p.skin = r.index;

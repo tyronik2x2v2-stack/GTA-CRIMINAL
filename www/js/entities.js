@@ -8,7 +8,7 @@ export const allocId = () => nextId++;
 
 export class Ped {
   constructor(skin, opts = {}) {
-    this.h = makeHuman(skin, opts.look || {});
+    this.h = makeHuman(skin, opts.look || { random: opts.kind === 'npc' });
     this.group = this.h.group;
     this.x = opts.x || 0; this.z = opts.z || 0; this.y = 0;
     this.ry = opts.ry || 0;
@@ -40,7 +40,15 @@ export class Ped {
     this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
-    animateHuman(this.h, this.t, this.speed, this.anim);
+    // дальние персонажи анимируются реже
+    this.animAcc = (this.animAcc || 0) + dt;
+    const cam = G.camera.position;
+    const d2 = (cam.x - this.x) ** 2 + (cam.z - this.z) ** 2;
+    const every = d2 < 900 ? 0 : d2 < 6400 ? 0.06 : 0.15;
+    if (this.animAcc >= every) {
+      animateHuman(this.h, this.animAcc, this.t, this.speed, this.anim);
+      this.animAcc = 0;
+    }
   }
   // Движение с коллизиями
   move(dx, dz) {
@@ -60,6 +68,7 @@ export class Vehicle {
     this.m = makeCar(model, color);
     this.spec = CAR_MODELS[model];
     this.group = this.m.group;
+    this.braking = false;
     this.x = x; this.z = z; this.ry = ry; this.y = 0;
     this.speed = 0;
     this.steer = 0;
@@ -154,7 +163,7 @@ export class Vehicle {
     this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
-    for (const w of this.m.wheels) w.rotation.x = this.wheelRot;
+    for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;
     for (const f of this.m.front) f.rotation.y = -this.steer;
     if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
   }
