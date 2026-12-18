@@ -1,0 +1,148 @@
+// Игрок: ходьба, бег, прыжки, вождение и камера от третьего лица.
+import * as THREE from '../lib/three.module.min.js';
+import { G, clamp, angleLerp } from './state.js';
+import { Ped } from './entities.js';
+import { readMove, consumeCam, input } from './input.js';
+import { engineSound } from './audio.js';
+
+export class Player extends Ped {
+  constructor(profile) {
+    super(profile.skin, { kind: 'player' });
+    this.vy = 0;
+    this.jumpY = 0;
+    this.camYaw = Math.PI;
+    this.camPitch = 0.35;
+    this.camDist = 5;
+    this.lastCamInput = 0;
+    this.carry = null;      // предмет в руках (ящик, руда)
+    this.busy = 0;          // время блокировки (анимации действий)
+    this.stamina = 100;
+    this.camPos = new THREE.Vector3();
+    this.camTarget = new THREE.Vector3();
+    this.camInit = false;
+  }
+
+  setCarry(kind) {
+    if (this.carryMesh) { this.h.hips.remove(this.carryMesh); this.carryMesh = null; }
+    this.carry = kind;
+    if (!kind) return;
+    const color = kind === 'box' ? '#a0743c' : kind === 'ore' ? '#c9a24a' : '#c33';
+    const geo = kind === 'box' ? new THREE.BoxGeometry(0.7, 0.55, 0.55) : new THREE.DodecahedronGeometry(0.35, 0);
+    this.carryMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    this.carryMesh.position.set(0, 0.55, 0.5);
+    this.h.hips.add(this.carryMesh);
+  }
+
+  update(dt) {
+    const [cdx, cdy, zoom] = consumeCam();
+    const sens = 0.005 * (G.settings.sensitivity || 1);
+    if (cdx || cdy) this.lastCamInput = 0;
+    this.lastCamInput += dt;
+    this.camYaw -= cdx * sens;
+    this.camPitch = clamp(this.camPitch + cdy * sens, -0.2, 1.2);
+    if (zoom) this.camDist = clamp(this.camDist + zoom * 0.7, 2.5, 12);
+
+    const mv = readMove();
+    if (this.vehicle) this.updateDriving(dt, mv);
+    else this.updateWalking(dt, mv);
+    this.updateCamera(dt);
+  }
+
+  updateWalking(dt, mv) {
+    if (this.busy > 0) {
+      this.busy -= dt;
+      this.speed = 0;
+      this.sync(dt);
+      return;
+    }
+    let { mx, my, run } = mv;
+    const len = Math.hypot(mx, my);
+    if (this.carry) run = false;
+    if (run && len > 0.1 && this.stamina > 0) this.stamina = Math.max(0, this.stamina - dt * 8);
+    else this.stamina = Math.min(100, this.stamina + dt * 12);
+    if (this.stamina <= 0) run = false;
+    let target = 0;
+    if (len > 0.1) {
+      if (this.anim === 'sit' || this.anim === 'wave') this.anim = 'walk';
+      // направление относительно камеры
+      const fwdX = -Math.sin(this.camYaw), fwdZ = -Math.cos(this.camYaw);
+      const rightX = -fwdZ, rightZ = fwdX;
+      let dx = fwdX * my + rightX * mx;
+      let dz = fwdZ * my + rightZ * mx;
+      const dl = Math.hypot(dx, dz);
+      dx /= dl; dz /= dl;
+      target = (run ? 6.5 : 2.4) * Math.min(1, len) * (this.carry ? 0.8 : 1);
+      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 12));
+      this.move(dx * target * dt, dz * target * dt);
+    }
+    this.speed = target;
+    // прыжок
+    if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
+    input.jump = false;
+    this.vy -= 15 * dt;
+    this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
+    if (this.jumpY === 0) this.vy = 0;
+    // столкновение с машинами
+    for (const v of G.vehicles) {
+      const dx = this.x - v.x, dz = this.z - v.z;
+      const d = Math.hypot(dx, dz);
+      const r = v.spec.len * 0.45;
+      if (d < r && d > 0.01) {
+        if (Math.abs(v.speed) > 8 && v.driver !== this) {
+          this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
+          this.x += (dx / d) * 3; this.z += (dz / d) * 3;
+        } else {
+          this.x += (dx / d) * (r - d) * 0.5; this.z += (dz / d) * (r - d) * 0.5;
+        }
+      }
+    }
+    if (this.carry) this.anim = 'carry';
+    else if (this.anim === 'carry') this.anim = 'walk';
+    this.sync(dt);
+    this.group.position.y += this.jumpY;
+  }
+
+  hurt(v, reason) {
+    G.profile.health = Math.max(0, G.profile.health - v);
+    if (G.onHurt) G.onHurt(reason);
+  }
+
+  updateDriving(dt, mv) {
+    const v = this.vehicle;
+    const throttle = mv.my;
+    const steer = mv.mx;
+    v.drive(dt, throttle, steer, mv.brake);
+    this.x = v.x; this.z = v.z;
+    engineSound(v.engine && v.fuel > 0, v.speed);
+    if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
+      // камера плавно уходит за машину
+      const behind = v.speed >= 0 ? v.ry + Math.PI : v.ry;
+      this.camYaw = angleLerp(this.camYaw, behind, Math.min(1, dt * 2));
+    }
+  }
+
+  updateCamera(dt) {
+    const inCar = !!this.vehicle;
+    const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
+    const tx = this.x, tz = this.z;
+    const ty = (inCar ? this.vehicle.y + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY);
+    this.camTarget.set(tx, ty, tz);
+    const cx = tx + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
+    const cz = tz + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist;
+    let cy = ty + Math.sin(this.camPitch) * dist;
+    // простая проверка: камера не должна заходить в здания
+    let k = 1;
+    for (let s = 0.2; s <= 1; s += 0.2) {
+      const px = tx + (cx - tx) * s, pz = tz + (cz - tz) * s;
+      const r = G.world.collide(px, pz, 0.3);
+      if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
+    }
+    const fx = tx + (cx - tx) * k, fz = tz + (cz - tz) * k;
+    cy = Math.max(ty + (cy - ty) * k, 0.5);
+    const want = new THREE.Vector3(fx, cy, fz);
+    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
+    this.camPos.lerp(want, Math.min(1, dt * 12));
+    G.camera.position.copy(this.camPos);
+    G.camera.lookAt(this.camTarget);
+  }
+}

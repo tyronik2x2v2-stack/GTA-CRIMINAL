@@ -1,0 +1,309 @@
+// Лаунчер: проверка и загрузка обновлений, выбор сервера, вход/регистрация, запуск игры.
+import * as THREE from '../lib/three.module.min.js';
+import { VERSION, G } from './state.js';
+import { loadSettings, saveSettings, registerAccount, loginAccount, newProfile, saveProfile, lastAccount } from './storage.js';
+import { $, toast } from './ui.js';
+import { initAudio, sfx } from './audio.js';
+import { openSettings } from './settings.js';
+import { makeHuman, animateHuman, SKINS } from './models.js';
+import { startGame } from './game.js';
+
+const settings = loadSettings();
+G.settings = settings;
+const CACHE_PREFIX = 'crp-v';
+const INSTALLED_KEY = 'crp_installed_version';
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+  $(id).classList.add('active');
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.round(b / 1024) + ' КБ');
+
+// ================= ОБНОВЛЕНИЯ =================
+async function checkUpdates(manual = false) {
+  const status = $('boot-status'), bar = $('boot-bar'), sub = $('boot-sub');
+  const installed = localStorage.getItem(INSTALLED_KEY);
+  $('boot-ver').textContent = `Клиент v${installed || VERSION}`;
+  status.textContent = 'Проверка обновлений...';
+  bar.style.width = '5%';
+  let remote = null;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) remote = await r.json();
+  } catch { /* оффлайн */ }
+  if (!remote) {
+    status.textContent = installed ? `Нет сети — запуск установленной версии v${installed}` : 'Нет соединения. Запуск без кэша.';
+    bar.style.width = '100%';
+    await sleep(700);
+    return installed || VERSION;
+  }
+  const hasCache = 'caches' in window;
+  const cacheName = CACHE_PREFIX + remote.version;
+  const cached = hasCache && (await caches.has(cacheName));
+  if (installed === remote.version && cached) {
+    status.textContent = `Установлена последняя версия v${remote.version}`;
+    bar.style.width = '100%';
+    await sleep(manual ? 900 : 400);
+    return remote.version;
+  }
+  if (!hasCache) {
+    status.textContent = 'Загрузка ресурсов...';
+    bar.style.width = '100%';
+    await sleep(400);
+    return remote.version;
+  }
+  // загрузка файлов обновления с прогрессом
+  const total = remote.files.reduce((s, f) => s + f.size, 0);
+  status.textContent = installed ? `Найдено обновление v${installed} → v${remote.version}` : `Установка игры v${remote.version}`;
+  const cache = await caches.open(cacheName);
+  let done = 0;
+  for (const f of remote.files) {
+    sub.textContent = `${f.path} · ${fmtSize(done)} / ${fmtSize(total)}`;
+    try {
+      const res = await fetch(f.path + '?v=' + remote.version, { cache: 'no-store' });
+      if (res.ok) await cache.put(f.path, res);
+    } catch { /* пропуск, догрузится из сети */ }
+    done += f.size;
+    bar.style.width = (5 + (done / total) * 95).toFixed(1) + '%';
+  }
+  sub.textContent = `Загружено ${fmtSize(total)}`;
+  // удалить старые версии
+  for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
+  const wasInstalled = !!installed;
+  localStorage.setItem(INSTALLED_KEY, remote.version);
+  localStorage.setItem('crp_notes', JSON.stringify(remote.notes || []));
+  if (wasInstalled && installed !== remote.version) {
+    status.textContent = 'Обновление установлено. Перезапуск...';
+    await sleep(900);
+    location.reload();
+    await sleep(10000);
+  }
+  status.textContent = 'Готово';
+  return remote.version;
+}
+
+async function registerSW() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
+}
+
+// ================= СЕРВЕРЫ =================
+const servers = [];
+let selected = 0;
+let userPicked = false;
+
+async function probe(url) {
+  // url вида ws(s)://host:port → http(s)://host:port/status
+  const http = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + '/status';
+  const t0 = performance.now();
+  try {
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' });
+    const j = await r.json();
+    return { ok: true, online: j.online, max: j.max, name: j.name, ping: Math.round(performance.now() - t0) };
+  } catch { return { ok: false }; }
+}
+
+async function buildServers() {
+  servers.length = 0;
+  servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
+  // если игра открыта с нашего же сервера (node server) — он появится автоматически
+  if (location.protocol.startsWith('http')) {
+    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
+  }
+  if (settings.serverUrl) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
+  renderServers();
+  await Promise.all(servers.filter((s) => s.pending).map(async (s) => {
+    const r = await probe(s.url);
+    s.pending = false;
+    s.ok = r.ok;
+    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+  }));
+  // убрать недоступный «хост», если это просто статический хостинг
+  const host = servers.find((s) => s.id === 'host');
+  if (host && !host.ok) servers.splice(servers.indexOf(host), 1);
+  if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
+  const lastSrv = localStorage.getItem('crp_last_server');
+  const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
+  selected = idx >= 0 ? idx : servers.findIndex((s) => s.id === 'host') >= 0 ? servers.findIndex((s) => s.id === 'host') : 0;
+  renderServers();
+}
+
+function renderServers() {
+  const list = $('server-list');
+  list.innerHTML = '';
+  servers.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'srv' + (i === selected ? ' sel' : '');
+    const info = s.pending ? 'проверка...' : !s.ok ? '<span class="off">недоступен</span>' :
+      s.online == null ? 'боты' : `${s.online}/${s.max} · ${s.ping} мс`;
+    const load = s.online != null && s.max ? Math.round((s.online / s.max) * 100) : 30;
+    d.innerHTML = `<div class="srv-dot" style="color:${s.color};background:${s.color}"></div>
+      <div><div class="srv-name"></div><div class="srv-desc"></div></div>
+      <div class="srv-info">${info}<div class="srv-load"><div style="width:${load}%"></div></div></div>`;
+    d.querySelector('.srv-name').textContent = s.name;
+    d.querySelector('.srv-desc').textContent = s.desc;
+    d.onclick = () => { selected = i; userPicked = true; sfx.click(); renderServers(); };
+    list.appendChild(d);
+  });
+}
+
+function renderNews() {
+  let notes = [];
+  try { notes = JSON.parse(localStorage.getItem('crp_notes') || '[]'); } catch {}
+  if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
+  const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
+  $('news-card').innerHTML = `<h3>Новости штата</h3><div class="ver">Версия ${ver}</div><ul style="padding-left:18px;margin:6px 0">${notes.map((n) => `<li></li>`).join('')}</ul>
+    <div style="color:#ccc">Начните с мэрии: получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину!</div>`;
+  $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
+}
+
+// ================= ВХОД / РЕГИСТРАЦИЯ =================
+let skinIdx = 0;
+let preview = null;
+
+function startPreview() {
+  const canvas = $('skin-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.5));
+  const d = new THREE.DirectionalLight('#ffe0c0', 1.5); d.position.set(2, 3, 4); scene.add(d);
+  const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
+  cam.position.set(0, 1.3, 5.2); cam.lookAt(0, 1, 0);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff9f1c', transparent: true, opacity: 0.25 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  let human = null;
+  const setSkin = (i) => {
+    if (human) scene.remove(human.group);
+    human = makeHuman(i);
+    scene.add(human.group);
+    $('skin-name').textContent = SKINS[i].name;
+  };
+  setSkin(skinIdx);
+  let t = 0, alive = true;
+  const loop = () => {
+    if (!alive) return;
+    requestAnimationFrame(loop);
+    t += 0.016;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    human.group.rotation.y = t * 0.7;
+    animateHuman(human, t, 0, 'walk');
+    renderer.render(scene, cam);
+  };
+  loop();
+  preview = { setSkin, stop: () => { alive = false; renderer.dispose(); renderer.forceContextLoss(); } };
+}
+
+function openAuth() {
+  const s = servers[selected];
+  if (!s.ok) { toast('Сервер недоступен'); return; }
+  localStorage.setItem('crp_last_server', s.id);
+  show('auth');
+  $('auth-server').textContent = 'Сервер: ' + s.name;
+  $('auth-err').textContent = '';
+  const last = lastAccount();
+  if (last && last.server === s.id) { $('login-name').value = last.name; switchTab('login'); }
+  else switchTab(last ? 'login' : 'reg');
+  if (!preview) startPreview();
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+  $('tab-login').classList.toggle('hidden', tab !== 'login');
+  $('tab-reg').classList.toggle('hidden', tab !== 'reg');
+  $('skin-panel').classList.toggle('hidden', tab !== 'reg');
+  $('auth-err').textContent = '';
+}
+
+const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
+
+async function doRegister() {
+  const s = servers[selected];
+  const name = $('reg-name').value.trim();
+  const pass = $('reg-pass').value;
+  const age = Math.max(18, Math.min(70, Number($('reg-age').value) || 21));
+  if (!NAME_RE.test(name)) { err('Ник должен быть в формате Имя_Фамилия латиницей (Ivan_Petrov)'); return; }
+  if (pass.length < 4) { err('Пароль должен быть не короче 4 символов'); return; }
+  const gender = $('reg-gender').value;
+  if (SKINS[skinIdx].gender !== gender) { err('Выберите скин, подходящий по полу'); return; }
+  const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
+  if (!r.ok) { err(r.error); return; }
+  launch(r.profile, s);
+}
+
+async function doLogin() {
+  const s = servers[selected];
+  const r = await loginAccount(s.id, $('login-name').value.trim(), $('login-pass').value);
+  if (!r.ok) { err(r.error); return; }
+  launch(r.profile, s);
+}
+
+function err(t) { $('auth-err').textContent = t; sfx.error(); }
+
+async function launch(profile, server) {
+  preview?.stop(); preview = null;
+  show('boot');
+  const status = $('boot-status'), bar = $('boot-bar');
+  $('boot-sub').textContent = server.name;
+  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
+  try { await screen.orientation?.lock?.('landscape'); } catch {}
+  await startGame({
+    profile, server, settings,
+    saveProfile: (p) => saveProfile(server.id, p),
+    openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
+    onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
+  });
+  show('game');
+}
+
+// ================= СТАРТ =================
+async function boot() {
+  document.addEventListener('touchstart', initAudio, { once: true });
+  document.addEventListener('mousedown', initAudio, { once: true });
+  document.addEventListener('keydown', initAudio, { once: true });
+  registerSW();
+  const ver = await checkUpdates();
+  $('menu-ver').textContent = 'Версия ' + ver;
+  renderNews();
+  show('menu');
+  const last = lastAccount();
+  $('menu-acc').textContent = last ? `Последний вход: ${last.name}` : 'Новый игрок? Нажмите «Играть» и зарегистрируйтесь';
+  buildServers();
+
+  $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
+  $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
+  $('btn-news').onclick = () => { sfx.click(); $('news-card').scrollIntoView({ behavior: 'smooth' }); toast('Список изменений — в блоке новостей'); };
+  $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
+  $('btn-install').onclick = (e) => {
+    e.preventDefault();
+    if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    toast(ios ? 'Safari → «Поделиться» → «На экран Домой»' : 'Меню браузера → «Установить приложение» / «Добавить на главный экран»', 5000);
+  };
+  document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { sfx.click(); switchTab(t.dataset.tab); }));
+  $('btn-login').onclick = doLogin;
+  $('btn-reg').onclick = doRegister;
+  $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
+  $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
+  const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; };
+  $('skin-prev').onclick = () => { skinIdx = (skinIdx + SKINS.length - 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('skin-next').onclick = () => { skinIdx = (skinIdx + 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('reg-gender').onchange = () => {
+    const g = $('reg-gender').value;
+    if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.findIndex((s) => s.gender === g); preview?.setSkin(skinIdx); }
+  };
+}
+
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+
+boot().catch((e) => {
+  console.error(e);
+  $('boot-status').textContent = 'Ошибка запуска: ' + e.message;
+});

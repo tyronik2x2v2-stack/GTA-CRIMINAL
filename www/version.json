@@ -1,0 +1,107 @@
+{
+ "version": "1.0.0",
+ "date": "2026-12-18",
+ "notes": [
+  "Первый релиз: открытый город, 4 работы, автосалон, дома",
+  "Мобильное управление и PWA-установка",
+  "Онлайн-сервер с чатом"
+ ],
+ "files": [
+  {
+   "path": "index.html",
+   "size": 8871
+  },
+  {
+   "path": "css/style.css",
+   "size": 21093
+  },
+  {
+   "path": "icons/icon-192.png",
+   "size": 6622
+  },
+  {
+   "path": "icons/icon-512.png",
+   "size": 19303
+  },
+  {
+   "path": "js/ai.js",
+   "size": 13016
+  },
+  {
+   "path": "js/audio.js",
+   "size": 3846
+  },
+  {
+   "path": "js/chat.js",
+   "size": 8009
+  },
+  {
+   "path": "js/entities.js",
+   "size": 6854
+  },
+  {
+   "path": "js/game.js",
+   "size": 10473
+  },
+  {
+   "path": "js/gameplay.js",
+   "size": 42893
+  },
+  {
+   "path": "js/input.js",
+   "size": 6055
+  },
+  {
+   "path": "js/main.js",
+   "size": 15436
+  },
+  {
+   "path": "js/models.js",
+   "size": 14895
+  },
+  {
+   "path": "js/net.js",
+   "size": 5519
+  },
+  {
+   "path": "js/phone.js",
+   "size": 7176
+  },
+  {
+   "path": "js/player.js",
+   "size": 5903
+  },
+  {
+   "path": "js/settings.js",
+   "size": 5350
+  },
+  {
+   "path": "js/state.js",
+   "size": 1410
+  },
+  {
+   "path": "js/storage.js",
+   "size": 3304
+  },
+  {
+   "path": "js/textures.js",
+   "size": 5049
+  },
+  {
+   "path": "js/ui.js",
+   "size": 9378
+  },
+  {
+   "path": "js/world.js",
+   "size": 32679
+  },
+  {
+   "path": "lib/three.module.min.js",
+   "size": 691648
+  },
+  {
+   "path": "manifest.webmanifest",
+   "size": 548
+  }
+ ]
+}

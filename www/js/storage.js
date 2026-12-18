@@ -1,0 +1,102 @@
+// Сохранение настроек и аккаунтов в localStorage.
+const SETTINGS_KEY = 'crp_settings';
+const ACCOUNTS_KEY = 'crp_accounts';
+const LAST_KEY = 'crp_last_account';
+
+export const DEFAULT_SETTINGS = {
+  graphics: 'medium',     // low | medium | high
+  drawDistance: 260,
+  shadows: false,
+  showFps: false,
+  volume: 0.7,
+  sensitivity: 1.0,
+  joystickSize: 1.0,
+  buttonsOpacity: 0.8,
+  chatLines: 7,
+  chatSize: 1.0,
+  nametags: true,
+  serverUrl: '',
+  vibration: true,
+};
+
+export function loadSettings() {
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+export function saveSettings(s) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+
+function loadAccounts() {
+  try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}'); } catch { return {}; }
+}
+
+async function hash(text) {
+  if (crypto?.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 0;
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return 'x' + h;
+}
+
+export function newProfile(name, gender, skin, age) {
+  return {
+    name, gender, skin, age,
+    cash: 500, bank: 1500,
+    level: 1, exp: 0, playedMin: 0,
+    health: 100, armor: 0, hunger: 100,
+    licenses: { car: false },
+    cars: [],            // {model, color, fuel}
+    house: null,         // id дома
+    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0 },
+    pos: null,
+    jobStats: {},
+    created: Date.now(),
+  };
+}
+
+export async function registerAccount(server, name, password, profile) {
+  const acc = loadAccounts();
+  const key = server + ':' + name.toLowerCase();
+  if (acc[key]) return { ok: false, error: 'Этот ник уже занят на сервере' };
+  acc[key] = { pass: await hash(name + ':' + password), profile };
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(acc));
+  localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
+  return { ok: true, profile };
+}
+
+export async function loginAccount(server, name, password) {
+  const acc = loadAccounts();
+  const rec = acc[server + ':' + name.toLowerCase()];
+  if (!rec) return { ok: false, error: 'Аккаунт не найден. Зарегистрируйтесь.' };
+  if (rec.pass !== (await hash(name + ':' + password))) return { ok: false, error: 'Неверный пароль' };
+  localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
+  return { ok: true, profile: rec.profile };
+}
+
+export function accountExists(server, name) {
+  return !!loadAccounts()[server + ':' + name.toLowerCase()];
+}
+
+export function saveProfile(server, profile) {
+  const acc = loadAccounts();
+  const key = server + ':' + profile.name.toLowerCase();
+  if (!acc[key]) return;
+  acc[key].profile = profile;
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(acc));
+}
+
+export function lastAccount() {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; }
+}
+
+export function resetAll() {
+  localStorage.removeItem(ACCOUNTS_KEY);
+  localStorage.removeItem(LAST_KEY);
+  localStorage.removeItem(SETTINGS_KEY);
+}

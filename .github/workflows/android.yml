@@ -1,0 +1,56 @@
+# Сборка Android APK при каждом пуше. Готовый файл: вкладка Actions → запуск → Artifacts.
+# При пуше тега v* (например v1.0.1) APK прикрепляется к релизу.
+name: Android APK
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Установка Capacitor
+        run: npm install
+      - name: Создание Android-проекта
+        run: |
+          node tools/build-version.mjs
+          npx cap add android
+          npx cap sync android
+      - name: Ландшафтная ориентация и полноэкранный режим
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' $MANIFEST
+      - name: Иконки
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
+            done
+          done
+      - name: Сборка APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Переименование
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk CriminalRP.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CriminalRP-android
+          path: CriminalRP.apk
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: CriminalRP.apk

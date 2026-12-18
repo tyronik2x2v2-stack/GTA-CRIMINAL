@@ -1,0 +1,838 @@
+// RP-механики: места взаимодействия, работы, экономика, транспорт, дома, PayDay.
+import * as THREE from '../lib/three.module.min.js';
+import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
+import { Vehicle, Ped, makeMarker } from './entities.js';
+import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
+import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
+import { chat } from './chat.js';
+import { sfx, engineSound } from './audio.js';
+import { N, LOT, roadLine, blockCenter } from './world.js';
+import { randomRpName } from './ai.js';
+
+const ITEMS = {
+  burger: { name: 'Бургер', price: 40, desc: '+35 сытости' },
+  water: { name: 'Вода', price: 15, desc: '+10 сытости, +5 HP' },
+  medkit: { name: 'Аптечка', price: 250, desc: '+60 HP' },
+  repair: { name: 'Ремкомплект', price: 400, desc: 'Чинит транспорт' },
+  canister: { name: 'Канистра 10л', price: 120, desc: 'Заправляет транспорт' },
+};
+
+export class Gameplay {
+  constructor() {
+    this.points = [];
+    this.markers = [];
+    this.near = null;
+    this.hungerT = 0;
+    this.starveT = 0;
+    this.payT = 0;
+    this.saveT = 0;
+    this.ownedVeh = null;
+    this.rentVeh = null;
+    this.dead = false;
+    this.houseOwners = {};
+    this.setup();
+  }
+
+  get p() { return G.profile; }
+
+  setup() {
+    const w = G.world;
+    const H = {
+      cityhall: () => this.cityHall(), bank: () => this.bank(false), atm: () => this.bank(true), shop: () => this.shop(),
+      gas: () => this.gasStation(), dealer: () => this.dealer(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
+      police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
+      taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
+    };
+    const labels = {
+      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
+      hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
+    };
+    for (const poi of w.pois) {
+      if (!H[poi.type]) continue;
+      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas' });
+      if (poi.type !== 'gas') {
+        const m = makeMarker(poi.type === 'atm' ? '#3ddc84' : '#ffcc00', poi.type === 'atm' ? 0.6 : 1);
+        m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
+        this.markers.push(m);
+      }
+    }
+    // дома: часть уже куплена ботами
+    for (const h of w.houses) {
+      if (Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
+      const m = makeMarker('#51cf66', 0.6);
+      m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
+      m.visible = false;
+      h.marker = m;
+      this.points.push({ x: h.x, z: h.z, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
+    }
+    this.jobMarker = makeMarker('#ff3b3b', 1.4);
+    this.jobMarker.visible = false;
+    this.gpsMarker = makeMarker('#ffd43b', 1.6);
+    this.gpsMarker.visible = false;
+  }
+
+  // ---------- Главный цикл ----------
+  update(dt) {
+    const p = this.p, pl = G.player;
+    if (this.dead) return;
+    // маркеры
+    const t = performance.now() / 1000;
+    for (const m of [...this.markers, this.jobMarker, this.gpsMarker]) {
+      m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
+      m.userData.arrow.rotation.y = t * 2;
+    }
+    for (const h of G.world.houses) h.marker.visible = Math.hypot(h.x - pl.x, h.z - pl.z) < 45;
+    // GPS
+    if (G.waypoint) {
+      this.gpsMarker.visible = true;
+      this.gpsMarker.position.set(G.waypoint.x, G.world.groundY(G.waypoint.x, G.waypoint.z) + 0.6, G.waypoint.z);
+      if (Math.hypot(G.waypoint.x - pl.x, G.waypoint.z - pl.z) < 6) { G.waypoint = null; notify('Вы прибыли к метке GPS', 'ok'); sfx.checkpoint(); }
+    } else this.gpsMarker.visible = false;
+    // ближайшая точка
+    let best = null, bd = 1e9;
+    const inCar = !!pl.vehicle;
+    for (const pt of this.points) {
+      if (inCar && !pt.car) continue;
+      const d = Math.hypot(pt.x - pl.x, pt.z - pl.z);
+      if (d < pt.r && d < bd) { bd = d; best = pt; }
+    }
+    if (G.job) this.updateJob(dt, best);
+    else this.setAction(best);
+    // голод
+    this.hungerT += dt;
+    if (this.hungerT > 25) { this.hungerT = 0; p.hunger = Math.max(0, p.hunger - 1); if (p.hunger === 20) notify('Вы проголодались. Купите еду в магазине 24/7', 'err'); }
+    if (p.hunger <= 0) { this.starveT += dt; if (this.starveT > 3) { this.starveT = 0; pl.hurt(1, 'Голод'); } }
+    // PayDay каждые 5 минут
+    this.payT += dt;
+    p.playedMin += dt / 60;
+    if (this.payT >= 300) { this.payT = 0; this.payday(); }
+    // смерть
+    if (p.health <= 0) this.die();
+    // авто-сохранение
+    this.saveT += dt;
+    if (this.saveT > 15) { this.saveT = 0; this.save(); }
+  }
+
+  setAction(pt, labelOverride) {
+    this.near = pt;
+    const b = $('btn-action');
+    if (pt) {
+      b.classList.remove('hidden');
+      $('action-label').textContent = labelOverride || pt.label;
+    } else b.classList.add('hidden');
+  }
+
+  action() {
+    if (this.dead) return;
+    if (this.near) { sfx.click(); this.near.fn(); }
+  }
+
+  save() {
+    const pl = G.player;
+    this.p.pos = pl.vehicle ? { x: pl.vehicle.x, z: pl.vehicle.z } : { x: pl.x, z: pl.z };
+    if (this.ownedVeh) this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
+    G.saveProfile?.();
+  }
+
+  addMoney(v, reason = '') {
+    this.p.cash += v;
+    if (v > 0) { sfx.money(); notify(`+${fmtMoney(v)} ${reason}`, 'ok', 2500); }
+  }
+
+  spend(v) {
+    if (this.p.cash < v) { notify(`Недостаточно денег. Нужно ${fmtMoney(v)}`, 'err'); return false; }
+    this.p.cash -= v;
+    return true;
+  }
+
+  // ---------- PayDay ----------
+  payday() {
+    const p = this.p;
+    sfx.levelup();
+    chat.sys('__________Банковский чек__________');
+    const interest = Math.min(500, Math.floor(p.bank * 0.005));
+    const benefit = p.level <= 3 ? 150 : 0;
+    const salary = G.job ? 100 : 0;
+    p.bank += interest + benefit + salary;
+    p.exp += 1;
+    chat.info(`Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
+    chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
+    chat.sys('___________________________________');
+    if (p.exp >= expNeed(p.level)) {
+      p.exp = 0; p.level++;
+      notify(`Поздравляем! Новый уровень: ${p.level}`, 'ok', 5000);
+      chat.sys(`Поздравляем! Вы достигли ${p.level} уровня!`);
+    } else notify('PayDay! Опыт +1', 'info');
+  }
+
+  // ---------- Смерть / здоровье ----------
+  die() {
+    if (this.dead) return;
+    this.dead = true;
+    const pl = G.player;
+    if (pl.vehicle) this.exitVehicle(true);
+    pl.setCarry(null);
+    if (G.job && (G.job.type === 'loader' || G.job.type === 'miner')) G.job.step = 0;
+    $('death').classList.remove('hidden');
+    setTimeout(() => {
+      $('death').classList.add('hidden');
+      const hosp = G.world.pois.find((x) => x.type === 'hospital');
+      pl.x = hosp.x; pl.z = hosp.z + 4;
+      const fee = Math.min(this.p.cash, 100);
+      this.p.cash -= fee;
+      this.p.health = 100;
+      this.p.hunger = Math.max(this.p.hunger, 30);
+      this.dead = false;
+      chat.info(`Вас вылечили в больнице. Счёт за лечение: ${fmtMoney(fee)}`);
+    }, 4000);
+  }
+
+  // ---------- Транспорт ----------
+  tryEnter() {
+    const pl = G.player;
+    if (this.dead) return;
+    if (pl.vehicle) { this.exitVehicle(); return; }
+    if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
+    let best = null, bd = 4.5;
+    for (const v of G.vehicles) {
+      const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3;
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (!best) { notify('Рядом нет транспорта', 'err'); return; }
+    const v = best;
+    const mine = v.owner === this.p.name;
+    if (v.kind === 'traffic' || v.kind === 'parked') {
+      notify('Это чужой транспорт. Купите свой в автосалоне или арендуйте скутер у вокзала', 'err');
+      return;
+    }
+    if (!mine) { notify('Это не ваш транспорт', 'err'); return; }
+    if (v.locked) { notify('Транспорт закрыт. Нажмите 🔒 рядом с машиной (/lock)', 'err'); return; }
+    if (v.kind !== 'rent' && !this.p.licenses.car && v.spec.kind !== 'bike') {
+      notify('У вас нет водительских прав! Получите их в автошколе', 'err');
+      return;
+    }
+    pl.vehicle = v;
+    v.driver = pl;
+    sfx.door();
+    v.onDamage = () => {};
+    if (!v.engine) notify('Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+    pl.camDist = 5;
+  }
+
+  exitVehicle(force = false) {
+    const pl = G.player, v = pl.vehicle;
+    if (!v) return;
+    if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
+    const [x, z] = v.exitPoint();
+    const r = G.world.collide(x, z, 0.4);
+    pl.x = r.x; pl.z = r.z;
+    pl.ry = v.ry;
+    v.driver = null;
+    v.speed = 0;
+    pl.vehicle = null;
+    engineSound(false);
+    sfx.door();
+  }
+
+  toggleEngine() {
+    const v = G.player.vehicle;
+    if (!v) return;
+    if (v.fuel <= 0) { notify('Бак пуст! Используйте канистру или доберитесь до АЗС', 'err'); return; }
+    v.engine = !v.engine;
+    chat.me(this.p.name, v.engine ? 'вставил ключ в замок зажигания и завёл двигатель' : 'заглушил двигатель');
+    if (!v.engine) engineSound(false);
+    sfx.click();
+  }
+
+  toggleLock() {
+    const pl = G.player;
+    let v = pl.vehicle;
+    if (!v) {
+      v = G.vehicles.find((x) => x.owner === this.p.name && Math.hypot(x.x - pl.x, x.z - pl.z) < 12);
+    }
+    if (!v || v.owner !== this.p.name) { notify('Рядом нет вашего транспорта', 'err'); return; }
+    v.locked = !v.locked;
+    sfx.lock();
+    notify(v.locked ? 'Транспорт закрыт' : 'Транспорт открыт', 'info', 1500);
+  }
+
+  horn() { if (G.player.vehicle) { sfx.horn(); G.net?.event('horn'); } }
+
+  // точка на дороге рядом с (x,z)
+  roadSpotNear(x, z) {
+    let best = null, bd = 1e9;
+    for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) {
+      const cands = [[roadLine(i) + 3.4, blockCenter(j), 0], [blockCenter(j), roadLine(i) + 3.4, Math.PI / 2]];
+      for (const [cx, cz, ry] of cands) {
+        for (const off of [-20, 0, 20]) {
+          const px = ry === 0 ? cx : cx + off, pz = ry === 0 ? cz + off : cz;
+          const d = Math.hypot(px - x, pz - z);
+          if (d < bd && d > 5) {
+            const busy = G.vehicles.some((v) => Math.hypot(v.x - px, v.z - pz) < 6);
+            if (!busy) { bd = d; best = { x: px, z: pz, ry }; }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  spawnOwnedCar(index = 0) {
+    const rec = this.p.cars[index];
+    if (!rec) { notify('У вас нет личного транспорта', 'err'); return; }
+    if (this.ownedVeh) {
+      if (G.player.vehicle === this.ownedVeh) { notify('Вы уже в своём транспорте', 'err'); return; }
+      this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
+      this.ownedVeh.dispose();
+    }
+    const s = this.roadSpotNear(G.player.x, G.player.z);
+    const v = new Vehicle(rec.model, rec.color, s.x, s.z, s.ry, { kind: 'owned', owner: this.p.name, fuel: rec.fuel ?? CAR_MODELS[rec.model].tank });
+    v.rec = rec;
+    this.ownedVeh = v;
+    G.waypoint = { x: s.x, z: s.z };
+    notify(`${CAR_MODELS[rec.model].name} доставлен. Метка на карте`, 'ok');
+  }
+
+  carMenu() {
+    if (!this.p.cars.length) { msgBox('Мой транспорт', 'У вас нет личного транспорта.\nКупить машину можно в автосалоне (иконка 🚗 на карте).'); return; }
+    dialog({
+      title: 'Мой транспорт',
+      items: this.p.cars.map((c) => ({ label: CAR_MODELS[c.model].name, right: Math.round(c.fuel ?? 0) + 'л' })),
+      ok: 'Вызвать',
+    }).then((r) => { if (r.ok) this.spawnOwnedCar(r.index); });
+  }
+
+  fill() {
+    const v = G.player.vehicle;
+    if (!v) { notify('Заправлять можно только находясь в транспорте', 'err'); return; }
+    const need = Math.ceil(v.spec.tank - v.fuel);
+    if (need <= 0) { notify('Бак полон', 'info'); return; }
+    const cost = need * 3;
+    confirmBox('АЗС', `Заправить ${need} л за ${fmtMoney(cost)}?\nЦена: $3 за литр`, 'Заправить', 'Отмена').then((ok) => {
+      if (!ok || !this.spend(cost)) return;
+      v.fuel = v.spec.tank;
+      sfx.money();
+      chat.me(this.p.name, 'вставил пистолет в бак и заправил транспорт');
+    });
+  }
+
+  // ---------- Места ----------
+  cityHall() {
+    const p = this.p;
+    dialog({
+      title: 'Мэрия',
+      items: [
+        { label: 'Центр занятости (список работ)' },
+        { label: 'Пособие для новичков', right: p.benefitTaken ? 'получено' : '$1.000' },
+        { label: 'Сменить имя', right: '$5.000' },
+        { label: 'Информация о городе' },
+      ],
+    }).then((r) => {
+      if (!r.ok) return;
+      if (r.index === 0) this.jobsList();
+      if (r.index === 1) {
+        if (p.benefitTaken) { notify('Вы уже получали пособие', 'err'); return; }
+        p.benefitTaken = true; this.addMoney(1000, 'пособие');
+        chat.info('Вы получили пособие для новичков. Удачи в городе!');
+      }
+      if (r.index === 2) {
+        dialog({ title: 'Смена имени', text: 'Введите новое имя в формате Имя_Фамилия.\n(Смена имени отразится в чате и над головой)', input: { placeholder: 'Ivan_Petrov' }, ok: 'Сменить' }).then((r2) => {
+          if (!r2.ok) return;
+          if (!/^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/.test(r2.value)) { notify('Неверный формат имени (пример: Ivan_Petrov)', 'err'); return; }
+          if (!this.spend(5000)) return;
+          G.renameProfile?.(r2.value);
+        });
+      }
+      if (r.index === 3) msgBox('Город', 'Добро пожаловать в штат Criminal RP!\n\n• Начните с работы грузчика на складе или шахтёра.\n• Получите права в автошколе, чтобы работать таксистом и доставщиком.\n• Каждые 5 минут — PayDay: опыт и проценты по вкладу.\n• Следите за сытостью — покупайте еду в магазине 24/7.\n• Отыгрывайте роль: используйте /me, /do, /try.');
+    });
+  }
+
+  jobsList() {
+    const jobs = [['loader', 'Грузчик (склад)', '1 lvl'], ['miner', 'Шахтёр (шахта)', '1 lvl'], ['taxi', 'Таксист (нужны права)', '2 lvl'], ['courier', 'Доставщик (нужны права)', '2 lvl']];
+    dialog({ title: 'Центр занятости', text: 'Выберите работу — на карте появится метка.', items: jobs.map((j) => ({ label: j[1], right: j[2] })), ok: 'Метка GPS' }).then((r) => {
+      if (!r.ok) return;
+      const poi = G.world.pois.find((x) => x.type === jobs[r.index][0]);
+      G.waypoint = { x: poi.x, z: poi.z };
+      notify('Метка установлена: ' + poi.name, 'info');
+    });
+  }
+
+  bank(atm) {
+    const p = this.p;
+    const items = [{ label: 'Баланс' }, { label: 'Снять наличные' }, { label: 'Положить на счёт' }];
+    if (!atm) items.push({ label: 'Перевод игроку (по ID)' });
+    dialog({ title: atm ? 'Банкомат' : 'Банк', text: `Наличные: ${fmtMoney(p.cash)}\nНа счёте: ${fmtMoney(p.bank)}`, items }).then(async (r) => {
+      if (!r.ok) return;
+      if (r.index === 0) msgBox('Баланс', `На счёте: ${fmtMoney(p.bank)}\nНаличные: ${fmtMoney(p.cash)}`);
+      if (r.index === 1 || r.index === 2) {
+        const r2 = await dialog({ title: r.index === 1 ? 'Снять' : 'Положить', text: 'Введите сумму', input: { type: 'number', placeholder: '1000' }, ok: 'Готово' });
+        const v = Math.floor(Number(r2.value));
+        if (!r2.ok || !(v > 0)) return;
+        if (r.index === 1) {
+          if (p.bank < v) { notify('Недостаточно средств на счёте', 'err'); return; }
+          p.bank -= v; p.cash += v;
+        } else {
+          if (p.cash < v) { notify('Недостаточно наличных', 'err'); return; }
+          p.cash -= v; p.bank += v;
+        }
+        sfx.money();
+        notify(`Операция выполнена. На счёте: ${fmtMoney(p.bank)}`, 'ok');
+      }
+      if (r.index === 3) this.transferDialog(true);
+    });
+  }
+
+  async transferDialog(fromBank) {
+    const r = await dialog({ title: 'Перевод', text: 'Введите ID и сумму через пробел\nПример: 12 500', input: { placeholder: 'ID сумма' }, ok: 'Перевести' });
+    if (!r.ok) return;
+    const [id, sum] = r.value.split(/\s+/).map(Number);
+    this.pay(id, sum, fromBank);
+  }
+
+  pay(id, sum, fromBank = false) {
+    const p = this.p;
+    sum = Math.floor(sum);
+    if (!(id > 0) || !(sum > 0)) { chat.info('Используйте: /pay [id] [сумма]'); return; }
+    if (sum > 100000) { notify('Максимум $100.000 за раз', 'err'); return; }
+    const remote = G.remotes.get(id);
+    const bot = G.ai.bots.find((b) => b.id === id);
+    const target = remote || bot;
+    if (!target) { notify('Игрок с таким ID не найден', 'err'); return; }
+    if (!fromBank && Math.hypot(target.x - G.player.x, target.z - G.player.z) > 6) { notify('Игрок слишком далеко', 'err'); return; }
+    if (fromBank) { if (p.bank < sum) { notify('Недостаточно средств', 'err'); return; } p.bank -= sum; }
+    else { if (p.cash < sum) { notify('Недостаточно наличных', 'err'); return; } p.cash -= sum; }
+    if (!fromBank) chat.me(p.name, `передал ${target.name} деньги`);
+    chat.money(`Вы передали ${fmtMoney(sum)} игроку ${target.name}[${id}]`);
+    if (remote) G.net?.pay(id, sum);
+    else setTimeout(() => chat.say(bot.name, bot.id, pick(['Спасибо!', 'О, благодарю', 'Спасибо, брат']), bot), 1200);
+  }
+
+  shop() {
+    const p = this.p;
+    const keys = Object.keys(ITEMS);
+    dialog({
+      title: 'Магазин 24/7',
+      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(ITEMS[k].price) })), { label: 'Магазин одежды (смена скина)', right: '$500' }],
+      ok: 'Купить',
+    }).then((r) => {
+      if (!r.ok) return;
+      if (r.index === keys.length) { this.clothes(); return; }
+      const k = keys[r.index];
+      if (!this.spend(ITEMS[k].price)) return;
+      p.inv[k] = (p.inv[k] || 0) + 1;
+      sfx.money();
+      notify(`Куплено: ${ITEMS[k].name}. Инвентарь: 🎒`, 'ok');
+      setTimeout(() => this.shop(), 200);
+    });
+  }
+
+  clothes() {
+    dialog({ title: 'Магазин одежды', items: SKINS.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : '$500' })), ok: 'Купить' }).then((r) => {
+      if (!r.ok || r.index === this.p.skin) return;
+      if (!this.spend(500)) return;
+      this.p.skin = r.index;
+      G.rebuildPlayer?.();
+      chat.me(this.p.name, 'переоделся в новую одежду');
+    });
+  }
+
+  inventory() {
+    const p = this.p;
+    const keys = Object.keys(ITEMS).filter((k) => p.inv[k] > 0);
+    if (!keys.length) { msgBox('Инвентарь', 'Инвентарь пуст.\nКупите еду и предметы в магазине 24/7.'); return; }
+    dialog({ title: 'Инвентарь', items: keys.map((k) => ({ label: ITEMS[k].name + ' — ' + ITEMS[k].desc, right: 'x' + p.inv[k] })), ok: 'Использовать' }).then((r) => {
+      if (r.ok) this.useItem(keys[r.index]);
+    });
+  }
+
+  useItem(k) {
+    const p = this.p, pl = G.player;
+    if (!p.inv[k]) { notify('У вас нет: ' + ITEMS[k].name, 'err'); return; }
+    if (k === 'burger') { p.hunger = Math.min(100, p.hunger + 35); chat.me(p.name, 'съел бургер'); sfx.eat(); }
+    else if (k === 'water') { p.hunger = Math.min(100, p.hunger + 10); p.health = Math.min(100, p.health + 5); chat.me(p.name, 'выпил воды'); sfx.eat(); }
+    else if (k === 'medkit') { if (p.health >= 100) { notify('Вы здоровы', 'info'); return; } p.health = Math.min(100, p.health + 60); chat.me(p.name, 'использовал аптечку'); }
+    else if (k === 'repair' || k === 'canister') {
+      const v = pl.vehicle || G.vehicles.find((x) => x.owner === p.name && Math.hypot(x.x - pl.x, x.z - pl.z) < 6);
+      if (!v) { notify('Рядом нет вашего транспорта', 'err'); return; }
+      if (k === 'repair') { v.hp = 1000; chat.me(p.name, 'достал ремкомплект и починил транспорт'); }
+      else { v.fuel = Math.min(v.spec.tank, v.fuel + 10); chat.me(p.name, 'залил бензин из канистры'); }
+    }
+    p.inv[k]--;
+  }
+
+  gasStation() { this.fill(); }
+
+  dealer() {
+    const list = Object.entries(CAR_MODELS).filter(([, s]) => s.price > 0);
+    dialog({
+      title: 'Автосалон',
+      text: `Наличные: ${fmtMoney(this.p.cash)} · Банк: ${fmtMoney(this.p.bank)}\nОплата с банковского счёта или наличными.`,
+      items: list.map(([k, s]) => ({ label: `${s.name} · ${Math.round(s.maxSpeed * 3.6)} км/ч`, right: fmtMoney(s.price) })),
+      ok: 'Купить',
+    }).then(async (r) => {
+      if (!r.ok) return;
+      const [model, spec] = list[r.index];
+      if (!this.p.licenses.car) { notify('Для покупки нужны водительские права (автошкола)', 'err'); return; }
+      if (this.p.cars.length >= 3) { notify('Максимум 3 машины', 'err'); return; }
+      const rc = await dialog({ title: 'Цвет', items: CAR_COLORS.map((c, i) => ({ label: '■■■■■■  цвет ' + (i + 1), color: c })), ok: 'Далее' });
+      if (!rc.ok) return;
+      const total = this.p.cash + this.p.bank;
+      if (total < spec.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(spec.price)}`, 'err'); return; }
+      if (!(await confirmBox('Покупка', `Купить ${spec.name} за ${fmtMoney(spec.price)}?`, 'Купить', 'Отмена'))) return;
+      const fromCash = Math.min(this.p.cash, spec.price);
+      this.p.cash -= fromCash;
+      this.p.bank -= spec.price - fromCash;
+      this.p.cars.push({ model, color: CAR_COLORS[rc.index], fuel: spec.tank });
+      sfx.levelup();
+      chat.sys(`Поздравляем с покупкой ${spec.name}! Вызвать транспорт: телефон → Транспорт или /car`);
+      this.spawnOwnedCar(this.p.cars.length - 1);
+    });
+  }
+
+  async drivingSchool() {
+    const p = this.p;
+    if (p.licenses.car) { msgBox('Автошкола', 'У вас уже есть водительские права категории B.'); return; }
+    const ok = await confirmBox('Автошкола', 'Теоретический экзамен на права категории B.\nСтоимость: $300\nНужно ответить правильно минимум на 4 из 5 вопросов.', 'Начать', 'Отмена');
+    if (!ok || !this.spend(300)) return;
+    const Q = [
+      ['На красный сигнал светофора нужно:', ['Остановиться', 'Ускориться', 'Посигналить'], 0],
+      ['Максимальная скорость в городе:', ['60 км/ч', '120 км/ч', 'Без ограничений'], 0],
+      ['По какой стороне дороги движение в штате?', ['По правой', 'По левой', 'По центру'], 0],
+      ['Пешеход на переходе. Ваши действия:', ['Пропустить пешехода', 'Объехать', 'Посигналить'], 0],
+      ['Можно ли водить в нетрезвом виде?', ['Нет', 'Да, если недалеко', 'Да, ночью'], 0],
+      ['Перед выездом с парковки нужно:', ['Убедиться в безопасности манёвра', 'Включить музыку', 'Резко газануть'], 0],
+    ];
+    const qs = Q.sort(() => Math.random() - 0.5).slice(0, 5);
+    let correct = 0;
+    for (let i = 0; i < qs.length; i++) {
+      const [q, ans, right] = qs[i];
+      const order = ans.map((a, j) => [a, j]).sort(() => Math.random() - 0.5);
+      const r = await dialog({ title: `Вопрос ${i + 1}/5`, text: q, items: order.map(([a]) => ({ label: a })), ok: 'Ответить', cancel: null });
+      if (order[r.index][1] === right) correct++;
+    }
+    if (correct >= 4) {
+      p.licenses.car = true;
+      sfx.levelup();
+      msgBox('Автошкола', `Экзамен сдан (${correct}/5)!\nВы получили водительские права категории B.\nТеперь доступны работы таксиста и доставщика, а также покупка машин.`);
+      chat.sys('Вы получили водительские права!');
+    } else msgBox('Автошкола', `Экзамен не сдан (${correct}/5). Попробуйте снова.`);
+  }
+
+  hospital() {
+    const p = this.p;
+    if (p.health >= 100) { msgBox('Больница', 'Врач: «Вы полностью здоровы!»'); return; }
+    const cost = Math.ceil((100 - p.health) * 3);
+    confirmBox('Больница', `Лечение до 100 HP стоит ${fmtMoney(cost)}`, 'Лечиться', 'Отмена').then((ok) => {
+      if (ok && this.spend(cost)) { p.health = 100; chat.me(p.name, 'прошёл курс лечения'); }
+    });
+  }
+
+  police() {
+    dialog({ title: 'Полицейский участок', items: [{ label: 'Сообщить о преступлении' }, { label: 'Устроиться в полицию' }, { label: 'Правила штата' }] }).then((r) => {
+      if (!r.ok) return;
+      if (r.index === 0) { chat.info('Дежурный: «Заявление принято, ожидайте.»'); }
+      if (r.index === 1) msgBox('Полиция', this.p.level < 5 ? 'Для поступления на службу нужен 5 уровень и права.' : 'Набор в полицию временно закрыт. Следите за новостями штата.');
+      if (r.index === 2) msgBox('Правила', '1. Отыгрывайте роль (RP).\n2. Запрещён DM (убийства без причины).\n3. Запрещён DB (наезды машиной).\n4. Не используйте ООС в IC-чат — для этого /b.\n5. Уважайте других игроков.');
+    });
+  }
+
+  rent() {
+    if (this.rentVeh) { notify('У вас уже есть арендованный скутер', 'err'); return; }
+    confirmBox('Аренда', 'Арендовать скутер «Шмель» за $100?\nПрава не нужны.', 'Арендовать', 'Отмена').then((ok) => {
+      if (!ok || !this.spend(100)) return;
+      const poi = G.world.pois.find((x) => x.type === 'rent');
+      const s = this.roadSpotNear(poi.x, poi.z);
+      this.rentVeh = new Vehicle('scooter', '#ffd43b', s.x, s.z, s.ry, { kind: 'rent', owner: this.p.name });
+      G.waypoint = { x: s.x, z: s.z };
+      notify('Скутер ждёт вас на дороге (метка GPS)', 'ok');
+    });
+  }
+
+  house(h) {
+    const p = this.p;
+    const owner = this.houseOwners[h.id];
+    if (p.house === h.id) {
+      dialog({ title: `Дом №${h.id}`, items: [{ label: 'Отдохнуть (восстановить HP и сытость)' }, { label: 'Продать государству', right: fmtMoney(h.price * 0.7) }] }).then(async (r) => {
+        if (!r.ok) return;
+        if (r.index === 0) { p.health = 100; p.hunger = 100; chat.me(p.name, 'зашёл домой и отдохнул'); notify('Вы отдохнули дома', 'ok'); }
+        if (r.index === 1 && (await confirmBox('Продажа', `Продать дом за ${fmtMoney(h.price * 0.7)}?`))) {
+          p.house = null; p.bank += Math.floor(h.price * 0.7); notify('Дом продан. Деньги на счёте', 'ok');
+        }
+      });
+      return;
+    }
+    if (owner) { msgBox(`Дом №${h.id}`, `Класс: ${h.cls}\nВладелец: ${owner}`); return; }
+    dialog({ title: `Дом №${h.id}`, text: `Класс: ${h.cls}\nЦена: ${fmtMoney(h.price)}\nДом продаётся!`, ok: 'Купить', cancel: 'Закрыть' }).then((r) => {
+      if (!r.ok) return;
+      if (p.house != null) { notify('У вас уже есть дом', 'err'); return; }
+      if (p.level < 2) { notify('Покупка дома доступна со 2 уровня', 'err'); return; }
+      if (p.cash + p.bank < h.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(h.price)}`, 'err'); return; }
+      const c = Math.min(p.cash, h.price); p.cash -= c; p.bank -= h.price - c;
+      p.house = h.id;
+      sfx.levelup();
+      chat.sys(`Поздравляем! Вы купили дом №${h.id}. Теперь вы появляетесь здесь после входа.`);
+    });
+  }
+
+  goHome() {
+    if (this.p.house == null) { notify('У вас нет дома', 'err'); return; }
+    const h = G.world.houses[this.p.house];
+    G.waypoint = { x: h.x, z: h.z };
+    notify('Метка GPS: ваш дом', 'info');
+  }
+
+  // ---------- Работы ----------
+  jobMenu(type) {
+    const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик' };
+    const desc = {
+      loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
+      miner: 'Добывайте руду и относите её в вагонетку.\nОплата: $130–170 за руду.',
+      taxi: 'Развозите пассажиров по городу на такси.\nОплата: зависит от расстояния.\nТребуются права и 2 уровень.',
+      courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
+    };
+    if (G.job && G.job.type === type) {
+      confirmBox(names[type], `Вы работаете: ${names[type]}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => ok && this.quitJob());
+      return;
+    }
+    if (G.job) { notify('Сначала закончите текущую работу (/quitjob)', 'err'); return; }
+    confirmBox(names[type], desc[type], 'Начать работу', 'Отмена').then((ok) => {
+      if (!ok) return;
+      if ((type === 'taxi' || type === 'courier')) {
+        if (!this.p.licenses.car) { notify('Нужны водительские права', 'err'); return; }
+        if (this.p.level < 2) { notify('Работа доступна со 2 уровня', 'err'); return; }
+      }
+      this.startJob(type, names[type]);
+    });
+  }
+
+  startJob(type, name) {
+    const w = G.world;
+    G.job = { type, name, step: 0, earned: 0, count: 0, target: null };
+    chat.sys(`Вы начали работу: ${name}. Закончить: /quitjob или в месте устройства.`);
+    G.player.anim = 'walk';
+    if (type === 'taxi' || type === 'courier') {
+      const sp = type === 'taxi' ? w.taxiSpawn : w.vanSpawn;
+      const s = this.roadSpotNear(sp.x, sp.z);
+      const v = new Vehicle(type === 'taxi' ? 'taxi' : 'van', type === 'taxi' ? '#f5c518' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
+      G.job.vehicle = v;
+      G.job.step = -1;
+      G.job.target = { x: s.x, z: s.z };
+      this.jobText('Сядьте в рабочий транспорт (метка)');
+    } else this.nextJobStep();
+  }
+
+  quitJob() {
+    if (!G.job) { notify('Вы нигде не работаете', 'err'); return; }
+    const j = G.job;
+    if (j.vehicle) {
+      if (G.player.vehicle === j.vehicle) this.exitVehicle(true);
+      j.vehicle.dispose();
+    }
+    if (j.passenger) j.passenger.dispose();
+    G.player.setCarry(null);
+    chat.sys(`Рабочий день окончен. Заработано: ${fmtMoney(j.earned)}`);
+    G.job = null;
+    this.jobMarker.visible = false;
+    $('job-bar').classList.add('hidden');
+  }
+
+  jobText(t, prog = null) {
+    $('job-bar').classList.remove('hidden');
+    $('job-text').textContent = `${G.job.name}: ${t}`;
+    $('job-prog').parentElement.classList.toggle('hidden', prog === null);
+    if (prog !== null) $('job-prog').style.width = prog * 100 + '%';
+  }
+
+  setJobTarget(x, z) {
+    G.job.target = { x, z };
+    this.jobMarker.visible = true;
+    this.jobMarker.position.set(x, G.world.groundY(x, z) + 0.6, z);
+  }
+
+  nextJobStep() {
+    const j = G.job, w = G.world;
+    if (j.type === 'loader') {
+      if (j.step === 0) { this.setJobTarget(w.loaderPick.x, w.loaderPick.z); this.jobText('Возьмите ящик на складе'); }
+      else { this.setJobTarget(w.loaderDrop.x, w.loaderDrop.z); this.jobText('Отнесите ящик к фургону'); }
+    } else if (j.type === 'miner') {
+      if (j.step === 0) { const r = pick(w.minerRocks); j.rock = r; this.setJobTarget(r.x, r.z); this.jobText('Подойдите к породе и добывайте'); }
+      else { this.setJobTarget(w.mineDrop.x, w.mineDrop.z); this.jobText('Отнесите руду к вагонетке'); }
+    }
+  }
+
+  randomSidewalk(minD, maxD) {
+    const pl = G.player;
+    for (let k = 0; k < 60; k++) {
+      const bx = randi(0, N - 1), bz = randi(0, N - 1);
+      const side = randi(0, 3);
+      const o = LOT / 2 - 1.5;
+      const t = rand(-20, 20);
+      const off = [[t, -o], [o, t], [t, o], [-o, t]][side];
+      const x = blockCenter(bx) + off[0], z = blockCenter(bz) + off[1];
+      const d = Math.hypot(x - pl.x, z - pl.z);
+      if (d > minD && d < maxD) return { x, z };
+    }
+    return { x: blockCenter(randi(0, N - 1)) + LOT / 2 - 1.5, z: blockCenter(randi(0, N - 1)) };
+  }
+
+  updateJob(dt, best) {
+    const j = G.job, pl = G.player;
+    const t = j.target;
+    const d = t ? Math.hypot(t.x - pl.x, t.z - pl.z) : 1e9;
+    switch (j.type) {
+      case 'loader':
+      case 'miner': {
+        if (d < 1.8 && !pl.vehicle) {
+          const label = j.step === 0 ? (j.type === 'miner' ? 'Добывать' : 'Взять ящик') : 'Положить';
+          this.setAction({ label, fn: () => this.jobAct() }, label);
+        } else this.setAction(best);
+        if (j.mining) {
+          j.mining -= dt;
+          pl.anim = 'mine';
+          this.jobText('Добыча...', 1 - j.mining / 3);
+          if (Math.random() < dt * 3) sfx.mine();
+          if (j.mining <= 0) {
+            j.mining = 0; pl.anim = 'walk'; pl.setCarry('ore'); j.step = 1; this.nextJobStep();
+          }
+        }
+        break;
+      }
+      case 'taxi':
+      case 'courier': {
+        this.setAction(best);
+        const v = j.vehicle;
+        if (j.passenger && !j.passenger.vehicle) j.passenger.sync(dt);
+        if (j.step === -1) {
+          if (pl.vehicle === v) { j.step = 0; this.jobNextVehicleTarget(); }
+          return;
+        }
+        if (pl.vehicle !== v) {
+          this.jobText('Вернитесь в рабочий транспорт');
+          j.target = { x: v.x, z: v.z };
+          j.away = (j.away || 0) + dt;
+          if (j.away > 90) { notify('Вы слишком долго отсутствовали — работа окончена', 'err'); this.quitJob(); }
+          return;
+        }
+        if (j.away) { j.away = 0; this.jobNextVehicleTarget(true); }
+        const dd = Math.hypot(j.target.x - v.x, j.target.z - v.z);
+        if (dd < 7 && Math.abs(v.speed) < 2) this.jobVehicleArrive();
+        break;
+      }
+    }
+  }
+
+  jobAct() {
+    const j = G.job, pl = G.player;
+    if (j.type === 'loader') {
+      if (j.step === 0) { pl.busy = 0.6; pl.setCarry('box'); j.step = 1; sfx.click(); }
+      else { pl.setCarry(null); const pay = randi(90, 120); j.earned += pay; j.count++; this.addMoney(pay, 'за ящик'); j.step = 0; }
+      this.nextJobStep();
+    } else if (j.type === 'miner') {
+      if (j.step === 0) { if (!j.mining) { j.mining = 3; pl.busy = 3; const rk = j.rock.mesh.position; pl.ry = Math.atan2(rk.x - pl.x, rk.z - pl.z); } }
+      else { pl.setCarry(null); const pay = randi(130, 170); j.earned += pay; j.count++; this.addMoney(pay, 'за руду'); j.step = 0; this.nextJobStep(); }
+    }
+  }
+
+  jobNextVehicleTarget(resume = false) {
+    const j = G.job;
+    if (j.type === 'taxi') {
+      if (resume && j.dest) { this.setJobTarget(j.dest.x, j.dest.z); this.jobText(j.passenger?.vehicle ? 'Отвезите пассажира' : 'Заберите пассажира'); return; }
+      // новый пассажир
+      const s = this.randomSidewalk(60, 260);
+      if (j.passenger) j.passenger.dispose();
+      const ped = new Ped(randi(0, SKINS.length - 1), { kind: 'npc' });
+      ped.x = s.x; ped.z = s.z; ped.anim = 'wave';
+      ped.sync(0);
+      j.passenger = ped;
+      j.phase = 'pickup';
+      j.dest = s;
+      this.setJobTarget(s.x, s.z);
+      this.jobText('Заберите пассажира (метка на карте)');
+      chat.info('[Диспетчер] Поступил вызов. Клиент ожидает, метка на карте.');
+    } else {
+      if (resume && j.dest) { this.setJobTarget(j.dest.x, j.dest.z); this.jobText(`Доставка ${j.count % 5 + 1}/5`); return; }
+      if (j.phase === 'return') {
+        const sp = G.world.vanSpawn;
+        j.dest = { x: sp.x, z: sp.z };
+      } else {
+        const shops = G.world.pois.filter((x) => ['shop', 'gas', 'bank', 'hospital', 'cityhall', 'dealer', 'police'].includes(x.type));
+        const pool = [...shops.map((x) => ({ x: x.x, z: x.z })), ...G.world.houses.map((h) => ({ x: h.x, z: h.z }))];
+        const p = pick(pool);
+        const sp = this.roadSpotNear(p.x, p.z) || p;
+        j.dest = { x: sp.x, z: sp.z };
+      }
+      this.setJobTarget(j.dest.x, j.dest.z);
+      this.jobText(j.phase === 'return' ? 'Вернитесь на базу за бонусом' : `Доставьте товар (${j.count % 5 + 1}/5)`);
+    }
+  }
+
+  jobVehicleArrive() {
+    const j = G.job;
+    if (j.type === 'taxi') {
+      if (j.phase === 'pickup') {
+        j.passenger.vehicle = j.vehicle;
+        j.passenger.group.visible = false;
+        const dst = this.randomSidewalk(120, 380);
+        j.from = { x: j.vehicle.x, z: j.vehicle.z };
+        j.phase = 'drive';
+        j.dest = dst;
+        this.setJobTarget(dst.x, dst.z);
+        this.jobText('Отвезите пассажира');
+        chat.say(j.passenger.name || 'Пассажир', '-', pick(['Здравствуйте, мне вот сюда', 'Привет, довезёшь?', 'Добрый день, побыстрее пожалуйста']), G.player);
+        sfx.door();
+      } else {
+        const dist = Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z);
+        const pay = Math.round(80 + dist * 0.9);
+        const tip = Math.random() < 0.3 ? randi(20, 100) : 0;
+        j.earned += pay + tip; j.count++;
+        this.addMoney(pay + tip, tip ? `(чаевые ${fmtMoney(tip)})` : 'за поездку');
+        j.passenger.dispose(); j.passenger = null;
+        sfx.door();
+        this.jobNextVehicleTarget();
+      }
+    } else {
+      if (j.phase === 'return') {
+        j.earned += 300; this.addMoney(300, 'бонус за рейс');
+        j.phase = null;
+      } else {
+        j.count++;
+        j.earned += 220; this.addMoney(220, 'за доставку');
+        if (j.count % 5 === 0) j.phase = 'return';
+      }
+      this.jobNextVehicleTarget();
+    }
+  }
+
+  // ---------- Анимации ----------
+  emote(a) {
+    const pl = G.player;
+    if (pl.vehicle) return;
+    pl.anim = a === 'stand' ? 'walk' : a;
+    if (a === 'sit') chat.me(this.p.name, 'присел');
+    if (a === 'wave') { chat.me(this.p.name, 'помахал рукой'); setTimeout(() => { if (pl.anim === 'wave') pl.anim = 'walk'; }, 2500); }
+  }
+
+  commands() {
+    return {
+      pay: (a, r) => this.pay(Number(r[0]), Number(r[1])),
+      eat: () => this.useItem('burger'),
+      heal: () => this.useItem('medkit'),
+      inv: () => this.inventory(),
+      car: () => this.carMenu(),
+      engine: () => this.toggleEngine(),
+      lock: () => this.toggleLock(),
+      fill: () => {
+        const gas = G.world.pois.filter((x) => x.type === 'gas').some((g) => Math.hypot(g.x - G.player.x, g.z - G.player.z) < 10);
+        if (!gas) { notify('Вы не на АЗС', 'err'); return; }
+        this.fill();
+      },
+      repair: () => this.useItem('repair'),
+      quitjob: () => this.quitJob(),
+      gps: () => G.phone?.open('gps'),
+      home: () => this.goHome(),
+      sit: () => this.emote('sit'),
+      wave: () => this.emote('wave'),
+      stand: () => this.emote('stand'),
+    };
+  }
+}

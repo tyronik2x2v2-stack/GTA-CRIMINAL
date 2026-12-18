@@ -1,0 +1,189 @@
+// Персонажи (игрок, NPC, боты, сетевые игроки) и транспорт с аркадной физикой.
+import * as THREE from '../lib/three.module.min.js';
+import { G, clamp, angleLerp } from './state.js';
+import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
+
+let nextId = 1;
+export const allocId = () => nextId++;
+
+export class Ped {
+  constructor(skin, opts = {}) {
+    this.h = makeHuman(skin, opts.look || {});
+    this.group = this.h.group;
+    this.x = opts.x || 0; this.z = opts.z || 0; this.y = 0;
+    this.ry = opts.ry || 0;
+    this.speed = 0;
+    this.anim = 'walk';
+    this.t = Math.random() * 10;
+    this.name = opts.name || null;
+    this.id = opts.id ?? allocId();
+    this.vehicle = null;
+    this.health = 100;
+    this.kind = opts.kind || 'npc';  // npc | bot | remote | player
+    this.radius = 0.4;
+    if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
+    G.scene.add(this.group);
+  }
+  setTag(name, color = '#fff', sub = '') {
+    if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
+    this.tag = makeNametag(name, this.id, color, sub);
+    this.tag.visible = G.settings?.nametags !== false;
+    this.group.add(this.tag);
+  }
+  sync(dt) {
+    this.t += dt;
+    if (this.vehicle) {
+      this.group.visible = false;
+      return;
+    }
+    this.group.visible = true;
+    this.y = G.world.groundY(this.x, this.z);
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.y = this.ry;
+    animateHuman(this.h, this.t, this.speed, this.anim);
+  }
+  // Движение с коллизиями
+  move(dx, dz) {
+    const r = G.world.collide(this.x + dx, this.z + dz, this.radius);
+    this.x = r.x; this.z = r.z;
+    return r.hit;
+  }
+  dispose() {
+    G.scene.remove(this.group);
+  }
+}
+
+export class Vehicle {
+  constructor(model, color, x, z, ry = 0, opts = {}) {
+    this.model = model;
+    this.color = color;
+    this.m = makeCar(model, color);
+    this.spec = CAR_MODELS[model];
+    this.group = this.m.group;
+    this.x = x; this.z = z; this.ry = ry; this.y = 0;
+    this.speed = 0;
+    this.steer = 0;
+    this.wheelRot = 0;
+    this.driver = null;
+    this.engine = false;
+    this.locked = !!opts.locked;
+    this.fuel = opts.fuel ?? this.spec.tank;
+    this.hp = 1000;
+    this.kind = opts.kind || 'traffic'; // traffic | owned | job | rent | parked
+    this.owner = opts.owner || null;
+    this.id = allocId();
+    this.ai = null;
+    this.lights = false;
+    G.scene.add(this.group);
+    G.vehicles.push(this);
+    this.sync();
+  }
+  get radius() { return this.spec.wid / 2 + 0.15; }
+
+  // Физика по вводу: throttle -1..1, steer -1..1, brake bool
+  drive(dt, throttle, steerIn, brake) {
+    const sp = this.spec;
+    const max = sp.maxSpeed * (this.hp < 300 ? 0.5 : 1);
+    if (!this.engine || this.fuel <= 0) throttle = 0;
+    if (brake) {
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
+    } else if (throttle > 0) {
+      if (this.speed < 0) this.speed += 25 * dt * throttle;
+      else this.speed += sp.accel * dt * throttle * (1 - this.speed / max * 0.7);
+    } else if (throttle < 0) {
+      if (this.speed > 0) this.speed += 25 * dt * throttle;
+      else this.speed += sp.accel * 0.6 * dt * throttle;
+    } else {
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
+    }
+    this.speed = clamp(this.speed, -max * 0.35, max);
+    this.steer = angleLerp(this.steer, steerIn * 0.6, Math.min(1, dt * 6));
+    const turn = this.steer * clamp(this.speed / 6, -1, 1) * (1.6 - Math.min(1, Math.abs(this.speed) / 40) * 0.6);
+    this.ry -= turn * dt * 1.3;
+    if (this.engine) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
+    this.integrate(dt);
+  }
+
+  integrate(dt) {
+    const fx = Math.sin(this.ry), fz = Math.cos(this.ry);
+    let nx = this.x + fx * this.speed * dt;
+    let nz = this.z + fz * this.speed * dt;
+    // две окружности: перед и зад
+    const off = this.spec.len * 0.28;
+    let hit = false;
+    let px = 0, pz = 0;
+    for (const s of [1, -1]) {
+      const cx = nx + fx * off * s, cz = nz + fz * off * s;
+      const r = G.world.collide(cx, cz, this.radius);
+      if (r.hit) { hit = true; px += r.x - cx; pz += r.z - cz; }
+    }
+    nx += px; nz += pz;
+    // машина-машина
+    for (const o of G.vehicles) {
+      if (o === this) continue;
+      const dx = nx - o.x, dz = nz - o.z;
+      const d = Math.hypot(dx, dz);
+      const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
+      if (d < min && d > 0.01) {
+        const push = (min - d) * 0.5;
+        nx += (dx / d) * push; nz += (dz / d) * push;
+        if (o.kind !== 'parked') { o.x -= (dx / d) * push; o.z -= (dz / d) * push; }
+        const impact = Math.abs(this.speed);
+        if (impact > 8) this.damage(impact * 4);
+        this.speed *= 0.5;
+        o.speed *= 0.5;
+        hit = true;
+      }
+    }
+    if (hit && Math.abs(this.speed) > 3) {
+      if (Math.abs(this.speed) > 10) this.damage(Math.abs(this.speed) * 3);
+      this.speed *= -0.25;
+    }
+    this.x = nx; this.z = nz;
+    this.wheelRot += this.speed * dt / 0.36;
+    this.sync();
+    return hit;
+  }
+
+  damage(v) {
+    this.hp = Math.max(50, this.hp - v);
+    if (this.driver === G.player && this.onDamage) this.onDamage(v);
+  }
+
+  sync() {
+    this.y = G.world.groundY(this.x, this.z);
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.y = this.ry;
+    for (const w of this.m.wheels) w.rotation.x = this.wheelRot;
+    for (const f of this.m.front) f.rotation.y = -this.steer;
+    if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
+  }
+
+  // точка выхода водителя (слева)
+  exitPoint() {
+    const lx = Math.cos(this.ry), lz = -Math.sin(this.ry);
+    const d = this.spec.wid / 2 + 0.8;
+    return [this.x + lx * d, this.z + lz * d];
+  }
+
+  dispose() {
+    G.scene.remove(this.group);
+    const i = G.vehicles.indexOf(this);
+    if (i >= 0) G.vehicles.splice(i, 1);
+  }
+}
+
+// Маркер (кольцо-цилиндр как в RP-серверах)
+const markerGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.2, 24, 1, true);
+export function makeMarker(color = '#ffcc00', size = 1) {
+  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+  m.scale.set(size, 1, size);
+  m.renderOrder = 5;
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshBasicMaterial({ color }));
+  arrow.rotation.x = Math.PI;
+  arrow.position.y = 2.4;
+  m.add(arrow);
+  m.userData.arrow = arrow;
+  G.scene.add(m);
+  return m;
+}
