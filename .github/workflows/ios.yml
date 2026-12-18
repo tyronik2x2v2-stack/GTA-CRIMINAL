@@ -1,0 +1,63 @@
+# Сборка iOS-приложения (.ipa без подписи) на macOS-раннере.
+# Установка на iPhone: AltStore / Sideloadly / TrollStore (подпись своим Apple ID).
+# При пуше тега v* файл прикрепляется к релизу.
+name: iOS IPA
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Установка Capacitor
+        run: npm install
+      - name: Создание iOS-проекта
+        run: |
+          node tools/build-version.mjs
+          npx cap add ios
+          npx cap sync ios
+      - name: Ландшафт, полноэкранный режим, иконка
+        run: |
+          PL=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" $PL || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" $PL
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" $PL
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" $PL
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations~ipad" $PL || true
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" $PL || /usr/libexec/PlistBuddy -c "Set :UIStatusBarHidden true" $PL
+          /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" $PL || /usr/libexec/PlistBuddy -c "Set :UIViewControllerBasedStatusBarAppearance false" $PL
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" $PL || true
+          ICON_DIR=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 www/icons/icon-512.png --out $ICON_DIR/AppIcon-512@2x.png
+      - name: Сборка (без подписи)
+        run: |
+          cd ios/App
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Упаковка IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry CriminalRP-unsigned.ipa Payload
+          ls -la CriminalRP-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CriminalRP-ios
+          path: CriminalRP-unsigned.ipa
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: CriminalRP-unsigned.ipa

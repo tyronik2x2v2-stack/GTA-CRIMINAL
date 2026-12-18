@@ -7,6 +7,7 @@ import { initAudio, sfx } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
+import { loadAssets } from './assets.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -170,9 +171,11 @@ function startPreview() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.5));
-  const d = new THREE.DirectionalLight('#ffe0c0', 1.5); d.position.set(2, 3, 4); scene.add(d);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.6));
+  const d = new THREE.DirectionalLight('#ffe0c0', 2.2); d.position.set(2, 3, 4); scene.add(d);
+  const rim = new THREE.DirectionalLight('#ff9f1c', 1.4); rim.position.set(-3, 2, -3); scene.add(rim);
   const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
   cam.position.set(0, 1.3, 5.2); cam.lookAt(0, 1, 0);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff9f1c', transparent: true, opacity: 0.25 }));
@@ -192,8 +195,8 @@ function startPreview() {
     t += 0.016;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    human.group.rotation.y = t * 0.7;
-    animateHuman(human, t, 0, 'walk');
+    human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
+    animateHuman(human, 0.016, t, 0, 'idle');
     renderer.render(scene, cam);
   };
   loop();
@@ -269,6 +272,12 @@ async function boot() {
   document.addEventListener('keydown', initAudio, { once: true });
   registerSW();
   const ver = await checkUpdates();
+  $('boot-status').textContent = 'Загрузка 3D-моделей и текстур...';
+  await loadAssets((k, url) => {
+    $('boot-bar').style.width = (k * 100).toFixed(1) + '%';
+    $('boot-sub').textContent = url.replace(/^assets\//, '');
+  });
+  $('boot-sub').textContent = '';
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
@@ -292,8 +301,9 @@ async function boot() {
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
   const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; };
-  $('skin-prev').onclick = () => { skinIdx = (skinIdx + SKINS.length - 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
-  $('skin-next').onclick = () => { skinIdx = (skinIdx + 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  const NS = SKINS.filter((x) => !x.hidden).length;
+  $('skin-prev').onclick = () => { skinIdx = (skinIdx + NS - 1) % NS; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('skin-next').onclick = () => { skinIdx = (skinIdx + 1) % NS; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
   $('reg-gender').onchange = () => {
     const g = $('reg-gender').value;
     if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.findIndex((s) => s.gender === g); preview?.setSkin(skinIdx); }

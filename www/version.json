@@ -1,15 +1,201 @@
 {
- "version": "1.0.0",
+ "version": "2.0.0",
  "date": "2026-12-18",
  "notes": [
-  "Первый релиз: открытый город, 4 работы, автосалон, дома",
-  "Мобильное управление и PWA-установка",
-  "Онлайн-сервер с чатом"
+  "Новая графика: реалистичные персонажи со скелетной анимацией",
+  "Машины и уличные объекты смоделированы в Blender",
+  "HDR-освещение, физическое небо, мягкие тени",
+  "Текстуры дорог с разметкой, зебры, светофоры, фонари, деревья",
+  "Ночной город: окна, фары, мигалки, свет фонарей"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 8871
+   "size": 8955
+  },
+  {
+   "path": "assets/cars/hatch.glb",
+   "size": 180236
+  },
+  {
+   "path": "assets/cars/muscle.glb",
+   "size": 178012
+  },
+  {
+   "path": "assets/cars/police.glb",
+   "size": 215692
+  },
+  {
+   "path": "assets/cars/scooter.glb",
+   "size": 76180
+  },
+  {
+   "path": "assets/cars/sedan.glb",
+   "size": 180084
+  },
+  {
+   "path": "assets/cars/sport.glb",
+   "size": 183384
+  },
+  {
+   "path": "assets/cars/suv.glb",
+   "size": 185568
+  },
+  {
+   "path": "assets/cars/taxi.glb",
+   "size": 192164
+  },
+  {
+   "path": "assets/cars/van.glb",
+   "size": 179268
+  },
+  {
+   "path": "assets/chars/anims.glb",
+   "size": 159952
+  },
+  {
+   "path": "assets/chars/man.glb",
+   "size": 698568
+  },
+  {
+   "path": "assets/chars/police.glb",
+   "size": 681872
+  },
+  {
+   "path": "assets/chars/woman.glb",
+   "size": 1847632
+  },
+  {
+   "path": "assets/city/props.glb",
+   "size": 286624
+  },
+  {
+   "path": "assets/hdr/day.hdr",
+   "size": 1513980
+  },
+  {
+   "path": "assets/hdr/night.hdr",
+   "size": 1672754
+  },
+  {
+   "path": "assets/tex/asphalt_n.jpg",
+   "size": 284832
+  },
+  {
+   "path": "assets/tex/asphalt_plain.jpg",
+   "size": 49555
+  },
+  {
+   "path": "assets/tex/asphalt.jpg",
+   "size": 105212
+  },
+  {
+   "path": "assets/tex/concrete.jpg",
+   "size": 32864
+  },
+  {
+   "path": "assets/tex/crosswalk.jpg",
+   "size": 38349
+  },
+  {
+   "path": "assets/tex/dirt.jpg",
+   "size": 48229
+  },
+  {
+   "path": "assets/tex/facade0_e.jpg",
+   "size": 13047
+  },
+  {
+   "path": "assets/tex/facade0.jpg",
+   "size": 58469
+  },
+  {
+   "path": "assets/tex/facade1_e.jpg",
+   "size": 9115
+  },
+  {
+   "path": "assets/tex/facade1.jpg",
+   "size": 135460
+  },
+  {
+   "path": "assets/tex/facade2_e.jpg",
+   "size": 16082
+  },
+  {
+   "path": "assets/tex/facade2.jpg",
+   "size": 127041
+  },
+  {
+   "path": "assets/tex/facade3_e.jpg",
+   "size": 19892
+  },
+  {
+   "path": "assets/tex/facade3.jpg",
+   "size": 39786
+  },
+  {
+   "path": "assets/tex/facade4_e.jpg",
+   "size": 16016
+  },
+  {
+   "path": "assets/tex/facade4.jpg",
+   "size": 119642
+  },
+  {
+   "path": "assets/tex/facade5_e.jpg",
+   "size": 15133
+  },
+  {
+   "path": "assets/tex/facade5.jpg",
+   "size": 103343
+  },
+  {
+   "path": "assets/tex/grass.jpg",
+   "size": 59085
+  },
+  {
+   "path": "assets/tex/house0_e.jpg",
+   "size": 10444
+  },
+  {
+   "path": "assets/tex/house0.jpg",
+   "size": 121793
+  },
+  {
+   "path": "assets/tex/house1_e.jpg",
+   "size": 10114
+  },
+  {
+   "path": "assets/tex/house1.jpg",
+   "size": 112409
+  },
+  {
+   "path": "assets/tex/house2_e.jpg",
+   "size": 11542
+  },
+  {
+   "path": "assets/tex/house2.jpg",
+   "size": 136771
+  },
+  {
+   "path": "assets/tex/roof.jpg",
+   "size": 88163
+  },
+  {
+   "path": "assets/tex/sidewalk_n.jpg",
+   "size": 31709
+  },
+  {
+   "path": "assets/tex/sidewalk.jpg",
+   "size": 42001
+  },
+  {
+   "path": "assets/tex/store_e.jpg",
+   "size": 10085
+  },
+  {
+   "path": "assets/tex/store.jpg",
+   "size": 13979
   },
   {
    "path": "css/style.css",
@@ -28,6 +214,10 @@
    "size": 13016
   },
   {
+   "path": "js/assets.js",
+   "size": 14114
+  },
+  {
    "path": "js/audio.js",
    "size": 3846
   },
@@ -37,15 +227,15 @@
   },
   {
    "path": "js/entities.js",
-   "size": 6854
+   "size": 7262
   },
   {
    "path": "js/game.js",
-   "size": 10473
+   "size": 13152
   },
   {
    "path": "js/gameplay.js",
-   "size": 42893
+   "size": 42918
   },
   {
    "path": "js/input.js",
@@ -53,11 +243,11 @@
   },
   {
    "path": "js/main.js",
-   "size": 15436
+   "size": 15967
   },
   {
    "path": "js/models.js",
-   "size": 14895
+   "size": 7840
   },
   {
    "path": "js/net.js",
@@ -69,7 +259,7 @@
   },
   {
    "path": "js/player.js",
-   "size": 5903
+   "size": 6031
   },
   {
    "path": "js/settings.js",
@@ -93,7 +283,27 @@
   },
   {
    "path": "js/world.js",
-   "size": 32679
+   "size": 40239
+  },
+  {
+   "path": "lib/addons/loaders/GLTFLoader.js",
+   "size": 110273
+  },
+  {
+   "path": "lib/addons/loaders/RGBELoader.js",
+   "size": 11377
+  },
+  {
+   "path": "lib/addons/objects/Sky.js",
+   "size": 6819
+  },
+  {
+   "path": "lib/addons/utils/BufferGeometryUtils.js",
+   "size": 31768
+  },
+  {
+   "path": "lib/addons/utils/SkeletonUtils.js",
+   "size": 8802
   },
   {
    "path": "lib/three.module.min.js",
