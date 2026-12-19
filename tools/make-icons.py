@@ -22,8 +22,8 @@ for S in (192, 512):
         d.rectangle([x, S - h, x + w, S], fill='#120d22')
         x += w
     f = font(int(S * 0.42))
-    d.text((S / 2, S * 0.4), 'RP', font=f, fill='#ffd166', anchor='mm', stroke_width=max(2, S // 64), stroke_fill='#1a1006')
+    d.text((S / 2, S * 0.4), 'V', font=f, fill='#ffd166', anchor='mm', stroke_width=max(2, S // 64), stroke_fill='#1a1006')
     f2 = font(int(S * 0.11))
-    d.text((S / 2, S * 0.68), 'CRIMINAL', font=f2, fill='#ffffff', anchor='mm', stroke_width=max(1, S // 128), stroke_fill='#000')
+    d.text((S / 2, S * 0.68), 'VEXORIUM', font=f2, fill='#ffffff', anchor='mm', stroke_width=max(1, S // 128), stroke_fill='#000')
     im.save(os.path.join(out, f'icon-{S}.png'))
 print('ok')

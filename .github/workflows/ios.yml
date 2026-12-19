@@ -25,7 +25,7 @@ jobs:
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: CriminalRP-ios
+          name: Vexorium-ios
           path: dist/*.ipa
       - name: Релиз
         if: startsWith(github.ref, 'refs/tags/v')

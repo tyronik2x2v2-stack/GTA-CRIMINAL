@@ -114,12 +114,12 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
-  servers.push({ id: 'shared', name: 'Criminal RP · Общий (без аккаунтов)', desc: 'Резервный, пока не запущен официальный сервер · прогресс на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
-  servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
+  servers.push({ id: 'shared', name: 'Vexorium · Общий (без аккаунтов)', desc: 'Резервный, пока не запущен официальный сервер · прогресс на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
+  servers.push({ id: 'offline', name: 'Vexorium · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-    servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
+    servers.push({ id: 'host', name: 'Vexorium · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
   }
   // публичные серверы из servers.json (приходит вместе с обновлениями)
   // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
@@ -131,7 +131,7 @@ async function buildServers() {
   }));
   let pi = 0;
   for (const x of lists.flat()) {
-    if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Criminal RP · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
+    if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Vexorium · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
   }
   if (settings.serverUrl && !servers.some((s) => s.url === settings.serverUrl)) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
   renderServers();

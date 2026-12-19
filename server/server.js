@@ -1,4 +1,4 @@
-// Сервер Criminal RP: аккаунты, сохранение персонажей, синхронизация игроков, чат, дома и админка.
+// Сервер Vexorium: аккаунты, сохранение персонажей, синхронизация игроков, чат, дома и админка.
 // Запуск: cd server && npm install && npm start → http://localhost:3000 (WebSocket: /ws)
 // Переменные окружения:
 //   PORT, MAX_PLAYERS, SERVER_NAME
@@ -14,7 +14,7 @@ import { openStore } from './db.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
-const NAME = process.env.SERVER_NAME || 'Criminal RP · Официальный сервер';
+const NAME = process.env.SERVER_NAME || 'Vexorium · Официальный сервер';
 // админы: из переменной ADMIN_NAMES (5 уровень) и из файла server/admins.json { "Ник": уровень }
 const ADMIN_LEVELS = new Map((process.env.ADMIN_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((n) => [n, 5]));
 try { for (const [n, l] of Object.entries(JSON.parse(await readFile(new URL('./admins.json', import.meta.url), 'utf8')))) ADMIN_LEVELS.set(n.toLowerCase(), Math.max(1, Math.min(5, Number(l) || 1))); } catch { /* нет файла */ }
@@ -457,4 +457,4 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
-server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));
+server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));

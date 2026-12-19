@@ -1,6 +1,6 @@
 {
   "appId": "com.criminalrp.game",
-  "appName": "Criminal RP",
+  "appName": "Vexorium",
   "webDir": "www",
   "server": { "androidScheme": "https" },
   "android": { "allowMixedContent": true, "backgroundColor": "#0b0f17" },

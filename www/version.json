@@ -1,14 +1,13 @@
 {
- "version": "2.3.2",
+ "version": "2.4.0",
  "date": "2026-12-19",
  "notes": [
-  "Новый скин бомжа: худи с капюшоном, рваные шорты, бинты, табличка на шее",
-  "Если работает официальный сервер с аккаунтами, общий сервер без аккаунтов скрывается"
+  "Игра теперь называется Vexorium: новый логотип, иконка и названия серверов"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 11947
+   "size": 11941
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -284,11 +283,11 @@
   },
   {
    "path": "icons/icon-192.png",
-   "size": 6622
+   "size": 6757
   },
   {
    "path": "icons/icon-512.png",
-   "size": 19303
+   "size": 20360
   },
   {
    "path": "img/menu-bg.jpg",
@@ -328,7 +327,7 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 53736
+   "size": 53733
   },
   {
    "path": "js/input.js",
@@ -336,7 +335,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 21814
+   "size": 21802
   },
   {
    "path": "js/models.js",
@@ -456,7 +455,7 @@
   },
   {
    "path": "manifest.webmanifest",
-   "size": 548
+   "size": 542
   },
   {
    "path": "servers.json",

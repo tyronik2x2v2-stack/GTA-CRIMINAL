@@ -1,9 +1,9 @@
-# Онлайн-сервер Criminal RP на Render.com (бесплатно): Dashboard → New → Blueprint → этот репозиторий.
+# Онлайн-сервер Vexorium на Render.com (бесплатно): Dashboard → New → Blueprint → этот репозиторий.
 # Аккаунты хранятся в Postgres: вставьте строку подключения бесплатной базы Neon (neon.tech) в DATABASE_URL.
 # ADMIN_NAMES — ваш игровой ник (Имя_Фамилия): при входе он получит админку 5 уровня.
 services:
   - type: web
-    name: criminal-rp
+    name: vexorium
     runtime: node
     plan: free
     branch: claude/happy-euler-evrbgb
@@ -16,4 +16,4 @@ services:
       - key: ADMIN_NAMES
         sync: false
       - key: SERVER_NAME
-        value: Criminal RP · Официальный сервер
+        value: Vexorium · Официальный сервер

@@ -1,4 +1,4 @@
-# Онлайн-сервер Criminal RP (статика игры + WebSocket /ws). Порт задаётся переменной PORT.
+# Онлайн-сервер Vexorium (статика игры + WebSocket /ws). Порт задаётся переменной PORT.
 FROM node:20-alpine
 WORKDIR /app
 COPY server/package.json server/package-lock.json* server/

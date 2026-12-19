@@ -1,4 +1,4 @@
-// Нативная оболочка Criminal RP для iOS: WKWebView + схема app:// для файлов игры из бандла.
+// Нативная оболочка Vexorium для iOS: WKWebView + схема app:// для файлов игры из бандла.
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
@@ -78,7 +78,7 @@
   self.web.backgroundColor = [UIColor colorWithRed:0.043 green:0.059 blue:0.09 alpha:1];
   if ([self.web respondsToSelector:NSSelectorFromString(@"setInspectable:")]) [self.web setValue:@YES forKey:@"inspectable"];
   self.view = self.web;
-  [self showOverlay:@"Criminal RP\nЗапуск..."];
+  [self showOverlay:@"Vexorium\nЗапуск..."];
   [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"]]];
 }
 

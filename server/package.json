@@ -1,8 +1,8 @@
 {
-  "name": "criminal-rp-server",
+  "name": "vexorium-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Сервер Criminal RP: аккаунты, сохранения, мультиплеер, админка",
+  "description": "Сервер Vexorium: аккаунты, сохранения, мультиплеер, админка",
   "type": "module",
   "main": "server.js",
   "scripts": {
