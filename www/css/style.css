@@ -342,6 +342,7 @@ input:focus, select:focus { border-color: #ff9f1c; }
 #duel-flash.on { animation: dflash .45s ease-out; }
 @keyframes dflash { from { opacity: 1; } to { opacity: 0; } }
 .cb.fire { background: radial-gradient(circle at 40% 35%, #ff5a6a, #b3121c) !important; color: #fff; width: 74px !important; height: 74px !important; }
+#controls .cb.fire { position: absolute; right: calc(100% + 14px); bottom: 70px; }
 .cb.fire.hidden { display: none; }
 body.in-duel #btn-punch, body.in-duel #btn-enter, body.in-duel #btn-anim { display: none; }
 body.in-duel #chat { opacity: 0.45; }

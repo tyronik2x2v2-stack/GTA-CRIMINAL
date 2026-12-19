@@ -375,7 +375,7 @@ body.in-duel #btn-weapon{display:none}
     const W = WEAPONS[k] || WEAPONS.pistol;
     const d = Math.hypot(ped.x - G.player.x, ped.z - G.player.z);
     if (d > 160) return;
-    if (W.stun) sfx.punch?.(); else sfx.shot?.(d > 50);
+    if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50);
     if (ped !== G.player) ped.h.recoil = 1;
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;

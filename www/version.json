@@ -1,52 +1,71 @@
 {
- "version": "2.9.0",
+ "version": "3.0.0",
  "date": "2026-12-19",
  "notes": [
-  "Арена: дуэли 1 на 1 на пистолетах — /duel [id] или у арены (оффлайн — тренировка с ботом)",
-  "Холм с огромной надписью VEXORIUM над элитным районом Вексор-Хиллз, названия районов на карте",
-  "Новые работы: мусорщик, садовник, водитель маршрутки",
-  "Новые скины в магазине: байкер в коже, спортивный костюм, деловой костюм, худи, рубашки в клетку"
+  "Новое меню, регистрация и полноэкранный режим Android",
+  "Красивый чат с историей и быстрыми командами",
+  "Редактор расположения кнопок",
+  "Оружие у организаций и банд, оружейный магазин и лицензия",
+  "Полное RP: штрафы, обыск, рации, /todo, /w и др.",
+  "Новая карта и миникарта, GPS-маршрут",
+  "Территории банд и войны за территорию (/capture)",
+  "Настоящие записанные звуки",
+  "Новые машины: пикап, седан «Премьер», мотоцикл",
+  "улучшены все машины",
+  "Женские скины с текстурами и 7 новых мужских образов"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 21342
+   "size": 26542
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 180236
+   "size": 341712
+  },
+  {
+   "path": "assets/cars/lux.glb",
+   "size": 338412
+  },
+  {
+   "path": "assets/cars/moto.glb",
+   "size": 221420
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 178012
+   "size": 358276
+  },
+  {
+   "path": "assets/cars/pickup.glb",
+   "size": 328504
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 215692
+   "size": 361496
   },
   {
    "path": "assets/cars/scooter.glb",
-   "size": 76180
+   "size": 206392
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 180084
+   "size": 321188
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 183384
+   "size": 323468
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 185568
+   "size": 346240
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 192164
+   "size": 338824
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 179268
+   "size": 299732
   },
   {
    "path": "assets/chars/anims.glb",
@@ -65,6 +84,22 @@
    "size": 608760
   },
   {
+   "path": "assets/chars/civ_bomber.glb",
+   "size": 634968
+  },
+  {
+   "path": "assets/chars/civ_brownleather.glb",
+   "size": 622332
+  },
+  {
+   "path": "assets/chars/civ_dandy.glb",
+   "size": 603964
+  },
+  {
+   "path": "assets/chars/civ_denim.glb",
+   "size": 640204
+  },
+  {
    "path": "assets/chars/civ_flannel.glb",
    "size": 751796
   },
@@ -81,6 +116,10 @@
    "size": 681864
   },
   {
+   "path": "assets/chars/civ_polo.glb",
+   "size": 681164
+  },
+  {
    "path": "assets/chars/civ_sport.glb",
    "size": 644016
   },
@@ -93,8 +132,16 @@
    "size": 648872
   },
   {
+   "path": "assets/chars/civ_summer.glb",
+   "size": 688680
+  },
+  {
    "path": "assets/chars/civ_track.glb",
    "size": 643504
+  },
+  {
+   "path": "assets/chars/civ_trackjkt.glb",
+   "size": 655936
   },
   {
    "path": "assets/chars/civ_worker.glb",
@@ -149,6 +196,26 @@
    "size": 707036
   },
   {
+   "path": "assets/chars/w_business.glb",
+   "size": 447956
+  },
+  {
+   "path": "assets/chars/w_fashion.glb",
+   "size": 476668
+  },
+  {
+   "path": "assets/chars/w_homeless.glb",
+   "size": 457636
+  },
+  {
+   "path": "assets/chars/w_student.glb",
+   "size": 508844
+  },
+  {
+   "path": "assets/chars/w_surfer.glb",
+   "size": 494644
+  },
+  {
    "path": "assets/chars/woman.glb",
    "size": 1847632
   },
@@ -167,6 +234,246 @@
   {
    "path": "assets/hdr/night.hdr",
    "size": 1672754
+  },
+  {
+   "path": "assets/sfx/amb_city.m4a",
+   "size": 248956
+  },
+  {
+   "path": "assets/sfx/amb_night.m4a",
+   "size": 155962
+  },
+  {
+   "path": "assets/sfx/car_door_close.m4a",
+   "size": 3289
+  },
+  {
+   "path": "assets/sfx/car_door_open.m4a",
+   "size": 4914
+  },
+  {
+   "path": "assets/sfx/car_start.m4a",
+   "size": 20030
+  },
+  {
+   "path": "assets/sfx/checkpoint.m4a",
+   "size": 2816
+  },
+  {
+   "path": "assets/sfx/click_1.m4a",
+   "size": 1595
+  },
+  {
+   "path": "assets/sfx/click_2.m4a",
+   "size": 1092
+  },
+  {
+   "path": "assets/sfx/coin_drop.m4a",
+   "size": 4281
+  },
+  {
+   "path": "assets/sfx/coins_1.m4a",
+   "size": 5631
+  },
+  {
+   "path": "assets/sfx/coins_2.m4a",
+   "size": 2686
+  },
+  {
+   "path": "assets/sfx/confirm.m4a",
+   "size": 3657
+  },
+  {
+   "path": "assets/sfx/crash_1.m4a",
+   "size": 5874
+  },
+  {
+   "path": "assets/sfx/crash_2.m4a",
+   "size": 2439
+  },
+  {
+   "path": "assets/sfx/CREDITS.md",
+   "size": 3579
+  },
+  {
+   "path": "assets/sfx/empty.m4a",
+   "size": 3009
+  },
+  {
+   "path": "assets/sfx/engine_high.m4a",
+   "size": 33483
+  },
+  {
+   "path": "assets/sfx/engine_idle.m4a",
+   "size": 35187
+  },
+  {
+   "path": "assets/sfx/error.m4a",
+   "size": 2507
+  },
+  {
+   "path": "assets/sfx/glass.m4a",
+   "size": 6702
+  },
+  {
+   "path": "assets/sfx/levelup.m4a",
+   "size": 15292
+  },
+  {
+   "path": "assets/sfx/lock.m4a",
+   "size": 6032
+  },
+  {
+   "path": "assets/sfx/mine_1.m4a",
+   "size": 5114
+  },
+  {
+   "path": "assets/sfx/mine_2.m4a",
+   "size": 4642
+  },
+  {
+   "path": "assets/sfx/mine_3.m4a",
+   "size": 4418
+  },
+  {
+   "path": "assets/sfx/msg.m4a",
+   "size": 1844
+  },
+  {
+   "path": "assets/sfx/music_menu.m4a",
+   "size": 633426
+  },
+  {
+   "path": "assets/sfx/open.m4a",
+   "size": 3092
+  },
+  {
+   "path": "assets/sfx/phone.m4a",
+   "size": 1723
+  },
+  {
+   "path": "assets/sfx/punch_1.m4a",
+   "size": 4822
+  },
+  {
+   "path": "assets/sfx/punch_2.m4a",
+   "size": 4284
+  },
+  {
+   "path": "assets/sfx/punch_3.m4a",
+   "size": 3834
+  },
+  {
+   "path": "assets/sfx/punch_4.m4a",
+   "size": 4609
+  },
+  {
+   "path": "assets/sfx/punch_hard_1.m4a",
+   "size": 4276
+  },
+  {
+   "path": "assets/sfx/punch_hard_2.m4a",
+   "size": 4292
+  },
+  {
+   "path": "assets/sfx/reload.m4a",
+   "size": 4637
+  },
+  {
+   "path": "assets/sfx/shell_1.m4a",
+   "size": 4801
+  },
+  {
+   "path": "assets/sfx/shell_2.m4a",
+   "size": 4904
+  },
+  {
+   "path": "assets/sfx/shot_pistol_1.m4a",
+   "size": 3401
+  },
+  {
+   "path": "assets/sfx/shot_pistol_2.m4a",
+   "size": 4244
+  },
+  {
+   "path": "assets/sfx/shot_pistol_3.m4a",
+   "size": 3246
+  },
+  {
+   "path": "assets/sfx/shot_rifle_1.m4a",
+   "size": 6812
+  },
+  {
+   "path": "assets/sfx/shot_rifle_2.m4a",
+   "size": 6128
+  },
+  {
+   "path": "assets/sfx/shot_shotgun_1.m4a",
+   "size": 7574
+  },
+  {
+   "path": "assets/sfx/shot_shotgun_2.m4a",
+   "size": 6905
+  },
+  {
+   "path": "assets/sfx/shot_smg_1.m4a",
+   "size": 3244
+  },
+  {
+   "path": "assets/sfx/step_run_1.m4a",
+   "size": 2296
+  },
+  {
+   "path": "assets/sfx/step_run_2.m4a",
+   "size": 1927
+  },
+  {
+   "path": "assets/sfx/step_run_3.m4a",
+   "size": 2151
+  },
+  {
+   "path": "assets/sfx/step_run_4.m4a",
+   "size": 2096
+  },
+  {
+   "path": "assets/sfx/step_run_5.m4a",
+   "size": 2155
+  },
+  {
+   "path": "assets/sfx/step_walk_1.m4a",
+   "size": 2261
+  },
+  {
+   "path": "assets/sfx/step_walk_2.m4a",
+   "size": 2223
+  },
+  {
+   "path": "assets/sfx/step_walk_3.m4a",
+   "size": 2552
+  },
+  {
+   "path": "assets/sfx/step_walk_4.m4a",
+   "size": 2339
+  },
+  {
+   "path": "assets/sfx/step_walk_5.m4a",
+   "size": 1942
+  },
+  {
+   "path": "assets/sfx/swing_1.m4a",
+   "size": 2038
+  },
+  {
+   "path": "assets/sfx/swing_2.m4a",
+   "size": 2128
+  },
+  {
+   "path": "assets/sfx/swing_3.m4a",
+   "size": 2229
+  },
+  {
+   "path": "assets/sfx/swing_4.m4a",
+   "size": 2535
   },
   {
    "path": "assets/tex/asphalt_n.jpg",
@@ -305,8 +612,12 @@
    "size": 13979
   },
   {
+   "path": "css/map.css",
+   "size": 6626
+  },
+  {
    "path": "css/style.css",
-   "size": 48049
+   "size": 73494
   },
   {
    "path": "icons/icon-192.png",
@@ -330,19 +641,19 @@
   },
   {
    "path": "js/assets.js",
-   "size": 14501
+   "size": 18113
   },
   {
    "path": "js/audio.js",
-   "size": 16981
+   "size": 33637
   },
   {
    "path": "js/chat.js",
-   "size": 8953
+   "size": 17641
   },
   {
    "path": "js/crime.js",
-   "size": 13194
+   "size": 13375
   },
   {
    "path": "js/daily.js",
@@ -358,35 +669,43 @@
   },
   {
    "path": "js/factions.js",
-   "size": 47966
+   "size": 49115
   },
   {
    "path": "js/game.js",
-   "size": 15868
+   "size": 16339
   },
   {
    "path": "js/gameplay.js",
-   "size": 58760
+   "size": 58916
   },
   {
    "path": "js/input.js",
-   "size": 6741
+   "size": 8031
+  },
+  {
+   "path": "js/layout.js",
+   "size": 13079
   },
   {
    "path": "js/main.js",
-   "size": 24827
+   "size": 29514
+  },
+  {
+   "path": "js/map.js",
+   "size": 37879
   },
   {
    "path": "js/models.js",
-   "size": 26166
+   "size": 30527
   },
   {
    "path": "js/net.js",
-   "size": 13281
+   "size": 13696
   },
   {
    "path": "js/pause.js",
-   "size": 3863
+   "size": 3971
   },
   {
    "path": "js/phone.js",
@@ -398,15 +717,19 @@
   },
   {
    "path": "js/police.js",
-   "size": 16761
+   "size": 16811
   },
   {
    "path": "js/relay.js",
    "size": 11966
   },
   {
+   "path": "js/rp.js",
+   "size": 17326
+  },
+  {
    "path": "js/settings.js",
-   "size": 5546
+   "size": 6329
   },
   {
    "path": "js/state.js",
@@ -414,11 +737,15 @@
   },
   {
    "path": "js/storage.js",
-   "size": 5196
+   "size": 5636
   },
   {
    "path": "js/street.js",
    "size": 6721
+  },
+  {
+   "path": "js/territory.js",
+   "size": 18836
   },
   {
    "path": "js/textures.js",
@@ -426,19 +753,27 @@
   },
   {
    "path": "js/tutorial.js",
-   "size": 7691
+   "size": 7963
   },
   {
    "path": "js/ui.js",
-   "size": 11693
+   "size": 5680
   },
   {
    "path": "js/updater.js",
    "size": 5766
   },
   {
+   "path": "js/weapons.js",
+   "size": 35522
+  },
+  {
    "path": "js/world.js",
    "size": 68721
+  },
+  {
+   "path": "js/zones.js",
+   "size": 4659
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",
