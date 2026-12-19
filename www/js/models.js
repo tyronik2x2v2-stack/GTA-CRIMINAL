@@ -219,6 +219,8 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   h.root.position.y = 0;
   h.root.position.z = 0;
   h.root.rotation.x = 0;
+  h.baseRy ??= h.root.rotation.y;
+  h.root.rotation.y = h.baseRy;
   const b = h.bones;
   if (!b.RightArm) return;
   h.group.updateWorldMatrix(true, false);
@@ -261,9 +263,39 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       for (const s of [1, -1]) arm(b, s > 0, V(_a, -0.45, -1, s * 0.25), V(_b, -1, -0.1, -s * 0.7));
       break;
     case 'punch': {
-      const k = Math.max(0, Math.sin(t * 14));
-      arm(b, false, V(_a, 0.4 + k * 0.6, 0.05, -0.5 + k * 0.4), V(_b, 1, 0.1, -0.1 + (1 - k) * 0.6));
-      arm(b, true, V(_a, 0.5, -0.4, 0.4), V(_b, 0.7, 0.8, -0.4));
+      // боксёрский удар по фазам: стойка → замах с поворотом корпуса → прямой удар → возврат в стойку
+      const p = h.onceP ?? ((t * 2.2) % 1);
+      const sd = h.punchSide || -1; // -1 правая рука, +1 левая
+      const L = sd > 0;
+      const ease = (x) => x * x * (3 - 2 * x);
+      // ключевые позы ударной руки: [плечо f,u,side], [предплечье f,u,side]
+      const guardU = [0.45, -0.8, sd * 0.28], guardF = [0.6, 0.75, -sd * 0.4];
+      const backU = [-0.25, -0.8, sd * 0.5], backF = [0.75, 0.6, -sd * 0.15];
+      const hitU = [1, 0.14, -sd * 0.06], hitF = [1, 0.1, -sd * 0.14];
+      let a, c, k;
+      if (p < 0.28) { k = ease(p / 0.28); a = guardU; c = backU; }
+      else if (p < 0.5) { k = ease((p - 0.28) / 0.22); a = backU; c = hitU; }
+      else { k = ease((p - 0.5) / 0.5); a = hitU; c = guardU; }
+      const mix = (x, y, i) => x[i] + (y[i] - x[i]) * k;
+      let fU = a, fF = c;
+      const up = [mix(a, c, 0), mix(a, c, 1), mix(a, c, 2)];
+      fU = up;
+      const af = p < 0.28 ? guardF : p < 0.5 ? backF : hitF;
+      const cf = p < 0.28 ? backF : p < 0.5 ? hitF : guardF;
+      fF = [af[0] + (cf[0] - af[0]) * k, af[1] + (cf[1] - af[1]) * k, af[2] + (cf[2] - af[2]) * k];
+      arm(b, L, V(_a, fU[0], fU[1], fU[2]), V(_b, fF[0], fF[1], fF[2]));
+      // вторая рука держит блок у лица
+      arm(b, !L, V(_a, 0.45, -0.8, -sd * 0.28), V(_b, 0.55, 0.8, sd * 0.42));
+      // поворот корпуса: на замахе — в сторону ударной руки, на ударе — вкладывается плечом вперёд
+      const twist = p < 0.28 ? -sd * 0.22 * ease(p / 0.28)
+        : p < 0.5 ? -sd * 0.22 + sd * 0.55 * ease((p - 0.28) / 0.22)
+        : sd * 0.33 * (1 - ease((p - 0.5) / 0.5));
+      h.root.rotation.y = h.baseRy + twist;
+      const lunge = p < 0.28 ? 0 : p < 0.5 ? ease((p - 0.28) / 0.22) : 1 - ease((p - 0.5) / 0.5);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.12 + lunge * 0.22, 1, 0), 0.7);
+      aimBone(b.Neck, b.Head, V(_a, 0.3, 1, 0), 0.6);
+      h.root.position.y = -0.05;
+      h.root.position.z = lunge * 0.12;
       break;
     }
     case 'baton': {

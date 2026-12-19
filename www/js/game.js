@@ -13,6 +13,7 @@ import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { openDaily, dailyLogin } from './daily.js';
+import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
@@ -184,7 +185,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily() });
+  initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true) });
 
   function applySettings() {
     const s = G.settings;
@@ -242,6 +243,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   setTimeout(() => chat.admin('Приятной игры! Соблюдайте правила RP. Вопросы — /report'), 6000);
 
   dailyLogin();
+  // обучение для новичка (первый вход новым персонажем)
+  if (!profile.tut && (profile.level || 1) <= 1 && (profile.playedMin || 0) < 20) setTimeout(() => startTutorial(gp), 2500);
   window.addEventListener('pagehide', () => gp.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); ambience(false); } });
 
@@ -260,6 +263,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     net?.update(dt);
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
+    updateTutorial(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте

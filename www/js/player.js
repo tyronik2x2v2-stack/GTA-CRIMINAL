@@ -169,6 +169,7 @@ export class Player extends Ped {
     const steer = mv.mx;
     v.drive(dt, throttle, steer, mv.brake);
     this.x = v.x; this.z = v.z;
+    this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed);
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {

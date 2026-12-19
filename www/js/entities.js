@@ -56,11 +56,14 @@ export class Ped {
   // Одноразовая анимация (удар, взмах дубинкой) на dur секунд
   playOnce(anim, dur = 0.5) {
     if (this.onceT <= 0) this.onceBack = this.anim;
+    if (anim === 'punch') this.h.punchSide = this.h.punchSide === 1 ? -1 : 1; // руки чередуются: джеб — кросс
     this.anim = anim;
     this.onceT = dur;
+    this.onceDur = dur;
   }
   sync(dt) {
     this.t += dt;
+    this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
       if (this.onceT <= 0) { this.onceT = 0; this.anim = (this.onceBack && this.onceBack !== 'punch' && this.onceBack !== 'baton') ? this.onceBack : 'walk'; }

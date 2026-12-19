@@ -82,7 +82,7 @@ function acceptSave(p, incoming) {
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
   for (const k of ['inv', 'cars', 'jobStats', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
-  for (const k of ['introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.skin = skinNum(incoming.skin);
   np.health = int(incoming.health, 0, 100);
   np.armor = int(incoming.armor, 0, 100);

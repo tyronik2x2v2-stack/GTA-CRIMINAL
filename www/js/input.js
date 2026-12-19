@@ -13,7 +13,7 @@ export const input = {
 };
 
 export function on(action, fn) { input.handlers[action] = fn; }
-function fire(action) { if (input.enabled && input.handlers[action]) input.handlers[action](); }
+function fire(action) { if (!input.enabled) return; input.onAny?.(action); if (input.handlers[action]) input.handlers[action](); }
 
 export function initInput(root) {
   const joy = root.querySelector('#joystick');
