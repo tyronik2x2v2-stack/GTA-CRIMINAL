@@ -116,7 +116,7 @@ async function nativeAutoUpdate() {
   const tick = setInterval(() => { k = Math.min(92, k + (95 - k) * 0.04); bar.style.width = k.toFixed(1) + '%'; }, 300);
   const live = await fetchJson(UPDATE_HOST + 'version.json?t=' + Date.now(), 75000);
   clearInterval(tick);
-  if (!live?.version) { sub.textContent = 'Сервер обновлений недоступен — запуск установленной версии'; await sleep(1200); sub.textContent = ''; return; }
+  if (!live?.version || cmpVer(live.version, VERSION) <= 0) { sub.textContent = 'Сервер обновлений ещё не готов — запуск установленной версии'; await sleep(1200); sub.textContent = ''; return; }
   bar.style.width = '100%';
   status.textContent = `Запуск Vexorium v${live.version}...`;
   sub.textContent = '';
