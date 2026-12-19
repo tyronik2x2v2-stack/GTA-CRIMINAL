@@ -177,10 +177,21 @@
   <div id="notices"></div>
   <div id="job-bar" class="hidden"><div id="job-text"></div><div class="bar small"><div class="bar-fill" id="job-prog"></div></div></div>
   <div id="speedo" class="hidden">
-    <div class="sp-val"><span id="sp-speed">0</span><small>км/ч</small></div>
-    <div class="sp-gauge"><div id="sp-fuelbar"></div></div>
-    <div class="sp-row"><span id="sp-fuel">0 л</span><span id="sp-eng">ДВС</span><span id="sp-lock">🔓</span><span id="sp-hp">100%</span></div>
+    <div class="sp-dial">
+      <svg viewBox="0 0 120 120">
+        <defs><linearGradient id="spg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff8a5a"/><stop offset="1" stop-color="#ff3045"/></linearGradient></defs>
+        <circle class="sp-track" cx="60" cy="60" r="50"/>
+        <circle id="sp-arc" class="sp-arc" cx="60" cy="60" r="50"/>
+      </svg>
+      <div class="sp-center"><span id="sp-speed">0</span><small>км/ч</small><b id="sp-gear">N</b></div>
+    </div>
+    <div class="sp-info">
+      <div class="sp-fuel"><span id="sp-fuel">0 л</span><div class="sp-gauge"><div id="sp-fuelbar"></div></div></div>
+      <div class="sp-row"><span id="sp-eng">ДВС</span><span id="sp-lock">🔓</span></div>
+      <div class="sp-row"><span id="sp-hp">100%</span></div>
+    </div>
   </div>
+  <div id="vx-mark">VEXORIUM <span>RolePlay</span></div>
 
   <div id="duel-hud" class="hidden">
     <div class="dh-side"><span id="duel-me"></span><div class="dh-bar"><i id="duel-hp-me"></i></div></div>

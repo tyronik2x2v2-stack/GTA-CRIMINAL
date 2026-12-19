@@ -694,3 +694,26 @@ body.in-duel #chat { opacity: 0.45; }
 .lay-btns .btn { flex: 1; padding: 8px 6px; font-size: 13px; border-radius: 11px; }
 .lay-btns .btn.primary { background: linear-gradient(180deg, var(--vx), var(--vx2)); color: #fff; }
 .set-btn { padding: 7px 14px; font-size: 13px; border-radius: 10px; background: linear-gradient(180deg, var(--vx), var(--vx2)); border: 0; }
+
+/* спидометр 3.0.4 */
+#speedo { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; min-width: 0; border-radius: 70px 18px 18px 70px; background: linear-gradient(100deg, rgba(12,10,16,0.88), rgba(12,10,16,0.6)); border: 1px solid rgba(255,255,255,0.08); border-top: 1px solid rgba(255,255,255,0.08); box-shadow: 0 6px 22px rgba(0,0,0,0.45); text-align: left; }
+#speedo.hidden { display: none; }
+.sp-dial { position: relative; width: 104px; height: 104px; flex: none; }
+.sp-dial svg { width: 100%; height: 100%; transform: rotate(135deg); }
+.sp-track, .sp-arc, .sp-ticks { fill: none; }
+.sp-track { stroke: rgba(255,255,255,0.1); stroke-width: 9; stroke-dasharray: 235.6 314.2; stroke-linecap: round; }
+.sp-ticks { stroke: rgba(255,255,255,0.28); stroke-width: 4; stroke-dasharray: 1.2 9.6; stroke-dashoffset: 0; clip-path: none; }
+.sp-arc { stroke: url(#spg); stroke-width: 9; stroke-dasharray: 0 314.2; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255,48,69,0.7)); transition: stroke-dasharray 0.12s linear; }
+.sp-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+#sp-speed { font: 900 32px/1 'Arial Black', Arial, sans-serif; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+.sp-center small { font-size: 10px; color: #9a9aa6; margin-top: 2px; letter-spacing: 1px; }
+#sp-gear { margin-top: 3px; font-size: 12px; min-width: 20px; text-align: center; padding: 1px 5px; border-radius: 6px; background: rgba(255,48,69,0.18); color: #ff6b7a; }
+.sp-info { display: flex; flex-direction: column; gap: 6px; min-width: 96px; }
+.sp-fuel { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #ddd; font-weight: 700; }
+.sp-fuel .sp-gauge { margin: 0; height: 5px; }
+.sp-info .sp-row { display: flex; gap: 8px; justify-content: flex-start; font-size: 11px; font-weight: 700; color: #ccc; }
+#sp-eng { padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,0.06); }
+#sp-eng.on { color: #4ade80; background: rgba(74,222,128,0.12); } #sp-eng.off { color: #ff6b6b; background: rgba(255,107,107,0.12); }
+/* надпись проекта слева снизу */
+#vx-mark { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); z-index: 2; pointer-events: none; font: 900 14px/1 'Arial Black', Arial, sans-serif; letter-spacing: 1.5px; color: #ff3045; text-shadow: 0 0 6px rgba(255,48,69,0.45), 1px 1px 0 #000, -1px -1px 0 rgba(0,0,0,0.6); opacity: 0.92; }
+#vx-mark span { font-family: Arial, sans-serif; font-weight: 800; letter-spacing: 0.5px; color: #ff6b7a; }
