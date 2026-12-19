@@ -118,9 +118,20 @@
     <div id="chat-lines"></div>
   </div>
   <div id="chat-input-wrap" class="hidden">
-    <input id="chat-input" maxlength="120" placeholder="Сообщение или /команда (/help)" autocomplete="off">
-    <button class="btn primary" id="chat-send">➤</button>
-    <button class="btn" id="chat-close">✕</button>
+    <div class="ci-bar">
+      <button class="ci-ico" id="chat-hist-btn" title="История чата"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+      <input id="chat-input" maxlength="120" placeholder="Сообщение или /команда (/help)" autocomplete="off" enterkeyhint="send">
+      <button class="ci-send" id="chat-send" title="Отправить"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-4 16-4-7z"/><path d="m12 13 8-9"/></svg></button>
+      <button class="ci-ico" id="chat-close" title="Закрыть">✕</button>
+    </div>
+    <div class="ci-chips" id="chat-chips"></div>
+  </div>
+  <div id="chat-hist" class="hidden">
+    <div class="ch-panel">
+      <div class="ch-head"><b>Чат</b><div class="ch-tabs" id="chat-hist-tabs"></div><button class="ci-ico" id="chat-hist-close" title="Закрыть">✕</button></div>
+      <div class="ch-list" id="chat-hist-list"></div>
+      <button class="ch-write" id="chat-hist-write"><svg class="ic"><use href="#i-chat"/></svg> Написать сообщение</button>
+    </div>
   </div>
 
   <div id="hud">
@@ -180,9 +191,9 @@
     </div>
     <div class="car-ctrl hidden">
       <button class="cb" data-act="engine" id="btn-engine"><svg class="ic"><use href="#i-key"/></svg></button>
-      <button class="cb" data-act="lock"><svg class="ic"><use href="#i-lock"/></svg></button>
-      <button class="cb" data-act="horn"><svg class="ic"><use href="#i-horn"/></svg></button>
-      <button class="cb hit" data-hold="brake"><svg class="ic"><use href="#i-brake"/></svg></button>
+      <button class="cb" data-act="lock" id="btn-lock"><svg class="ic"><use href="#i-lock"/></svg></button>
+      <button class="cb" data-act="horn" id="btn-horn"><svg class="ic"><use href="#i-horn"/></svg></button>
+      <button class="cb hit" data-hold="brake" id="btn-brake"><svg class="ic"><use href="#i-brake"/></svg></button>
     </div>
   </div>
 
@@ -229,6 +240,7 @@
         <button class="pbtn" data-p="map"><svg class="ic"><use href="#i-map"/></svg> Карта штата</button>
         <button class="pbtn" data-p="daily"><svg class="ic"><use href="#i-star"/></svg> Задания дня</button>
         <button class="pbtn" data-p="settings">⚙ Настройки</button>
+        <button class="pbtn" data-p="layout"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg> Расположение кнопок</button>
         <button class="pbtn" data-p="help">? Помощь и команды</button>
         <button class="pbtn warn" data-p="lobby">⇦ Выйти в лобби</button>
         <button class="pbtn danger" data-p="quit">⏻ Выйти из игры</button>

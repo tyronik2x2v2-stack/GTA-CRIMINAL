@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS = {
   buttonsOpacity: 0.8,
   chatLines: 7,
   chatSize: 1.0,
+  chatFade: 15,           // через сколько секунд гаснут старые строки чата (0 — никогда)
+  chatTime: false,        // время у сообщений в ленте чата
+  layout: null,           // своё расположение кнопок: { id: { x, y, s, o } } (см. layout.js)
   nametags: true,
   serverUrl: '',
   vibration: true,
