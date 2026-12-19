@@ -19,8 +19,11 @@ export class Ped {
     this.id = opts.id ?? allocId();
     this.vehicle = null;
     this.health = 100;
-    this.kind = opts.kind || 'npc';  // npc | bot | remote | player
+    this.kind = opts.kind || 'npc';  // npc | bot | remote | player | cop | gang
     this.radius = 0.4;
+    this.skin = skin;
+    this.lookOpts = opts.look || { random: opts.kind === 'npc' };
+    this.onceT = 0;       // таймер одноразовой анимации (удар, дубинка)
     if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
     G.scene.add(this.group);
   }
@@ -30,12 +33,54 @@ export class Ped {
     this.tag.visible = G.settings?.nametags !== false;
     this.group.add(this.tag);
   }
+  // Смена скина на лету (магазин одежды, форма фракции, сетевые игроки)
+  setSkin(skin, look) {
+    if (look) this.lookOpts = look;
+    const vis = this.group.visible;
+    G.scene.remove(this.group);
+    this.h = makeHuman(skin, this.lookOpts);
+    this.group = this.h.group;
+    this.group.visible = vis;
+    this.skin = skin;
+    if (this.tag) this.group.add(this.tag);
+    G.scene.add(this.group);
+    this.group.position.set(this.x, this.y, this.z);
+    this.group.rotation.y = this.ry;
+    if (this.propName) this.h.setProp?.(this.propName);
+  }
+  // Предмет в руке: 'sign' | 'baton' | 'phone' | null
+  setProp(name) {
+    this.propName = name || null;
+    this.h.setProp?.(this.propName);
+  }
+  // Одноразовая анимация (удар, взмах дубинкой) на dur секунд
+  playOnce(anim, dur = 0.5) {
+    if (this.onceT <= 0) this.onceBack = this.anim;
+    this.anim = anim;
+    this.onceT = dur;
+  }
   sync(dt) {
     this.t += dt;
+    if (this.onceT > 0) {
+      this.onceT -= dt;
+      if (this.onceT <= 0) { this.onceT = 0; this.anim = (this.onceBack && this.onceBack !== 'punch' && this.onceBack !== 'baton') ? this.onceBack : 'walk'; }
+    }
     if (this.vehicle) {
+      const v = this.vehicle;
+      // на скутере водителя видно: сидит на седле
+      if (v.spec?.kind === 'bike' && v.driver === this) {
+        this.group.visible = true;
+        const lean = v.m.body ? v.m.body.rotation.z : 0;
+        this.group.position.set(v.x - Math.sin(v.ry) * 0.12, v.y + 0.32, v.z - Math.cos(v.ry) * 0.12);
+        this.group.rotation.set(0, v.ry, 0);
+        this.group.rotation.z = lean;
+        animateHuman(this.h, dt, this.t, 0, 'ride');
+        return;
+      }
       this.group.visible = false;
       return;
     }
+    this.group.rotation.z = 0;
     this.group.visible = true;
     this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
@@ -58,6 +103,8 @@ export class Ped {
   }
   dispose() {
     G.scene.remove(this.group);
+    const i = G.peds.indexOf(this);
+    if (i >= 0) G.peds.splice(i, 1);
   }
 }
 

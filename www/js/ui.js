@@ -156,6 +156,33 @@ export function drawMinimap() {
     const [sx, sy] = toScreen(r.x, r.z);
     g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 3, 0, 7); g.fill();
   }
+  // полиция (при розыске — мигает), задержанные и разыскиваемые для полицейских
+  if (G.police) {
+    const wanted = G.crime?.wanted > 0;
+    const blink = Math.floor(performance.now() / 250) % 2;
+    for (const c of G.police.cops) {
+      if (!wanted && c.role === 'guard') continue;
+      const [sx, sy] = toScreen(c.x, c.z);
+      if (Math.hypot(sx - W / 2, sy - W / 2) > W / 2 - 6) continue;
+      g.fillStyle = wanted && blink ? '#ff3b3b' : '#4c6ef5';
+      g.beginPath(); g.arc(sx, sy, 3.5, 0, 7); g.fill();
+    }
+    for (const v of G.police.cars) {
+      const [sx, sy] = toScreen(v.x, v.z);
+      if (Math.hypot(sx - W / 2, sy - W / 2) > W / 2 - 6) continue;
+      g.fillStyle = blink ? '#ff3b3b' : '#4c6ef5';
+      g.fillRect(sx - 4, sy - 4, 8, 8);
+    }
+  }
+  if (G.profile?.faction === 'police' && G.ai) {
+    for (const b of G.ai.bots) {
+      if (!b.wanted) continue;
+      const [sx, sy] = toScreen(b.x, b.z);
+      if (Math.hypot(sx - W / 2, sy - W / 2) > W / 2 - 6) continue;
+      g.fillStyle = '#ff8787'; g.strokeStyle = '#000'; g.lineWidth = 1;
+      g.beginPath(); g.arc(sx, sy, 3.5, 0, 7); g.fill(); g.stroke();
+    }
+  }
   // метка GPS / работы
   const target = G.job?.target || G.waypoint;
   if (target) {

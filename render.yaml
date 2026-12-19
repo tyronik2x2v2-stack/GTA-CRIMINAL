@@ -1,0 +1,9 @@
+# Бесплатный хостинг онлайн-сервера на Render.com: New → Blueprint → выбрать этот репозиторий.
+services:
+  - type: web
+    name: criminal-rp
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm install
+    startCommand: node server/server.js
+    healthCheckPath: /status

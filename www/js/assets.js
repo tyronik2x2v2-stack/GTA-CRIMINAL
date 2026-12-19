@@ -7,9 +7,9 @@ import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
 
 const MANIFEST = {
-  chars: ['man', 'woman', 'police'],
+  chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic'],
   cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police'],
-  city: ['props'],
+  city: ['props', 'handprops'],
 };
 
 const loader = new GLTFLoader();
@@ -27,6 +27,7 @@ export async function loadAssets(onProgress, renderer) {
     jobs.push(['tex', `assets/tex/${f}.jpg`, (x) => (A.tex[f] = x)]);
     jobs.push(['tex', `assets/tex/${f}_e.jpg`, (x) => (A.tex[f + '_e'] = x)]);
   }
+  for (let k = 0; k < 4; k++) jobs.push(['tex', `assets/tex/graffiti${k}.png`, (x) => (A.tex['graffiti' + k] = x)]);
   jobs.push(['hdr', 'assets/hdr/day.hdr', (x) => (A.hdr.day = x)]);
   jobs.push(['hdr', 'assets/hdr/night.hdr', (x) => (A.hdr.night = x)]);
 
@@ -35,7 +36,7 @@ export async function loadAssets(onProgress, renderer) {
     try {
       if (kind === 'tex') {
         const t = await texLoader.loadAsync(url);
-        t.colorSpace = /_n\.jpg$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
         set(t);

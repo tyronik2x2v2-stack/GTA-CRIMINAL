@@ -108,6 +108,7 @@
       <div class="hud-time" id="hud-time">08:00</div>
       <div class="hud-money" id="hud-money">$0</div>
     </div>
+    <div class="hud-wanted hidden" id="hud-wanted"></div>
     <div class="hud-bars">
       <div class="hbar"><span>❤</span><div class="hb"><div id="hb-health" class="hb-f red"></div></div></div>
       <div class="hbar"><span>🍔</span><div class="hb"><div id="hb-hunger" class="hb-f orange"></div></div></div>
@@ -139,7 +140,9 @@
     <button class="cb big hidden" id="btn-action" data-act="action"><span id="action-label">Действие</span></button>
     <button class="cb" id="btn-enter" data-act="enter">🚗</button>
     <div class="foot-ctrl">
+      <button class="cb" id="btn-punch" data-act="punch">👊</button>
       <button class="cb" id="btn-run" data-hold="runBtn">🏃</button>
+      <button class="cb small" id="btn-anim" data-act="anim">🎭</button>
       <button class="cb" id="btn-jump" data-act="jumpBtn">⤒</button>
     </div>
     <div class="car-ctrl hidden">
@@ -165,6 +168,17 @@
     <canvas id="bigmap-canvas"></canvas>
   </div>
 
+  <div id="crime-bar" class="hidden"><div id="crime-text"></div><div class="bar small"><div class="bar-fill red" id="crime-prog"></div></div></div>
+  <div id="jail-timer" class="hidden"></div>
+  <div id="busted" class="hidden"><div>ВЫ АРЕСТОВАНЫ</div><small>Вас доставят в КПЗ полицейского участка...</small></div>
+  <div id="lockpick" class="hidden">
+    <div class="lp-box">
+      <div class="lp-title">🔓 Взлом замка</div>
+      <div class="lp-bar"><div id="lp-zone"></div><div id="lp-needle"></div></div>
+      <div id="lp-info"></div>
+      <div class="lp-btns"><button class="btn primary" id="lp-btn">Повернуть (Пробел)</button><button class="btn" id="lp-cancel">Отмена</button></div>
+    </div>
+  </div>
   <div id="death" class="hidden"><div>ВЫ БЕЗ СОЗНАНИЯ</div><small>Вас доставят в больницу...</small></div>
   <div id="rotate">Поверните телефон горизонтально 📱↻</div>
 </section>

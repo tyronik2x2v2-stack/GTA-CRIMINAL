@@ -1,7 +1,7 @@
 // Процедурные 3D-модели: люди и транспорт.
 import * as THREE from '../lib/three.module.min.js';
 import { nameTexture } from './textures.js';
-import { createCharacter, createCarModel, aimBone } from './assets.js';
+import { A, createCharacter, createCarModel, aimBone } from './assets.js';
 import { randi, clamp } from './state.js';
 
 const matCache = new Map();
@@ -15,18 +15,25 @@ export function mat(color, opts = {}) {
 // ---------- Скины персонажей ----------
 // model — базовая 3D-модель, look — цвета одежды (множители текстур) и тон кожи
 export const SKINS = [
-  { id: 0, name: 'Новичок', gender: 'm', model: 'man', look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } },
-  { id: 1, name: 'Уличный', gender: 'm', model: 'man', look: { top: '#3a3a3e', bottom: '#5a6a80', skin: 2 } },
-  { id: 2, name: 'Деловой', gender: 'm', model: 'man', look: { top: '#2b3242', bottom: '#30343c', shoes: '#3a2a20', skin: 1 } },
-  { id: 3, name: 'Спортсмен', gender: 'm', model: 'man', look: { top: '#c23a3a', bottom: '#2a2a2e', skin: 3 } },
-  { id: 4, name: 'Работяга', gender: 'm', model: 'man', look: { top: '#6b7a4a', bottom: '#4a4038', shoes: '#5a4030', skin: 2 } },
-  { id: 5, name: 'Студентка', gender: 'f', model: 'woman', look: { top: '#ffffff' } },
-  { id: 6, name: 'Бизнесвумен', gender: 'f', model: 'woman', look: { top: '#6a7a9a' } },
-  { id: 7, name: 'Модница', gender: 'f', model: 'woman', look: { top: '#c48a9a' } },
-  { id: 8, name: 'Байкер', gender: 'm', model: 'man', look: { top: '#1d1d1f', bottom: '#2d3a55', shoes: '#111111', skin: 1 } },
-  { id: 9, name: 'Сёрфер', gender: 'f', model: 'woman', look: { top: '#9ac8c0' } },
-  { id: 10, name: 'Спецназ', gender: 'm', model: 'police', look: null, hidden: true },
+  { id: 0, name: 'Бомж', gender: 'm', model: 'bomzh', start: true, fallback: { model: 'man', look: { top: '#5a4a36', bottom: '#4a4434', shoes: '#3a3026', skin: 2 } } },
+  { id: 1, name: 'Уличный', gender: 'm', model: 'man', price: 800, look: { top: '#3a3a3e', bottom: '#5a6a80', skin: 2 } },
+  { id: 2, name: 'Деловой', gender: 'm', model: 'man', price: 5000, look: { top: '#2b3242', bottom: '#30343c', shoes: '#3a2a20', skin: 1 } },
+  { id: 3, name: 'Спортсмен', gender: 'm', model: 'man', price: 1500, look: { top: '#c23a3a', bottom: '#2a2a2e', skin: 3 } },
+  { id: 4, name: 'Работяга', gender: 'm', model: 'man', price: 600, look: { top: '#6b7a4a', bottom: '#4a4038', shoes: '#5a4030', skin: 2 } },
+  { id: 5, name: 'Студентка', gender: 'f', model: 'woman', price: 1200, look: { top: '#ffffff' } },
+  { id: 6, name: 'Бизнесвумен', gender: 'f', model: 'woman', price: 5000, look: { top: '#6a7a9a' } },
+  { id: 7, name: 'Модница', gender: 'f', model: 'woman', price: 3000, look: { top: '#c48a9a' } },
+  { id: 8, name: 'Байкер', gender: 'm', model: 'man', price: 2500, look: { top: '#1d1d1f', bottom: '#2d3a55', shoes: '#111111', skin: 1 } },
+  { id: 9, name: 'Сёрфер', gender: 'f', model: 'woman', price: 1500, look: { top: '#9ac8c0' } },
+  { id: 10, name: 'Спецназ', gender: 'm', model: 'police', look: null, hidden: true, faction: 'swat' },
+  { id: 11, name: 'Полицейский', gender: 'm', model: 'cop', hidden: true, faction: 'police', fallback: { model: 'man', look: { top: '#1c2a4a', bottom: '#151c2c', shoes: '#111111', skin: 1 } } },
+  { id: 12, name: 'Банда «Северные»', gender: 'm', model: 'gang_north', hidden: true, faction: 'gang_north', fallback: { model: 'man', look: { top: '#2f6b32', bottom: '#2a2a2e', skin: 3 } } },
+  { id: 13, name: 'Банда «Южные»', gender: 'm', model: 'gang_south', hidden: true, faction: 'gang_south', fallback: { model: 'man', look: { top: '#5a2a7a', bottom: '#2a2a2e', skin: 2 } } },
+  { id: 14, name: 'Медик', gender: 'm', model: 'medic', hidden: true, faction: 'medic', fallback: { model: 'man', look: { top: '#a8c8e0', bottom: '#a8c8e0', skin: 0 } } },
+  { id: 15, name: 'Горожанин', gender: 'm', model: 'man', price: 400, look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } },
+  { id: 16, name: 'Бездомная', gender: 'f', model: 'woman', start: true, look: { top: '#7a6a50' } },
 ];
+export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 
 // Реалистичная палитра для NPC
 const NPC_TOPS = ['#2b3242', '#5a5a5e', '#7a2a2a', '#3a4a3a', '#c8b89a', '#ffffff', '#4a5a7a', '#8a6a4a', '#1f1f22', '#6a3a4a'];
@@ -34,68 +41,174 @@ const NPC_BOTTOMS = ['#2a3448', '#3a3a3e', '#5a4a3a', '#6a7280', '#202024', '#4a
 
 export function makeHuman(skinId = 0, overrides = {}) {
   const s = SKINS[skinId % SKINS.length];
+  let model = s.model;
   let look = s.look ? { ...s.look } : null;
-  if (overrides.random && s.model === 'man') {
+  if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
+  if (overrides.random && model === 'man') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)], bottom: NPC_BOTTOMS[randi(0, NPC_BOTTOMS.length - 1)], skin: randi(0, 3) };
-  } else if (overrides.random && s.model === 'woman') {
+  } else if (overrides.random && model === 'woman') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)] };
   }
-  const ch = createCharacter(s.model, look);
+  const ch = createCharacter(model, look);
   ch.skin = s;
+  ch.prop = null;
+  ch.setProp = (name) => setHandProp(ch, name);
   ch.state = '';
   ch.group.traverse((o) => { if (o.isMesh && /Teeth/.test(o.name)) o.visible = false; });
   return ch;
 }
 
-const _fwd = new THREE.Vector3(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3();
 
-// Анимация: клипы idle/walk/run + процедурные позы поверх (нести, копать, махать, сидеть)
+// ---------- Предметы в руках ----------
+function signTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 176;
+  const g = c.getContext('2d');
+  g.fillStyle = '#b08a58'; g.fillRect(0, 0, 256, 176);
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(80,50,20,${Math.random() * 0.15})`; g.fillRect(Math.random() * 256, Math.random() * 176, Math.random() * 60, 2); }
+  g.fillStyle = '#1a1410'; g.font = 'bold 38px "Comic Sans MS", cursive'; g.textAlign = 'center';
+  g.fillText('ПОМОГИТЕ', 128, 72); g.font = 'bold 30px "Comic Sans MS", cursive'; g.fillText('НА ЕДУ', 128, 120);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const PROP_CACHE = {};
+function makeProp(name) {
+  // сначала ищем модель из handprops.glb
+  const src = A.city.handprops?.scene.getObjectByName(name);
+  if (src) {
+    const o = src.clone(true);
+    o.position.set(0, 0, 0);
+    o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    return o;
+  }
+  if (!PROP_CACHE[name]) {
+    if (name === 'sign') {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.01), [mat('#9a7448'), mat('#9a7448'), mat('#9a7448'), mat('#9a7448'), new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.95 }), mat('#9a7448')]);
+      g.add(b); PROP_CACHE[name] = g;
+    } else if (name === 'baton') {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.6, 8), mat('#111111'));
+      m.position.y = 0.22; const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
+    } else if (name === 'phone') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), mat('#151515', { metalness: 0.5, roughness: 0.3 }));
+      const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
+    } else if (name === 'bottle') {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 10), new THREE.MeshStandardMaterial({ color: '#3a6a2a', roughness: 0.1, transparent: true, opacity: 0.8 }));
+      m.position.y = 0.1; const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
+    } else return null;
+  }
+  return PROP_CACHE[name].clone(true);
+}
+
+function setHandProp(h, name) {
+  if (h.propName === name) return;
+  if (h.prop) { h.group.remove(h.prop); h.prop = null; }
+  h.propName = name || null;
+  if (!name) return;
+  const o = makeProp(name);
+  if (!o) return;
+  h.prop = o;
+  h.group.add(o);
+}
+
+const _fwd = new THREE.Vector3(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3();
+const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3();
+
+// Направить руку: плечо → направление d1, предплечье → d2 (s: 1 = левая, -1 = правая)
+function arm(b, L, d1, d2) {
+  aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, d1);
+  aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, d2);
+}
+const V = (out, f, u, sd) => out.copy(_fwd).multiplyScalar(f).addScaledVector(_up, u).addScaledVector(_side, sd).normalize();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+// Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
   const moving = speed > 0.2;
-  if (state === 'sit') h.play('idle', 0.3, 0.5);
+  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup';
+  if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
-  else if (speed > 4 && state !== 'carry') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
+  else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
   h.root.position.y = 0;
+  h.root.position.z = 0;
+  h.root.rotation.x = 0;
   const b = h.bones;
-  if (state === 'walk' || state === 'run' || !b.RightArm) return;
+  if (!b.RightArm) return;
   h.group.updateWorldMatrix(true, false);
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
-  if (state === 'carry') {
-    for (const s of [1, -1]) {
-      const L = s > 0;
-      _d.copy(_fwd).multiplyScalar(0.8).addScaledVector(_up, -0.55).addScaledVector(_side, s * 0.15).normalize();
-      aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, _d);
-      _d.copy(_fwd).addScaledVector(_up, 0.15).addScaledVector(_side, -s * 0.45).normalize();
-      aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, _d);
+  // предмет в руке по умолчанию
+  const wantProp = state === 'ride' ? null : state === 'beg' ? 'sign' : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : h.userProp || null;
+  if (h.propName !== wantProp) setHandProp(h, wantProp);
+  switch (state) {
+    case 'carry':
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.8, -0.55, s * 0.15), V(_b, 1, 0.15, -s * 0.45));
+      break;
+    case 'mine': {
+      const a = Math.sin(t * 7);
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.7, 0.2 + a * 0.75, s * 0.05), V(_b, 1, a * 0.9, -s * 0.3));
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.25 + a * 0.15, 1, 0), 0.6);
+      break;
     }
-  } else if (state === 'mine') {
-    const a = Math.sin(t * 7);
-    for (const s of [1, -1]) {
-      const L = s > 0;
-      _d.copy(_fwd).multiplyScalar(0.7).addScaledVector(_up, 0.2 + a * 0.75).addScaledVector(_side, s * 0.05).normalize();
-      aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, _d);
-      _d.copy(_fwd).addScaledVector(_up, a * 0.9).addScaledVector(_side, -s * 0.3).normalize();
-      aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, _d);
+    case 'wave':
+      arm(b, false, V(_a, 0.2, 1, -0.55), V(_b, 0.15, 1, -0.15 + Math.sin(t * 9) * 0.35));
+      break;
+    case 'beg':
+      // табличка перед грудью, слегка покачивается
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.55, -0.75, s * 0.25), V(_b, 1, 0.55 + Math.sin(t * 2) * 0.05, -s * 0.35));
+      aimBone(b.Neck, b.Head, V(_a, 0.25, 1, 0), 0.8);
+      break;
+    case 'handsup':
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.1, 0.25, s * 1), V(_b, 0.1, 1, s * 0.1));
+      break;
+    case 'cuffed':
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, -0.45, -1, s * 0.25), V(_b, -1, -0.1, -s * 0.7));
+      break;
+    case 'punch': {
+      const k = Math.max(0, Math.sin(t * 14));
+      arm(b, false, V(_a, 0.4 + k * 0.6, 0.05, -0.5 + k * 0.4), V(_b, 1, 0.1, -0.1 + (1 - k) * 0.6));
+      arm(b, true, V(_a, 0.5, -0.4, 0.4), V(_b, 0.7, 0.8, -0.4));
+      break;
     }
-    _d.copy(_fwd).multiplyScalar(0.25 + a * 0.15).add(_up).normalize();
-    aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, _d, 0.6);
-  } else if (state === 'wave') {
-    _d.copy(_up).addScaledVector(_side, -0.55).addScaledVector(_fwd, 0.2).normalize();
-    aimBone(b.RightArm, b.RightForeArm, _d);
-    _d.copy(_up).addScaledVector(_side, -0.15 + Math.sin(t * 9) * 0.35).addScaledVector(_fwd, 0.15).normalize();
-    aimBone(b.RightForeArm, b.RightHand, _d);
-  } else if (state === 'sit') {
-    h.root.position.y = -0.42;
-    for (const s of [1, -1]) {
-      const L = s > 0;
-      _d.copy(_fwd).addScaledVector(_side, s * 0.08).normalize();
-      aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, _d);
-      _d.set(0, -1, 0).addScaledVector(_fwd, 0.1).normalize();
-      aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, _d);
+    case 'baton': {
+      const k = Math.sin(t * 10);
+      arm(b, false, V(_a, 0.6, 0.3 + k * 0.6, -0.5), V(_b, 1, 0.6 * k, -0.1));
+      break;
     }
+    case 'phone':
+      arm(b, false, V(_a, 0.2, -0.7, -0.5), V(_b, 0.25, 1, 0.55));
+      break;
+    case 'ride':
+      for (const s2 of [1, -1]) arm(b, s2 > 0, V(_a, 0.75, -0.45, s2 * 0.3), V(_b, 1, -0.2, -s2 * 0.05));
+      // fallthrough → ноги как сидя
+    case 'sit':
+      h.root.position.y = -0.42;
+      for (const s of [1, -1]) {
+        const L = s > 0;
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 1, 0, s * 0.08));
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, _b.set(0, -1, 0).addScaledVector(_fwd, 0.1).normalize());
+      }
+      break;
+    case 'lie':
+      // лежит на спине
+      h.root.rotation.x = -Math.PI / 2;
+      h.root.position.y = 0.12;
+      h.root.position.z = -0.9;
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0, -0.3, s * 1), V(_b, 0.3, -0.3, s * 1));
+      break;
+  }
+  // позиционирование предмета по кисти
+  if (h.prop) {
+    const hand = b.RightHand;
+    hand.getWorldPosition(_p1);
+    if (state === 'beg' && b.LeftHand) { b.LeftHand.getWorldPosition(_p2); _p1.add(_p2).multiplyScalar(0.5); _p1.y += 0.12; }
+    h.group.worldToLocal(_p1);
+    h.prop.position.copy(_p1);
+    h.prop.rotation.set(0, 0, 0);
+    if (h.propName === 'baton') h.prop.rotation.x = 1.2;
+    if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
   }
 }
 

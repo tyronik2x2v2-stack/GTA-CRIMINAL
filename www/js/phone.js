@@ -4,6 +4,7 @@ import { $, notify, openBigMap, expNeed } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
 import { CAR_MODELS } from './models.js';
+import { chat } from './chat.js';
 
 const APPS = [
   ['stats', '👤', 'Профиль', '#5c7cfa'],
@@ -14,6 +15,10 @@ const APPS = [
   ['job', '💼', 'Работа', '#f08c00'],
   ['house', '🏠', 'Дом', '#e8590c'],
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
+  ['police102', '🚓', 'Полиция 102', '#364fc7'],
+  ['org', '🏛', 'Организация', '#5f3dc4'],
+  ['wanted', '⭐', 'Розыск', '#c92a2a', () => G.profile.faction === 'police'],
+  ['anim', '🎭', 'Анимации', '#d6336c'],
   ['help', '❓', 'Помощь', '#868e96'],
   ['settings', '⚙️', 'Настройки', '#495057'],
   ['exit', '🚪', 'В меню', '#c92a2a'],
@@ -46,7 +51,7 @@ export class Phone {
 
   home() {
     const s = $('phone-screen');
-    s.innerHTML = `<div class="apps">${APPS.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
+    s.innerHTML = `<div class="apps">${APPS.filter((a) => !a[4] || a[4]()).map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
     s.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
   }
 
@@ -73,7 +78,8 @@ export class Phone {
         this.page('Профиль', this.rows([
           ['Имя', p.name], ['ID', G.playerId], ['Сервер', G.serverName], ['Уровень', p.level], ['Опыт', `${p.exp}/${expNeed(p.level)}`],
           ['Наличные', fmtMoney(p.cash)], ['Банк', fmtMoney(p.bank)], ['Здоровье', Math.round(p.health)], ['Сытость', Math.round(p.hunger)],
-          ['Права (B)', p.licenses.car ? 'есть' : 'нет'], ['Работа', G.job ? G.job.name : 'безработный'], ['В игре', `${h} ч ${m} мин`],
+          ['Права (B)', p.licenses.car ? 'есть' : 'нет'], ['Работа', G.job ? G.job.name : 'безработный'],
+          ['Организация', p.faction ? `${G.factions.f.name} (${G.factions.rankName()})` : 'нет'], ['Розыск', G.crime?.wanted ? '★'.repeat(G.crime.wanted) : 'нет'], ['В игре', `${h} ч ${m} мин`],
         ]));
         break;
       }
@@ -122,6 +128,37 @@ export class Phone {
         break;
       }
       case 'inv': this.close(); gp.inventory(); break;
+      case 'anim': this.close(); gp.animMenu(); break;
+      case 'wanted': this.close(); G.factions.wantedList(); break;
+      case 'org': {
+        const F = G.factions, f = F.f;
+        if (!f) {
+          const s = this.page('Организация', this.rows([['Вы не состоите в организации', ''], ['🚓 Полиция (участок, 2 lvl + права)', '', 'police'], ['🟢 Банда «Северные» (штаб)', '', 'gang_north'], ['🟣 Банда «Южные» (штаб)', '', 'gang_south'], ['🚑 Больница (медики)', '', 'hospital']]));
+          const go = (t) => () => { const x = G.world.pois.find((q) => q.type === t); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
+          this.bind(s, { police: go('police'), gang_north: go('gang_north'), gang_south: go('gang_south'), hospital: go('hospital') });
+        } else {
+          const s = this.page(f.name, this.rows([['Ранг', F.rankName()], ['Очки ранга', `${p.fexp}/${p.frank * 4}`], ['Зарплата / PayDay', fmtMoney(f.salary[p.frank - 1])], ['Форма', p.duty ? 'надета' : 'нет'], ['👕 Форма вкл/выкл', '', 'duty'], ['🚗 Служебный транспорт', '', 'car'], ['🚪 Покинуть', '', 'leave']]));
+          this.bind(s, { duty: () => { F.toggleDuty(); this.close(); }, car: () => { F.factionCar(p.faction); this.close(); }, leave: () => { this.close(); F.commands().quitfaction(); } });
+        }
+        break;
+      }
+      case 'police102': {
+        const w = G.crime?.wanted || 0;
+        const s = this.page('Полиция 102', `<div class="ph-row">📞 Дежурная часть слушает.</div>` + this.rows([['🚨 Сообщить о нападении', '', 'attack'], ['🚗 Сообщить об угоне', '', 'theft'], ['🙌 Сдаться полиции', w ? '★'.repeat(w) : '', 'surr'], ['📍 Ближайший участок', '', 'go']]));
+        const reply = (t) => { this.close(); G.player.anim = 'phone'; chat.me(p.name, 'набрал 102'); setTimeout(() => { chat.addLine('[102] Дежурный: ' + t, '#8da2fb'); if (G.player.anim === 'phone') G.player.anim = 'walk'; }, 1800); };
+        this.bind(s, {
+          attack: () => {
+            // нападавший на игрока NPC получает розыск
+            const att = G.peds.find((q) => q.fight > 0 && q.target === G.player);
+            if (att && att.kind !== 'cop') { att.wanted = Math.max(att.wanted || 0, 1); att.crime = 'Нападение'; }
+            reply(w ? 'Гражданин, вы сами в розыске. Оставайтесь на месте!' : att ? `Принято. ${att.name ? att.name + ' объявлен в розыск' : 'Нападавший объявлен в розыск'}, экипаж выехал.` : 'Принято, экипаж выехал. Оставайтесь на месте.');
+          },
+          theft: () => reply('Заявление об угоне принято. Номер дела: ' + Math.floor(Math.random() * 90000 + 10000)),
+          surr: () => { if (!w) { reply('Вы не числитесь в розыске. Хорошего дня!'); return; } reply('Ждите на месте с поднятыми руками, патруль уже едет.'); setTimeout(() => G.police.surrender(), 2000); },
+          go: () => { const x = G.world.pois.find((q) => q.type === 'police'); G.waypoint = { x: x.x, z: x.z }; notify('Метка: Полиция', 'info'); this.close(); },
+        });
+        break;
+      }
       case 'help': {
         this.page('Помощь', this.rows([
           ['Начало', 'Возьмите пособие в мэрии, затем работа грузчиком'],
@@ -131,6 +168,10 @@ export class Phone {
           ['Еда', 'Магазин 24/7'],
           ['Команды', '/help в чате'],
           ['RP', '/me /do /try — отыгрыш'],
+          ['Новичку', '/beg — милостыня, /search — бутылки в мусорке'],
+          ['Розыск ★', 'Не нарушайте закон или уходите от полиции'],
+          ['Драка', 'Кнопка 👊 / Q'],
+          ['Фракции', 'Полиция, банды, медики — телефон → Организация'],
         ]));
         break;
       }

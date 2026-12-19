@@ -47,13 +47,15 @@ async function hash(text) {
 export function newProfile(name, gender, skin, age) {
   return {
     name, gender, skin, age,
-    cash: 500, bank: 1500,
+    cash: 50, bank: 0,
     level: 1, exp: 0, playedMin: 0,
     health: 100, armor: 0, hunger: 100,
     licenses: { car: false },
     cars: [],            // {model, color, fuel}
     house: null,         // id дома
-    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0 },
+    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
+    faction: null, frank: 1, fexp: 0, civSkin: skin, wardrobe: [],
+    wanted: 0, jailT: 0,
     pos: null,
     jobStats: {},
     created: Date.now(),

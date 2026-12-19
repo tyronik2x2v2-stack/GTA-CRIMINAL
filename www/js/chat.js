@@ -69,6 +69,7 @@ export const chat = {
   news: (text) => addLine(`[Новости] ${text}`, COLORS.news),
   money: (text) => addLine(text, COLORS.money),
 };
+G.chat = chat;
 
 // ---------- Ввод ----------
 export function openChat(prefix = '') {
@@ -160,9 +161,12 @@ export function rpCommands() {
     help: () => {
       chat.sys('————— Помощь —————');
       chat.info('Чат: /me /do /try /s (крик) /b (OOC) /ad (объявление $50) /report');
-      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /sit /wave /stand /id [ник]');
+      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /dice /id [ник]');
+      chat.info('Анимации: /anim (меню, кнопка 🎭) /beg /handsup /sit /lie /wave /stand');
+      chat.info('Улица: /beg (милостыня) /search (мусорка) /rob (ограбить 24/7) /lockpick /wanted /surrender');
       chat.info('Транспорт: /car (вызвать свой) /engine /lock /fill (на АЗС) /repair');
-      chat.info('Прочее: /gps /time /quitjob /home /online /clear');
+      chat.info('Фракции: /r рация /f чат банды /su /cuff /uncuff /arrest /m /capture /heal [id] /revive /duty /quitfaction');
+      chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
     },
     online: () => {
       const list = [`${p().name}[${G.playerId}]`, ...[...G.remotes.values()].map((r) => `${r.name}[${r.id}]`), ...G.ai.bots.map((b) => `${b.name}[${b.id}]`)];

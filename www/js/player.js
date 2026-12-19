@@ -5,6 +5,9 @@ import { Ped } from './entities.js';
 import { readMove, consumeCam, input } from './input.js';
 import { engineSound } from './audio.js';
 
+// позы, которые прерываются движением
+const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
+
 export class Player extends Ped {
   constructor(profile) {
     super(profile.skin, { kind: 'player' });
@@ -20,6 +23,12 @@ export class Player extends Ped {
     this.camPos = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.camInit = false;
+  }
+
+  setSkin(skin, look) {
+    this.carryMesh = null;
+    super.setSkin(skin, look);
+    this.setCarry(this.carry);
   }
 
   setCarry(kind) {
@@ -50,8 +59,8 @@ export class Player extends Ped {
   }
 
   updateWalking(dt, mv) {
-    if (this.busy > 0) {
-      this.busy -= dt;
+    if (this.busy > 0 || this.anim === 'cuffed') {
+      this.busy = Math.max(0, this.busy - dt);
       this.speed = 0;
       this.sync(dt);
       return;
@@ -64,7 +73,7 @@ export class Player extends Ped {
     if (this.stamina <= 0) run = false;
     let target = 0;
     if (len > 0.1) {
-      if (this.anim === 'sit' || this.anim === 'wave') this.anim = 'walk';
+      if (STILL_ANIMS.has(this.anim)) { this.anim = 'walk'; this.onStopEmote?.(); }
       // направление относительно камеры
       const fwdX = -Math.sin(this.camYaw), fwdZ = -Math.cos(this.camYaw);
       const rightX = -fwdZ, rightZ = fwdX;

@@ -111,7 +111,7 @@ export function initInput(root) {
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const k = e.code;
     input.keys.add(k);
-    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes' };
+    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'punch' };
     if (k === 'Slash') { fire('chatSlash'); e.preventDefault(); return; }
     if (map[k]) { fire(map[k]); e.preventDefault(); }
     if (k === 'Space') input.jump = true;

@@ -39,6 +39,7 @@ async function checkUpdates(manual = false) {
     await sleep(700);
     return installed || VERSION;
   }
+  if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
   const hasCache = 'caches' in window;
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
@@ -115,7 +116,16 @@ async function buildServers() {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
     servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
   }
-  if (settings.serverUrl) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
+  // публичные серверы из servers.json (приходит вместе с обновлениями)
+  try {
+    const r = await fetch('servers.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) for (const [i, x] of (await r.json()).entries()) {
+      if (x?.url && !servers.some((s) => s.url === x.url)) servers.push({ id: 'pub' + i, name: x.name || 'Criminal RP · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true });
+    }
+  } catch { /* нет списка */ }
+  if (settings.serverUrl && !servers.some((s) => s.url === settings.serverUrl)) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
+  // кнопка подключения к онлайн-серверу по адресу
+  servers.push({ id: 'add', name: 'Онлайн · подключиться к серверу', desc: 'Введите адрес сервера друзей или свой', color: '#4dabf7', url: null, add: true, ok: true });
   renderServers();
   await Promise.all(servers.filter((s) => s.pending).map(async (s) => {
     const r = await probe(s.url);
@@ -138,8 +148,8 @@ function renderServers() {
   list.innerHTML = '';
   servers.forEach((s, i) => {
     const d = document.createElement('div');
-    d.className = 'srv' + (i === selected ? ' sel' : '');
-    const info = s.pending ? 'проверка...' : !s.ok ? '<span class="off">недоступен</span>' :
+    d.className = 'srv' + (i === selected ? ' sel' : '') + (s.add ? ' srv-add' : '');
+    const info = s.add ? '＋' : s.pending ? 'проверка...' : !s.ok ? '<span class="off">недоступен</span>' :
       s.online == null ? 'боты' : `${s.online}/${s.max} · ${s.ping} мс`;
     const load = s.online != null && s.max ? Math.round((s.online / s.max) * 100) : 30;
     d.innerHTML = `<div class="srv-dot" style="color:${s.color};background:${s.color}"></div>
@@ -147,9 +157,31 @@ function renderServers() {
       <div class="srv-info">${info}<div class="srv-load"><div style="width:${load}%"></div></div></div>`;
     d.querySelector('.srv-name').textContent = s.name;
     d.querySelector('.srv-desc').textContent = s.desc;
-    d.onclick = () => { selected = i; userPicked = true; sfx.click(); renderServers(); };
+    d.onclick = () => {
+      sfx.click();
+      if (s.add) { addServer(); return; }
+      selected = i; userPicked = true; renderServers();
+    };
     list.appendChild(d);
   });
+}
+
+// Ввод адреса онлайн-сервера: host[:port] или ws(s)://host/ws
+function addServer() {
+  let v = prompt('Адрес онлайн-сервера (например: my-server.onrender.com или 192.168.1.5:3000)', settings.serverUrl || '');
+  if (v == null) return;
+  v = v.trim();
+  if (!v) { settings.serverUrl = ''; saveSettings(settings); buildServers(); return; }
+  if (!/^wss?:\/\//.test(v)) {
+    const local = /^(localhost|\d+\.\d+\.\d+\.\d+)(:|$)/.test(v);
+    v = (local ? 'ws://' : 'wss://') + v.replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/ws';
+  }
+  settings.serverUrl = v;
+  saveSettings(settings);
+  userPicked = false;
+  localStorage.setItem('crp_last_server', 'custom');
+  toast('Сервер добавлен: ' + v);
+  buildServers();
 }
 
 function renderNews() {
@@ -196,7 +228,7 @@ function startPreview() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
-    animateHuman(human, 0.016, t, 0, 'idle');
+    animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
     renderer.render(scene, cam);
   };
   loop();
@@ -301,12 +333,14 @@ async function boot() {
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
   const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; };
-  const NS = SKINS.filter((x) => !x.hidden).length;
-  $('skin-prev').onclick = () => { skinIdx = (skinIdx + NS - 1) % NS; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
-  $('skin-next').onclick = () => { skinIdx = (skinIdx + 1) % NS; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  // как на RP-серверах: все начинают «с нуля» — стартовые скины бездомных
+  const START = SKINS.filter((x) => x.start).map((x) => x.id);
+  const step = (d) => { skinIdx = START[(START.indexOf(skinIdx) + d + START.length) % START.length]; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('skin-prev').onclick = () => step(-1);
+  $('skin-next').onclick = () => step(1);
   $('reg-gender').onchange = () => {
     const g = $('reg-gender').value;
-    if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.findIndex((s) => s.gender === g); preview?.setSkin(skinIdx); }
+    if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.find((s) => s.start && s.gender === g).id; preview?.setSkin(skinIdx); }
   };
 }
 

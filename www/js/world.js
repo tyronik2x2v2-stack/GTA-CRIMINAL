@@ -108,6 +108,27 @@ function boxGeo(x, y, z, w, h, d) {
   return g;
 }
 
+// Граффити (запасной вариант, если нет текстуры)
+function grafCanvas(k) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const cols = [['#40c057', '#0b3d12'], ['#fab005', '#5c2b00'], ['#be4bdb', '#2b0a3d'], ['#339af0', '#08223d']][k % 4];
+  const words = ['NORTH', 'STREET', 'SOUTH', 'CRIME'];
+  g.lineJoin = 'round';
+  g.font = 'italic 900 120px Impact, sans-serif';
+  g.textAlign = 'center';
+  g.save(); g.translate(256, 150); g.rotate(-0.08);
+  g.lineWidth = 22; g.strokeStyle = cols[1]; g.strokeText(words[k % 4], 0, 0);
+  g.fillStyle = cols[0]; g.fillText(words[k % 4], 0, 0);
+  g.lineWidth = 4; g.strokeStyle = '#ffffff'; g.strokeText(words[k % 4], 0, 0);
+  g.restore();
+  for (let i = 0; i < 30; i++) { g.fillStyle = cols[0]; g.fillRect(60 + Math.random() * 390, 170 + Math.random() * 60, 3, Math.random() * 30); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // Камень: икосаэдр с шумовым смещением вершин
 function rockGeo(r) {
   const g = smoothIco(r, 3);
@@ -140,8 +161,10 @@ export class World {
     this.pois = [];
     this.houses = [];
     this.parkSpots = [];
+    this.parkSlots = [];
     this.nightMats = [];     // материалы, которые светятся ночью
     this.minerRocks = [];
+    this.burnSpots = [];
     this.lampMat = null;
     this.buckets = {};       // материал -> список геометрий
     this.mats = {};
@@ -271,6 +294,7 @@ export class World {
     this.mats.concrete = std({ map: T.concrete, roughness: 0.9 });
     this.mats.plaza = std({ map: T.sidewalk, normalMap: T.sidewalk_n, color: '#efe6d6', roughness: 0.8 });
     this.mats.metal = std({ color: '#9aa2a8', roughness: 0.45, metalness: 0.7 });
+    this.mats.parkLine = std({ color: '#e8e8e0', roughness: 0.7 });
     this.mats.hangar = std({ color: '#7d8a94', roughness: 0.6, metalness: 0.4 });
     this.propInst = {};
     this.pointLights = [];
@@ -399,7 +423,14 @@ export class World {
         this.lotBase(cx, cz, 'concrete');
         const n = randi(1, 2);
         if (n === 1) {
-          this.building(cx, cz, rand(34, 48), rand(34, 48), rand(40, 90), pal(randi(0, 5)));
+          const w = rand(34, 48), d = rand(34, 48), h = rand(40, 90), m = pal(randi(0, 5));
+          this.building(cx, cz, w, d, h, m);
+          // ступенчатая башня
+          if (h > 55) {
+            const h2 = rand(15, 35);
+            this.building(cx, cz, w * 0.66, d * 0.66, h2, Math.random() < 0.5 ? m : pal(randi(0, 5)), SIDEWALK_H + h + 0.46, false, { store: false });
+            this.antenna(cx + rand(-3, 3), SIDEWALK_H + h + h2 + 0.9, cz + rand(-3, 3), rand(8, 18));
+          }
         } else {
           for (const s of [-1, 1]) this.building(cx + s * 14, cz + rand(-4, 4), 24, rand(30, 46), rand(30, 75), pal(randi(0, 5)));
         }
@@ -408,7 +439,7 @@ export class World {
       case 'midrise': {
         this.lotBase(cx, cz, 'concrete');
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          if (Math.random() < 0.15) { this.parkSpots.push([cx + sx * 14, cz + sz * 14]); continue; }
+          if (Math.random() < 0.2) { this.parkingLot(cx + sx * 14, cz + sz * 14); continue; }
           this.building(cx + sx * 14, cz + sz * 14, rand(20, 25), rand(20, 25), rand(10, 28), pal(randi(0, 5)));
         }
         break;
@@ -552,6 +583,15 @@ export class World {
         this.props.add(pc.group);
         this.addCollider(cx - 14.5, cz + 13, cx - 9.5, cz + 15, 'prop');
         this.poi('police', 'Полиция', cx, cz + 6, '#4c6ef5', '★');
+        // КПЗ во дворе: камера с решёткой
+        this.jailCell(cx + 25, cz - 15);
+        for (const k of [0, 1]) {
+          const pc2 = makeCar('police', '#1b1b1b');
+          pc2.group.position.set(cx + 4 + k * 5, SIDEWALK_H, cz + 14); pc2.group.rotation.y = Math.PI;
+          this.props.add(pc2.group);
+          this.addCollider(cx + 3 + k * 5, cz + 11.6, cx + 5 + k * 5, cz + 16.4, 'prop');
+        }
+        for (let i = 0; i < 4; i++) this.prop('barrier', cx - 6 + i * 3.2, SIDEWALK_H, cz + 22, 0);
         break;
       }
       case 'station': {
@@ -629,8 +669,115 @@ export class World {
         this.vanSpawn = { x: cx + 14, z: cz + 20, ry: Math.PI / 2 };
         break;
       }
+      case 'gang_north':
+      case 'gang_south': {
+        const north = d === 'gang_north';
+        this.lotBase(cx, cz, 'dirt');
+        this.building(cx - 12, cz - 12, 26, 20, 10, 'brick', SIDEWALK_H, true, { store: false });
+        this.building(cx + 18, cz - 18, 16, 16, 7, 'f5', SIDEWALK_H, true, { store: false });
+        this.graffiti(cx - 12, cz - 1.9, 0, north ? 0 : 2);
+        this.graffiti(cx + 18, cz - 9.9, 0, north ? 1 : 3);
+        this.graffiti(cx - 25.1, cz - 12, -Math.PI / 2, north ? 2 : 0);
+        for (const [x, z] of [[cx + 4, cz + 10], [cx - 10, cz + 14]]) {
+          this.prop('burn_barrel', x, SIDEWALK_H, z, 0, 1, 0.4);
+          this.burnSpots.push([x, z]);
+        }
+        this.prop('dumpster', cx + 8, SIDEWALK_H, cz - 4, 0, 1, 1.2);
+        this.prop('mattress', cx - 2, SIDEWALK_H, cz + 18, 0.4);
+        for (let i = 0; i < 4; i++) this.prop('fence', cx - 24 + i * 4, SIDEWALK_H, cz + 26, 0, 1);
+        this.crates(cx + 20, cz + 6, 5);
+        this.poi(d, north ? 'Штаб «Северных»' : 'Штаб «Южных»', cx, cz + 6, north ? '#40c057' : '#be4bdb', '☠');
+        break;
+      }
+      case 'camp': {
+        // лагерь бездомных под эстакадой/на пустыре
+        this.lotBase(cx, cz, 'dirt');
+        this.building(cx, cz - 22, 50, 12, 8, 'brick', SIDEWALK_H, true, { store: false });
+        this.graffiti(cx - 10, cz - 15.9, 0, 1);
+        this.graffiti(cx + 12, cz - 15.9, 0, 3);
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          this.prop(i % 2 ? 'tent' : 'mattress', cx + Math.cos(a) * 10, SIDEWALK_H, cz + Math.sin(a) * 10, a + Math.PI / 2, 1, i % 2 ? 1 : 0);
+        }
+        this.prop('burn_barrel', cx, SIDEWALK_H, cz, 0, 1, 0.4);
+        this.burnSpots.push([cx, cz]);
+        this.prop('cardboard_box', cx + 16, SIDEWALK_H, cz + 4, 0.3);
+        this.prop('cardboard_box', cx - 15, SIDEWALK_H, cz - 6, 1.2);
+        this.prop('dumpster', cx + 20, SIDEWALK_H, cz - 12, 0, 1, 1.2);
+        this.prop('dumpster', cx - 20, SIDEWALK_H, cz - 12, 0, 1, 1.2);
+        this.prop('shopping_cart', cx + 6, SIDEWALK_H, cz + 14, 0.8);
+        this.poi('camp', 'Лагерь бездомных', cx, cz + 4, '#c0a070', '⛺');
+        break;
+      }
       default:
         this.lotBase(cx, cz, 'grass');
+    }
+  }
+
+  parkingLot(x, z) {
+    // разметка парковки и места для машин
+    const lineMat = 'parkLine';
+    for (let i = 0; i < 5; i++) this.bucket(lineMat, groundPlane(x - 10 + i * 5, z, 0.15, 5.5, SIDEWALK_H + 0.02, 1, 1));
+    for (let i = 0; i < 4; i++) this.parkSlots.push({ x: x - 7.5 + i * 5, z, ry: Math.random() < 0.5 ? 0 : Math.PI });
+    this.prop('parking_meter', x - 11, SIDEWALK_H, z + 4, 0);
+  }
+
+  antenna(x, y, z, h) {
+    const g = new THREE.CylinderGeometry(0.08, 0.18, h, 6);
+    g.translate(x, y + h / 2, z);
+    this.bucket('metal', g);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), this.beaconMat || (this.beaconMat = new THREE.MeshStandardMaterial({ color: '#400', emissive: '#ff2010', emissiveIntensity: 2 })));
+    lamp.position.set(x, y + h, z);
+    this.props.add(lamp);
+  }
+
+  jailCell(x, z) {
+    const w = 8, d = 6, h = 3.2;
+    this.bucket('concrete', groundPlane(x, z, w, d, SIDEWALK_H + 0.03, 2, 2));
+    this.bucket('cornice', boxGeo(x, SIDEWALK_H + h, z, w + 0.4, 0.3, d + 0.4));
+    // решётка
+    for (let i = 0; i <= w / 0.25; i++) {
+      for (const sz of [-1, 1]) {
+        const g = new THREE.CylinderGeometry(0.03, 0.03, h, 5);
+        g.translate(x - w / 2 + i * 0.25, SIDEWALK_H + h / 2, z + sz * d / 2);
+        this.bucket('metal', g);
+      }
+    }
+    for (let i = 0; i <= d / 0.25; i++) {
+      for (const sx of [-1, 1]) {
+        const g = new THREE.CylinderGeometry(0.03, 0.03, h, 5);
+        g.translate(x + sx * w / 2, SIDEWALK_H + h / 2, z - d / 2 + i * 0.25);
+        this.bucket('metal', g);
+      }
+    }
+    const t = 0.25;
+    this.addCollider(x - w / 2 - t, z - d / 2 - t, x + w / 2 + t, z - d / 2 + t, 'bld');
+    this.addCollider(x - w / 2 - t, z + d / 2 - t, x + w / 2 + t, z + d / 2 + t, 'bld');
+    this.addCollider(x - w / 2 - t, z - d / 2, x - w / 2 + t, z + d / 2, 'bld');
+    this.addCollider(x + w / 2 - t, z - d / 2, x + w / 2 + t, z + d / 2, 'bld');
+    this.prop('bench', x, SIDEWALK_H, z - d / 2 + 0.8, 0);
+    this.jail = { x, z, exit: { x: x - w / 2 - 3, z: z + d / 2 + 3 } };
+    this.poi('jail', 'КПЗ', x, z, '#868e96', '⛓');
+  }
+
+  graffiti(x, z, ry, k) {
+    if (!this.grafTex) this.grafTex = [];
+    if (!this.grafTex[k]) this.grafTex[k] = A.tex['graffiti' + k] || TX.graffitiTexture?.(k) || grafCanvas(k);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshStandardMaterial({ map: this.grafTex[k], transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.position.set(x + Math.sin(ry) * 0.05, SIDEWALK_H + 2, z + Math.cos(ry) * 0.05);
+    m.rotation.y = ry;
+    this.props.add(m);
+  }
+
+  // Припаркованные машины (вызывается после создания мира)
+  spawnParked(Vehicle) {
+    const models = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport'];
+    this.parked = [];
+    for (const s of this.parkSlots) {
+      if (Math.random() < 0.3) continue;
+      const v = new Vehicle(pick(models), pick(CAR_COLORS), s.x, s.z, s.ry, { kind: 'parked', locked: true });
+      v.y = SIDEWALK_H; v.group.position.y = SIDEWALK_H;
+      this.parked.push(v);
     }
   }
 
@@ -739,7 +886,7 @@ export class World {
         im.castShadow = shadowProps.test(name) && this.quality !== 'low';
         im.receiveShadow = true;
         this.scene.add(im);
-        if (/LampGlow/.test(material.name)) this.lampMats.add(material);
+        if (/LampGlow|Fire/.test(material.name)) this.lampMats.add(material);
       }
     };
     this.lampMats = new Set();
@@ -752,7 +899,15 @@ export class World {
       if (!this.tlMats[gi][n]) { this.tlMats[gi][n] = mt.clone(); this.tlMats[gi][n].emissive.set(n === 'TL_Red' ? '#ff2010' : n === 'TL_Yellow' ? '#ffb000' : '#20ff60'); }
       return this.tlMats[gi][n];
     }));
+    this.trashBins = (this.propInst.trashbin || []).concat(this.propInst.dumpster || []).map(([x, , z]) => ({ x, z }));
     this.propInst = {};
+    // огонь в бочках
+    this.fires = this.burnSpots.map(([x, z]) => {
+      const l = new THREE.PointLight('#ff8a3a', 8, 14, 1.8);
+      l.position.set(x, SIDEWALK_H + 1.4, z);
+      this.scene.add(l);
+      return l;
+    });
     // точечные источники света от ближайших фонарей (ночью)
     const nl = this.quality === 'high' ? 6 : this.quality === 'medium' ? 3 : 0;
     for (let i = 0; i < nl; i++) {
@@ -772,6 +927,14 @@ export class World {
     this.tlMats.forEach((mats, gi) => {
       for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
     });
+    for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
+    for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    // дальние припаркованные машины не рисуем
+    this.parkT = (this.parkT || 0) - dt;
+    if (this.parkT < 0 && this.parked) {
+      this.parkT = 0.7;
+      for (const v of this.parked) v.group.visible = !!v.driver || v.kind !== 'parked' || (v.x - px) ** 2 + (v.z - pz) ** 2 < 200 * 200;
+    }
     if (!this.pointLights.length) return;
     if (this.night < 0.3) { for (const l of this.pointLights) l.intensity = 0; return; }
     this.plT = (this.plT || 0) - dt;
@@ -835,7 +998,7 @@ export class World {
   setNight(k) {
     this.night = k;
     for (const m of this.nightMats) m.emissiveIntensity = k * 1.4;
-    for (const m of this.lampMats || []) m.emissiveIntensity = 0.2 + k * 8;
+    for (const m of this.lampMats || []) if (!/Fire/.test(m.name)) m.emissiveIntensity = 0.2 + k * 8;
   }
 
   // Предрендер миникарты
@@ -872,6 +1035,9 @@ export class World {
 }
 
 const POI_BLOCKS = {
+  '1,3': 'gang_north',
+  '8,8': 'gang_south',
+  '3,7': 'camp',
   '4,4': 'cityhall',
   '5,4': 'bank',
   '3,5': 'shop',

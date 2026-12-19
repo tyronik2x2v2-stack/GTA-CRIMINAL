@@ -2,7 +2,10 @@
 import { G, angleLerp } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
-import { notify } from './ui.js';
+import { notify, msgBox } from './ui.js';
+import { FACTIONS } from './factions.js';
+
+const tagSub = (r) => [r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
 
 export class Net {
@@ -25,7 +28,7 @@ export class Net {
       }
       const to = setTimeout(() => { finish(false); try { this.ws.close(); } catch {} }, 5000);
       this.ws.onopen = () => {
-        this.ws.send(JSON.stringify({ t: 'join', name: profile.name, skin: profile.skin, level: profile.level }));
+        this.ws.send(JSON.stringify({ t: 'join', name: profile.name, skin: profile.skin, level: profile.level, f: profile.faction || '', w: profile.wanted || 0 }));
       };
       this.ws.onmessage = (e) => {
         let m;
@@ -56,9 +59,15 @@ export class Net {
 
   addRemote(p) {
     if (p.id === G.playerId || G.remotes.has(p.id)) return;
-    const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id });
+    const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id, look: { random: false } });
     ped.x = ped.tx = p.x || 0; ped.z = ped.tz = p.z || 0; ped.tr = 0;
+    ped.f = p.f || ''; ped.wanted = ped.w = p.w || 0;
+    this.retag(ped);
     G.remotes.set(p.id, ped);
+  }
+
+  retag(r) {
+    r.setTag(r.name, r.f ? FACTIONS[r.f]?.color || '#fff' : '#ffffff', tagSub(r));
   }
 
   removeRemote(id) {
@@ -87,6 +96,9 @@ export class Net {
           const r = G.remotes.get(s.id);
           if (!r) continue;
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
+          // скин, фракция и розыск (необязательные поля — совместимость со старыми клиентами)
+          if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
+          if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
           if (s.v) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
@@ -109,6 +121,10 @@ export class Net {
         else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok);
         else if (m.k === 'ooc') chat.ooc(m.name, m.id, m.text);
         else if (m.k === 'ad') chat.ad(m.name, m.id, m.text);
+        else if (m.k === 'fac') {
+          const F = FACTIONS[G.profile.faction];
+          if (F) chat.addLine(`${F.gang ? '[F]' : '[R]'} ${m.name}[${m.id}]: ${m.text}`, F.gang ? F.color : '#8da2fb');
+        }
         break;
       }
       case 'paid':
@@ -120,6 +136,7 @@ export class Net {
       case 'sys':
         chat.admin(m.text);
         break;
+      case 'act': this.handleAct(m); break;
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;
@@ -149,9 +166,37 @@ export class Net {
     const v = pl.vehicle;
     this.send({
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
+      k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1) } : null,
     });
   }
+
+  handleAct(m) {
+    const pl = G.player;
+    const from = G.remotes.get(m.from);
+    const near = from ? Math.hypot(from.x - pl.x, from.z - pl.z) : 999;
+    switch (m.a) {
+      case 'hit':
+        if (near < 4) { pl.hurt(Math.min(35, Number(m.n) || 10), `Вас ударил ${m.name}`); sfx.punch?.(); }
+        break;
+      case 'su':
+        if (m.f === 'police') G.crime?.commit(`${m.text || 'Розыск'} (офицер ${m.name})`, Math.min(5, Number(m.n) || 1));
+        break;
+      case 'cuff':
+        if (m.f === 'police' && near < 5 && (G.crime?.wanted || 0) > 0) G.police?.arrest({ name: m.name });
+        else if (m.f === 'police') chat.info(`${m.name} попытался надеть на вас наручники, но вы не в розыске`);
+        break;
+      case 'heal':
+        if (m.f === 'medic' && near < 6) { G.profile.health = 100; chat.info(`Медик ${m.name} вылечил вас`); }
+        break;
+      case 'pass':
+        if (near < 8) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+    }
+  }
+
+  act(to, a, n = 0, text = '') { this.send({ t: 'act', to, a, n, text }); }
+  sendNow() { this.sendT = 1; }
 
   chat(k, text, ok) { this.send({ t: 'chat', k, text, ok }); }
   pay(id, sum) { this.send({ t: 'pay', id, sum }); }

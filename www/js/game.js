@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
 import { Player } from './player.js';
+import { Vehicle } from './entities.js';
 import { AI } from './ai.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
@@ -14,6 +15,10 @@ import { sfx, engineSound, setVolume } from './audio.js';
 import { makeHuman } from './models.js';
 import { A } from './assets.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
+import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../lib/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 
 const COUNTS = {
   low: { traffic: 8, peds: 10, bots: 8 },
@@ -21,6 +26,7 @@ const COUNTS = {
   high: { traffic: 20, peds: 28, bots: 16 },
 };
 
+let composer = null, bloom = null;
 let sun, hemi, stars, sky, envDay, envNight, curEnv = null;
 
 export async function startGame({ profile, server, settings, saveProfile, openSettings, onLoad }) {
@@ -85,6 +91,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   onLoad?.('Генерация города...', 0.3);
   await tick();
   G.world = new World(scene, settings.graphics);
+  G.world.spawnParked(Vehicle);
 
   // ---------- Сеть ----------
   let net = null;
@@ -172,6 +179,15 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     const dpr = window.devicePixelRatio || 1;
     const pr = s.graphics === 'low' ? Math.min(dpr, 1) * 0.75 : s.graphics === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     renderer.setPixelRatio(pr);
+    // свечение (bloom) — на высоком качестве
+    if (s.graphics === 'high' && !composer) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.85);
+      composer.addPass(bloom);
+      composer.addPass(new OutputPass());
+    } else if (s.graphics !== 'high' && composer) { composer.dispose(); composer = null; bloom = null; }
+    composer?.setPixelRatio(Math.min(pr, 1.5));
     renderer.shadowMap.enabled = !!s.shadows;
     sun.castShadow = !!s.shadows;
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -192,6 +208,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   function resize() {
     const wv = window.innerWidth, hv = window.innerHeight;
     renderer.setSize(wv, hv, false);
+    composer?.setSize(wv, hv);
     camera.aspect = wv / hv;
     camera.updateProjectionMatrix();
   }
@@ -235,7 +252,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     updateHud();
     mmT += dt;
     if (mmT > 0.05) { mmT = 0; drawMinimap(); }
-    renderer.render(scene, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }
   }
@@ -278,6 +295,7 @@ function updateSky() {
   const L = night > 0.5 ? _sunDir.set(-0.3, 1, 0.4).normalize() : _sunDir;
   sun.position.set(pl.x + L.x * 150, Math.max(30, L.y * 150), pl.z + L.z * 150);
   sun.target.position.set(pl.x, 0, pl.z);
+  if (bloom) { bloom.strength = lerp(0.12, 0.9, night); bloom.threshold = lerp(0.92, 0.6, night); }
   stars.material.opacity = night;
   stars.visible = night > 0.05;
   stars.position.set(pl.x, 0, pl.z);

@@ -7,7 +7,12 @@ import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx, engineSound } from './audio.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
-import { randomRpName } from './ai.js';
+import { randomRpName, civilSkins } from './ai.js';
+import { on } from './input.js';
+import { Crime } from './crime.js';
+import { Police } from './police.js';
+import { Factions, FACTIONS } from './factions.js';
+import { Street } from './street.js';
 
 const ITEMS = {
   burger: { name: 'Бургер', price: 40, desc: '+35 сытости' },
@@ -15,7 +20,12 @@ const ITEMS = {
   medkit: { name: 'Аптечка', price: 250, desc: '+60 HP' },
   repair: { name: 'Ремкомплект', price: 400, desc: 'Чинит транспорт' },
   canister: { name: 'Канистра 10л', price: 120, desc: 'Заправляет транспорт' },
+  lockpick: { name: 'Отмычка', price: 150, desc: 'Взлом машин (/lockpick)' },
 };
+// предметы, которые нельзя купить, но можно носить
+const EXTRA_ITEMS = { bottle: { name: 'Пустая бутылка', desc: 'Сдать в магазине 24/7 по $3' } };
+const itemInfo = (k) => ITEMS[k] || EXTRA_ITEMS[k];
+const ANIMS = [['beg', 'Просить милостыню (табличка)'], ['handsup', 'Руки вверх'], ['sit', 'Сесть'], ['phone', 'Говорить по телефону'], ['lie', 'Лечь'], ['wave', 'Помахать рукой'], ['stand', 'Встать']];
 
 export class Gameplay {
   constructor() {
@@ -30,7 +40,21 @@ export class Gameplay {
     this.rentVeh = null;
     this.dead = false;
     this.houseOwners = {};
+    this.arrested = false;
+    G.gp = this;
+    G.chat = chat;
     this.setup();
+    this.p.inv.lockpick = this.p.inv.lockpick || 0;
+    G.crime = new Crime();
+    G.police = new Police();
+    G.factions = new Factions(this);
+    G.street = new Street(this);
+    on('punch', () => G.crime.punch());
+    on('anim', () => this.animMenu());
+    if (!this.p.introShown) {
+      this.p.introShown = true;
+      setTimeout(() => msgBox('Добро пожаловать в город', 'Вы приехали в город на поезде без гроша в кармане — в старой одежде и с $50.\n\nС чего начать:\n• Просите милостыню — /beg или кнопка 🎭 → «Просить милостыню»\n• Ищите бутылки в мусорках (/search) и сдавайте в магазине 24/7\n• Бесплатный суп — в лагере бездомных (⛺ на карте)\n• Пособие и работа — в мэрии\n• Накопите на одежду в магазине 24/7\n\nНе нарушайте закон: за преступления вас объявят в розыск ★ и полиция поедет за вами!'), 1500);
+    }
   }
 
   get p() { return G.profile; }
@@ -42,16 +66,19 @@ export class Gameplay {
       gas: () => this.gasStation(), dealer: () => this.dealer(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
+      gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
+      gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
       this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas' });
       if (poi.type !== 'gas') {
-        const m = makeMarker(poi.type === 'atm' ? '#3ddc84' : '#ffcc00', poi.type === 'atm' ? 0.6 : 1);
+        const col = poi.type === 'atm' ? '#3ddc84' : poi.type === 'gang_north' ? '#40c057' : poi.type === 'gang_south' ? '#be4bdb' : poi.type === 'police' ? '#4c6ef5' : '#ffcc00';
+        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
       }
@@ -74,6 +101,10 @@ export class Gameplay {
   // ---------- Главный цикл ----------
   update(dt) {
     const p = this.p, pl = G.player;
+    G.crime.update(dt);
+    G.police.update(dt);
+    G.factions.update(dt);
+    G.street.update(dt);
     if (this.dead) return;
     // маркеры
     const t = performance.now() / 1000;
@@ -106,6 +137,7 @@ export class Gameplay {
     this.payT += dt;
     p.playedMin += dt / 60;
     if (this.payT >= 300) { this.payT = 0; this.payday(); }
+    if (this.arrested) this.setAction(null);
     // смерть
     if (p.health <= 0) this.die();
     // авто-сохранение
@@ -153,9 +185,11 @@ export class Gameplay {
     const interest = Math.min(500, Math.floor(p.bank * 0.005));
     const benefit = p.level <= 3 ? 150 : 0;
     const salary = G.job ? 100 : 0;
-    p.bank += interest + benefit + salary;
+    const fsal = G.factions?.salary() || 0;
+    p.bank += interest + benefit + salary + fsal;
     p.exp += 1;
     chat.info(`Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
+    if (fsal) chat.info(`Зарплата (${FACTIONS[p.faction].name}, ${G.factions.rankName()}): ${fmtMoney(fsal)}`);
     chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
     chat.sys('___________________________________');
     if (p.exp >= expNeed(p.level)) {
@@ -173,6 +207,10 @@ export class Gameplay {
     if (pl.vehicle) this.exitVehicle(true);
     pl.setCarry(null);
     if (G.job && (G.job.type === 'loader' || G.job.type === 'miner')) G.job.step = 0;
+    if (G.street?.begging) G.street.stopBeg(true);
+    if (G.crime?.wanted) { G.crime.clear(true); chat.info('Вы потеряли сознание. Розыск снят.'); }
+    G.crime?.robbery && G.crime.endRobbery(false);
+    pl.anim = 'lie';
     $('death').classList.remove('hidden');
     setTimeout(() => {
       $('death').classList.add('hidden');
@@ -183,6 +221,7 @@ export class Gameplay {
       this.p.health = 100;
       this.p.hunger = Math.max(this.p.hunger, 30);
       this.dead = false;
+      pl.anim = 'walk';
       chat.info(`Вас вылечили в больнице. Счёт за лечение: ${fmtMoney(fee)}`);
     }, 4000);
   }
@@ -190,7 +229,7 @@ export class Gameplay {
   // ---------- Транспорт ----------
   tryEnter() {
     const pl = G.player;
-    if (this.dead) return;
+    if (this.dead || this.arrested || pl.anim === 'cuffed' || (G.police?.jailT > 0)) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
     let best = null, bd = 4.5;
@@ -201,13 +240,23 @@ export class Gameplay {
     if (!best) { notify('Рядом нет транспорта', 'err'); return; }
     const v = best;
     const mine = v.owner === this.p.name;
-    if (v.kind === 'traffic' || v.kind === 'parked') {
-      notify('Это чужой транспорт. Купите свой в автосалоне или арендуйте скутер у вокзала', 'err');
-      return;
-    }
-    if (!mine) { notify('Это не ваш транспорт', 'err'); return; }
+    if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
+    let stolen = false;
+    if (v.kind === 'traffic') {
+      // угон с водителем
+      if (v.pursuit) { const i = G.police.cars.indexOf(v); if (i >= 0) G.police.cars.splice(i, 1); v.pursuit = null; }
+      G.crime.carjack(v);
+      stolen = true;
+    } else if (v.kind === 'parked') {
+      if (v.locked) { notify('Машина закрыта. Взломать: /lockpick (нужна отмычка, магазин 24/7)', 'err'); return; }
+      v.kind = 'stolen'; stolen = true;
+    } else if (v.kind === 'stolen') stolen = true;
+    else if (v.kind === 'job' && v.faction && v.faction !== this.p.faction) { notify('Это служебный транспорт', 'err'); return; }
+    if (!mine && !stolen) { notify('Это не ваш транспорт', 'err'); return; }
     if (v.locked) { notify('Транспорт закрыт. Нажмите 🔒 рядом с машиной (/lock)', 'err'); return; }
-    if (v.kind !== 'rent' && !this.p.licenses.car && v.spec.kind !== 'bike') {
+    if (G.street?.begging) G.street.stopBeg(true);
+    pl.anim = 'walk';
+    if (!stolen && v.kind !== 'rent' && !this.p.licenses.car && v.spec.kind !== 'bike') {
       notify('У вас нет водительских прав! Получите их в автошколе', 'err');
       return;
     }
@@ -215,7 +264,7 @@ export class Gameplay {
     v.driver = pl;
     sfx.door();
     v.onDamage = () => {};
-    if (!v.engine) notify('Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+    if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
     pl.camDist = 5;
   }
 
@@ -323,7 +372,7 @@ export class Gameplay {
       title: 'Мэрия',
       items: [
         { label: 'Центр занятости (список работ)' },
-        { label: 'Пособие для новичков', right: p.benefitTaken ? 'получено' : '$1.000' },
+        { label: 'Пособие для новичков', right: p.benefitTaken ? 'получено' : '$300' },
         { label: 'Сменить имя', right: '$5.000' },
         { label: 'Информация о городе' },
       ],
@@ -332,7 +381,7 @@ export class Gameplay {
       if (r.index === 0) this.jobsList();
       if (r.index === 1) {
         if (p.benefitTaken) { notify('Вы уже получали пособие', 'err'); return; }
-        p.benefitTaken = true; this.addMoney(1000, 'пособие');
+        p.benefitTaken = true; this.addMoney(300, 'пособие');
         chat.info('Вы получили пособие для новичков. Удачи в городе!');
       }
       if (r.index === 2) {
@@ -412,11 +461,13 @@ export class Gameplay {
     const keys = Object.keys(ITEMS);
     dialog({
       title: 'Магазин 24/7',
-      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(ITEMS[k].price) })), { label: 'Магазин одежды (смена скина)', right: '$500' }],
+      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(ITEMS[k].price) })), { label: 'Магазин одежды (смена скина)', right: '👕' }, { label: 'Сдать бутылки', right: `${p.inv.bottle || 0} шт × $3` }, { label: 'Ограбить кассу (/rob)', color: '#ff8787' }],
       ok: 'Купить',
     }).then((r) => {
       if (!r.ok) return;
       if (r.index === keys.length) { this.clothes(); return; }
+      if (r.index === keys.length + 1) { G.street.sellBottles(); return; }
+      if (r.index === keys.length + 2) { G.crime.rob(); return; }
       const k = keys[r.index];
       if (!this.spend(ITEMS[k].price)) return;
       p.inv[k] = (p.inv[k] || 0) + 1;
@@ -427,27 +478,37 @@ export class Gameplay {
   }
 
   clothes() {
-    dialog({ title: 'Магазин одежды', items: SKINS.filter((s) => !s.hidden).map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : '$500' })), ok: 'Купить' }).then((r) => {
-      if (!r.ok || r.index === this.p.skin) return;
-      if (!this.spend(500)) return;
-      this.p.skin = r.index;
-      G.rebuildPlayer?.();
+    const list = SKINS.filter((s) => !s.hidden && !s.start);
+    const owned = this.p.wardrobe || (this.p.wardrobe = []);
+    dialog({ title: 'Магазин одежды', text: `Наличные: ${fmtMoney(this.p.cash)}`, items: list.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : owned.includes(s.id) ? 'куплено' : fmtMoney(s.price ?? 500) })), ok: 'Купить' }).then((r) => {
+      if (!r.ok) return;
+      const s = list[r.index];
+      if (s.id === this.p.skin) return;
+      if (!owned.includes(s.id)) { if (!this.spend(s.price ?? 500)) return; owned.push(s.id); }
+      if (this.p.faction && this.p.duty) { this.p.civSkin = s.id; notify('Одежда куплена. Снимите форму, чтобы её надеть', 'info'); return; }
+      this.p.skin = s.id;
+      this.p.civSkin = s.id;
+      G.player.setSkin(s.id);
+      sfx.money();
       chat.me(this.p.name, 'переоделся в новую одежду');
+      G.net?.sendNow?.();
     });
   }
 
   inventory() {
     const p = this.p;
-    const keys = Object.keys(ITEMS).filter((k) => p.inv[k] > 0);
+    const keys = Object.keys({ ...ITEMS, ...EXTRA_ITEMS }).filter((k) => p.inv[k] > 0);
     if (!keys.length) { msgBox('Инвентарь', 'Инвентарь пуст.\nКупите еду и предметы в магазине 24/7.'); return; }
-    dialog({ title: 'Инвентарь', items: keys.map((k) => ({ label: ITEMS[k].name + ' — ' + ITEMS[k].desc, right: 'x' + p.inv[k] })), ok: 'Использовать' }).then((r) => {
+    dialog({ title: 'Инвентарь', items: keys.map((k) => ({ label: itemInfo(k).name + ' — ' + itemInfo(k).desc, right: 'x' + p.inv[k] })), ok: 'Использовать' }).then((r) => {
       if (r.ok) this.useItem(keys[r.index]);
     });
   }
 
   useItem(k) {
     const p = this.p, pl = G.player;
-    if (!p.inv[k]) { notify('У вас нет: ' + ITEMS[k].name, 'err'); return; }
+    if (!p.inv[k]) { notify('У вас нет: ' + itemInfo(k).name, 'err'); return; }
+    if (k === 'bottle') { notify('Бутылки сдаются в магазине 24/7', 'info'); return; }
+    if (k === 'lockpick') { G.crime.startLockpick(); return; }
     if (k === 'burger') { p.hunger = Math.min(100, p.hunger + 35); chat.me(p.name, 'съел бургер'); sfx.eat(); }
     else if (k === 'water') { p.hunger = Math.min(100, p.hunger + 10); p.health = Math.min(100, p.health + 5); chat.me(p.name, 'выпил воды'); sfx.eat(); }
     else if (k === 'medkit') { if (p.health >= 100) { notify('Вы здоровы', 'info'); return; } p.health = Math.min(100, p.health + 60); chat.me(p.name, 'использовал аптечку'); }
@@ -518,7 +579,9 @@ export class Gameplay {
     } else msgBox('Автошкола', `Экзамен не сдан (${correct}/5). Попробуйте снова.`);
   }
 
-  hospital() {
+  hospital() { G.factions.hospitalMenu(() => this.heal()); }
+
+  heal() {
     const p = this.p;
     if (p.health >= 100) { msgBox('Больница', 'Врач: «Вы полностью здоровы!»'); return; }
     const cost = Math.ceil((100 - p.health) * 3);
@@ -527,14 +590,7 @@ export class Gameplay {
     });
   }
 
-  police() {
-    dialog({ title: 'Полицейский участок', items: [{ label: 'Сообщить о преступлении' }, { label: 'Устроиться в полицию' }, { label: 'Правила штата' }] }).then((r) => {
-      if (!r.ok) return;
-      if (r.index === 0) { chat.info('Дежурный: «Заявление принято, ожидайте.»'); }
-      if (r.index === 1) msgBox('Полиция', this.p.level < 5 ? 'Для поступления на службу нужен 5 уровень и права.' : 'Набор в полицию временно закрыт. Следите за новостями штата.');
-      if (r.index === 2) msgBox('Правила', '1. Отыгрывайте роль (RP).\n2. Запрещён DM (убийства без причины).\n3. Запрещён DB (наезды машиной).\n4. Не используйте ООС в IC-чат — для этого /b.\n5. Уважайте других игроков.');
-    });
-  }
+  police() { G.factions.policeMenu(); }
 
   rent() {
     if (this.rentVeh) { notify('У вас уже есть арендованный скутер', 'err'); return; }
@@ -740,7 +796,7 @@ export class Gameplay {
       // новый пассажир
       const s = this.randomSidewalk(60, 260);
       if (j.passenger) j.passenger.dispose();
-      const ped = new Ped(randi(0, SKINS.length - 1), { kind: 'npc' });
+      const ped = new Ped(pick(civilSkins()), { kind: 'npc' });
       ped.x = s.x; ped.z = s.z; ped.anim = 'wave';
       ped.sync(0);
       j.passenger = ped;
@@ -804,10 +860,20 @@ export class Gameplay {
   }
 
   // ---------- Анимации ----------
+  animMenu() {
+    if (G.player.vehicle || this.dead || this.arrested) return;
+    dialog({ title: 'Анимации', items: ANIMS.map(([, l]) => ({ label: l })), ok: 'Выбрать' }).then((r) => { if (r.ok) this.emote(ANIMS[r.index][0]); });
+  }
+
   emote(a) {
     const pl = G.player;
-    if (pl.vehicle) return;
+    if (pl.vehicle || this.dead || this.arrested || pl.anim === 'cuffed') return;
+    if (a === 'beg') { G.street.beg(); return; }
+    if (G.street.begging) G.street.stopBeg(true);
     pl.anim = a === 'stand' ? 'walk' : a;
+    if (a === 'handsup') { chat.me(this.p.name, 'поднял руки вверх'); if (G.crime.wanted) G.police.surrender(); }
+    if (a === 'phone') chat.me(this.p.name, 'достал телефон и кому-то позвонил');
+    if (a === 'lie') chat.me(this.p.name, 'лёг на землю');
     if (a === 'sit') chat.me(this.p.name, 'присел');
     if (a === 'wave') { chat.me(this.p.name, 'помахал рукой'); setTimeout(() => { if (pl.anim === 'wave') pl.anim = 'walk'; }, 2500); }
   }
@@ -816,7 +882,6 @@ export class Gameplay {
     return {
       pay: (a, r) => this.pay(Number(r[0]), Number(r[1])),
       eat: () => this.useItem('burger'),
-      heal: () => this.useItem('medkit'),
       inv: () => this.inventory(),
       car: () => this.carMenu(),
       engine: () => this.toggleEngine(),
@@ -833,6 +898,34 @@ export class Gameplay {
       sit: () => this.emote('sit'),
       wave: () => this.emote('wave'),
       stand: () => this.emote('stand'),
+      anim: (a) => { const f = ANIMS.find(([k]) => k === a); if (f) this.emote(a); else this.animMenu(); },
+      handsup: () => this.emote('handsup'),
+      hu: () => this.emote('handsup'),
+      lie: () => this.emote('lie'),
+      surrender: () => G.police.surrender(),
+      pass: (a) => this.passport(a),
+      dice: () => { const n = randi(1, 6); chat.me(this.p.name, `бросил кубик. Выпало: ${n}`); G.net?.chat('me', `бросил кубик. Выпало: ${n}`); },
+      call: (a) => G.phone?.open(a === '102' ? 'police102' : undefined),
+      ...G.crime.commands(),
+      ...G.street.commands(),
+      ...G.factions.commands(),
     };
   }
+
+  passportText(p = this.p) {
+    const f = p.faction ? `${FACTIONS[p.faction].name} (${G.factions.rankName(p)})` : 'нет';
+    return `Имя: ${p.name.replace('_', ' ')}\nВозраст: ${p.age} лет\nПол: ${p.gender === 'f' ? 'женский' : 'мужской'}\nУровень: ${p.level}\nПрописка: ${p.house != null ? 'дом №' + p.house : 'без определённого места жительства'}\nВодительские права: ${p.licenses.car ? 'есть' : 'нет'}\nОрганизация: ${f}\nРозыск: ${G.crime?.wanted ? '★'.repeat(G.crime.wanted) : 'нет'}`;
+  }
+
+  passport(arg) {
+    const pl = G.player;
+    if (!arg) { msgBox('Паспорт', this.passportText()); return; }
+    const id = Number(arg);
+    const t = [...G.remotes.values(), ...G.ai.bots].find((x) => x.id === id);
+    if (!t || Math.hypot(t.x - pl.x, t.z - pl.z) > 5) { notify('Игрок не рядом', 'err'); return; }
+    chat.me(this.p.name, `показал паспорт ${t.name}`);
+    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
+    else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
+  }
+
 }

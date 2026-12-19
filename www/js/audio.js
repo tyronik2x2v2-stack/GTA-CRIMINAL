@@ -64,6 +64,10 @@ export const sfx = {
   mine: () => { noise(0.12, 0.35, 2500); tone(180, 0.1, 'square', 0.08); },
   horn: () => { tone(400, 0.35, 'sawtooth', 0.08); tone(500, 0.35, 'sawtooth', 0.06); },
   lock: () => { tone(1400, 0.05, 'square', 0.08); tone(1400, 0.05, 'square', 0.08, 0, 0.1); },
+  punch: () => { noise(0.12, 0.5, 400); tone(90, 0.12, 'sine', 0.25, -40); },
+  swing: () => noise(0.1, 0.12, 3000),
+  siren: (up, k = 1) => tone(up ? 650 : 950, 0.48, 'square', 0.035 * k, up ? 300 : -300),
+  wanted: () => [880, 660, 880, 660].forEach((f, i) => tone(f, 0.12, 'square', 0.08, 0, i * 0.13)),
   eat: () => { noise(0.08, 0.2, 1500); setTimeout(() => noise(0.08, 0.2, 1500), 150); },
 };
 

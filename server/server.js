@@ -33,7 +33,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 let nextId = 1;
 const freeIds = [];
 const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
@@ -44,7 +44,10 @@ function broadcast(obj, except) {
   const s = JSON.stringify(obj);
   for (const [id, p] of players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
 }
-const pub = (id, p) => ({ id, name: p.name, skin: p.skin, x: p.x, z: p.z });
+const pub = (id, p) => ({ id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w });
+const FACS = ['', 'police', 'gang_north', 'gang_south', 'medic'];
+const fac = (v) => (FACS.includes(v) ? v : '');
+const skinNum = (v) => Math.max(0, Math.min(63, Math.floor(num(v))));
 
 wss.on('connection', (ws) => {
   let id = null;
@@ -58,7 +61,7 @@ wss.on('connection', (ws) => {
       if ([...players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) { ws.send(JSON.stringify({ t: 'sys', text: 'Игрок с таким ником уже в игре' })); ws.close(); return; }
       if (players.size >= MAX) { ws.send(JSON.stringify({ t: 'sys', text: 'Сервер заполнен' })); ws.close(); return; }
       id = freeIds.length ? freeIds.shift() : nextId++;
-      const p = { ws, name, skin: Math.max(0, Math.min(9, num(m.skin))), x: 0, z: 0, ry: 0, s: 0, a: 'walk', v: null, lastChat: 0 };
+      const p = { ws, name, skin: skinNum(m.skin), f: fac(m.f), w: Math.max(0, Math.min(5, num(m.w))), x: 0, z: 0, ry: 0, s: 0, a: 'walk', v: null, lastChat: 0, lastAct: 0 };
       players.set(id, p);
       ws.send(JSON.stringify({ t: 'welcome', id, players: [...players].filter(([i]) => i !== id).map(([i, q]) => pub(i, q)) }));
       broadcast({ t: 'join', p: pub(id, p) }, id);
@@ -69,17 +72,33 @@ wss.on('connection', (ws) => {
     if (!p) return;
     switch (m.t) {
       case 'st':
-        p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 8);
+        p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
+        if (m.k != null) p.skin = skinNum(m.k);
+        if (m.f != null) p.f = fac(m.f);
+        if (m.w != null) p.w = Math.max(0, Math.min(5, Math.floor(num(m.w))));
         p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
         break;
       case 'chat': {
         const now = Date.now();
         if (now - p.lastChat < 600) return;
         p.lastChat = now;
-        const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad'].includes(m.k) ? m.k : 'say';
+        const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
         const text = clip(m.text, 120);
         if (!text) return;
-        broadcast({ t: 'chat', id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z }, id);
+        const msg = JSON.stringify({ t: 'chat', id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
+        // рация / чат фракции — только своим
+        for (const [i, q] of players) if (i !== id && q.ws.readyState === 1 && (k !== 'fac' || (p.f && q.f === p.f))) q.ws.send(msg);
+        break;
+      }
+      case 'act': {
+        // взаимодействие игроков: удар, розыск, наручники, лечение, паспорт
+        const now = Date.now();
+        if (now - p.lastAct < 300) return;
+        p.lastAct = now;
+        const a = ['hit', 'su', 'cuff', 'heal', 'pass'].includes(m.a) ? m.a : null;
+        const to = players.get(num(m.to));
+        if (!a || !to || to.ws.readyState !== 1) return;
+        to.ws.send(JSON.stringify({ t: 'act', from: id, name: p.name, f: p.f, a, n: Math.max(0, Math.min(100, num(m.n))), text: clip(m.text, 400) }));
         break;
       }
       case 'pay': {
@@ -107,7 +126,7 @@ wss.on('connection', (ws) => {
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
   if (!players.size) return;
-  const list = [...players].map(([id, p]) => ({ id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v }));
+  const list = [...players].map(([id, p]) => ({ id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w }));
   broadcast({ t: 'st', list });
 }, 100);
 
