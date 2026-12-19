@@ -9,6 +9,7 @@ const tagSub = (r) => [r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : 
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
+import { onTerrNet } from './territory.js';
 
 export class Net {
   constructor(url) {
@@ -202,6 +203,7 @@ export class Net {
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;
       case 'gun': G.weapons?.onNet(m); break;
+      case 'terr': onTerrNet(m); break; // территории банд
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;

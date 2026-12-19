@@ -19,6 +19,7 @@ import { applyLayout } from './layout.js';
 import { Duel } from './duel.js';
 import { Weapons } from './weapons.js';
 import { RP } from './rp.js';
+import { Territory } from './territory.js'; // территории банд
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
 import { A } from './assets.js';
@@ -138,6 +139,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.duel = new Duel(gp, net);
   G.weapons = new Weapons(gp, net);
   G.rp = new RP(gp, net);
+  new Territory(gp); // территории банд (G.territory)
   window.G = G; // для отладки из консоли
   if (net?.isServer) net.start();
 
@@ -194,7 +196,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()) });
+  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
 
   function applySettings() {
     const s = G.settings;
@@ -276,6 +278,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     updateTutorial(dt);
     G.duel.update(dt);
     G.weapons.update(dt);
+    G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
