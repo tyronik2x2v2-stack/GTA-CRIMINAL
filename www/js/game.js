@@ -15,6 +15,7 @@ import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { makeHuman } from './models.js';
+import { saveSettings } from './storage.js';
 import { A } from './assets.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
 import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
@@ -34,6 +35,7 @@ let sun, hemi, stars, sky, envDay, envNight, curEnv = null;
 export async function startGame({ profile, server, settings, net: authNet, saveProfile, openSettings, onLoad }) {
   G.profile = profile;
   G.settings = settings;
+  G.saveSettings = saveSettings;
   G.serverName = server.name;
   G.sfx = sfx;
   setVolume(settings.volume);
@@ -167,6 +169,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('chatSlash', () => openChat('/'));
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
+  on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
   on('inventory', () => gp.inventory());
   initPause({ gp, phone, net, settings: () => openSettings(applySettings) });
   on('menu', () => togglePause());
@@ -185,6 +188,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 
   function applySettings() {
     const s = G.settings;
+    pl.applyCamView?.();
     const dpr = window.devicePixelRatio || 1;
     const pr = s.graphics === 'low' ? Math.min(dpr, 1) * 0.75 : s.graphics === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     renderer.setPixelRatio(pr);

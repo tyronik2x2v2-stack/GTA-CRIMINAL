@@ -16,7 +16,8 @@ export class Player extends Ped {
     this.jumpY = 0;
     this.camYaw = Math.PI;
     this.camPitch = 0.35;
-    this.camDist = 5;
+    this.camDist = 3;
+    this.applyCamView();
     this.lastCamInput = 0;
     this.carry = null;      // предмет в руках (ящик, руда)
     this.busy = 0;          // время блокировки (анимации действий)
@@ -44,14 +45,31 @@ export class Player extends Ped {
     this.h.group.add(this.carryMesh);
   }
 
+  // вид камеры: от первого лица / близко / средне / далеко
+  applyCamView() {
+    const v = G.settings?.camView || 'close';
+    this.fp = v === 'fp';
+    this.camDist = { close: 2.8, normal: 4.2, far: 6.5, fp: 2.8 }[v] || 2.8;
+    if (this.fp) this.camPitch = clamp(this.camPitch, -0.9, 1.1);
+  }
+
+  cycleCamView() {
+    const order = ['fp', 'close', 'normal', 'far'];
+    const cur = G.settings.camView || 'close';
+    G.settings.camView = order[(order.indexOf(cur) + 1) % order.length];
+    G.saveSettings?.(G.settings);
+    this.applyCamView();
+    return { fp: 'От первого лица', close: 'Камера: близко', normal: 'Камера: средне', far: 'Камера: далеко' }[G.settings.camView];
+  }
+
   update(dt) {
     const [cdx, cdy, zoom] = consumeCam();
     const sens = 0.005 * (G.settings.sensitivity || 1);
     if (cdx || cdy) this.lastCamInput = 0;
     this.lastCamInput += dt;
     this.camYaw -= cdx * sens;
-    this.camPitch = clamp(this.camPitch + cdy * sens, -0.2, 1.2);
-    if (zoom) this.camDist = clamp(this.camDist + zoom * 0.7, 2.5, 12);
+    this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : -0.2, this.fp ? 1.1 : 1.2);
+    if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
     const mv = readMove();
     if (this.vehicle) this.updateDriving(dt, mv);
@@ -160,8 +178,45 @@ export class Player extends Ped {
     }
   }
 
+  // голова своего персонажа не мешает обзору от первого лица
+  setHeadVisible(on) {
+    this.h.group.traverse((o) => {
+      if (!o.isMesh) return;
+      if (/Head|Hair|Eye|Teeth|Beard|Glasses|Hat|acc_|hood/i.test(o.name) || o.userData.head) o.visible = on && !/Teeth|Beard/.test(o.name);
+    });
+  }
+
+  updateFirstPerson(dt, inCar) {
+    const cam = G.camera;
+    if (!this.fpHidden) { this.fpHidden = true; this.setHeadVisible(false); cam.near = 0.06; cam.updateProjectionMatrix(); }
+    const cp = Math.cos(this.camPitch), sp = Math.sin(this.camPitch);
+    if (inCar) {
+      // место водителя: смотрим вперёд по ходу машины, можно оглядываться
+      const v = this.vehicle;
+      const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
+      const rx = fz, rz = -fx; // вправо от машины
+      const side = v.spec?.kind === 'bike' ? 0 : -0.32;
+      cam.position.set(v.x + rx * side + fx * 0.05, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * 0.05);
+      const look = v.ry + (this.camYaw - (v.ry + Math.PI));
+      cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
+      return;
+    }
+    const head = this.h.bones.Head;
+    const p = this.camPos;
+    if (head) head.getWorldPosition(p); else p.set(this.x, this.y + 1.65, this.z);
+    p.y += 0.08;
+    const dx = -Math.sin(this.camYaw) * cp, dz = -Math.cos(this.camYaw) * cp, dy = -sp;
+    p.x += dx * 0.14; p.z += dz * 0.14;
+    cam.position.copy(p);
+    cam.lookAt(p.x + dx, p.y + dy, p.z + dz);
+    // при ходьбе тело разворачивается туда, куда смотрим
+    if (this.speed < 0.1 && !this.vehicle) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 3));
+  }
+
   updateCamera(dt) {
     const inCar = !!this.vehicle;
+    if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
+    if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
     const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
     const tx = this.x, tz = this.z;
     this.landT = Math.max(0, (this.landT || 0) - dt);

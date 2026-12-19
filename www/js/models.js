@@ -122,7 +122,7 @@ function dressBum(ch) {
   cape.position.y = -0.14; cape.position.z = -0.025; hood.add(cape);
   hood.position.set(0, 0.075, 0.055);
   hood.scale.set(1, 1.08, 1.05);
-  hood.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  hood.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.head = true; } });
   // табличка на верёвке
   const S = (b.Spine2 || b.Spine1).getWorldPosition(new THREE.Vector3());
   const sign = new THREE.Group();

@@ -314,7 +314,7 @@ export class Gameplay {
     sfx.door();
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
-    pl.camDist = 5;
+    pl.applyCamView?.();
   }
 
   exitVehicle(force = false) {

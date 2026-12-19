@@ -43,7 +43,7 @@ async function checkUpdates(manual = false) {
   }
   if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
   // в нативной оболочке (app://) Cache API недоступен — файлы и так внутри приложения
-  const hasCache = 'caches' in window && location.protocol.startsWith('http');
+  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http');
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
@@ -86,6 +86,47 @@ async function checkUpdates(manual = false) {
   }
   status.textContent = 'Готово';
   return remote.version;
+}
+
+// ================= АВТООБНОВЛЕНИЕ ПРИЛОЖЕНИЯ =================
+// Приложение (iPhone/Android) содержит игру внутри себя. При запуске оно сверяет версию с GitHub;
+// если вышла новее — открывает свежую игру с официального сервера (там она обновляется сама при каждом выпуске).
+// Локальные данные (настройки, оффлайн-аккаунты) переносятся вместе с переходом.
+const UPDATE_HOST = 'https://vexorium.onrender.com/';
+const UPDATE_CHECK = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/version.json';
+const isNativeApp = () => location.protocol === 'app:' || !!window.Capacitor?.isNativePlatform?.();
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+async function fetchJson(url, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
+}
+async function nativeAutoUpdate() {
+  if (!isNativeApp() || location.origin === new URL(UPDATE_HOST).origin) return;
+  const status = $('boot-status'), bar = $('boot-bar'), sub = $('boot-sub');
+  $('boot-ver').textContent = `Клиент v${VERSION}`;
+  status.textContent = 'Проверка обновлений...';
+  bar.style.width = '8%';
+  const remote = await fetchJson(UPDATE_CHECK + '?t=' + Date.now(), 7000);
+  if (!remote?.version || cmpVer(remote.version, VERSION) <= 0) return;
+  status.textContent = `Найдено обновление v${VERSION} → v${remote.version}`;
+  sub.textContent = 'Подключение к серверу обновлений...';
+  // бесплатный сервер может «просыпаться» до минуты — показываем прогресс ожидания
+  let k = 8;
+  const tick = setInterval(() => { k = Math.min(92, k + (95 - k) * 0.04); bar.style.width = k.toFixed(1) + '%'; }, 300);
+  const live = await fetchJson(UPDATE_HOST + 'version.json?t=' + Date.now(), 75000);
+  clearInterval(tick);
+  if (!live?.version) { sub.textContent = 'Сервер обновлений недоступен — запуск установленной версии'; await sleep(1200); sub.textContent = ''; return; }
+  bar.style.width = '100%';
+  status.textContent = `Запуск Vexorium v${live.version}...`;
+  sub.textContent = '';
+  // перенос локальных данных на страницу обновлённой игры
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key.startsWith('crp_') && key !== INSTALLED_KEY) data[key] = localStorage.getItem(key); }
+  let mig = '';
+  try { mig = btoa(unescape(encodeURIComponent(JSON.stringify(data)))); } catch {}
+  location.href = UPDATE_HOST + 'index.html?app=1#mig=' + mig;
+  await sleep(60000);
 }
 
 async function registerSW() {
@@ -369,6 +410,7 @@ async function boot() {
   document.addEventListener('touchstart', initAudio, { once: true });
   document.addEventListener('mousedown', initAudio, { once: true });
   document.addEventListener('keydown', initAudio, { once: true });
+  await nativeAutoUpdate();
   registerSW();
   const ver = await checkUpdates();
   $('boot-status').textContent = 'Загрузка 3D-моделей и текстур...';

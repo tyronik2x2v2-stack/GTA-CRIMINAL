@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   nametags: true,
   serverUrl: '',
   vibration: true,
+  camView: 'close',       // fp (от первого лица) | close | normal | far
 };
 
 export function loadSettings() {

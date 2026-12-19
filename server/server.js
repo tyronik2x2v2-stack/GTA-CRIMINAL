@@ -5,7 +5,7 @@
 //   ADMIN_NAMES=Ivan_Petrov,Anna_Volkova — эти аккаунты получают админку 5 уровня при входе
 //   DATABASE_URL=postgres://... — хранить аккаунты в Postgres (иначе файл server/data/db.json)
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -132,8 +132,14 @@ const server = http.createServer(async (req, res) => {
   if (path === '' || path.endsWith('/')) path += 'index.html';
   if (path.includes('..')) { res.writeHead(400); res.end(); return; }
   try {
-    const data = await readFile(join(WWW, path));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': path === 'version.json' ? 'no-store' : 'no-cache', 'access-control-allow-origin': '*' });
+    const file = join(WWW, path);
+    const st = await stat(file);
+    // ETag: телефон не скачивает заново файлы, которые не менялись (ответ 304)
+    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const headers = { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': path === 'version.json' ? 'no-store' : 'no-cache', 'access-control-allow-origin': '*', etag };
+    if (req.headers['if-none-match'] === etag && path !== 'version.json') { res.writeHead(304, headers); res.end(); return; }
+    const data = await readFile(file);
+    res.writeHead(200, headers);
     res.end(data);
   } catch {
     res.writeHead(404); res.end('Not found');

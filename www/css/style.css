@@ -394,3 +394,8 @@ input:focus, select:focus { border-color: #ff9f1c; }
 .dlg-title { background: linear-gradient(90deg, #d1162a, #7a0b16); letter-spacing: 0.3px; }
 .dlg-item.sel { background: rgba(255,48,69,0.3); box-shadow: inset 3px 0 0 var(--vx); }
 #dlg-ok.btn.primary, .dlg .btn.primary { background: linear-gradient(180deg, var(--vx), var(--vx2)); color: #fff; }
+
+.hud-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud-name { font-size: 13px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.hud-id { font-size: 11px; font-weight: 900; color: #fff; background: rgba(255,48,69,0.85); padding: 1px 6px; border-radius: 6px; }
+.hud-top { border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 3px; }

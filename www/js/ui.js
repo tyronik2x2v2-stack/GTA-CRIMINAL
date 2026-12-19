@@ -94,6 +94,8 @@ export function updateHud() {
   if (key !== lastHud) {
     lastHud = key;
     $('hud-time').textContent = time;
+    $('hud-name').textContent = p.name;
+    $('hud-id').textContent = 'ID ' + (G.playerId ?? '—');
     $('ph-time').textContent = time;
     const m = $('hud-money');
     if (lastCash != null && p.cash !== lastCash) { m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(p.cash > lastCash ? 'up' : 'down'); }
