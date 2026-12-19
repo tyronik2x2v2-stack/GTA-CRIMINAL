@@ -40,7 +40,8 @@ async function checkUpdates(manual = false) {
     return installed || VERSION;
   }
   if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
-  const hasCache = 'caches' in window;
+  // в нативной оболочке (app://) Cache API недоступен — файлы и так внутри приложения
+  const hasCache = 'caches' in window && location.protocol.startsWith('http');
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
