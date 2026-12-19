@@ -21,6 +21,57 @@ function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
 }
+// ================= ОФОРМЛЕНИЕ ЛАУНЧЕРА =================
+// вырез экрана (Android передаёт размеры из MainActivity) — на случай, если WebView не отдаёт env(safe-area-inset-*)
+function applyCutout() {
+  try {
+    const c = JSON.parse(localStorage.getItem('vx_cut') || 'null');
+    if (c) for (const k of ['l', 'r', 't', 'b']) document.documentElement.style.setProperty('--cut-' + k, (c[k] || 0) + 'px');
+  } catch {}
+}
+window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
+applyCutout();
+
+// летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
+function initEmbers() {
+  document.querySelectorAll('.vx-embers').forEach((box) => {
+    if (box.childElementCount) return;
+    for (let i = 0; i < 16; i++) {
+      const e = document.createElement('i');
+      const st = e.style;
+      st.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
+      st.setProperty('--s', (1.5 + Math.random() * 2.5).toFixed(1) + 'px');
+      st.setProperty('--d', (9 + Math.random() * 10).toFixed(1) + 's');
+      st.setProperty('--dl', (-Math.random() * 18).toFixed(1) + 's');
+      st.setProperty('--dx', ((Math.random() - 0.5) * 160).toFixed(0) + 'px');
+      st.setProperty('--o', (0.35 + Math.random() * 0.55).toFixed(2));
+      box.appendChild(e);
+    }
+  });
+}
+initEmbers();
+
+// проценты загрузки рядом с полосой + советы на экране загрузки
+const BOOT_TIPS = [
+  'Начните с мэрии — там пособие и первые работы.',
+  'Сдайте на права в автошколе, прежде чем покупать машину.',
+  'Красная кнопка ☰ в игре — меню: настройки, задания дня, выход.',
+  'Отыгрывайте роль: /me — действие, /do — описание, /try — попытка.',
+  'Вызовите игрока на дуэль у арены или командой /duel [id].',
+  'Ежедневные задания и бонус за вход приносят деньги и опыт.',
+  'Вопрос администрации — команда /report.',
+];
+function initBootUi() {
+  const bar = $('boot-bar'), pct = $('boot-pct');
+  new MutationObserver(() => { pct.textContent = Math.round(parseFloat(bar.style.width) || 0) + '%'; }).observe(bar, { attributes: true, attributeFilter: ['style'] });
+  const tip = $('boot-tip');
+  let k = Math.floor(Math.random() * BOOT_TIPS.length);
+  const next = () => { tip.innerHTML = '<b>Совет</b>'; tip.append(BOOT_TIPS[k++ % BOOT_TIPS.length]); };
+  next();
+  setInterval(() => { if ($('boot').classList.contains('active')) next(); }, 5000);
+}
+initBootUi();
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.round(b / 1024) + ' КБ');
 
@@ -175,6 +226,7 @@ function srvTags(s) {
 
 function renderServers() {
   const list = $('server-list');
+  const first = !list.childElementCount;
   list.innerHTML = '';
   let total = 0, any = false;
   servers.forEach((s, i) => {
@@ -184,19 +236,23 @@ function renderServers() {
     d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
     d.style.setProperty('--c', s.color);
     let info;
-    if (s.pending) info = '<span class="wait">проверка…</span>';
-    else if (!s.ok) info = '<span class="off">недоступен</span>';
-    else if (s.online == null) info = '<div class="srv-online">∞ <small>боты</small></div>';
+    if (s.pending) info = '<span class="st-wait">проверка</span>';
+    else if (!s.ok) info = '<span class="st-off">недоступен</span>';
+    else if (s.online == null) info = '<div class="srv-online">∞</div><span class="st-bots">боты-жители</span>';
     else {
       const bars = s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1;
-      info = `<div class="srv-online">${s.online}<small>/${s.max}</small></div><div class="srv-ping"><em>${s.ping} мс</em>${[5, 7, 9, 11].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
+      const load = s.max ? Math.min(100, Math.max(3, (s.online / s.max) * 100)) : 0;
+      info = `<div class="srv-online"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>${s.online}<small>/${s.max}</small></div>`
+        + `<div class="srv-load"><i style="width:${load.toFixed(0)}%"></i></div>`
+        + `<div class="srv-ping ${bars >= 3 ? '' : bars === 2 ? 'mid' : 'bad'}"><em>${s.ping} мс</em>${[4, 6, 8, 10].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
     }
     const tags = srvTags(s);
-    d.innerHTML = `<div class="srv-ico"></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;
-    d.querySelector('.srv-ico').textContent = s.id === 'offline' ? '1P' : s.id === 'shared' ? 'ALL' : String(servers.filter((x) => isAccountServer(x)).indexOf(s) + 1 || '#');
+    d.innerHTML = `<div class="srv-ico"><i class="srv-chk"></i></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;
+    d.querySelector('.srv-ico').prepend(s.id === 'offline' ? '1P' : s.id === 'shared' ? 'ALL' : String(servers.filter((x) => isAccountServer(x)).indexOf(s) + 1 || '#'));
     d.querySelector('.srv-name').textContent = s.name;
     d.querySelector('.srv-desc').textContent = s.desc;
     d.onclick = () => { sfx.click(); selected = i; userPicked = true; renderServers(); };
+    if (!first) d.style.animation = 'none';
     list.appendChild(d);
   });
   $('online-total').textContent = any ? total : '—';
@@ -227,9 +283,15 @@ function renderNews() {
   try { notes = JSON.parse(localStorage.getItem('crp_notes') || '[]'); } catch {}
   if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
-  $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
-    <div class="news-tip">Совет: начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
+  $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span><button class="news-x" aria-label="Закрыть">✕</button></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
+    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
   $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
+  $('news-card').querySelector('.news-x').onclick = () => { sfx.click(); toggleNews(false); };
+}
+
+function toggleNews(on) {
+  $('menu').classList.toggle('news-open', on);
+  $('news-card').scrollTop = 0;
 }
 
 function renderAcc() {
@@ -239,7 +301,8 @@ function renderAcc() {
   const ini = last ? last.name.split('_').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() : '?';
   el.querySelector('.av').textContent = ini;
   el.querySelector('b').textContent = last ? last.name : 'Новый игрок';
-  el.querySelector('span').textContent = last ? (hasRemember() ? 'Вход сохранён ✓' : 'Последний вход') : 'Нажмите «Играть» и зарегистрируйтесь';
+  el.querySelector('span').textContent = last ? (hasRemember() ? 'Вход сохранён ✓' : 'Последний вход') : 'Нажмите «Играть» и создайте персонажа';
+  el.querySelector('span').classList.toggle('ok', !!last && hasRemember());
   if (hasRemember()) {
     const b = document.createElement('button');
     b.className = 'acc-out';
@@ -263,10 +326,10 @@ function startPreview() {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.6));
   const d = new THREE.DirectionalLight('#ffe0c0', 2.2); d.position.set(2, 3, 4); scene.add(d);
-  const rim = new THREE.DirectionalLight('#ff9f1c', 1.4); rim.position.set(-3, 2, -3); scene.add(rim);
+  const rim = new THREE.DirectionalLight('#ff3045', 1.6); rim.position.set(-3, 2, -3); scene.add(rim);
   const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-  cam.position.set(0, 1.3, 5.2); cam.lookAt(0, 1, 0);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff9f1c', transparent: true, opacity: 0.25 }));
+  cam.position.set(0, 1.25, 5.4); cam.lookAt(0, 0.95, 0);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff3045', transparent: true, opacity: 0.22 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   let human = null;
   const setSkin = (i) => {
@@ -330,6 +393,7 @@ function switchTab(tab) {
   $('tab-login').classList.toggle('hidden', tab !== 'login');
   $('tab-reg').classList.toggle('hidden', tab !== 'reg');
   $('skin-panel').classList.toggle('hidden', tab !== 'reg');
+  $('auth-hero').classList.toggle('hidden', tab === 'reg');
   $('auth-err').textContent = '';
 }
 
@@ -431,9 +495,10 @@ async function boot() {
   setInterval(() => updCheck(true), 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
-  $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
+  $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
-  $('btn-news').onclick = () => { sfx.click(); $('news-card').scrollIntoView({ behavior: 'smooth' }); toast('Список изменений — в блоке новостей'); };
+  $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
+  $('news-backdrop').onclick = () => toggleNews(false);
   $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
@@ -451,7 +516,12 @@ async function boot() {
   $('btn-reg').onclick = doRegister;
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
-  const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; };
+  const genderSeg = () => document.querySelectorAll('#gender-seg button').forEach((b) => b.classList.toggle('on', b.dataset.g === $('reg-gender').value));
+  const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; genderSeg(); };
+  document.querySelectorAll('#gender-seg button').forEach((b) => (b.onclick = () => { sfx.click(); $('reg-gender').value = b.dataset.g; $('reg-gender').onchange(); }));
+  document.querySelectorAll('#auth .eye').forEach((b) => (b.onclick = () => { const i = $(b.dataset.for); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
+  document.querySelectorAll('#auth [data-goto]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); sfx.click(); switchTab(a.dataset.goto); }));
+  $('reg-pass').onkeydown = (e) => { if (e.key === 'Enter') doRegister(); };
   // как на RP-серверах: все начинают «с нуля» — стартовые скины бездомных
   const START = SKINS.filter((x) => x.start).map((x) => x.id);
   const step = (d) => { skinIdx = START[(START.indexOf(skinIdx) + d + START.length) % START.length]; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
@@ -460,7 +530,9 @@ async function boot() {
   $('reg-gender').onchange = () => {
     const g = $('reg-gender').value;
     if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.find((s) => s.start && s.gender === g).id; preview?.setSkin(skinIdx); }
+    genderSeg();
   };
+  syncGender();
 }
 
 let deferredInstall = null;

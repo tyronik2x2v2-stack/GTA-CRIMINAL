@@ -34,74 +34,87 @@
 
 <!-- ===== Загрузчик / проверка обновлений ===== -->
 <section id="boot" class="screen active">
-  <div class="boot-bg"></div>
+  <div class="vx-bg"><div class="vx-photo"></div><div class="vx-aurora"></div><div class="vx-embers"></div><div class="vx-shade"></div></div>
   <div class="boot-center">
-    <img class="boot-logo" src="img/logo.jpg" alt="Vexorium Roleplay">
-    <div class="boot-status" id="boot-status">Запуск...</div>
-    <div class="bar"><div class="bar-fill" id="boot-bar"></div></div>
-    <div class="boot-sub" id="boot-sub"></div>
+    <div class="boot-logo-wrap"><div class="boot-ring"></div><img class="boot-logo" src="img/logo.jpg" alt="Vexorium Roleplay"></div>
+    <div class="boot-load">
+      <div class="boot-row"><span class="boot-status" id="boot-status">Запуск...</span><span class="boot-pct" id="boot-pct">0%</span></div>
+      <div class="bar"><div class="bar-fill" id="boot-bar"></div></div>
+      <div class="boot-sub" id="boot-sub"></div>
+    </div>
   </div>
+  <div class="boot-tip" id="boot-tip"></div>
   <div class="boot-ver" id="boot-ver"></div>
 </section>
 
 <!-- ===== Главное меню лаунчера ===== -->
 <section id="menu" class="screen">
-  <div class="menu-bg photo"><div class="menu-photo"></div><div class="menu-shade"></div></div>
-  <div class="menu-top">
-    <div class="logo"><span class="l1">VEXORIUM</span><span class="l2">ROLE PLAY</span></div>
+  <div class="vx-bg"><div class="vx-photo"></div><div class="vx-aurora"></div><div class="vx-embers"></div><div class="vx-shade"></div></div>
+  <header class="menu-top">
+    <div class="brand"><img src="img/logo.jpg" alt=""><div class="brand-t"><b>VEXORIUM</b><span>ROLEPLAY</span></div></div>
     <div class="menu-top-right">
-      <div class="online-badge" id="online-badge"><i></i><span id="online-total">—</span> онлайн</div>
-      <button class="icon-btn" id="btn-news" title="Новости"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h5M8 12h5M8 16h3"/></svg></button>
-      <button class="icon-btn" id="btn-settings" title="Настройки"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <div class="online-badge" id="online-badge"><i></i><span id="online-total">—</span><small>онлайн</small></div>
+      <button class="icon-btn" id="btn-news" title="Новости"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h5M8 12h5M8 16h3"/></svg></button>
+      <button class="icon-btn" id="btn-settings" title="Настройки"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
-  </div>
+  </header>
   <div class="menu-body">
     <div class="servers">
-      <div class="servers-title"><span>Серверы</span><a href="#" id="btn-add-srv">+ Добавить сервер</a></div>
+      <div class="sec-title"><span>Выбор сервера</span><a href="#" id="btn-add-srv">+ Добавить</a></div>
       <div id="server-list"></div>
     </div>
     <div class="menu-side">
-      <div class="news-card" id="news-card"></div>
       <div class="menu-acc" id="menu-acc"></div>
-      <button class="play-btn" id="btn-play"><span>ИГРАТЬ</span><small id="play-sub"></small></button>
+      <div class="news-card" id="news-card"></div>
+      <button class="play-btn" id="btn-play"><svg class="pl-ico" viewBox="0 0 24 24" width="26" height="26"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg><span class="pl-t"><span>ИГРАТЬ</span><small id="play-sub"></small></span></button>
     </div>
   </div>
-  <div class="menu-footer"><span id="menu-ver"></span><i>•</i><a href="#" id="btn-check-upd">Проверить обновления</a><i>•</i><a href="#" id="btn-install">Установить на телефон</a></div>
+  <div class="news-backdrop" id="news-backdrop"></div>
+  <footer class="menu-footer"><span id="menu-ver"></span><i>•</i><a href="#" id="btn-check-upd">Проверить обновления</a><i>•</i><a href="#" id="btn-install">Установить на телефон</a></footer>
 </section>
 
 <!-- ===== Вход / Регистрация ===== -->
 <section id="auth" class="screen">
-  <div class="menu-bg photo"><div class="menu-photo"></div><div class="menu-shade"></div></div>
+  <div class="vx-bg"><div class="vx-photo"></div><div class="vx-aurora"></div><div class="vx-embers"></div><div class="vx-shade"></div></div>
   <div class="auth-wrap">
+    <div class="auth-stage">
+      <div class="auth-server" id="auth-server"></div>
+      <div class="auth-hero" id="auth-hero">
+        <img src="img/logo.jpg" alt="">
+        <h2>С возвращением!</h2>
+        <p>Войдите в аккаунт, чтобы продолжить свою историю в городе.</p>
+        <div class="hero-chips"><span>Работы</span><span>Фракции</span><span>Бизнесы</span><span>Дуэли</span></div>
+      </div>
+      <div class="skin-panel hidden" id="skin-panel">
+        <canvas id="skin-canvas"></canvas>
+        <button class="skin-arr l" id="skin-prev" aria-label="Предыдущий"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="skin-arr r" id="skin-next" aria-label="Следующий"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+        <div class="skin-cap"><small>Стартовый образ</small><div id="skin-name">Скин</div></div>
+      </div>
+    </div>
     <div class="auth-panel">
-      <div class="auth-head"><div class="logo"><span class="l1">VEXORIUM</span><span class="l2">ROLE PLAY</span></div><div class="auth-server" id="auth-server"></div></div>
-      <div class="tabs"><button class="tab active" data-tab="login">Вход</button><button class="tab" data-tab="reg">Регистрация</button></div>
+      <div class="auth-head">
+        <button class="auth-back" id="btn-auth-back" title="Назад к серверам"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="tabs"><button class="tab active" data-tab="login">Вход</button><button class="tab" data-tab="reg">Регистрация</button></div>
+      </div>
       <div class="tab-body" id="tab-login">
-        <label>Никнейм<input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></label>
-        <label>Пароль<input id="login-pass" type="password" autocomplete="current-password" maxlength="32"></label>
+        <label class="fld"><span>Никнейм</span><div class="inp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></div></label>
+        <label class="fld"><span>Пароль</span><div class="inp"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password" maxlength="32"><button type="button" class="eye" data-for="login-pass" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
         <label class="chk"><input type="checkbox" id="login-remember"><i></i>Запомнить меня</label>
-        <button class="btn primary" id="btn-login">Войти</button>
+        <button class="btn primary big" id="btn-login">Войти в игру</button>
+        <div class="auth-alt">Нет аккаунта? <a href="#" data-goto="reg">Создать персонажа</a></div>
       </div>
       <div class="tab-body hidden" id="tab-reg">
-        <label>Никнейм (формат Имя_Фамилия)<input id="reg-name" placeholder="Ivan_Petrov" maxlength="24"></label>
-        <label>Пароль<input id="reg-pass" type="password" autocomplete="new-password" maxlength="32"></label>
+        <label class="fld"><span>Никнейм · Имя_Фамилия латиницей</span><div class="inp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input id="reg-name" placeholder="Ivan_Petrov" maxlength="24" autocomplete="off"></div></label>
+        <label class="fld"><span>Пароль · от 4 символов</span><div class="inp"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="reg-pass" type="password" placeholder="••••••" autocomplete="new-password" maxlength="32"><button type="button" class="eye" data-for="reg-pass" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
         <div class="row2">
-          <label>Пол<select id="reg-gender"><option value="m">Мужской</option><option value="f">Женский</option></select></label>
-          <label>Возраст<input id="reg-age" type="number" min="18" max="70" value="21"></label>
+          <div class="fld"><span>Пол</span><div class="seg" id="gender-seg"><button type="button" data-g="m">♂ Муж.</button><button type="button" data-g="f">♀ Жен.</button></div><select id="reg-gender" class="hidden"><option value="m">Мужской</option><option value="f">Женский</option></select></div>
+          <label class="fld age"><span>Возраст</span><div class="inp"><input id="reg-age" type="number" min="18" max="70" value="21"></div></label>
         </div>
         <label class="chk"><input type="checkbox" id="reg-remember"><i></i>Запомнить меня</label>
-        <button class="btn primary" id="btn-reg">Создать персонажа</button>
+        <button class="btn primary big" id="btn-reg">Создать персонажа</button>
       </div>
       <div class="auth-err" id="auth-err"></div>
-      <button class="btn ghost" id="btn-auth-back">← Назад к серверам</button>
-    </div>
-    <div class="skin-panel" id="skin-panel">
-      <canvas id="skin-canvas"></canvas>
-      <div class="skin-ctrl">
-        <button class="btn" id="skin-prev">◀</button>
-        <div id="skin-name">Скин</div>
-        <button class="btn" id="skin-next">▶</button>
-      </div>
     </div>
   </div>
 </section>

@@ -21,6 +21,12 @@ KS="$ROOT/tools/android/vexorium.keystore"
 if [ -f "$KS" ]; then mkdir -p ~/.android && cp "$KS" ~/.android/debug.keystore; fi
 grep -q screenOrientation $M || sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' $M
 sed -i -E 's#(name="(app_name|title_activity_main)">)[^<]*#\1Vexorium#' android/app/src/main/res/values/strings.xml
+# полный экран: тема без ActionBar и строки состояния (MainActivity дополнительно прячет системные панели)
+ST=android/app/src/main/res/values/styles.xml
+if [ -f $ST ] && ! grep -q windowFullscreen $ST; then
+  sed -i -E 's#(<style name="AppTheme.NoActionBar(Launch)?"[^>]*>)#\1\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowDrawsSystemBarBackgrounds">true</item>\n        <item name="android:statusBarColor">@android:color/transparent</item>\n        <item name="android:navigationBarColor">@android:color/transparent</item>#' $ST
+fi
+grep -q 'android:theme="@style/AppTheme.NoActionBarLaunch"' $M || grep -q 'AppTheme.NoActionBar' $M || sed -i 's|<activity|<activity android:theme="@style/AppTheme.NoActionBarLaunch"|' $M
 for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
     [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
