@@ -398,11 +398,289 @@ def labels():
     return out
 
 
+# ---------- уборы для новых вариантов (ФБР, армия, мафия, СМИ, банда «Восточные», пожарный, рабочий) ----------
+def noise_tex(path, base, var=14, seed=0, W=128):
+    rng = np.random.default_rng(seed)
+    n = np.array(Image.fromarray((rng.random((W // 8, W // 8)) * 255).astype(np.uint8)).resize((W, W), Image.BICUBIC), np.float32) / 255
+    k = 0.85 + 0.25 * n + rng.normal(0, 0.03, (W, W))
+    c = np.array(base, np.float32)[None, None] * k[..., None]
+    Image.fromarray(np.clip(c, 0, 255).astype(np.uint8)).save(path)
+
+
+def camo_tex(path, seed=3, W=256):
+    rng = np.random.default_rng(seed)
+    cols = [(92, 98, 60), (60, 70, 40), (112, 92, 60), (38, 36, 28)]
+    im = np.zeros((W, W, 3), np.float32) + cols[0]
+    for k, c in enumerate(cols[1:]):
+        n = np.array(Image.fromarray((rng.random((W // 32, W // 32)) * 255).astype(np.uint8)).resize((W, W), Image.BICUBIC), np.float32) / 255
+        im[n > 0.58 + k * 0.03] = c
+    Image.fromarray(im.astype(np.uint8)).save(path)
+
+
+def dome(ref, name, mat, offset, front, back, th, scale=(0.07, 0.075, 0.085)):
+    sh = sphere(name + '_shell', (0, -0.03, 1.755), scale, 40, 20)
+    wrap(sh, ref, offset)
+    cut_below(sh, front, back)
+    solidify(sh, th)
+    sh.data.materials.append(mat)
+    return sh
+
+
+def disc(r_x, r_y, depth, z, y0=-0.03, verts=40, cut=None):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=1, depth=depth, location=(0, y0, z), end_fill_type='TRIFAN')
+    v = bpy.context.active_object
+    v.scale = (r_x, r_y, 1)
+    bpy.ops.object.transform_apply(location=True, scale=True)
+    if cut:
+        bm = bmesh.new()
+        bm.from_mesh(v.data)
+        bmesh.ops.delete(bm, geom=[q for q in bm.verts if cut(q.co)], context='VERTS')
+        bm.to_mesh(v.data)
+        bm.free()
+    return v
+
+
+def tilt(ob, deg, y0, z0):
+    """Наклонить объект вокруг оси X через точку (y0, z0): передний край (−Y) поднимается."""
+    a = math.radians(deg)
+    for v in ob.data.vertices:
+        y, z = v.co.y - y0, v.co.z - z0
+        v.co.y = y0 + y * math.cos(a) + z * math.sin(a)
+        v.co.z = z0 - y * math.sin(a) + z * math.cos(a)
+
+
+def cap_forward(ref, base, seam, name, matname):
+    p = os.path.join(TEX, matname.lower() + '.png')
+    cap_tex(p, base, seam)
+    mat = tex_material(matname, p, rough=0.8)
+    sh = sphere('cap_shell', (0, -0.03, 1.76), (0.07, 0.075, 0.085))
+    wrap(sh, ref, 0.012)
+    cut_below(sh, 1.775, 1.725)
+    solidify(sh, 0.005)
+    v = disc(0.085, 0.085, 0.008, 0, 0, 24, lambda c: c.y > 0.001)
+    v.rotation_euler = (math.radians(14), 0, 0)  # козырёк вперёд и чуть вниз
+    v.location = (0, -0.03 - 0.07, 1.768)
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.008, location=(0, -0.025, 1.848))
+    btn = bpy.context.active_object
+    ob = join([sh, v, btn], name)
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    smooth(ob, 50)
+    return ob
+
+
+def sunglasses(ref):
+    frame = flat('GlassesFrame', '#0c0c0d', 0.3, 0.2)
+    lens = flat('GlassesLens', '#141a1e', 0.05, 0.6)
+    parts = []
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=1, depth=0.003, location=(sx * 0.033, -0.127, 1.727), rotation=(math.pi / 2, 0, sx * math.radians(-8)))
+        l = bpy.context.active_object
+        l.scale = (0.024, 0.017, 1)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        l.data.materials.append(lens)
+        parts.append(l)
+        # дужка
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * 0.081, -0.06, 1.733))
+        t = bpy.context.active_object
+        t.scale = (0.004, 0.115, 0.005)
+        t.rotation_euler = (0, 0, sx * math.radians(-5))
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        t.data.materials.append(frame)
+        parts.append(t)
+        # верхний ободок
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(sx * 0.035, -0.128, 1.743))
+        b = bpy.context.active_object
+        b.scale = (0.05, 0.005, 0.005)
+        b.data.materials.append(frame)
+        parts.append(b)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.131, 1.735))
+    br = bpy.context.active_object
+    br.scale = (0.022, 0.004, 0.004)
+    br.data.materials.append(frame)
+    parts.append(br)
+    ob = join(parts, 'acc_sunglasses')
+    return ob
+
+
+def army_helmet(ref):
+    p = os.path.join(TEX, 'helmet_camo.png')
+    camo_tex(p, 7)
+    mat = tex_material('HelmetArmy', p, rough=0.9)
+    sh = dome(ref, 'helm', mat, 0.024, 1.775, 1.675, 0.008)
+    rim = disc(0.1, 0.11, 0.008, 1.77, -0.03, 40)
+    rim.rotation_euler = (math.radians(-8), 0, 0)
+    bpy.ops.object.transform_apply(rotation=True)
+    wrap(rim, ref, 0.03)
+    rim.data.materials.append(mat)
+    ob = join([sh, rim], 'acc_helmet_army')
+    smooth(ob, 50)
+    return ob
+
+
+def fedora(ref):
+    felt_p = os.path.join(TEX, 'fedora.png')
+    noise_tex(felt_p, (34, 32, 34), seed=5)
+    felt = tex_material('FedoraFelt', felt_p, rough=0.85)
+    band = flat('FedoraBand', '#0a0a0a', 0.5)
+    # тулья: цилиндр со скруглением, продольная вмятина сверху
+    bpy.ops.mesh.primitive_cylinder_add(vertices=40, radius=1, depth=0.1, location=(0, -0.03, 1.835))
+    cr = bpy.context.active_object
+    cr.scale = (0.088, 0.1, 1)
+    bpy.ops.object.transform_apply(location=True, scale=True)
+    for v in cr.data.vertices:
+        if v.co.z > 1.86:
+            v.co.x *= 0.86
+            v.co.y = (v.co.y + 0.03) * 0.9 - 0.03
+            v.co.z -= 0.012 * math.exp(-(v.co.x / 0.03) ** 2)  # вмятина
+            v.co.z -= max(0, -(v.co.y + 0.03)) * 0.12  # «щипок» спереди ниже
+    bev = cr.modifiers.new('bv', 'BEVEL')
+    bev.width = 0.012
+    bev.segments = 3
+    apply_mods(cr)
+    cr.data.materials.append(felt)
+    # лента
+    bd = disc(0.09, 0.102, 0.022, 1.8)
+    bd.data.materials.append(band)
+    # поля: чуть загнуты вверх по бокам и вниз спереди
+    br = disc(0.135, 0.15, 0.005, 1.787, -0.03, 48)
+    for v in br.data.vertices:
+        dx = abs(v.co.x) / 0.135
+        dyf = max(0, -(v.co.y + 0.03)) / 0.15
+        v.co.z += 0.022 * dx ** 3 - 0.012 * dyf ** 2
+    br.data.materials.append(felt)
+    ob = join([cr, bd, br], 'acc_fedora')
+    smooth(ob, 40)
+    return ob
+
+
+def fire_helmet(ref):
+    red = flat('FireHelmet', '#b0201a', 0.35)
+    sh = dome(ref, 'fh', red, 0.03, 1.79, 1.7, 0.008)
+    # поля: узкие спереди, широкие сзади
+    br = disc(0.12, 0.13, 0.006, 1.744, -0.015, 48)
+    for v in br.data.vertices:
+        if v.co.y > 0:
+            v.co.y += v.co.y * 0.35
+            v.co.z -= v.co.y * 0.2
+    tilt(br, 21, -0.015, 1.744)  # поля по линии среза купола (спереди выше)
+    br.data.materials.append(red)
+    ob = join([sh, br], 'acc_fire_helmet')
+    smooth(ob, 40)
+    return ob
+
+
+def hardhat(ref):
+    yel = flat('HardHat', '#e8b817', 0.4)
+    sh = dome(ref, 'hh', yel, 0.026, 1.79, 1.72, 0.007)
+    br = disc(0.1, 0.11, 0.005, 1.759, -0.03, 40)
+    for v in br.data.vertices:
+        if v.co.y < -0.03:
+            v.co.y += (v.co.y + 0.03) * 0.45  # козырёк вперёд
+    tilt(br, 17, -0.03, 1.759)
+    br.data.materials.append(yel)
+    ob = join([sh, br], 'acc_hardhat')
+    smooth(ob, 40)
+    return ob
+
+
+def beret(ref):
+    p = os.path.join(TEX, 'beret.png')
+    noise_tex(p, (92, 30, 34), seed=8)
+    mat = tex_material('Beret', p, rough=0.95)
+    sh = sphere('beret', (0.02, -0.02, 1.8), (0.1, 0.1, 0.045), 32, 16)
+    for v in sh.data.vertices:
+        v.co.z -= max(0, v.co.x) * 0.25
+    wrap_ = sh.modifiers.new('sw', 'SHRINKWRAP')
+    wrap_.target = ref
+    wrap_.wrap_mode = 'OUTSIDE'
+    wrap_.offset = 0.006
+    apply_mods(sh)
+    sh.name = 'acc_beret'
+    sh.data.materials.append(mat)
+    smooth(sh, 60)
+    return sh
+
+
+def badge_round_png(path):
+    im = Image.new('RGBA', (128, 128), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(im)
+    dr.ellipse((4, 4, 124, 124), fill=(200, 170, 70, 255))
+    dr.ellipse((16, 16, 112, 112), fill=(30, 60, 140, 255))
+    dr.ellipse((30, 30, 98, 98), fill=(225, 200, 100, 255))
+    pts = []
+    for k in range(10):
+        r = 26 if k % 2 == 0 else 11
+        a = -math.pi / 2 + k * math.pi / 5
+        pts.append((64 + r * math.cos(a), 64 + r * math.sin(a)))
+    dr.polygon(pts, fill=(30, 60, 140, 255))
+    im.save(path)
+
+
+def top_ref():
+    m = D['meshes']['Wolf3D_Outfit_Top']
+    P = np.array(m['pos']).reshape(-1, 3)
+    I = np.array(m['idx']).reshape(-1, 3)
+    me = bpy.data.meshes.new('topref')
+    me.from_pydata([g2b(p) for p in P], [], [tuple(int(x) for x in t) for t in I])
+    ob = bpy.data.objects.new('topref', me)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def conform(ob, ref, offset=0.004, cuts=12):
+    """Подразбить плоскую надпись и «натянуть» на поверхность одежды лучами вдоль нормали надписи,
+    чтобы буквы не уходили внутрь изогнутой спины/груди."""
+    select_only(ob)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.subdivide(number_cuts=cuts)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    nrm = ob.data.polygons[0].normal.copy()  # смотрит наружу от тела
+    for v in ob.data.vertices:
+        org = v.co + nrm * 0.3
+        hit, loc, n, _ = ref.ray_cast(org, -nrm)
+        if hit:
+            v.co = loc + nrm * offset
+
+
+def labels2():
+    tref = top_ref()
+    out = []
+    Y = (240, 200, 40, 255)
+    specs = [('lbl_fbi_back', 'ФБР', Y, (0, 1.3, -0.125), 0.24, 0.09, 256, 96),
+             ('lbl_fbi_chest', 'ФБР', Y, (0.105, 1.37, 0.136), 0.06, 0.024, 256, 96),
+             ('lbl_army_back', 'АРМИЯ', (225, 215, 170, 255), (0, 1.3, -0.125), 0.24, 0.06, 512, 120),
+             ('lbl_press_back', 'ПРЕССА', (25, 25, 25, 255), (0, 1.3, -0.125), 0.26, 0.065, 512, 120),
+             ('lbl_press_chest', 'ПРЕССА', (25, 25, 25, 255), (0.105, 1.37, 0.136), 0.07, 0.018, 512, 120),
+             ('lbl_east_back', 'EAST SIDE', (25, 25, 25, 255), (0, 1.3, -0.125), 0.27, 0.055, 512, 96),
+             ('lbl_fire_back', 'ПОЖАРНЫЙ', (235, 225, 90, 255), (0, 1.3, -0.125), 0.28, 0.055, 512, 96)]
+    for name, txt, col, pos, w, h, pw, ph in specs:
+        pth = os.path.join(TEX, name + '.png')
+        stroke = (240, 240, 240) if col[0] < 60 else (20, 20, 20)
+        text_png(pth, txt, col, pw, ph, stroke=stroke)
+        ob = label(name, clip_mat('Label_' + name[4:], pth), pos, w, h, name.endswith('back'))
+        conform(ob, tref)
+        out.append(ob)
+    pth = os.path.join(TEX, 'gov_badge.png')
+    badge_round_png(pth)
+    ob = label('lbl_gov_badge', clip_mat('GovBadge', pth, 0.3, 0.8), (0.11, 1.37, 0.136), 0.04, 0.04, False)
+    conform(ob, tref, 0.004, 4)
+    out.append(ob)
+    bpy.data.objects.remove(tref)
+    return out
+
+
 if __name__ == '__main__':
     reset()
     ref = head_ref()
     objs = [beanie(ref), police_cap(ref), bandana(ref), cap_backwards(ref), short_hair(ref),
             bandana(ref, (110, 40, 150), (240, 210, 80), 'acc_bandana_purple', 'BandanaPurple')] + labels()
+    objs += [sunglasses(ref), army_helmet(ref), fedora(ref), fire_helmet(ref), hardhat(ref), beret(ref),
+             cap_forward(ref, (196, 178, 140), (150, 132, 98), 'acc_cap_press', 'CapPress'),
+             cap_forward(ref, (232, 132, 24), (30, 30, 30), 'acc_cap_east', 'CapEast'),
+             cap_forward(ref, (60, 60, 64), (36, 36, 40), 'acc_cap_grey', 'CapGrey')] + labels2()
     for o in bpy.context.scene.objects:
         o.select_set(o in objs)
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,

@@ -433,6 +433,263 @@ def paint_medic():
     return out
 
 
+# =====================================================================
+# Вторая партия: ФБР, армия, мафия, СМИ, мэрия, банда «Восточные», пожарный, гражданские
+SHIRT_LAB = lambda lab: (lab == 1) | (lab == 5) | (lab == 6)
+
+
+def tie_mask(p, y_end=1.1):
+    ax = np.abs(p[..., 0])
+    w = np.clip(0.01 + (1.5 - p[..., 1]) * 0.035, 0.01, 0.022)
+    return (ax < w) & (p[..., 2] > 0.05) & (p[..., 1] > y_end + ax * 0.9) & (p[..., 1] < 1.53)
+
+
+def camo(g, seed=0, cols=('#5d6239', '#3c4628', '#705c3c', '#26241c')):
+    p = g['pos']
+    img = fabric(g, cols[0], 0.05, seed, 0.06)
+    for k, c in enumerate(cols[1:]):
+        m = smoothstep(0.55 + k * 0.02, 0.57 + k * 0.02, fbm(p, 9 + k * 3, 3, seed + 10 * k + 1))
+        img = mix(img, fabric(g, c, 0.05, seed + k + 3, 0.06), m)
+    return img
+
+
+def jeans(g, col='#3b5178', seed=0):
+    p, n = g['pos'], g['nor']
+    img = fabric(g, col, 0.1, seed, 0.12)
+    tw = (np.sin((p[..., 0] + p[..., 1]) * 1400) > 0.3).astype(np.float32) * 0.06
+    img = img * (1 + tw[..., None])
+    fade = np.exp(-(((p[..., 1] - 0.55) / 0.12) ** 2)) * smoothstep(0.0, 0.08, p[..., 2]) + smoothstep(0.85, 0.95, p[..., 1]) * smoothstep(0.02, 0.1, p[..., 2]) * 0.6
+    img = mix(img, img * 1.45 + 0.05, fade * 0.5)
+    seam = (np.sign(p[..., 0]) * n[..., 0] > 0.9) & (np.abs(p[..., 0]) > 0.1)
+    img = mix(img, hexrgb('#b8873a'), seam.astype(np.float32) * 0.12)
+    return img
+
+
+def belt_paint(g, img, belt='#121212', buckle='#c8ccd0'):
+    lab = g['lab']
+    img = np.where(((lab == 1) | (lab >= 3))[..., None], fabric(g, belt, 0.05, 900), img)
+    return np.where((lab == 2)[..., None], hexrgb(buckle) * (1 + g['detail'][..., None]), img)
+
+
+def paint_suit(tag, jacket, shirt, tie=None, vest=None, pants=None, shoes='#141414', stripe=None, btn='#151515', rough_shoes=False, stubble=0.2, seed=300):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, jacket, 0.05, seed, 0.05)
+    if stripe:  # тонкая полоска
+        st = (np.abs(np.sin(p[..., 0] * 260)) > 0.985).astype(np.float32)
+        img = mix(img, hexrgb(stripe), st * 0.35 * (lab == 0))
+    sh = fabric(g, shirt, 0.04, seed + 1, 0.04)
+    if tie:
+        sh = np.where(tie_mask(p)[..., None], fabric(g, tie, 0.05, seed + 2) * (1 + 0.06 * (np.sin(p[..., 1] * 300 + p[..., 0] * 300) > 0)[..., None]), sh)
+    img = np.where(SHIRT_LAB(lab)[..., None], sh, img)
+    img = np.where((lab == 3)[..., None], fabric(g, vest, 0.05, seed + 3, 0.05) if vest else sh, img)
+    img = np.where((lab >= 8)[..., None], (hexrgb(btn) if vest else sh) * (1 + g['detail'][..., None]), img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    p = g['pos']
+    img = fabric(g, pants or jacket, 0.05, seed + 4, 0.05)
+    if stripe:
+        st = (np.abs(np.sin(p[..., 0] * 260)) > 0.985).astype(np.float32)
+        img = mix(img, hexrgb(stripe), st * 0.35)
+    img = belt_paint(g, img)
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, shoes, scuff=0.05 if rough_shoes else 0.0, seed=seed + 5)
+    out['skin'] = paint_skin(tag, stubble=stubble, seed=seed % 13)
+    return out
+
+
+def paint_fbi():
+    tag = 'fbi'
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, '#18213a', 0.06, 401, 0.03, detail=0.8)
+    # «нейлоновый» блик, резинка на манжетах и по низу
+    img = img * (1 + 0.08 * smoothstep(0.6, 0.9, n[..., 1]))[..., None]
+    cuff = smoothstep(0.37, 0.4, np.abs(p[..., 0])) * (lab == 0)
+    img = mix(img, img * 0.7, cuff)
+    hem = smoothstep(0.98, 0.95, p[..., 1]) * (lab == 0)
+    img = mix(img, img * 0.7, hem)
+    zip_ = (np.abs(p[..., 0]) < 0.005) & (p[..., 2] > 0.05) & (p[..., 1] < 1.3)
+    img = mix(img, hexrgb('#555a60'), zip_.astype(np.float32))
+    sh = fabric(g, '#eef0f2', 0.03, 402, 0.04)
+    sh = np.where(tie_mask(p)[..., None], fabric(g, '#1b2238', 0.05, 403), sh)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], sh, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    img = belt_paint(g, fabric(g, '#1d1f25', 0.05, 404, 0.05))
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, '#0e0e0f', seed=405)
+    out['skin'] = paint_skin(tag, stubble=0.1, seed=5)
+    return out
+
+
+def paint_army():
+    tag = 'army'
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = camo(g, 411)
+    cuff = smoothstep(0.37, 0.4, np.abs(p[..., 0])) * (lab == 0)
+    img = mix(img, img * 0.75, cuff)
+    tee = fabric(g, '#4a4e32', 0.06, 412, 0.06)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], tee, img)
+    # шевроны (флажок-нашивка без символики) на рукавах
+    for sx in (-1, 1):
+        pim = Image.new('RGBA', (60, 80), (60, 66, 40, 255))
+        dr = ImageDraw.Draw(pim)
+        dr.rectangle((2, 2, 57, 77), outline=(200, 190, 140, 255), width=3)
+        dr.polygon([(30, 14), (50, 40), (30, 66), (10, 40)], fill=(200, 190, 140, 255))
+        img = apply(img, decal(g, pim, (sx * 0.255, 1.42, 0.0), (0, 0, sx), (0.25 * sx, 1, 0), 0.06, 0.08, (sx, 0.3, 0), 0.3))
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    p = g['pos']
+    img = camo(g, 421)
+    img = mix(img, img * 0.8, smoothstep(0.2, 0.15, p[..., 1]))  # заправлены в берцы
+    img = belt_paint(g, img, '#2c2a1e', '#6a6a5a')
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, '#1e1a16', mud=0.4, scuff=0.2, sole='#111111', seed=425)
+    out['skin'] = paint_skin(tag, stubble=0.5, seed=11)
+    return out
+
+
+def paint_reporter():
+    tag = 'reporter'
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    vest = fabric(g, '#bba57e', 0.08, 431, 0.1)
+    shirt = fabric(g, '#9fc0e2', 0.04, 432, 0.05)
+    arm = smoothstep(0.205, 0.225, np.abs(p[..., 0]))
+    img = mix(vest, shirt, arm * (lab == 0))
+    # окантовка проймы
+    rim = (np.abs(np.abs(p[..., 0]) - 0.21) < 0.006) & (lab == 0)
+    img = mix(img, hexrgb('#7a6a4c'), rim.astype(np.float32))
+    # накладные карманы (симметрично)
+    front = (p[..., 2] > 0.04) & (lab == 0)
+    for (y0, y1, x0, x1) in ((1.0, 1.1, 0.04, 0.15), (1.27, 1.33, 0.05, 0.14)):
+        ax = np.abs(p[..., 0])
+        pk = front & (p[..., 1] > y0) & (p[..., 1] < y1) & (ax > x0) & (ax < x1)
+        edge = pk & ((p[..., 1] - y0 < 0.006) | (y1 - p[..., 1] < 0.006) | (ax - x0 < 0.006) | (x1 - ax < 0.006))
+        flap = pk & (y1 - p[..., 1] < 0.022)
+        img = mix(img, img * 0.9, pk.astype(np.float32))
+        img = mix(img, hexrgb('#8a7754'), (edge | (flap & (y1 - p[..., 1] > 0.018))).astype(np.float32))
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], shirt, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, jeans(g, '#3b5178', 433), '#5a3a22', '#b0a070'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#d8d4cc', sole='#f2f2f2', accent='#2a3f7a', scuff=0.3, seed=435)
+    out['skin'] = paint_skin(tag, stubble=0.4, seed=3)
+    return out
+
+
+def paint_fire():
+    tag = 'fire'
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, '#1d2533', 0.08, 441, 0.09)
+    yoke = smoothstep(1.45, 1.47, p[..., 1]) * (lab == 0)
+    img = mix(img, fabric(g, '#a38f62', 0.08, 442, 0.1), yoke)  # песочная кокетка
+
+    def band(m, w=0.022):
+        nonlocal img
+        core = m & (lab == 0)
+        img = mix(img, hexrgb('#d8dc4a'), core.astype(np.float32))
+    for yy in (1.0, 1.16):
+        y = np.abs(p[..., 1] - yy)
+        m = (y < 0.024) & (np.abs(p[..., 0]) < 0.23) & (lab == 0)
+        img = mix(img, hexrgb('#d8dc4a'), m.astype(np.float32))
+        mid = (y < 0.008) & m
+        img = mix(img, hexrgb('#c9d0d4'), mid.astype(np.float32))
+    for xx in (0.3, 0.37):
+        m = (np.abs(np.abs(p[..., 0]) - xx) < 0.016) & (lab == 0)
+        img = mix(img, hexrgb('#d8dc4a'), m.astype(np.float32))
+    zip_ = (np.abs(p[..., 0]) < 0.01) & (p[..., 2] > 0.05) & (lab == 0)
+    img = mix(img, hexrgb('#11151c'), zip_.astype(np.float32))
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], fabric(g, '#2a2f38', 0.05, 443), img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    p = g['pos']
+    img = fabric(g, '#1d2533', 0.08, 444, 0.09)
+    for yy in (0.27, 0.4):
+        m = np.abs(p[..., 1] - yy) < 0.02
+        img = mix(img, hexrgb('#d8dc4a'), m.astype(np.float32))
+        img = mix(img, hexrgb('#c9d0d4'), (np.abs(p[..., 1] - yy) < 0.007).astype(np.float32))
+    img = belt_paint(g, img, '#1a1a1a', '#8a8a8a')
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, '#141414', sole='#2a2a2a', accent='#d8dc4a', scuff=0.3, seed=446)
+    out['skin'] = paint_skin(tag, stubble=0.3, seed=9)
+    return out
+
+
+def paint_hoodie(tag='civ_hoodie', col='#4a5560', seed=451):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, col, 0.08, seed, 0.12, detail=0.7)
+    img = np.where(((lab == 3) | (lab == 1) | (lab >= 8))[..., None], fabric(g, col, 0.06, seed + 1, 0.12, detail=0.15), img)
+    cuff = smoothstep(0.37, 0.4, np.abs(p[..., 0])) * (lab == 0) + ((lab == 5) | (lab == 6))
+    img = mix(img, img * 0.78 * (1 + 0.1 * (np.sin(p[..., 1] * 900) > 0))[..., None], np.clip(cuff, 0, 1))
+    hem = smoothstep(0.99, 0.96, p[..., 1])
+    img = mix(img, img * 0.78, hem)
+    ax = np.abs(p[..., 0])
+    cord = (np.abs(ax - 0.035) < 0.004) & (p[..., 1] > 1.36) & (p[..., 1] < 1.47) & (p[..., 2] > 0.05)
+    img = mix(img, hexrgb('#e8e8e8'), cord.astype(np.float32))
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, jeans(g, '#2f3d5c', seed + 2), '#2a2a2a', '#9a9a9a'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#2a2a2c', sole='#efefef', accent='#efefef', scuff=0.2, seed=seed + 3)
+    out['skin'] = paint_skin(tag, stubble=0.7, seed=4)
+    return out
+
+
+def paint_worker():
+    tag = 'civ_worker'
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    shirt = fabric(g, '#3b5f8c', 0.08, 461, 0.1)
+    vest = fabric(g, '#f06a12', 0.06, 462, 0.1)
+    arm = smoothstep(0.205, 0.225, np.abs(p[..., 0]))
+    img = mix(vest, shirt, arm * (lab == 0))
+    for yy in (1.02, 1.15):
+        m = (np.abs(p[..., 1] - yy) < 0.016) & (np.abs(p[..., 0]) < 0.21) & (lab == 0)
+        img = mix(img, hexrgb('#d4d8dc'), m.astype(np.float32))
+    m = (np.abs(np.abs(p[..., 0]) - 0.075) < 0.016) & (p[..., 1] > 1.15) & (lab == 0)
+    img = mix(img, hexrgb('#d4d8dc'), m.astype(np.float32))
+    # грязь
+    img = mix(img, img * 0.7, smoothstep(0.62, 0.72, fbm(p, 12, 3, 463)) * 0.6)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], shirt * 0.95, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    p = g['pos']
+    img = fabric(g, '#2f4f7a', 0.1, 464, 0.12)
+    img = mix(img, img * 0.65, smoothstep(0.6, 0.72, fbm(p, 10, 3, 465)) * 0.7)
+    img = mix(img, img * 0.75, smoothstep(0.25, 0.1, p[..., 1]))
+    img = belt_paint(g, img, '#2f4f7a', '#9aa0a6')
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, '#5a3e22', mud=0.6, scuff=0.4, sole='#1a1a1a', seed=466)
+    out['skin'] = paint_skin(tag, stubble=0.9, dirt=0.2, seed=6)
+    return out
+
+
+PAINT2 = {
+    'fbi': (lambda: paint_fbi(), dict(cut_y=0.95)),
+    'army': (lambda: paint_army(), dict(cut_y=0.95)),
+    'mafia': (lambda: paint_suit('mafia', '#141416', '#f0f0ee', tie='#6a1418', vest='#18181b', stripe='#3a3a40', shoes='#060606', stubble=0.5, seed=301), dict(cut_back_y=0.86)),
+    'reporter': (lambda: paint_reporter(), dict(cut_y=0.95)),
+    'gov': (lambda: paint_suit('gov', '#5b5f66', '#f2f2f0', tie='#1f3f8a', shoes='#151515', stubble=0.1, seed=311), dict(cut_back_y=0.86)),
+    'gang_east': (lambda: paint_gang('gang_east', '#e8861a', '#1a1a1a', 'EAST SIDE'), dict(cut_y=0.95)),
+    'fire': (lambda: paint_fire(), dict(cut_y=0.9)),
+    'civ_hoodie': (lambda: paint_hoodie(), dict(cut_y=0.95)),
+    'civ_suit': (lambda: paint_suit('civ_suit', '#263248', '#c9daf0', pants='#b8a27a', shoes='#4a2e1a', stubble=0.3, seed=321), dict(cut_back_y=0.86)),
+    'civ_sport': (lambda: paint_gang('civ_sport', '#2a3d72', '#c8ccd4', '', pants_col='#2a3d72'), dict(cut_y=0.95)),
+    'civ_worker': (lambda: paint_worker(), dict(cut_y=0.95)),
+}
+
+
 if __name__ == '__main__':
     which = sys.argv[4:] or ['bomzh', 'cop', 'gang_north', 'gang_south', 'medic']
     res = {}
@@ -447,6 +704,9 @@ if __name__ == '__main__':
             res[w] = paint_gang('gang_south', '#5a2a86', '#f0d050', 'SOUTH SIDE', pants_col='#222026'); res[w]['keep'] = top_keep(cut_y=0.95)
         elif w == 'medic':
             res[w] = paint_medic(); res[w]['keep'] = top_keep(cut_y=0.95)
+        elif w in PAINT2:
+            fn, kw = PAINT2[w]
+            res[w] = fn(); res[w]['keep'] = top_keep(**kw)
         kp = os.path.join(OUT, f'{w}_keep.json')
         json.dump(res[w].pop('keep'), open(kp, 'w'))
         res[w]['keep'] = kp

@@ -1,13 +1,8 @@
 {
- "version": "2.1.0",
+ "version": "2.2.0",
  "date": "2026-12-19",
  "notes": [
-  "Полиция: патрули, погони, звёзды розыска, арест и КПЗ",
-  "Преступления: драки, угон, взлом, ограбление 24/7",
-  "Банды «Северные» и «Южные» с захватом территорий, фракция полиции и медики",
-  "Старт бомжом: табличка /beg, мусорки /search, лагерь бездомных",
-  "Новые скины и уличные объекты, граффити, парковки, бочки с огнём",
-  "Подключение к онлайн-серверу по адресу прямо из меню"
+  "Общий онлайн-сервер: все игроки в одном городе"
  ],
  "files": [
   {
@@ -55,12 +50,44 @@
    "size": 159952
   },
   {
+   "path": "assets/chars/army.glb",
+   "size": 683412
+  },
+  {
    "path": "assets/chars/bomzh.glb",
    "size": 638108
   },
   {
+   "path": "assets/chars/civ_hoodie.glb",
+   "size": 611048
+  },
+  {
+   "path": "assets/chars/civ_sport.glb",
+   "size": 644016
+  },
+  {
+   "path": "assets/chars/civ_suit.glb",
+   "size": 648872
+  },
+  {
+   "path": "assets/chars/civ_worker.glb",
+   "size": 657040
+  },
+  {
    "path": "assets/chars/cop.glb",
    "size": 605592
+  },
+  {
+   "path": "assets/chars/fbi.glb",
+   "size": 647480
+  },
+  {
+   "path": "assets/chars/fire.glb",
+   "size": 646096
+  },
+  {
+   "path": "assets/chars/gang_east.glb",
+   "size": 659932
   },
   {
    "path": "assets/chars/gang_north.glb",
@@ -69,6 +96,14 @@
   {
    "path": "assets/chars/gang_south.glb",
    "size": 636488
+  },
+  {
+   "path": "assets/chars/gov.glb",
+   "size": 639804
+  },
+  {
+   "path": "assets/chars/mafia.glb",
+   "size": 645644
   },
   {
    "path": "assets/chars/man.glb",
@@ -81,6 +116,10 @@
   {
    "path": "assets/chars/police.glb",
    "size": 681872
+  },
+  {
+   "path": "assets/chars/reporter.glb",
+   "size": 707036
   },
   {
    "path": "assets/chars/woman.glb",
@@ -252,11 +291,11 @@
   },
   {
    "path": "js/ai.js",
-   "size": 20743
+   "size": 20776
   },
   {
    "path": "js/assets.js",
-   "size": 14303
+   "size": 14420
   },
   {
    "path": "js/audio.js",
@@ -268,7 +307,7 @@
   },
   {
    "path": "js/crime.js",
-   "size": 13140
+   "size": 13143
   },
   {
    "path": "js/entities.js",
@@ -276,35 +315,35 @@
   },
   {
    "path": "js/factions.js",
-   "size": 28233
+   "size": 47384
   },
   {
    "path": "js/game.js",
-   "size": 14266
+   "size": 14370
   },
   {
    "path": "js/gameplay.js",
-   "size": 49484
+   "size": 52304
   },
   {
    "path": "js/input.js",
-   "size": 6099
+   "size": 6593
   },
   {
    "path": "js/main.js",
-   "size": 18215
+   "size": 18578
   },
   {
    "path": "js/models.js",
-   "size": 13875
+   "size": 16939
   },
   {
    "path": "js/net.js",
-   "size": 7813
+   "size": 7985
   },
   {
    "path": "js/phone.js",
-   "size": 11716
+   "size": 11945
   },
   {
    "path": "js/player.js",
@@ -312,7 +351,11 @@
   },
   {
    "path": "js/police.js",
-   "size": 16595
+   "size": 16628
+  },
+  {
+   "path": "js/relay.js",
+   "size": 11966
   },
   {
    "path": "js/settings.js",
@@ -324,11 +367,11 @@
   },
   {
    "path": "js/storage.js",
-   "size": 3416
+   "size": 3788
   },
   {
    "path": "js/street.js",
-   "size": 6256
+   "size": 6289
   },
   {
    "path": "js/textures.js",
@@ -340,7 +383,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 48814
+   "size": 59120
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",

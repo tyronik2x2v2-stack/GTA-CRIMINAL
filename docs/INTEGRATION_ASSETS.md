@@ -25,6 +25,31 @@
   - Чтобы надеть шапку на другой вариант: в `www/assets/chars/` есть только встроенные копии. Все уборы лежат в сборочном файле `acc.glb` (пересобирается скриптом, см. ниже).
 - Для женского персонажа (`woman.glb`) варианты **не сделаны**: не хватило времени.
 
+### 1b. Вторая партия вариантов (организации и гражданские)
+
+Пайплайн, скелет и правила те же, что в разделе 1. Скелет совпадает с `man.glb`: список joint'ов проверен скриптом для каждого файла. `Wolf3D_Skin` и `Wolf3D_Body` сохранены. Материалы одежды называются `<Prefix>_Top`, `<Prefix>_Bottom` и `<Prefix>_Shoes`, поэтому рантайм их не перекрашивает.
+
+| Файл | Размер | Prefix | Образ | Аксессуары (узел → кость) |
+|---|---|---|---|---|
+| `fbi.glb` | 647 KB | `Fbi` | Тёмно-синяя куртка-пиджак, белая рубашка, узкий тёмно-синий галстук, тёмные брюки, чёрные туфли (roughness 0.4) | `acc_short_hair` → `Head`, `acc_sunglasses` → `Head` (тёмные очки), `lbl_fbi_back` → `Spine2` (крупная жёлтая надпись «ФБР»), `lbl_fbi_chest` → `Spine2` (маленькая «ФБР» на левой груди) |
+| `army.glb` | 683 KB | `Army` | Пятнистый камуфляж (олива, хаки, коричневый, чёрный) на куртке и брюках, оливковая рубашка, шевроны без символики, тёмные берцы | `acc_helmet_army` → `Head` (каска в камуфляже), `lbl_army_back` → `Spine2` («АРМИЯ») |
+| `mafia.glb` | 646 KB | `Mafia` | Чёрная тройка в тонкую полоску, чёрный жилет, белая рубашка, тёмно-красный галстук, лакированные туфли (roughness 0.25) | `acc_short_hair` → `Head`, `acc_fedora` → `Head` (тёмная фетровая федора с лентой) |
+| `reporter.glb` | 707 KB | `Reporter` | Бежевый жилет с накладными карманами, голубая рубашка, джинсы, светлые кеды | `acc_cap_press` → `Head` (бежевая кепка козырьком вперёд), `lbl_press_back` → `Spine2` («ПРЕССА»), `lbl_press_chest` → `Spine2` (маленькая «ПРЕССА») |
+| `gov.glb` | 640 KB | `Gov` | Серый деловой костюм, белая рубашка, синий галстук | `acc_short_hair` → `Head`, `lbl_gov_badge` → `Spine2` (круглый значок со звездой на левой груди) |
+| `gang_east.glb` | 660 KB | `GangEast` | Оранжевая олимпийка с чёрными полосами, белая футболка, чёрные спортивные штаны, белые кроссовки | `acc_cap_east` → `Head` (оранжевая кепка козырьком вперёд), `lbl_east_back` → `Spine2` («EAST SIDE») |
+| `fire.glb` | 646 KB | `Fire` | Тёмно-синяя боёвка с песочной кокеткой, жёлто-серебристые светоотражающие полосы на корпусе, рукавах и брюках, тёмная рубашка | `acc_fire_helmet` → `Head` (красный шлем с полями, сзади шире), `lbl_fire_back` → `Spine2` («ПОЖАРНЫЙ») |
+| `civ_hoodie.glb` | 611 KB | `CivHoodie` | Серо-синяя толстовка (одного цвета с «поддёвкой», белые шнурки, резинки на манжетах и по низу), джинсы, тёмные кеды | `acc_cap_grey` → `Head` (серая кепка) |
+| `civ_suit.glb` | 649 KB | `CivSuit` | Тёмно-синий пиджак без галстука, голубая рубашка, бежевые чинос, коричневые туфли | `acc_short_hair` → `Head` |
+| `civ_sport.glb` | 644 KB | `CivSport` | Синий спортивный костюм с серыми полосами без надписей, белая футболка | `acc_short_hair` → `Head` |
+| `civ_worker.glb` | 657 KB | `CivWorker` | Синяя рабочая рубашка и брюки-комбинезон (потёртости), оранжевый сигнальный жилет со светоотражающими полосами, коричневые ботинки | `acc_hardhat` → `Head` (жёлтая строительная каска) |
+
+- Материалы аксессуаров: `ShortHair`, `GlassesFrame`, `GlassesLens`, `HelmetArmy`, `FedoraFelt`, `FedoraBand`, `CapPress`, `CapEast`, `CapGrey`, `FireHelmet`, `HardHat`, `GovBadge`. Материалы надписей — `Label_*`, у них alphaMode MASK. После `dedup` у `lbl_fbi_chest` и `lbl_fbi_back` общий материал `Label_fbi_back`, у пары «ПРЕССА» — общий `Label_press_back`.
+- Новые надписи не плоские: они подразбиты и «натянуты» на спину или грудь (функция `conform` в `accessories.py`), поэтому буквы не уходят внутрь одежды при изгибе спины.
+- В `acc.glb` есть ещё два неиспользуемых убора: `acc_beret` (бордовый берет) и `acc_bandana_purple`.
+- **Ограничения базового меша:** у всех вариантов один и тот же пиджак RPM с лацканами. Поэтому «ветровка ФБР», «олимпийка» и «худи» выглядят как куртка-пиджак нужного цвета. Капюшона у худи нет. Задний подол пиджака обрезан по треугольникам, кромка немного зубчатая, как у `cop`.
+- Женские варианты (`woman_police`, `woman_casual`) **не сделаны**. Разметка одежды в `skins.py` (компоненты и UV) завязана на меш `man.glb`, для `woman.glb` её нужно делать отдельно.
+- Превью рендерились в Blender (Cycles CPU, спереди и сзади, а также крупный план торса и головы).
+
 ## 2. Ручные пропсы — `www/assets/city/handprops.glb` (61 KB)
 
 Это объекты верхнего уровня. **Начало координат каждого объекта — точка хвата (центр кулака).** Оси в three.js: **+Y** идёт вдоль предмета от кулака к концу, лицевая сторона смотрит в **+Z**.
@@ -79,6 +104,9 @@ node <gt>/dumpmesh.mjs www/assets/chars/man.glb <scratch>/man_dump.json     # to
 python3 tools/chars/skins.py <scratch>/man_dump.json <scratch>/tex_man <scratch>/out bomzh cop gang_north gang_south medic
 python3 tools/blender/accessories.py <scratch>/man_dump.json <scratch>/acc.glb <scratch>/acctex
 python3 tools/chars/build_chars.py <scratch>/out/skins_bomzh_cop_gang_north_gang_south_medic.json <gt-dir-with-node_modules> <scratch>/acc.glb
+# вторая партия (fbi army mafia reporter gov gang_east fire civ_hoodie civ_suit civ_sport civ_worker):
+python3 tools/chars/skins.py <scratch>/man_dump.json <scratch>/tex_man <scratch>/out fbi army mafia reporter gov gang_east fire civ_hoodie civ_suit civ_sport civ_worker
+python3 tools/chars/build_chars.py <scratch>/out/skins_fbi_army_mafia_reporter_gov_gang_east_fire_civ_hoodie_civ_suit_civ_sport_civ_worker.json <gt-dir-with-node_modules> <scratch>/acc.glb
 # пропсы
 python3 tools/blender/props.py
 python3 tools/blender/handprops.py
