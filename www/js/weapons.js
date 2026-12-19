@@ -95,7 +95,7 @@ export class Weapons {
     G.weapons = this;
     this.buildUi();
     this.setupShop();
-    on('weapon', () => this.wheel());
+    on('weapon', () => this.wheel(true));
   }
 
   get p() { return G.profile; }
@@ -119,14 +119,23 @@ export class Weapons {
 #wpn-hud{position:absolute;right:calc(max(16px,env(safe-area-inset-right)) + 150px);bottom:140px;z-index:5;pointer-events:none;text-align:right;font-weight:800;color:#fff;text-shadow:0 1px 3px #000;font-size:12px;line-height:1.25}
 #wpn-hud b{display:block;font-size:19px;color:#ffd43b}
 #wpn-hud.reload b{color:#ff8787}
-#wpn-wheel{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:radial-gradient(rgba(0,0,0,.35),rgba(0,0,0,.7))}
-#wpn-wheel .ring{position:relative;width:250px;height:250px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:rgba(10,10,16,.55)}
-#wpn-wheel .ws{position:absolute;width:74px;height:58px;margin:-29px 0 0 -37px;border-radius:14px;border:1.5px solid rgba(255,255,255,.25);background:rgba(20,20,28,.85);color:#fff;font-size:10.5px;font-weight:700;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
-#wpn-wheel .ws i{font-style:normal;font-size:20px}
-#wpn-wheel .ws.on{border-color:#ffd43b;background:rgba(120,90,10,.75)}
-#wpn-wheel .ws small{color:#ffd43b;font-size:10px}
+#wpn-wheel{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(rgba(0,0,0,.3),rgba(0,0,0,.72));animation:wwIn .14s ease-out}
+@keyframes wwIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+#wpn-wheel .ring{position:relative;width:300px;height:300px}
+@media (max-height:380px){#wpn-wheel .ring{transform:scale(.82)}}
+#wpn-wheel .wsvg{position:absolute;inset:0;width:100%;height:100%}
+#wpn-wheel .sec{fill:rgba(16,18,26,.78);stroke:rgba(255,255,255,.14);stroke-width:1.2;transition:fill .12s}
+#wpn-wheel .sec.cur{stroke:#ffd43b;stroke-width:2}
+#wpn-wheel .sec.on{fill:rgba(224,49,49,.72)}
+#wpn-wheel .ws{position:absolute;width:76px;margin:-24px 0 0 -38px;color:#dee2e6;font-size:10px;font-weight:700;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;transition:transform .12s}
+#wpn-wheel .ws i{font-style:normal;font-size:24px;filter:drop-shadow(0 2px 3px #000)}
+#wpn-wheel .ws.on{color:#fff;transform:scale(1.15)}
+#wpn-wheel .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:108px;height:108px;border-radius:50%;background:radial-gradient(#22252f,#0d0e14);border:2px solid rgba(255,255,255,.15);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#wpn-wheel .mid i{font-style:normal;font-size:28px}
+#wpn-wheel .mid b{font-size:11px;line-height:1.1;padding:0 6px}
+#wpn-wheel .mid small{color:#ffd43b;font-weight:800;font-size:12px;margin-top:2px}
+#wpn-wheel .wtip{color:#ced4da;font:600 11.5px system-ui;text-shadow:0 1px 2px #000}
 body.in-duel #btn-weapon{display:none}
-#wpn-wheel .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#ddd;font-size:11px;text-align:center;width:90px}
 `;
     document.head.appendChild(css);
     const hud = document.createElement('div');
@@ -145,7 +154,9 @@ body.in-duel #btn-weapon{display:none}
     }
     // клавиатура: C — выбор оружия, 1–7 — быстрый выбор, 0 — убрать
     window.addEventListener('keydown', (e) => {
-      if (!input.enabled || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (e.code === 'KeyC' && document.getElementById('wpn-wheel')) { this.wheel(); return; }
+      if (!input.enabled) return;
       if (e.code === 'KeyC') this.wheel();
       else if (/^Digit[0-7]$/.test(e.code)) {
         const n = Number(e.code.slice(5));
@@ -155,34 +166,98 @@ body.in-duel #btn-weapon{display:none}
     });
   }
 
-  wheel() {
+  // Колесо оружия: секторы по кругу, выбор касанием или жестом (провести палец к сектору и отпустить)
+  wheel(fromHold = false) {
     if (G.duel?.active || this.gp.dead) return;
     const old = document.getElementById('wpn-wheel');
-    if (old) { old.remove(); input.enabled = true; return; }
+    if (old) { old._pick?.(); return; }
     const owned = ORDER.filter((k) => this.owns(k));
+    const slots = [''].concat(owned);
     const el = document.createElement('div');
     el.id = 'wpn-wheel';
-    const slots = [['', '✋', 'Кулаки', '']].concat(owned.map((k) => [k, WEAPONS[k].icon, WEAPONS[k].name, WEAPONS[k].type === 'gun' ? `${this.p.weapons[k]} пт.` : '']));
+    const R = 118, S = 300, n = slots.length;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${S} ${S}`); svg.setAttribute('class', 'wsvg');
     const ring = document.createElement('div');
     ring.className = 'ring';
-    slots.forEach(([k, ic, name, sub], i) => {
-      const a = (i / slots.length) * Math.PI * 2 - Math.PI / 2;
-      const b = document.createElement('div');
-      b.className = 'ws' + ((this.cur || '') === k ? ' on' : '');
-      b.style.left = 125 + Math.cos(a) * 92 + 'px';
-      b.style.top = 125 + Math.sin(a) * 92 + 'px';
-      b.innerHTML = `<i>${ic}</i><span></span><small>${sub}</small>`;
-      b.children[1].textContent = name;
-      b.onclick = (e) => { e.stopPropagation(); this.equip(k); close(); };
-      ring.appendChild(b);
+    ring.appendChild(svg);
+    const secs = [];
+    const arc = (a0, a1, r0, r1) => {
+      const c = S / 2, p = (a, r) => `${c + Math.cos(a) * r} ${c + Math.sin(a) * r}`;
+      const big = a1 - a0 > Math.PI ? 1 : 0;
+      return `M${p(a0, r1)} A${r1} ${r1} 0 ${big} 1 ${p(a1, r1)} L${p(a1, r0)} A${r0} ${r0} 0 ${big} 0 ${p(a0, r0)}Z`;
+    };
+    const step = (Math.PI * 2) / n, gap = n > 1 ? 0.025 : 0;
+    slots.forEach((k, i) => {
+      const mid = i * step - Math.PI / 2;
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', n > 1 ? arc(mid - step / 2 + gap, mid + step / 2 - gap, 58, 146) : arc(0, Math.PI * 2 - 0.001, 58, 146));
+      path.setAttribute('class', 'sec' + ((this.cur || '') === k ? ' cur' : ''));
+      svg.appendChild(path);
+      const lab = document.createElement('div');
+      lab.className = 'ws';
+      lab.style.left = S / 2 + Math.cos(mid) * (R - 16) + 'px';
+      lab.style.top = S / 2 + Math.sin(mid) * (R - 16) + 'px';
+      const W = WEAPONS[k];
+      lab.innerHTML = '<i></i><span></span>';
+      lab.children[0].textContent = W ? W.icon : '✋';
+      lab.children[1].textContent = W ? W.name : 'Кулаки';
+      ring.appendChild(lab);
+      secs.push({ k, path, lab, mid });
     });
-    const mid = document.createElement('div');
-    mid.className = 'mid';
-    mid.textContent = owned.length ? 'Выберите оружие' : 'Нет оружия. Склад организации или оружейный магазин';
-    ring.appendChild(mid);
+    const center = document.createElement('div');
+    center.className = 'mid';
+    center.innerHTML = '<i></i><b></b><small></small>';
+    ring.appendChild(center);
     el.appendChild(ring);
-    const close = () => { el.remove(); input.enabled = true; input.keys.clear(); };
-    el.onclick = close;
+    const tip = document.createElement('div');
+    tip.className = 'wtip';
+    tip.textContent = owned.length ? 'Проведите к оружию и отпустите · или нажмите на него' : 'Нет оружия — склад организации или оружейный магазин';
+    el.appendChild(tip);
+    let sel = Math.max(0, slots.indexOf(this.cur || ''));
+    const hi = (i) => {
+      sel = i;
+      secs.forEach((s2, j) => { s2.path.classList.toggle('on', j === i); s2.lab.classList.toggle('on', j === i); });
+      const k = slots[i], W = WEAPONS[k];
+      center.children[0].textContent = W ? W.icon : '✋';
+      center.children[1].textContent = W ? W.name : 'Кулаки';
+      center.children[2].textContent = W?.type === 'gun' ? `${this.loaded[k] ?? Math.min(W.mag, this.p.weapons[k] || 0)} / ${Math.max(0, (this.p.weapons[k] || 0) - (this.loaded[k] ?? 0))}` : W ? 'Ближний бой' : 'Убрать оружие';
+    };
+    hi(sel);
+    const byPoint = (x, y) => {
+      const r = ring.getBoundingClientRect();
+      const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+      if (Math.hypot(dx, dy) < 30 * (r.width / S)) return -1;
+      let a = Math.atan2(dy, dx) + Math.PI / 2;
+      a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      return Math.round(a / step) % n;
+    };
+    const t0 = performance.now();
+    let moved = false;
+    const move = (e) => {
+      const pt = e.touches ? e.touches[0] : e;
+      if (!pt) return;
+      const i = byPoint(pt.clientX, pt.clientY);
+      if (i >= 0 && i !== sel) { hi(i); moved = true; sfx.click?.(); }
+    };
+    const close = () => {
+      el.remove(); input.enabled = true; input.keys.clear();
+      window.removeEventListener('touchmove', move); window.removeEventListener('mousemove', move);
+      window.removeEventListener('touchend', release); window.removeEventListener('mouseup', release);
+    };
+    const pick = () => { const k = slots[sel]; close(); this.equip(k); };
+    el._pick = pick;
+    // отпустили палец после жеста — выбираем; короткое нажатие оставляет колесо открытым
+    const release = () => { if (fromHold && (moved || performance.now() - t0 > 350)) pick(); fromHold = false; };
+    window.addEventListener('touchmove', move, { passive: true });
+    window.addEventListener('mousemove', move);
+    window.addEventListener('touchend', release);
+    window.addEventListener('mouseup', release);
+    el.addEventListener('click', (e) => {
+      const i = byPoint(e.clientX, e.clientY);
+      if (i >= 0 && e.target !== el) { hi(i); pick(); } else if (e.target.closest?.('.mid')) pick(); else close();
+    });
     ($('game') || document.body).appendChild(el);
     input.enabled = false;
     sfx.click?.();
@@ -198,6 +273,7 @@ body.in-duel #btn-weapon{display:none}
     if (pl.anim === 'aim') pl.anim = 'walk';
     if (k) {
       if (this.loaded[k] == null) this.loaded[k] = Math.min(WEAPONS[k].mag || 1, p.weapons[k]);
+      pl.h.drawT = 0.4;
       chat.me(p.name, `достал ${WEAPONS[k].name.toLowerCase()}`);
       G.net?.chat('me', `достал ${WEAPONS[k].name.toLowerCase()}`);
       sfx.reload?.();
@@ -247,6 +323,7 @@ body.in-duel #btn-weapon{display:none}
     if ((this.loaded[k] || 0) >= Math.min(W.mag, total)) return;
     if (total <= (this.loaded[k] || 0)) { notify('Нет патронов', 'err'); return; }
     this.reloadT = W.reload;
+    this.clickDone = false;
     sfx.reload?.();
   }
 
@@ -267,6 +344,7 @@ body.in-duel #btn-weapon{display:none}
     pl.ry = pl.camYaw + Math.PI;
     pl.group.rotation.y = pl.ry;
     pl.h.recoil = 1;
+    pl.shake = Math.min(1.2, (pl.shake || 0) + (k === 'shotgun' ? 1 : k === 'rifle' ? 0.45 : k === 'smg' ? 0.3 : 0.55));
     const t = this.findTarget(W);
     let hit = false, head = false, end;
     const fx = -Math.sin(pl.camYaw), fz = -Math.cos(pl.camYaw);
@@ -648,8 +726,12 @@ body.in-duel #btn-weapon{display:none}
     // перезарядка
     if (this.reloadT > 0) {
       this.reloadT -= dt;
-      if (this.reloadT <= 0) { this.reloadT = 0; if (k) this.loaded[k] = Math.min(W.mag, p.weapons[k] || 0); }
-    }
+      // поза перезарядки (models.js): держим стойку, прогресс 0..1
+      pl.h.reloadP = clamp(1 - this.reloadT / W.reload, 0, 1);
+      if (this.canShoot()) { this.aimT = Math.max(this.aimT, 0.35); pl.anim = 'aim'; }
+      if (!this.clickDone && pl.h.reloadP > 0.6) { this.clickDone = true; sfx.click?.(); }
+      if (this.reloadT <= 0) { this.reloadT = 0; pl.h.reloadP = -1; if (k) this.loaded[k] = Math.min(W.mag, p.weapons[k] || 0); }
+    } else pl.h.reloadP = -1;
     // HUD патронов
     if (gun) {
       const mag = this.loaded[k] ?? 0, total = p.weapons[k] || 0;

@@ -279,7 +279,7 @@ export class Net {
       case 'freeze': pl.busy = m.on ? 1e9 : 0; notify(m.on ? 'Вас заморозил администратор' : 'Вы разморожены', 'info'); break;
       case 'slap': pl.vy = 9; p.health = Math.max(1, p.health - 5); break;
       case 'jail':
-        if (m.sec > 0) G.police?.toJail(m.sec);
+        if (m.sec > 0) { G.police?.toJail(m.sec); if (G.police) G.police.adminJail = true; }
         else if (G.police) { G.police.jailT = 0.01; }
         break;
       case 'faction': {

@@ -249,6 +249,33 @@ function arm(b, L, d1, d2) {
   aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, d1);
   aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, d2);
 }
+const LONG_GUNS = new Set(['rifle', 'shotgun', 'smg']);
+// ключевые позы левой руки при перезарядке: [доля, плечо(f,u,sd), предплечье(f,u,sd)]
+const RELOAD_SHORT = [
+  [0, [0.75, -0.3, -0.3], [0.8, 0.2, -0.7]],
+  [0.25, [0.15, -0.95, 0.25], [0.35, -0.7, 0.3]],
+  [0.55, [0.6, -0.55, -0.15], [0.7, 0.15, -0.75]],
+  [0.75, [0.7, -0.4, -0.25], [0.6, 0.45, -0.65]],
+  [1, [0.75, -0.3, -0.3], [0.8, 0.2, -0.7]],
+];
+const RELOAD_LONG = [
+  [0, [0.75, -0.35, -0.1], [1, -0.05, -0.45]],
+  [0.22, [0.2, -0.95, 0.2], [0.4, -0.6, 0.3]],
+  [0.5, [0.65, -0.6, -0.1], [0.85, 0.05, -0.5]],
+  [0.65, [0.7, -0.5, -0.15], [0.8, 0.35, -0.45]],
+  [0.82, [0.45, -0.5, -0.3], [0.3, 0.25, -0.9]],
+  [1, [0.75, -0.35, -0.1], [1, -0.05, -0.45]],
+];
+const _k1 = new THREE.Vector3(), _k2 = new THREE.Vector3();
+function keyArm(b, L, t, keys) {
+  let i = 0;
+  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+  const [t0, u0, f0] = keys[i], [t1, u1, f1] = keys[i + 1];
+  let k = clamp((t - t0) / Math.max(1e-3, t1 - t0), 0, 1);
+  k = k * k * (3 - 2 * k);
+  const mix = (a, c, j) => a[j] + (c[j] - a[j]) * k;
+  arm(b, L, V(_k1, mix(u0, u1, 0), mix(u0, u1, 1), mix(u0, u1, 2)), V(_k2, mix(f0, f1, 0), mix(f0, f1, 1), mix(f0, f1, 2)));
+}
 const V = (out, f, u, sd) => out.copy(_fwd).multiplyScalar(f).addScaledVector(_up, u).addScaledVector(_side, sd).normalize();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -353,11 +380,29 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       arm(b, false, V(_a, 0.2, -0.7, -0.5), V(_b, 0.25, 1, 0.55));
       break;
     case 'aim': {
-      // стойка стрелка: правая рука прямо вперёд, левая поддерживает снизу; после выстрела — отдача
       const kick = h.recoil > 0 ? h.recoil : 0;
-      arm(b, false, V(_a, 1, 0.08 + kick * 0.5, -0.12), V(_b, 1, 0.06 + kick * 0.9, -0.03));
-      arm(b, true, V(_a, 0.85, -0.05, -0.32), V(_b, 0.75, 0.05, -0.65));
-      aimBone(b.Neck, b.Head, V(_a, 1, 0.15, 0), 0.5);
+      const long = LONG_GUNS.has(h.propName);
+      const rp = h.reloadP ?? -1;
+      if (rp >= 0) {
+        // перезарядка: оружие у груди стволом вниз, левая рука достаёт новый магазин, вставляет и передёргивает затвор
+        const r = Math.sin(rp * Math.PI) * 0.12;
+        arm(b, false, V(_a, 0.55, -0.6, -0.35), V(_b, 1, 0.1 + r, 0.35));
+        keyArm(b, true, rp, long ? RELOAD_LONG : RELOAD_SHORT);
+        aimBone(b.Neck, b.Head, V(_a, 0.75, -0.55, 0.1), 0.6);
+        aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.12, 1, 0), 0.5);
+      } else if (long) {
+        // винтовка/дробовик: приклад в плечо, правый локоть в сторону, левая рука держит цевьё
+        arm(b, false, V(_a, 0.45, -0.25 + kick * 0.25, -0.62), V(_b, 1, 0.12 + kick * 0.5, 0.35));
+        arm(b, true, V(_a, 0.9, -0.15 + kick * 0.2, -0.05), V(_b, 1, 0.08 + kick * 0.45, -0.38));
+        aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.1 - kick * 0.25, 1, 0), 0.55);
+        aimBone(b.Neck, b.Head, V(_a, 1, 0.05, -0.12), 0.55);
+      } else {
+        // пистолет: хват двумя руками, руки прямо вперёд; отдача подбрасывает кисти вверх
+        arm(b, false, V(_a, 1, 0.08 + kick * 0.5, -0.12), V(_b, 1, 0.06 + kick * 1.1, -0.03));
+        arm(b, true, V(_a, 0.85, -0.05 + kick * 0.3, -0.32), V(_b, 0.75, 0.05 + kick * 0.8, -0.65));
+        aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.04 - kick * 0.12, 1, 0), 0.5);
+        aimBone(b.Neck, b.Head, V(_a, 1, 0.15, 0), 0.5);
+      }
       break;
     }
     case 'watch':
@@ -401,6 +446,14 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       aimBone(b.Neck, b.Head, V(_a, 0.05, 1, 0), 0.5);
     }
   }
+  // смена оружия: рука идёт от кобуры/спины вверх
+  if (h.drawT > 0) {
+    h.drawT = Math.max(0, h.drawT - dt);
+    if (state === 'walk' || state === '' || state === 'aim') {
+      const k = h.drawT / 0.4, e = 1 - k * k;
+      arm(b, false, V(_a, 0.1 + e * 0.6, -1 + e * 0.6, -0.35 + k * 0.15), V(_b, 0.2 + e * 0.8, -0.6 + e * 0.7, 0.1));
+    }
+  }
   // позиционирование предмета по кисти
   if (h.prop) {
     const hand = b.RightHand;
@@ -411,7 +464,8 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     h.prop.rotation.set(0, 0, 0);
     if (h.propName === 'baton') h.prop.rotation.x = 1.2;
     if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
-    if (h.propName === 'pistol' || h.propName === 'taser') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
+    if (state === 'aim' && (h.reloadP ?? -1) >= 0 && h.propName !== 'bat' && h.propName !== 'baton') h.prop.rotation.set(0.55, 0, 0.5 * Math.sin(h.reloadP * Math.PI));
+    else if (h.propName === 'pistol' || h.propName === 'taser') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
     else if (h.propName === 'bat') h.prop.rotation.x = 1.2;
     else if (WEAPON_PROPS[h.propName]) {
       // оружие в руке: при прицеливании — по линии взгляда, в покое — стволом вниз-вперёд

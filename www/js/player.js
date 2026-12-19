@@ -235,19 +235,29 @@ export class Player extends Ped {
     const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
     const fov = 65 + fast * (inCar ? 10 : 6);
     if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov += (fov - G.camera.fov) * Math.min(1, dt * 4); G.camera.updateProjectionMatrix(); }
-    this.camTarget.set(tx, ty, tz);
-    const cx = tx + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
-    const cz = tz + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist;
-    let cy = ty + Math.sin(this.camPitch) * dist;
+    // прицеливание: камера уходит за правое плечо и приближается; отдача трясёт камеру
+    const aiming = !inCar && this.anim === 'aim';
+    this.aimK = (this.aimK || 0) + ((aiming ? 1 : 0) - (this.aimK || 0)) * Math.min(1, dt * 8);
+    this.shake = Math.max(0, (this.shake || 0) - dt * 6);
+    const rx = Math.cos(this.camYaw), rz = -Math.sin(this.camYaw);
+    const sh = this.shake * 0.06;
+    const off = this.aimK * 0.75;
+    const tx2 = tx + rx * off + (Math.random() - 0.5) * sh, tz2 = tz + rz * off + (Math.random() - 0.5) * sh;
+    const ty2 = ty + this.aimK * 0.05 + (Math.random() - 0.5) * sh;
+    const dist2 = dist * (1 - this.aimK * 0.38);
+    this.camTarget.set(tx2, ty2, tz2);
+    const cx = tx2 + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist2;
+    const cz = tz2 + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist2;
+    let cy = ty2 + Math.sin(this.camPitch) * dist2;
     // простая проверка: камера не должна заходить в здания
     let k = 1;
     for (let s = 0.2; s <= 1; s += 0.2) {
-      const px = tx + (cx - tx) * s, pz = tz + (cz - tz) * s;
+      const px = tx2 + (cx - tx2) * s, pz = tz2 + (cz - tz2) * s;
       const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
       if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
     }
-    const fx = tx + (cx - tx) * k, fz = tz + (cz - tz) * k;
-    cy = Math.max(ty + (cy - ty) * k, G.interior ? this.y + 0.4 : 0.5);
+    const fx = tx2 + (cx - tx2) * k, fz = tz2 + (cz - tz2) * k;
+    cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : 0.5);
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }

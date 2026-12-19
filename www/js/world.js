@@ -11,7 +11,7 @@ function smoothIco(r, d) {
   g.deleteAttribute('uv');
   return mergeVertices(g);
 }
-import { rand, randi, pick } from './state.js';
+import { G, rand, randi, pick } from './state.js';
 
 export const N = 16;          // кварталов по стороне
 export const LOT = 64;        // размер квартала
@@ -106,6 +106,56 @@ function boxGeo(x, y, z, w, h, d) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(w, d) / 8, uv.getY(i) * 0.1);
   g.translate(x, y, z);
   return g;
+}
+
+// --- текстуры вокзала ---
+function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function ctex(c, rep = false) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+function trainTexture(emissive = false) {
+  const [c, g] = cvs(512, 128);
+  g.fillStyle = emissive ? '#000' : '#e9ecef'; g.fillRect(0, 0, 512, 128);
+  if (!emissive) { g.fillStyle = '#b3121c'; g.fillRect(0, 86, 512, 16); g.fillStyle = '#2b2f36'; g.fillRect(0, 108, 512, 20); }
+  for (let i = 0; i < 9; i++) { g.fillStyle = emissive ? '#ffe2a0' : '#26323f'; g.fillRect(18 + i * 54, 30, 40, 38); }
+  if (!emissive) { g.fillStyle = '#596270'; g.fillRect(250, 24, 14, 80); }
+  return ctex(c);
+}
+function flowerTexture() {
+  const [c, g] = cvs(128, 64);
+  g.fillStyle = '#3d6b2c'; g.fillRect(0, 0, 128, 64);
+  const cols = ['#ff4d6d', '#ffd166', '#f8f9fa', '#c77dff', '#ff8c42'];
+  for (let i = 0; i < 260; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 64, 1.4 + Math.random() * 1.6, 0, 6.3); g.fill(); }
+  return ctex(c, true);
+}
+function departureBoard() {
+  const [c, g] = cvs(512, 200);
+  g.fillStyle = '#0b0f17'; g.fillRect(0, 0, 512, 200);
+  g.fillStyle = '#ffd166'; g.font = 'bold 26px Arial'; g.fillText('ОТПРАВЛЕНИЕ', 16, 34);
+  g.font = 'bold 20px monospace';
+  const rows = [['08:15', 'Северогорск', '1'], ['09:40', 'Приморск', '2'], ['11:05', 'Озёрный', '1'], ['13:30', 'Каменск', '2'], ['16:20', 'Вексор-Хиллз', '1']];
+  rows.forEach(([t, d, p], i) => { g.fillStyle = i % 2 ? '#9ad1ff' : '#e9f5ff'; g.fillText(t, 16, 70 + i * 26); g.fillText(d, 110, 70 + i * 26); g.fillText('путь ' + p, 400, 70 + i * 26); });
+  return ctex(c);
+}
+function clockFace() {
+  const [c, g] = cvs(256, 256);
+  const tex = ctex(c);
+  let last = -1;
+  const draw = (minutes) => {
+    const m = Math.floor(minutes) % 720;
+    if (m === last) return;
+    last = m;
+    g.clearRect(0, 0, 256, 256);
+    g.fillStyle = '#f8f4ea'; g.beginPath(); g.arc(128, 128, 124, 0, 6.3); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#3a2a18'; g.stroke();
+    g.fillStyle = '#2a2a2a';
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.fillRect(128 + Math.sin(a) * 100 - 4, 128 - Math.cos(a) * 100 - 4, 8, 8); }
+    const hand = (a, len, w) => { g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.sin(a) * len, 128 - Math.cos(a) * len); g.stroke(); };
+    g.strokeStyle = '#111';
+    hand((m / 720) * Math.PI * 2, 58, 10);
+    hand(((m % 60) / 60) * Math.PI * 2, 92, 6);
+    tex.needsUpdate = true;
+  };
+  draw(480);
+  return { tex, draw };
 }
 
 // Граффити (запасной вариант, если нет текстуры)
@@ -308,6 +358,20 @@ export class World {
     this.mats.metal = std({ color: '#9aa2a8', roughness: 0.45, metalness: 0.7 });
     this.mats.parkLine = std({ color: '#e8e8e0', roughness: 0.7 });
     this.mats.hangar = std({ color: '#7d8a94', roughness: 0.6, metalness: 0.4 });
+    // вокзал
+    this.mats.stWall = facade('facade2', { color: '#f3e6cc' });
+    this.mats.stStone = std({ map: T.concrete, color: '#eadcc0', roughness: 0.75 });
+    this.mats.stGlass = std({ color: '#7fb2d6', roughness: 0.12, metalness: 0.6, emissive: '#ffd9a0', emissiveIntensity: 0 });
+    this.nightMats.push(this.mats.stGlass);
+    this.mats.sleeper = std({ color: '#5a4636', roughness: 1 });
+    this.mats.ballast = std({ map: T.dirt, color: '#8a8580', roughness: 1 });
+    this.mats.platform = std({ map: T.concrete, color: '#cfcac2', roughness: 0.85 });
+    this.mats.yellowLine = std({ color: '#f2c200', roughness: 0.6 });
+    this.mats.train = std({ map: trainTexture(), roughness: 0.35, metalness: 0.3, emissive: '#ffe2a8', emissiveMap: trainTexture(true), emissiveIntensity: 0 });
+    this.nightMats.push(this.mats.train);
+    this.mats.trainRoof = std({ color: '#9aa0a6', roughness: 0.4, metalness: 0.6 });
+    this.mats.water = std({ color: '#3d8fc4', roughness: 0.08, metalness: 0.2, emissive: '#0b3550', emissiveIntensity: 0.4 });
+    this.mats.flowers = std({ map: flowerTexture(), roughness: 0.9 });
     this.propInst = {};
     this.pointLights = [];
   }
@@ -379,7 +443,7 @@ export class World {
       // верхний карниз/парапет
       this.bucket('cornice', boxGeo(x, y0 + h + 0.2, z, w + 0.5, 0.5, d + 0.5));
       this.bucket('roof', roofGeo(x, z, w - 0.2, d - 0.2, y0 + h + 0.46));
-      if (h > 12) {
+      if (h > 12 && !opts.bare) {
         // техника на крыше
         const ry = Math.random() < 0.5 ? 0 : Math.PI / 2;
         const n = randi(1, 3);
@@ -607,18 +671,7 @@ export class World {
         break;
       }
       case 'station': {
-        this.lotBase(cx, cz, 'plaza');
-        this.building(cx, cz - 16, 56, 22, 12, 'f1');
-        this.sign('ВОКЗАЛ', cx, SIDEWALK_H + 10, cz - 4.9, 0, 14, 2.6, '#5c3d1a');
-        for (let i = -3; i <= 3; i++) this.column(cx + i * 8, cz - 2, 7, 0.5, '#eee');
-        this.bucket('roof', roofGeo(cx, cz - 2.5, 56, 6, SIDEWALK_H + 7));
-        this.bench(cx - 10, cz + 8, Math.PI); this.bench(cx + 10, cz + 8, Math.PI);
-        this.prop('busstop', cx - 16, SIDEWALK_H, cz + LOT / 2 - 2.2, Math.PI, 1);
-        this.addCollider(cx - 18, cz + LOT / 2 - 3, cx - 14, cz + LOT / 2 - 1.4, 'prop');
-        for (let i = 0; i < 4; i++) this.trees.push([cx - 25 + i * 16.6, cz + 24]);
-        this.poi('station', 'Вокзал (спавн)', cx, cz + 4, '#fff', 'S');
-        this.spawn = { x: cx, z: cz + 12 };
-        this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
+        this.stationBlock(cx, cz);
         break;
       }
       case 'warehouse': {
@@ -939,6 +992,95 @@ export class World {
     }
   }
 
+  // Центральный вокзал: здание с часовой башней, колоннада, пути с поездом, площадь с фонтаном
+  stationBlock(cx, cz) {
+    const Y = SIDEWALK_H, B = (n, g) => this.bucket(n, g);
+    this.lotBase(cx, cz, 'plaza');
+    // --- пути и платформа (за зданием) ---
+    B('ballast', groundPlane(cx, cz - 24, LOT - 2, 12, Y + 0.02, 10, 2));
+    for (const tz of [cz - 27.3, cz - 20.7]) {
+      for (const o of [-0.72, 0.72]) B('metal', boxGeo(cx, Y + 0.16, tz + o, LOT - 2, 0.14, 0.12));
+      for (let x = cx - LOT / 2 + 2; x <= cx + LOT / 2 - 2; x += 1.3) B('sleeper', boxGeo(x, Y + 0.07, tz, 0.32, 0.1, 2.3));
+    }
+    B('platform', boxGeo(cx, Y + 0.2, cz - 24, LOT - 8, 0.4, 3.6));
+    for (const o of [-1.7, 1.7]) B('yellowLine', boxGeo(cx, Y + 0.41, cz - 24 + o, LOT - 8, 0.02, 0.18));
+    for (let x = cx - 24; x <= cx + 24; x += 8) B('metal', boxGeo(x, Y + 2.4, cz - 24, 0.22, 4.4, 0.22));
+    B('metal', boxGeo(cx, Y + 4.7, cz - 24, LOT - 6, 0.18, 5.2));
+    // поезд на дальнем пути: 3 вагона
+    for (let k = 0; k < 3; k++) {
+      const x = cx - 20 + k * 19.5;
+      const g = new THREE.BoxGeometry(18.6, 3.2, 2.9);
+      g.translate(x, Y + 0.45 + 1.6, cz - 27.3);
+      B('train', g);
+      B('trainRoof', boxGeo(x, Y + 0.45 + 3.35, cz - 27.3, 18.2, 0.35, 2.5));
+      B('sleeper', boxGeo(x, Y + 0.4, cz - 27.3, 16, 0.5, 2.2));
+    }
+    this.addCollider(cx - 30, cz - 29, cx + 30, cz - 25.8, 'prop');
+    // --- здание вокзала ---
+    this.building(cx - 16, cz - 10, 14, 12, 11, 'stWall', Y, true, { store: false });
+    this.building(cx + 16, cz - 10, 14, 12, 11, 'stWall', Y, true, { store: false });
+    this.building(cx, cz - 10, 18, 12, 15, 'stWall', Y, true, { store: false, bare: true });
+    // большое остеклённое окно-арка центрального зала
+    B('stGlass', boxGeo(cx, Y + 5.4, cz - 3.92, 11, 7.8, 0.12));
+    for (let x = cx - 5.5; x <= cx + 5.5; x += 2.2) B('stStone', boxGeo(x, Y + 5.4, cz - 3.85, 0.25, 7.8, 0.2));
+    for (const y of [Y + 4.2, Y + 9.3]) B('stStone', boxGeo(cx, y, cz - 3.85, 11.4, 0.25, 0.2));
+    const arch = new THREE.CylinderGeometry(5.5, 5.5, 0.12, 24, 1, false, -Math.PI / 2, Math.PI);
+    arch.rotateX(-Math.PI / 2); arch.translate(cx, Y + 9.3, cz - 3.92);
+    B('stGlass', arch);
+    // часовая башня
+    B('stWall', wallsGeo(cx, cz - 10, 5.4, 5.4, 9, Y + 15));
+    B('cornice', boxGeo(cx, Y + 24.2, cz - 10, 6.2, 0.5, 6.2));
+    const spire = new THREE.ConeGeometry(4.3, 5, 4);
+    spire.rotateY(Math.PI / 4); spire.translate(cx, Y + 26.9, cz - 10);
+    B('houseRoof', spire);
+    this.clock = clockFace();
+    for (const [dx, dz, ry] of [[0, 2.75, 0], [0, -2.75, Math.PI], [2.75, 0, Math.PI / 2], [-2.75, 0, -Math.PI / 2]]) {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), new THREE.MeshBasicMaterial({ map: this.clock.tex }));
+      c.position.set(cx + dx, Y + 20.5, cz - 10 + dz); c.rotation.y = ry;
+      this.props.add(c);
+    }
+    // карниз-колоннада у входа
+    for (let i = -3; i <= 3; i++) this.column(cx + i * 6.6, cz - 0.6, 7, 0.45, '#f2eadb');
+    B('roof', roofGeo(cx, cz - 2, 44, 4.6, Y + 7));
+    B('cornice', boxGeo(cx, Y + 7.25, cz + 0.25, 44.4, 0.6, 0.5));
+    // вывески и табло
+    this.sign('ЦЕНТРАЛЬНЫЙ ВОКЗАЛ', cx, Y + 8.2, cz + 0.55, 0, 16, 1.4, '#7a1a22');
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 2.8), new THREE.MeshBasicMaterial({ map: departureBoard() }));
+    board.position.set(cx - 16, Y + 4.2, cz - 3.9); this.props.add(board);
+    this.sign('КАССЫ', cx + 16, Y + 4.6, cz - 3.9, 0, 5, 1.1, '#1b2233');
+    // --- площадь ---
+    const fz = cz + 11;
+    const basin = new THREE.CylinderGeometry(4.4, 4.6, 0.75, 28); basin.translate(cx, Y + 0.37, fz); B('stStone', basin);
+    const water = new THREE.CylinderGeometry(4.0, 4.0, 0.06, 28); water.translate(cx, Y + 0.68, fz); B('water', water);
+    const ped = new THREE.CylinderGeometry(0.55, 0.8, 2.4, 12); ped.translate(cx, Y + 1.5, fz); B('stStone', ped);
+    const bowl = new THREE.CylinderGeometry(1.7, 0.6, 0.5, 20); bowl.translate(cx, Y + 2.9, fz); B('stStone', bowl);
+    const w2 = new THREE.CylinderGeometry(1.5, 1.5, 0.05, 20); w2.translate(cx, Y + 3.12, fz); B('water', w2);
+    this.addCollider(cx - 4.4, fz - 4.4, cx + 4.4, fz + 4.4, 'prop');
+    // клумбы
+    for (const [dx, dz] of [[-12, 4], [12, 4], [-12, 18], [12, 18]]) {
+      B('stStone', boxGeo(cx + dx, Y + 0.3, cz + dz, 6, 0.6, 3));
+      B('flowers', groundPlane(cx + dx, cz + dz, 5.4, 2.4, Y + 0.62, 2, 1));
+      this.addCollider(cx + dx - 3, cz + dz - 1.5, cx + dx + 3, cz + dz + 1.5, 'prop');
+    }
+    for (const [dx, dz, ry] of [[0, 6, 0], [0, 16, Math.PI], [-7, 11, Math.PI / 2], [7, 11, -Math.PI / 2]]) this.bench(cx + dx, cz + dz, ry);
+    for (const k of [-1, 1]) this.prop('palm', cx + k * 21, Y, cz + 3, rand(0, 6), 1, 0.3);
+    for (const k of [-1, 1]) this.prop('planter', cx + k * 5.5, Y, cz + 1.5, 0, 1, 0.5);
+    for (let i = 0; i < 4; i++) this.trees.push([cx - 25 + i * 16.6, cz + 26]);
+    // стоянка такси
+    this.sign('ТАКСИ', cx - 24, Y + 3, cz + 9, Math.PI / 2, 3, 0.9, '#d9a400');
+    for (let k = 0; k < 2; k++) {
+      const t = makeCar('taxi', '#f2c400');
+      t.group.position.set(cx - 26, Y, cz + 13 + k * 6); t.group.rotation.y = 0;
+      this.props.add(t.group);
+      this.addCollider(cx - 27, cz + 10.7 + k * 6, cx - 25, cz + 15.3 + k * 6, 'prop');
+    }
+    this.prop('busstop', cx - 16, Y, cz + LOT / 2 - 2.2, Math.PI, 1);
+    this.addCollider(cx - 18, cz + LOT / 2 - 3, cx - 14, cz + LOT / 2 - 1.4, 'prop');
+    this.poi('station', 'Вокзал (спавн)', cx, cz + 3, '#fff', 'S');
+    this.spawn = { x: cx, z: cz + 18.5 };
+    this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
+  }
+
   parkingLot(x, z) {
     // разметка парковки и места для машин
     const lineMat = 'parkLine';
@@ -1157,6 +1299,7 @@ export class World {
   // Вызывается каждый кадр: фазы светофоров и свет фонарей рядом с игроком
   update(dt, px, pz) {
     this.tlT = (this.tlT || 0) + dt;
+    if (this.clock && G.time != null) this.clock.draw(G.time);
     const cyc = this.tlT % 24;
     // фаза A: зелёный 0-10, жёлтый 10-12, красный 12-24; B наоборот
     const st = (t) => (t < 10 ? 'TL_Green' : t < 12 ? 'TL_Yellow' : 'TL_Red');

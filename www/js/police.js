@@ -4,7 +4,7 @@ import { Ped, Vehicle } from './entities.js';
 import { SKINS, skinBy } from './models.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { randomRpName } from './ai.js';
-import { $, notify } from './ui.js';
+import { $, notify, confirmBox } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
@@ -346,9 +346,34 @@ export class Police {
     pl.x = j.x; pl.z = j.z;
     pl.anim = 'walk';
     $('jail-timer').classList.remove('hidden');
+    this.setupBail();
     if (fromSave) chat.addLine(`Вы не досидели срок. Осталось ${Math.ceil(time)} сек. в КПЗ`, '#ffa94d');
     // освободить преследователей
     for (const c of this.cops) if (c.role === 'chase') c.role = c.backup ? 'leave' : (c.prevRole || 'leave');
+  }
+
+  // залог: чем больше осталось сидеть, тем дороже ($40 за секунду, минимум $500)
+  bailPrice() { return Math.max(500, Math.ceil(this.jailT) * 40); }
+
+  setupBail() {
+    const bb = $('jail-bail');
+    if (!bb || bb.dataset.ok) return;
+    bb.dataset.ok = '1';
+    bb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.jailT <= 1 || this.adminJail) return;
+      const price = this.bailPrice(), p = G.profile;
+      confirmBox('Залог', `Внести залог ${fmtMoney(price)} и выйти из КПЗ досрочно?\nОсталось сидеть: ${Math.ceil(this.jailT)} сек.\nСписывается с наличных, затем с банковского счёта.`, 'Оплатить', 'Отмена').then((ok) => {
+        if (!ok || this.jailT <= 1) return;
+        const pr = this.bailPrice();
+        if (p.cash + p.bank < pr) { notify(`Недостаточно денег. Нужно ${fmtMoney(pr)}`, 'err'); return; }
+        const c = Math.min(p.cash, pr); p.cash -= c; p.bank -= pr - c;
+        sfx.money?.();
+        chat.addLine(`[Суд] ${p.name} внёс залог ${fmtMoney(pr)} и освобождён досрочно`, '#8ce99a');
+        this.jailT = 0.01;
+        G.gp.save();
+      });
+    });
   }
 
   jailPos() {
@@ -369,10 +394,18 @@ export class Police {
     if (Math.hypot(pl.x - j.x, pl.z - j.z) > lim) { pl.x = j.x; pl.z = j.z; if (pl.vehicle) G.gp.exitVehicle(true); }
     const s = Math.max(0, Math.ceil(this.jailT));
     $('jail-timer').textContent = `⛓ КПЗ: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const bb = $('jail-bail');
+    if (bb) {
+      bb.classList.toggle('hidden', !!this.adminJail || this.jailT <= 1);
+      const txt = `💰 Внести залог ${fmtMoney(this.bailPrice())}`;
+      if (bb.textContent !== txt) bb.textContent = txt;
+    }
     if (this.jailT <= 0) {
       this.jailT = 0;
       G.profile.jailT = 0;
       $('jail-timer').classList.add('hidden');
+      $('jail-bail')?.classList.add('hidden');
+      this.adminJail = false;
       const e = j.exit || { x: j.x + 6, z: j.z + 6 };
       pl.x = e.x; pl.z = e.z;
       chat.addLine('Вы отбыли срок и вышли на свободу. Не нарушайте закон!', '#8ce99a');

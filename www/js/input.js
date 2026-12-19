@@ -41,6 +41,16 @@ export function initInput(root) {
     return { l: Math.max(0, rect.left - pad), r: Math.min(W, rect.right + pad), t: Math.max(0, rect.top - pad), b: Math.min(H, rect.bottom + pad) };
   };
   const inZone = (z, x, y) => x >= z.l && x <= z.r && y >= z.t && y <= z.b;
+  // долгое нажатие на человека — меню взаимодействия
+  let lp = null;
+  input.longPressMs = 450;
+  const lpCancel = () => { if (lp) { clearTimeout(lp.h); lp = null; input.onPressEnd?.(); } };
+  const lpStart = (x, y) => {
+    lpCancel();
+    if (!input.enabled) return;
+    lp = { x, y, h: setTimeout(() => { const q = lp; lp = null; input.onPressEnd?.(); if (q && input.enabled) input.onLongPress?.(q.x, q.y); }, input.longPressMs) };
+    setTimeout(() => { if (lp) input.onPressStart?.(x, y); }, 120);
+  };
   area.addEventListener('touchstart', (e) => {
     for (const t of e.changedTouches) {
       const rect = joy.getBoundingClientRect();
@@ -64,6 +74,7 @@ export function initInput(root) {
         setJoy(t.clientX, t.clientY);
       } else if (camId === null) {
         camId = t.identifier; camX = t.clientX; camY = t.clientY;
+        lpStart(t.clientX, t.clientY);
       }
     }
     e.preventDefault();
@@ -72,6 +83,7 @@ export function initInput(root) {
     for (const t of e.changedTouches) {
       if (t.identifier === joyId) setJoy(t.clientX, t.clientY);
       else if (t.identifier === camId) {
+        if (lp && Math.hypot(t.clientX - lp.x, t.clientY - lp.y) > 14) lpCancel();
         input.camDX += t.clientX - camX; input.camDY += t.clientY - camY;
         camX = t.clientX; camY = t.clientY;
       }
@@ -86,7 +98,7 @@ export function initInput(root) {
         joy.classList.remove('active');
         if (joyPrev) Object.assign(joy.style, joyPrev);
         joyPrev = null;
-      } else if (t.identifier === camId) camId = null;
+      } else if (t.identifier === camId) { camId = null; lpCancel(); }
     }
   };
   area.addEventListener('touchend', end);
@@ -101,6 +113,12 @@ export function initInput(root) {
     if (!mouseDown) return;
     input.camDX += e.clientX - camX; input.camDY += e.clientY - camY;
     camX = e.clientX; camY = e.clientY;
+  });
+  // ПК: правая кнопка мыши по человеку (кроме кнопок и окон интерфейса)
+  window.addEventListener('contextmenu', (e) => {
+    if (e.target.closest?.('input,textarea,#phone,#dialog-layer,#ia,#wpn-wheel,#bigmap,#menu,#auth,#pause')) return;
+    e.preventDefault();
+    if (input.enabled && !e.target.closest?.('button,.cb')) input.onLongPress?.(e.clientX, e.clientY);
   });
   area.addEventListener('wheel', (e) => { input.zoom = (input.zoom || 0) + Math.sign(e.deltaY); }, { passive: true });
 
@@ -141,7 +159,7 @@ export function initInput(root) {
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const k = e.code;
     input.keys.add(k);
-    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'punch', KeyV: 'camera', KeyX: 'fire', KeyR: 'reload' };
+    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'interact', KeyV: 'camera', KeyX: 'fire', KeyR: 'reload' };
     if (k === 'Slash') { fire('chatSlash'); e.preventDefault(); return; }
     if (map[k]) { fire(map[k]); e.preventDefault(); }
     if (k === 'Space') input.jump = true;

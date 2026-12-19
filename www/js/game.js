@@ -22,6 +22,7 @@ import { Weapons } from './weapons.js';
 import { RP } from './rp.js';
 import { Territory } from './territory.js'; // территории банд
 import { Interiors } from './interiors.js'; // интерьеры зданий
+import { Interact } from './interact.js'; // меню взаимодействия с игроками
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
 import { A } from './assets.js';
@@ -143,6 +144,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.gp = gp;
   G.duel = new Duel(gp, net);
   G.weapons = new Weapons(gp, net);
+  G.interact = new Interact(gp);
   G.rp = new RP(gp, net);
   new Territory(gp); // территории банд (G.territory)
   new Interiors(gp); // входы в здания (G.interiors)
@@ -188,6 +190,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
   on('fire', () => G.weapons.fire());
   on('reload', () => G.weapons.reload());
+  on('interact', () => G.interact.openNearest());
   on('inventory', () => gp.inventory());
   initPause({ gp, phone, net, settings: () => openSettings(applySettings) });
   on('menu', () => togglePause());
@@ -200,6 +203,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape') pauseEscape();
     if (e.key === 'Escape' && phone.isOpen) phone.close();
     if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
+    if (e.key === 'Escape') G.interact?.close();
   });
 
   initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
@@ -298,6 +302,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     gp.update(dt);
     updateTutorial(dt);
     G.duel.update(dt);
+    G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
