@@ -1,5 +1,6 @@
 // Чат в стиле RP-серверов: локальный чат, /me, /do, /try, /s, /b, объявления, команды.
 import { G, pick, fmtMoney } from './state.js';
+import { track } from './daily.js';
 import { $, notify } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
@@ -88,7 +89,10 @@ export function closeChat() {
   input.enabled = true;
 }
 
+let cmdsRef = null;
+export function runCommand(text) { if (cmdsRef) handle(text, cmdsRef); }
 export function initChat(commands) {
+  cmdsRef = commands;
   const inp = $('chat-input');
   const send = () => {
     const t = inp.value.trim();
@@ -133,12 +137,12 @@ export function rpCommands() {
   const p = () => G.profile;
   const need = (arg, usage) => { if (!arg) { chat.info('Используйте: ' + usage); return false; } return true; };
   return {
-    me: (a) => { if (need(a, '/me [действие]')) { chat.me(p().name, a); G.net?.chat('me', a); } },
-    do: (a) => { if (need(a, '/do [описание]')) { chat.doo(p().name, a); G.net?.chat('do', a); } },
+    me: (a) => { if (need(a, '/me [действие]')) { chat.me(p().name, a); G.net?.chat('me', a); track('rp'); } },
+    do: (a) => { if (need(a, '/do [описание]')) { chat.doo(p().name, a); G.net?.chat('do', a); track('rp'); } },
     try: (a) => {
       if (!need(a, '/try [действие]')) return;
       const ok = Math.random() < 0.5;
-      chat.tryy(p().name, a, ok); G.net?.chat('try', a, ok);
+      chat.tryy(p().name, a, ok); G.net?.chat('try', a, ok); track('rp');
     },
     s: (a) => { if (need(a, '/s [текст]')) { chat.shout(p().name, G.playerId, a, G.player); G.net?.chat('shout', a); } },
     b: (a) => { if (need(a, '/b [текст]')) { chat.ooc(p().name, G.playerId, a); G.net?.chat('ooc', a); } },

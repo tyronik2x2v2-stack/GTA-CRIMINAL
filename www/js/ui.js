@@ -85,20 +85,30 @@ export const confirmBox = (title, text, ok = 'Да', cancel = 'Нет') => dialo
 
 // ---------- HUD ----------
 let lastHud = '';
+let lastCash = null;
 export function updateHud() {
   const p = G.profile, pl = G.player;
   const hh = Math.floor(G.time / 60), mm = Math.floor(G.time % 60);
   const time = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  const key = [time, p.cash, Math.round(p.health), Math.round(p.hunger), Math.round(pl.stamina), p.level, p.exp].join('|');
+  const key = [time, p.cash, Math.round(p.health), Math.round(p.armor || 0), Math.round(p.hunger), Math.round(pl.stamina), p.level, p.exp].join('|');
   if (key !== lastHud) {
     lastHud = key;
     $('hud-time').textContent = time;
     $('ph-time').textContent = time;
-    $('hud-money').textContent = fmtMoney(p.cash);
+    const m = $('hud-money');
+    if (lastCash != null && p.cash !== lastCash) { m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(p.cash > lastCash ? 'up' : 'down'); }
+    lastCash = p.cash;
+    m.innerHTML = '<span class="cur">$</span>';
+    m.append(fmtMoney(p.cash).slice(1));
     $('hb-health').style.width = p.health + '%';
+    $('hb-health').classList.toggle('low', p.health < 25);
+    $('hbar-armor').classList.toggle('hidden', !(p.armor > 0));
+    $('hb-armor').style.width = (p.armor || 0) + '%';
     $('hb-hunger').style.width = p.hunger + '%';
+    $('hb-hunger').classList.toggle('low', p.hunger < 20);
     $('hb-stam').style.width = pl.stamina + '%';
-    $('hud-lvl').textContent = 'LVL ' + p.level;
+    $('hud-lvl').textContent = p.level;
+    $('hud-exp').textContent = `${p.exp}/${expNeed(p.level)}`;
     $('hb-exp').style.width = clamp((p.exp / expNeed(p.level)) * 100, 0, 100) + '%';
   }
   const v = pl.vehicle;
@@ -107,7 +117,8 @@ export function updateHud() {
   document.querySelector('.foot-ctrl').classList.toggle('hidden', !!v);
   if (v) {
     $('sp-speed').textContent = Math.round(Math.abs(v.speed) * 3.6);
-    $('sp-fuel').textContent = '⛽ ' + Math.round(v.fuel) + 'л';
+    $('sp-fuel').textContent = '⛽ ' + Math.round(v.fuel) + ' л';
+    $('sp-fuelbar').style.width = clamp(v.fuel / (v.spec?.tank || 60) * 100, 0, 100) + '%';
     $('sp-eng').className = v.engine ? 'on' : 'off';
     $('sp-eng').textContent = v.engine ? 'ДВС ВКЛ' : 'ДВС ВЫКЛ';
     $('sp-lock').textContent = v.locked ? '🔒' : '🔓';

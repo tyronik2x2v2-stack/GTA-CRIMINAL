@@ -1,5 +1,6 @@
 // Жизнь на улице для новичка-бомжа: попрошайничество с табличкой, поиск бутылок в мусорках, лагерь бездомных.
 import { G, rand, randi, pick, fmtMoney } from './state.js';
+import { track } from './daily.js';
 import { notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
@@ -130,6 +131,7 @@ export class Street {
     p.hunger = Math.min(100, p.hunger + 40);
     p.health = Math.min(100, p.health + 20);
     sfx.eat();
+    track('eat');
     chat.me(p.name, 'получил тарелку горячего супа у костра');
     chat.addLine('Волонтёр: «Ешь, не стесняйся. Работу найдёшь в мэрии — центр занятости»', '#ffffff');
   }

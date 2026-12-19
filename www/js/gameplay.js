@@ -1,5 +1,6 @@
 // RP-механики: места взаимодействия, работы, экономика, транспорт, дома, PayDay.
 import * as THREE from '../lib/three.module.min.js';
+import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
@@ -141,6 +142,7 @@ export class Gameplay {
     // PayDay каждые 5 минут
     this.payT += dt;
     p.playedMin += dt / 60;
+    track('time', dt / 60);
     if (this.payT >= 300) { this.payT = 0; this.payday(); }
     if (this.arrested) this.setAction(null);
     // смерть
@@ -214,7 +216,7 @@ export class Gameplay {
 
   addMoney(v, reason = '') {
     this.p.cash += v;
-    if (v > 0) { sfx.money(); notify(`+${fmtMoney(v)} ${reason}`, 'ok', 2500); }
+    if (v > 0) { sfx.money(); notify(`+${fmtMoney(v)} ${reason}`, 'ok', 2500); track('earn', v); }
   }
 
   spend(v) {
@@ -227,6 +229,7 @@ export class Gameplay {
   payday() {
     const p = this.p;
     sfx.levelup();
+    track('payday');
     chat.sys('__________Банковский чек__________');
     const interest = Math.min(500, Math.floor(p.bank * 0.005));
     const benefit = p.level <= 3 ? 150 : 0;
@@ -555,8 +558,8 @@ export class Gameplay {
     if (!p.inv[k]) { notify('У вас нет: ' + itemInfo(k).name, 'err'); return; }
     if (k === 'bottle') { notify('Бутылки сдаются в магазине 24/7', 'info'); return; }
     if (k === 'lockpick') { G.crime.startLockpick(); return; }
-    if (k === 'burger') { p.hunger = Math.min(100, p.hunger + 35); chat.me(p.name, 'съел бургер'); sfx.eat(); }
-    else if (k === 'water') { p.hunger = Math.min(100, p.hunger + 10); p.health = Math.min(100, p.health + 5); chat.me(p.name, 'выпил воды'); sfx.eat(); }
+    if (k === 'burger') { p.hunger = Math.min(100, p.hunger + 35); chat.me(p.name, 'съел бургер'); sfx.eat(); track('eat'); }
+    else if (k === 'water') { p.hunger = Math.min(100, p.hunger + 10); p.health = Math.min(100, p.health + 5); chat.me(p.name, 'выпил воды'); sfx.eat(); track('eat'); }
     else if (k === 'medkit') { if (p.health >= 100) { notify('Вы здоровы', 'info'); return; } p.health = Math.min(100, p.health + 60); chat.me(p.name, 'использовал аптечку'); }
     else if (k === 'repair' || k === 'canister') {
       const v = pl.vehicle || G.vehicles.find((x) => x.owner === p.name && Math.hypot(x.x - pl.x, x.z - pl.z) < 6);
@@ -843,7 +846,7 @@ export class Gameplay {
       this.nextJobStep();
     } else if (j.type === 'miner') {
       if (j.step === 0) { if (!j.mining) { j.mining = 3; pl.busy = 3; const rk = j.rock.mesh.position; pl.ry = Math.atan2(rk.x - pl.x, rk.z - pl.z); } }
-      else { pl.setCarry(null); const pay = randi(130, 170); j.earned += pay; j.count++; this.addMoney(pay, 'за руду'); j.step = 0; this.nextJobStep(); }
+      else { pl.setCarry(null); const pay = randi(130, 170); j.earned += pay; j.count++; this.addMoney(pay, 'за руду'); track('mine'); j.step = 0; this.nextJobStep(); }
     }
   }
 

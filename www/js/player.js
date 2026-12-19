@@ -1,5 +1,6 @@
 // Игрок: ходьба, бег, прыжки, вождение и камера от третьего лица.
 import * as THREE from '../lib/three.module.min.js';
+import { track } from './daily.js';
 import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
 import { readMove, consumeCam, input } from './input.js';
@@ -61,7 +62,7 @@ export class Player extends Ped {
   updateWalking(dt, mv) {
     if (this.busy > 0 || this.anim === 'cuffed') {
       this.busy = Math.max(0, this.busy - dt);
-      this.speed = 0;
+      this.speed = 0; this.cur = 0;
       this.sync(dt);
       return;
     }
@@ -91,9 +92,19 @@ export class Player extends Ped {
       const dl = Math.hypot(dx, dz);
       dx /= dl; dz /= dl;
       target = (run ? 6.5 : 2.4) * Math.min(1, len) * (this.carry ? 0.8 : 1);
-      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 12));
-      this.move(dx * target * dt, dz * target * dt);
+      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
+      this.mdx = dx; this.mdz = dz;
     }
+    // плавный разгон и торможение (инерция шага)
+    const acc = target > (this.cur || 0) ? 7 : 10;
+    this.cur = (this.cur || 0) + (target - (this.cur || 0)) * Math.min(1, dt * acc);
+    if (this.cur < 0.05) this.cur = 0;
+    if (this.cur > 0 && this.mdx != null) {
+      this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
+      track('walk', this.cur * dt);
+      if (this.cur > 4) track('run', this.cur * dt);
+    }
+    target = this.cur;
     this.speed = target;
     // шаги: по пройденному расстоянию (длина шага при беге больше)
     if (target > 0.5 && this.jumpY <= 0.001) {
@@ -105,8 +116,10 @@ export class Player extends Ped {
     if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
     input.jump = false;
     this.vy -= 15 * dt;
+    const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
-    if (this.jumpY === 0) this.vy = 0;
+    if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
+    this.h.air = this.jumpY > 0.08;
     // столкновение с машинами
     for (const v of G.vehicles) {
       const dx = this.x - v.x, dz = this.z - v.z;
@@ -139,6 +152,7 @@ export class Player extends Ped {
     v.drive(dt, throttle, steer, mv.brake);
     this.x = v.x; this.z = v.z;
     engineSound(v.engine && v.fuel > 0, v.speed);
+    if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
       // камера плавно уходит за машину
       const behind = v.speed >= 0 ? v.ry + Math.PI : v.ry;
@@ -150,7 +164,13 @@ export class Player extends Ped {
     const inCar = !!this.vehicle;
     const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
     const tx = this.x, tz = this.z;
-    const ty = (inCar ? this.vehicle.y + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY);
+    this.landT = Math.max(0, (this.landT || 0) - dt);
+    const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;
+    const ty = (inCar ? this.vehicle.y + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
+    // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
+    const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
+    const fov = 65 + fast * (inCar ? 10 : 6);
+    if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov += (fov - G.camera.fov) * Math.min(1, dt * 4); G.camera.updateProjectionMatrix(); }
     this.camTarget.set(tx, ty, tz);
     const cx = tx + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
     const cz = tz + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist;

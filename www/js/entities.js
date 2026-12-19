@@ -80,7 +80,13 @@ export class Ped {
       this.group.visible = false;
       return;
     }
-    this.group.rotation.z = 0;
+    // крен в поворотах: чем быстрее разворот на скорости, тем сильнее наклон внутрь
+    let dr = this.ry - (this.prevRy ?? this.ry);
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    this.prevRy = this.ry;
+    const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
+    this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
+    this.group.rotation.z = this.lean;
     this.group.visible = true;
     this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);

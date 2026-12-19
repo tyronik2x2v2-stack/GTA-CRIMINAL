@@ -293,6 +293,23 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0, -0.3, s * 1), V(_b, 0.3, -0.3, s * 1));
       break;
   }
+  // ---- поверх клипов: наклон корпуса при беге и поза прыжка ----
+  if (state === 'walk' || state === 'carry' || state === '') {
+    if (h.air) {
+      // в воздухе: колени подтянуты, руки чуть в стороны
+      for (const s of [1, -1]) {
+        const L = s > 0;
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, L ? 0.75 : 0.35, -0.75, s * 0.08), 0.85);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, -0.35, -1, 0), 0.85);
+        if (state !== 'carry') arm(b, L, V(_a, 0.25, -0.35, s * 0.9), V(_b, 0.5, 0.3, s * 0.6));
+      }
+    } else if (moving && speed > 4) {
+      // бег: корпус подаётся вперёд, голова смотрит по ходу
+      const k = clamp((speed - 4) / 3, 0, 1);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.22 * k, 1, 0), 0.55);
+      aimBone(b.Neck, b.Head, V(_a, 0.05, 1, 0), 0.5);
+    }
+  }
   // позиционирование предмета по кисти
   if (h.prop) {
     const hand = b.RightHand;

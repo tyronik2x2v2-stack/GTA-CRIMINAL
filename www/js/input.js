@@ -106,7 +106,8 @@ export function initInput(root) {
       if (!hold) { b.classList.remove('pressed'); return; }
       const tap = performance.now() - t0 < 250;
       input[hold] = tap ? !wasOn : false;
-      b.classList.toggle('pressed', !!input[hold]);
+      b.classList.toggle('pressed', !!input[hold] && hold !== 'runBtn');
+      b.classList.toggle('on', !!input[hold]);
     };
     b.addEventListener('touchstart', start, { passive: false });
     b.addEventListener('touchend', stop);

@@ -12,6 +12,8 @@ import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
+import { openDaily, dailyLogin } from './daily.js';
+import { initPause, togglePause, pauseEscape } from './pause.js';
 import { makeHuman } from './models.js';
 import { A } from './assets.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
@@ -166,18 +168,20 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('inventory', () => gp.inventory());
-  on('menu', () => phone.toggle());
+  initPause({ gp, phone, net, settings: () => openSettings(applySettings) });
+  on('menu', () => togglePause());
   on('horn', () => gp.horn());
   on('lock', () => gp.toggleLock());
   on('engine', () => gp.toggleEngine());
   on('jumpBtn', () => { input.jump = true; });
   // Escape закрывает окна даже когда ввод заблокирован
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') pauseEscape();
     if (e.key === 'Escape' && phone.isOpen) phone.close();
     if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => phone.open() });
+  initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily() });
 
   function applySettings() {
     const s = G.settings;
@@ -225,7 +229,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   chat.sys(`Добро пожаловать на ${G.serverName}, ${profile.name}!`);
   if (G.online) chat.info(`Вы подключены к серверу. Ваш ID: ${G.playerId}. Игроков онлайн: ${G.remotes.size + 1}`);
   else chat.info('Оффлайн режим: в городе живут боты-жители. Для игры с друзьями запустите свой сервер (см. README).');
-  chat.info('Помощь по командам — /help. Телефон — кнопка 📱');
+  chat.info('Помощь — /help. Меню (выход, настройки, задания дня) — красная кнопка ☰ справа вверху.');
   if (profile.level === 1 && !profile.benefitTaken) {
     chat.sys('[Подсказка] Зайдите в мэрию (жёлтый маркер, иконка «М») и получите пособие новичка.');
     const ch = w.pois.find((x) => x.type === 'cityhall');
@@ -233,6 +237,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   }
   setTimeout(() => chat.admin('Приятной игры! Соблюдайте правила RP. Вопросы — /report'), 6000);
 
+  dailyLogin();
   window.addEventListener('pagehide', () => gp.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); ambience(false); } });
 

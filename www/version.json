@@ -1,14 +1,16 @@
 {
- "version": "2.4.4",
+ "version": "2.5.0",
  "date": "2026-12-19",
  "notes": [
-  "Запущен официальный сервер Vexorium: аккаунты, админка и прогресс хранятся на сервере",
-  "Общий сервер без аккаунтов убран из списка"
+  "Новый интерфейс в игре: панель здоровья и денег, иконки, кнопки в стиле Vexorium",
+  "Меню паузы: продолжить, настройки, задания дня, выход в лобби и из игры",
+  "Задания дня с наградами и бонус за ежедневный вход",
+  "Анимации: плавный разгон, наклон в поворотах и при беге, поза в прыжке, ощущение скорости"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 11914
+   "size": 19097
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -280,7 +282,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 30826
+   "size": 40242
   },
   {
    "path": "icons/icon-192.png",
@@ -312,15 +314,19 @@
   },
   {
    "path": "js/chat.js",
-   "size": 8452
+   "size": 8642
   },
   {
    "path": "js/crime.js",
    "size": 13143
   },
   {
+   "path": "js/daily.js",
+   "size": 5144
+  },
+  {
    "path": "js/entities.js",
-   "size": 9322
+   "size": 9769
   },
   {
    "path": "js/factions.js",
@@ -328,15 +334,15 @@
   },
   {
    "path": "js/game.js",
-   "size": 14757
+   "size": 15107
   },
   {
    "path": "js/gameplay.js",
-   "size": 53733
+   "size": 53879
   },
   {
    "path": "js/input.js",
-   "size": 6593
+   "size": 6661
   },
   {
    "path": "js/main.js",
@@ -344,11 +350,15 @@
   },
   {
    "path": "js/models.js",
-   "size": 21452
+   "size": 22466
   },
   {
    "path": "js/net.js",
    "size": 13140
+  },
+  {
+   "path": "js/pause.js",
+   "size": 3863
   },
   {
    "path": "js/phone.js",
@@ -356,7 +366,7 @@
   },
   {
    "path": "js/player.js",
-   "size": 7467
+   "size": 8785
   },
   {
    "path": "js/police.js",
@@ -380,7 +390,7 @@
   },
   {
    "path": "js/street.js",
-   "size": 6667
+   "size": 6721
   },
   {
    "path": "js/textures.js",
@@ -388,7 +398,7 @@
   },
   {
    "path": "js/ui.js",
-   "size": 10587
+   "size": 11267
   },
   {
    "path": "js/world.js",
