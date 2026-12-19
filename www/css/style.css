@@ -153,6 +153,8 @@ input:focus, select:focus { border-color: #ff9f1c; }
 /* ---------- Розыск, арест, КПЗ, взлом ---------- */
 .hud-wanted { font-size: 22px; letter-spacing: 1px; color: #ffd43b; text-shadow: 0 0 2px #000, 1px 1px 0 #000, -1px -1px 0 #000; font-weight: 900; line-height: 1; }
 .hud-wanted.blink { animation: wblink 0.8s steps(2) infinite; }
+#hud .hud-wanted { margin-left: auto; white-space: nowrap; font-size: 17px; letter-spacing: 0; }
+#hud .hud-wanted.hidden { display: none; }
 @keyframes wblink { 50% { opacity: 0.35; } }
 #crime-bar { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(40,8,8,0.85); border: 1px solid #ff6b6b; padding: 8px 14px; border-radius: 10px; text-align: center; z-index: 6; font-size: 13px; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .bar-fill.red { background: linear-gradient(90deg, #ff6b6b, #c92a2a); }
