@@ -280,6 +280,7 @@ export class Factions {
     if (member) {
       items.push({ label: p.duty ? 'Снять цвета банды' : 'Надеть цвета банды', a: 'duty' });
       items.push({ label: 'Взять машину банды', a: 'car' });
+      items.push({ label: 'Территории банды (захват, карта)', a: 'terr', color: '#ffd43b' }); // территории банд
       items.push({ label: 'Захват территории — как это работает', a: 'info' });
       items.push({ label: 'Покинуть банду', a: 'leave', color: '#ff8787' });
     } else if (enemies(p.faction, g)) {
@@ -293,7 +294,8 @@ export class Factions {
       if (a === 'car') this.factionCar(g);
       if (a === 'leave' && (await confirmBox('Банда', 'Покинуть банду?'))) this.leave();
       if (a === 'capture') this.capture();
-      if (a === 'info') msgBox('Захват территории', 'Приходите к штабу вражеской банды и введите /capture.\nУ вас 90 секунд: вырубите всех их бойцов и останьтесь на территории.\nНаграда: $1.500 и повышение в банде.\nОсторожно: полиция может приехать на шум!');
+      if (a === 'terr') G.territory?.menu();
+      if (a === 'info') msgBox('Захват территории', 'Город поделён на квадраты — территории банд (карта, клавиша M).\nС 2 ранга встаньте на чужую или ничью территорию и введите /capture.\nПобеждает сторона, у которой к концу таймера больше живых бойцов на территории.\nНаграда: $1.500, повышение и доход с каждой территории.\nОсторожно: полиция может приехать на шум!');
     });
   }
 
@@ -481,6 +483,7 @@ export class Factions {
 
   // ---------- Захват территорий ----------
   capture() {
+    if (G.territory) { G.territory.capture(); return; } // захват по территориям (territory.js)
     const p = this.p, pl = G.player;
     const F = this.f;
     if (!F?.gang) { notify('Захватывать территории могут только банды', 'err'); return; }

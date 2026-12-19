@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
+import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -228,6 +229,7 @@ async function auth(ws, m, ip, tries) {
   db.putAccount(k, acc);
   send(p, { t: 'welcome', id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
+  terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
   console.log(`+ ${acc.name} [${id}] (${players.size})`);
   return p;
@@ -319,6 +321,7 @@ function handle(p, m) {
       break;
     }
     case 'duel': duelMsg(p, m); break;
+    case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
     case 'ev':
       if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
@@ -390,7 +393,7 @@ const ADMIN_HELP = [
   [2, '/jail [id] [мин] [причина] (деморган) · /unjail [id] · /sethp [id] [hp] · /tpc [x] [z] · /ann [текст] — объявление'],
   [3, '/ban [id или ник] [дней, 0 = навсегда] [причина] · /unban [ник] · /setskin [id] [скин] · /getstats [id]'],
   [4, '/givemoney [id] [сумма] · /setlevel [id] [lvl] · /makeleader [id] [орг] · /setfaction [id] [орг] [ранг]'],
-  [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома]'],
+  [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома] · /terreset — сброс территорий банд'],
 ];
 
 function command(p, c, a) {
@@ -508,6 +511,7 @@ function command(p, c, a) {
       db.getAccount(key(t0 || '')).then((acc) => { if (!acc) { sys(p, 'Аккаунт не найден'); return; } apply(acc); sys(p, `Админка ${lv} выдана ${acc.name} (оффлайн)`); });
       return;
     }
+    case 'terreset': terrReset(); sys(p, 'Территории банд сброшены к стартовым'); return; // территории банд
     case 'freehouse': { const id = int(Number(t0), 0, 1e5); delete houses[id]; db.putKV('houses', houses); broadcast({ t: 'house', id, owner: null }); sys(p, `Дом №${id} освобождён`); return; }
   }
   sys(p, `Неизвестная команда /${c}. Список: /ahelp`, '#ff6b6b');
@@ -538,5 +542,7 @@ setInterval(() => {
 const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Вопрос администрации — /report', 'Аренда скутеров — у вокзала.', 'Организации набирают сотрудников — телефон → Организация'];
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
+
+await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));
