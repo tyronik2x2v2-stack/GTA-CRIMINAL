@@ -16,6 +16,8 @@ import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { Duel } from './duel.js';
+import { Weapons } from './weapons.js';
+import { RP } from './rp.js';
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
 import { A } from './assets.js';
@@ -133,6 +135,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   const gp = new Gameplay();
   G.gp = gp;
   G.duel = new Duel(gp, net);
+  G.weapons = new Weapons(gp, net);
+  G.rp = new RP(gp, net);
   window.G = G; // для отладки из консоли
   if (net?.isServer) net.start();
 
@@ -173,8 +177,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
-  on('fire', () => G.duel.fire());
-  on('reload', () => G.duel.reload());
+  on('fire', () => G.weapons.fire());
+  on('reload', () => G.weapons.reload());
   on('inventory', () => gp.inventory());
   initPause({ gp, phone, net, settings: () => openSettings(applySettings) });
   on('menu', () => togglePause());
@@ -189,7 +193,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()) });
+  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()) });
 
   function applySettings() {
     const s = G.settings;
@@ -269,6 +273,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     gp.update(dt);
     updateTutorial(dt);
     G.duel.update(dt);
+    G.weapons.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте

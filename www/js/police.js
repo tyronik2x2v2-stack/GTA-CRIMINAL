@@ -179,6 +179,7 @@ export class Police {
       // отстал — догоняет «за кадром»
       c.x += (dx / d) * (d - 60); c.z += (dz / d) * (d - 60);
     }
+    if (G.weapons?.copShoot(c, dt, d, W)) return;
     if (d > 1.35) {
       const sp = (c.swat ? 6.0 : 5.6) + W * 0.08;
       const ox = c.x, oz = c.z;

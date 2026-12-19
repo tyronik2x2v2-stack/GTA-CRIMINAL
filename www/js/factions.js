@@ -254,10 +254,12 @@ export class Factions {
     if (member) {
       items.push({ label: p.duty ? 'Раздевалка: снять форму' : 'Раздевалка: надеть форму', a: 'duty' });
       items.push({ label: 'Взять патрульную машину', a: 'car' });
+      items.push({ label: 'Склад оружия', a: 'armory', color: '#ffd43b' });
       items.push({ label: 'Сдать задержанных (/arrest)', a: 'arrest' });
       items.push({ label: 'База розыска', a: 'wanted' });
       items.push({ label: 'Уволиться', a: 'leave', color: '#ff8787' });
     } else items.push({ label: 'Устроиться в полицию', right: '2 lvl + права', a: 'join' });
+    items.push({ label: 'Лицензия на оружие', right: p.licenses?.gun ? 'есть' : '$3.000', a: 'gunlic' });
     items.push({ label: 'Правила штата', a: 'rules' });
     dialog({ title: 'Полицейский участок' + (member ? ` · ${this.rankName()}` : ''), items }).then(async (r) => {
       if (!r.ok) return;
@@ -267,6 +269,8 @@ export class Factions {
       if (a === 'join' && (await confirmBox('Полиция', 'Служить и защищать!\n\n• Форма, патрульная машина, рация /r\n• Зарплата $400–2000 каждый PayDay\n• Премия за каждого задержанного\n• Ранги: Кадет → Шериф\n\nТребования: 2 уровень и права.', 'Вступить', 'Отмена'))) this.join('police');
       if (a === 'duty') this.toggleDuty();
       if (a === 'car') this.factionCar('police');
+      if (a === 'armory') G.weapons?.armory('police');
+      if (a === 'gunlic') G.weapons?.licenseMenu();
       if (a === 'arrest') this.arrestBots();
       if (a === 'wanted') this.wantedList();
       if (a === 'leave' && (await confirmBox('Увольнение', 'Уволиться из полиции?'))) this.leave();
@@ -280,6 +284,7 @@ export class Factions {
     if (member) {
       items.push({ label: p.duty ? 'Снять цвета банды' : 'Надеть цвета банды', a: 'duty' });
       items.push({ label: 'Взять машину банды', a: 'car' });
+      items.push({ label: 'Склад оружия', a: 'armory', color: '#ffd43b' });
       items.push({ label: 'Захват территории — как это работает', a: 'info' });
       items.push({ label: 'Покинуть банду', a: 'leave', color: '#ff8787' });
     } else if (enemies(p.faction, g)) {
@@ -291,6 +296,7 @@ export class Factions {
       if (a === 'join' && (await confirmBox(F.name, `Вступить в ${F.name}?\n\n• Цвета банды, машина, чат /f\n• Доля с общака каждый PayDay\n• Захват территорий у врагов (/capture)\n• Враги нападают на вас на своей территории!`, 'Вступить', 'Отмена'))) this.join(g);
       if (a === 'duty') this.toggleDuty();
       if (a === 'car') this.factionCar(g);
+      if (a === 'armory') G.weapons?.armory(g);
       if (a === 'leave' && (await confirmBox('Банда', 'Покинуть банду?'))) this.leave();
       if (a === 'capture') this.capture();
       if (a === 'info') msgBox('Захват территории', 'Приходите к штабу вражеской банды и введите /capture.\nУ вас 90 секунд: вырубите всех их бойцов и останьтесь на территории.\nНаграда: $1.500 и повышение в банде.\nОсторожно: полиция может приехать на шум!');
@@ -553,6 +559,7 @@ export class Factions {
       if (F.mission) items.push({ label: this.mission ? 'Отменить задание' : 'Задание: ' + F.mission, a: 'mission', color: '#ffd43b' });
       items.push({ label: p.duty ? 'Раздевалка: снять форму' : 'Раздевалка: надеть форму', a: 'duty' });
       items.push({ label: 'Взять служебный транспорт', a: 'car' });
+      if (isLaw(f) || f === 'army' || f === 'mafia') items.push({ label: 'Склад оружия', a: 'armory', color: '#ffd43b' });
       if (isLaw(f)) items.push({ label: 'База розыска', a: 'wanted' }, { label: 'Сдать задержанных (/arrest)', a: 'arrest' });
       items.push({ label: 'Состав и ранги', a: 'ranks' });
       items.push({ label: 'Уволиться', a: 'leave', color: '#ff8787' });
@@ -568,6 +575,7 @@ export class Factions {
       if (a === 'mission') this.mission ? this.endMission(false, 'Задание отменено') : this.startMission();
       if (a === 'duty') this.toggleDuty();
       if (a === 'car') this.factionCar(f);
+      if (a === 'armory') G.weapons?.armory(f);
       if (a === 'wanted') this.wantedList();
       if (a === 'arrest') this.arrestBots();
       if (a === 'leave' && (await confirmBox('Увольнение', `Покинуть: ${F.name}?`))) this.leave();
