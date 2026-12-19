@@ -884,7 +884,8 @@ const DEFS = {
       b.exitDoor(0, 8, true);
       // «окна» с видом на город (светящиеся панели)
       for (const x of [-9, -4.5, 4.5, 9]) b.box('emis', x, 0.4, 7.86, 3.6, 3.6, 0.02, '#9cc4e4');
-      const cars = [['sport', '#d00000', -8, -5, 0.6], ['lux', '#1b1b1b', 0, -6, Math.PI * 0.85], ['suv', '#e8e8e8', 8, -5, -0.6], ['muscle', '#f59f00', -9, 2.5, 2.4]];
+      // настоящие модели машин дорогие по вызовам отрисовки — на витрине две
+      const cars = [['sport', '#d00000', -6, -5, 0.6], ['lux', '#1b1b1b', 6, -5, -0.6]];
       for (const [m, c, x, z, ry] of cars) {
         b.cyl('gloss', x, 0, z, 3, 3, 0.12, '#cfd3d8', 32);
         b.cyl('emis', x, 0.02, z, 3.05, 3.05, 0.04, '#6ab0ff', 32);
@@ -1070,7 +1071,7 @@ DEFS.gang_south = gangDef('#be4bdb', 'Штаб «Южных»', 'Штаб бан
 DEFS.gang_east = gangDef('#339af0', 'Штаб «Восточных»', 'Штаб банды', 'gang_east');
 DEFS.mafia = {
   H: 4, name: 'Особняк семьи', bounds: [-10, -8, 10, 8], bg: '#0a0706',
-  mats: () => ({ floor: TX.wood('#5a3420', '#4a2a18'), floor2: TX.marble('#2a2422', '#8a7a6a'), wall: TX.plaster('#5a1e1e', '#3a2416', '#c8a050'), wall2: TX.plaster('#3a2416', null, '#c8a050') }),
+  mats: () => ({ floor: TX.wood('#5a3420', '#4a2a18'), floor2: TX.marble('#8a7466', '#e0d0c0'), wall: TX.plaster('#5a1e1e', '#3a2416', '#c8a050'), wall2: TX.plaster('#3a2416', null, '#c8a050') }),
   build(b) {
     b.floor(-10, -8, 10, 8);
     b.floor(-10, 2, 10, 8, 'floor2');
