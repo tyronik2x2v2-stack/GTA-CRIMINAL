@@ -124,7 +124,7 @@ export class Territory {
     const zn = zoneAt(pl.x, pl.z);
     const id = zn ? zn.id : null;
     const own = this.owner(zn);
-    const key = id + ':' + own + ':' + terr.wars.has(id);
+    const key = id + ':' + own + ':' + terr.wars.has(id) + ':' + (G.interior ? 1 : 0);
     if (key !== this.cur) {
       const enterNew = !this.cur || this.cur.split(':')[0] !== String(id);
       this.cur = key;
@@ -149,7 +149,7 @@ export class Territory {
   showLabel(zn, own, pulse) {
     const el = $('zone-label');
     if (!el) return;
-    if (!zn) { el.classList.add('hidden'); return; }
+    if (!zn || G.interior) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     const war = terr.wars.get(zn.id);
     const col = own ? zoneColor(own) : '#adb5bd';
