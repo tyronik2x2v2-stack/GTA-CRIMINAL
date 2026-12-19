@@ -1,4 +1,5 @@
 # Генерация иконок приложения (запуск: python3 tools/make-icons.py)
+# Если есть tools/icon-source.png (официальный логотип Vexorium) — иконки делаются из него.
 from PIL import Image, ImageDraw, ImageFont
 import os
 out = os.path.join(os.path.dirname(__file__), '..', 'www', 'icons')
@@ -7,6 +8,14 @@ def font(size):
     for f in ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf']:
         if os.path.exists(f): return ImageFont.truetype(f, size)
     return ImageFont.load_default()
+SRC = os.path.join(os.path.dirname(__file__), 'icon-source.png')
+if os.path.exists(SRC):
+    src = Image.open(SRC).convert('RGB')
+    for S in (192, 512):
+        src.resize((S, S), Image.LANCZOS).save(os.path.join(out, f'icon-{S}.png'), optimize=True)
+    src.resize((512, 512), Image.LANCZOS).save(os.path.join(out, '..', 'img', 'logo.jpg'), quality=88)
+    print('ok (из логотипа)')
+    raise SystemExit
 for S in (192, 512):
     im = Image.new('RGB', (S, S), '#0b0f17')
     d = ImageDraw.Draw(im)

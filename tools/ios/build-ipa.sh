@@ -19,7 +19,8 @@ APP=$WORK/Payload/Vexorium.app
 rm -rf "$WORK/Payload" && mkdir -p "$APP"
 cp "$WORK/Vexorium" "$APP/"
 cp -r "$ROOT/www" "$APP/www" && rm -f "$APP/www/sw.js"
-python3 "$ROOT/tools/ios/bundle.py" "$APP" "$VER" "$ROOT/www/icons/icon-512.png"
+ICON=$ROOT/tools/icon-source.png; [ -f "$ICON" ] || ICON=$ROOT/www/icons/icon-512.png
+python3 "$ROOT/tools/ios/bundle.py" "$APP" "$VER" "$ICON"
 mkdir -p "$ROOT/dist"
 OUT=$ROOT/dist/Vexorium-$VER-unsigned.ipa
 rm -f "$OUT" && (cd "$WORK" && zip -qry "$OUT" Payload)

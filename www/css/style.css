@@ -33,7 +33,11 @@ button { font-family: inherit; }
   linear-gradient(#120d22, #120d22) 95% 100% / 7% 75% no-repeat;
   animation: drift 40s linear infinite alternate; }
 @keyframes drift { to { transform: translateX(4%); } }
-.boot-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 20px; }
+.boot-bg { background: radial-gradient(ellipse at 50% 45%, #5a0a10 0%, #2a050a 40%, #0a0507 80%) !important; }
+#boot .bar-fill { background: linear-gradient(90deg, #b3121c, #ff3b3b); }
+.boot-logo { width: min(52vh, 260px); height: min(52vh, 260px); border-radius: 50%; box-shadow: 0 0 40px rgba(255,40,40,0.45), 0 0 0 2px rgba(255,60,60,0.5); animation: logoPulse 2.4s ease-in-out infinite; }
+@keyframes logoPulse { 50% { box-shadow: 0 0 70px rgba(255,40,40,0.7), 0 0 0 2px rgba(255,60,60,0.8); } }
+.boot-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; }
 .boot-status { font-size: 15px; color: #ddd; min-height: 20px; text-align: center; }
 .boot-sub { font-size: 12px; color: #aaa; min-height: 16px; }
 .boot-ver { position: absolute; right: 14px; bottom: 10px; font-size: 11px; color: #888; }
