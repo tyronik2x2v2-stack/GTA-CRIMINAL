@@ -8,6 +8,7 @@ const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/c
 export const UPDATE_CHECK = RAW + 'www/version.json';
 export const APK_URL = RAW + 'download/Vexorium.apk';
 export const IPA_URL = RAW + 'download/Vexorium.ipa';
+export const PC_URL = RAW + 'download/Vexorium-PC.zip';
 
 export const cmpVer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -18,6 +19,7 @@ export const cmpVer = (a, b) => {
 export function platform() {
   if (window.webkit?.messageHandlers?.vx || location.protocol === 'app:') return 'ios';
   if (window.Capacitor?.getPlatform?.() === 'android') return 'android';
+  if (window.vxPC) return 'pc';
   return 'web';
 }
 export const isNative = () => platform() !== 'web';
@@ -48,10 +50,11 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
   ul.innerHTML = '';
   for (const n of (notes || []).slice(0, 6)) { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); }
   const p = platform();
-  $('upd-go').textContent = p === 'ios' ? 'Скачать обновление в «Файлы»' : p === 'android' ? 'Обновить игру' : 'Перезагрузить игру';
+  $('upd-go').textContent = p === 'ios' ? 'Скачать обновление в «Файлы»' : p === 'android' ? 'Обновить игру' : p === 'pc' ? 'Скачать новую версию' : 'Перезагрузить игру';
   $('upd-hint').textContent = p === 'ios'
     ? 'Файл .ipa сохранится в приложение «Файлы». Подпишите его своим сертификатом и установите поверх — прогресс сохранится.'
     : p === 'android' ? 'Обновление скачается и сразу откроется установщик. Нажмите «Установить» — прогресс сохранится.'
+    : p === 'pc' ? 'Скачается архив Vexorium-PC.zip. Распакуйте его поверх старой папки (с заменой) — прогресс сохранится.'
     : '';
   if (!busy) { $('upd-status').textContent = ''; $('upd-bar').classList.add('hidden'); $('upd-go').disabled = false; }
   m.classList.remove('hidden');
@@ -83,6 +86,7 @@ export async function startUpdate() {
   if (busy) return;
   const p = platform();
   if (p === 'web') { location.reload(); return; }
+  if (p === 'pc') { window.vxOpen?.(PC_URL); $('upd-status').textContent = 'Загрузка открыта в браузере. Распакуйте архив с заменой и запустите Vexorium.exe.'; return; }
   busy = true;
   $('upd-go').disabled = true;
   progress(0);

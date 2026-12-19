@@ -95,7 +95,7 @@ async function checkUpdates(manual = false) {
   }
   if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
   // в нативной оболочке (app://) Cache API недоступен — файлы и так внутри приложения
-  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http');
+  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !window.vxPC;
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
@@ -141,7 +141,7 @@ async function checkUpdates(manual = false) {
 }
 
 async function registerSW() {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:' || window.vxPC) return;
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
 }
 
