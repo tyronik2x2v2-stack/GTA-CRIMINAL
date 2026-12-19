@@ -8,7 +8,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'www'
 PREFIX = {'bomzh': 'Bomzh', 'cop': 'Cop', 'gang_north': 'GangNorth', 'gang_south': 'GangSouth', 'medic': 'Medic',
           'fbi': 'Fbi', 'army': 'Army', 'mafia': 'Mafia', 'reporter': 'Reporter', 'gov': 'Gov', 'gang_east': 'GangEast',
           'fire': 'Fire', 'civ_hoodie': 'CivHoodie', 'civ_suit': 'CivSuit', 'civ_sport': 'CivSport', 'civ_worker': 'CivWorker',
-          'civ_leather': 'CivLeather', 'civ_street': 'CivStreet', 'civ_track': 'CivTrack', 'civ_biz': 'CivBiz', 'civ_plaid': 'CivPlaid', 'civ_flannel': 'CivFlannel'}
+          'civ_leather': 'CivLeather', 'civ_street': 'CivStreet', 'civ_track': 'CivTrack', 'civ_biz': 'CivBiz', 'civ_plaid': 'CivPlaid', 'civ_flannel': 'CivFlannel',
+          'civ_bomber': 'CivBomber', 'civ_trackjkt': 'CivTrackJkt', 'civ_denim': 'CivDenim', 'civ_polo': 'CivPolo',
+          'civ_summer': 'CivSummer', 'civ_dandy': 'CivDandy', 'civ_brownleather': 'CivBrownLeather'}
 ATTACH = {'bomzh': {},  # капюшон и табличка на шее добавляются в игре (models.js)
           'cop': {'acc_police_cap': 'Head', 'lbl_police_back': 'Spine2', 'lbl_badge': 'Spine2'},
           'gang_north': {'acc_bandana': 'Head', 'lbl_north_back': 'Spine2'},
@@ -30,9 +32,16 @@ ATTACH = {'bomzh': {},  # капюшон и табличка на шее доб�
           'civ_track': {'acc_short_hair': 'Head'},
           'civ_biz': {'acc_short_hair': 'Head'},
           'civ_plaid': {'acc_cap_grey': 'Head'},
-          'civ_flannel': {'acc_short_hair': 'Head'}}
+          'civ_flannel': {'acc_short_hair': 'Head'},
+          'civ_bomber': {'acc_short_hair': 'Head'},
+          'civ_trackjkt': {'acc_cap_grey': 'Head'},
+          'civ_denim': {'acc_short_hair': 'Head'},
+          'civ_polo': {'acc_short_hair': 'Head', 'acc_sunglasses': 'Head'},
+          'civ_summer': {'acc_short_hair': 'Head'},
+          'civ_dandy': {'acc_short_hair': 'Head'},
+          'civ_brownleather': {'acc_short_hair': 'Head'}}
 # лакированные туфли / ботинки: доп. параметры материала обуви
-SHOES_EXTRA = {'mafia': {'rough': 0.25, 'noMR': True}, 'fbi': {'rough': 0.4, 'noMR': True}, 'civ_biz': {'rough': 0.3, 'noMR': True}}
+SHOES_EXTRA = {'mafia': {'rough': 0.25, 'noMR': True}, 'fbi': {'rough': 0.4, 'noMR': True}, 'civ_biz': {'rough': 0.3, 'noMR': True}, 'civ_dandy': {'rough': 0.3, 'noMR': True}}
 import shutil
 shutil.copy(os.path.join(os.path.dirname(__file__), 'variant.mjs'), os.path.join(GT, 'variant.mjs'))  # ESM ищет модули рядом со скриптом
 SCRATCH = os.path.dirname(os.path.abspath(sys.argv[1]))

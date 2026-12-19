@@ -706,6 +706,202 @@ def paint_plaid(tag, c1, c2, c3='#f0ece0', pants='#2f3d5c', shoes='#4a3420', see
     return out
 
 
+# =====================================================================
+# Третья партия (магазин одежды): бомбер + карго, олимпийка, джинсовка, поло + шорты,
+# а также текстурные версии «Стиляги», «Летнего» и «В кожанке» (раньше — однотонная заливка).
+def skin_tone():
+    # тон кистей (материал Wolf3D_Body, baseColorFactor в линейном пространстве -> sRGB), чуть светлее
+    lin = np.array([0.485, 0.227, 0.184], np.float32)
+    srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
+    return srgb * 1.04
+
+
+def skin_fabric(g, seed=0):
+    """Кожа на месте одежды (короткий рукав, шорты): тон лица + мягкая светотень"""
+    p = g['pos']
+    c = np.broadcast_to(skin_tone(), p.shape).copy()
+    k = 1 + (fbm(p, 8, 3, seed) - 0.5) * 0.06 + g['detail'] * 0.4 + g['ao'] * 0.25
+    return c * k[..., None]
+
+
+def rib(g, img, m, k=0.75):
+    p = g['pos']
+    r = (1 + 0.1 * (np.sin(p[..., 1] * 900 + p[..., 0] * 300) > 0))[..., None]
+    return mix(img, img * k * r, np.clip(m, 0, 1))
+
+
+def cargo(g, col, seed=0):
+    p, n = g['pos'], g['nor']
+    img = fabric(g, col, 0.08, seed, 0.1, detail=1.2)
+    ax = np.abs(p[..., 0])
+    # боковые накладные карманы на бёдрах с клапанами
+    side = np.sign(p[..., 0]) * n[..., 0] > 0.55
+    pk = side & (p[..., 1] > 0.5) & (p[..., 1] < 0.68)
+    img = mix(img, img * 0.82, pk.astype(np.float32))
+    flap = side & (np.abs(p[..., 1] - 0.68) < 0.012)
+    img = mix(img, img * 0.6, flap.astype(np.float32))
+    edge = side & ((np.abs(p[..., 1] - 0.5) < 0.004) | (np.abs(p[..., 1] - 0.68) < 0.004))
+    img = mix(img, hexrgb('#1a1a14'), edge.astype(np.float32) * 0.6)
+    # строчка по шву и наколенники
+    knee = (np.abs(p[..., 1] - 0.47) < 0.004) & (p[..., 2] > 0.02)
+    img = mix(img, img * 0.7, knee.astype(np.float32))
+    cuff = smoothstep(0.17, 0.12, p[..., 1])
+    return rib(g, img, cuff, 0.8)
+
+
+def paint_bomber(tag='civ_bomber', col='#3c4a36', lining='#e0781e', pants='#5a5446', seed=511):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, col, 0.05, seed, 0.03, detail=1.3)
+    # нейлоновый блеск и стёжка
+    sheen = np.clip(n[..., 1] * 0.4 + n[..., 2] * 0.4, 0, 1) ** 2
+    img = img + 0.06 * sheen[..., None]
+    ax = np.abs(p[..., 0])
+    cuff = smoothstep(0.37, 0.4, ax) * (lab == 0) + ((lab == 5) | (lab == 6))
+    hem = smoothstep(0.99, 0.95, p[..., 1]) * (lab == 0)
+    img = rib(g, img, np.clip(cuff + hem, 0, 1), 0.7)
+    collar = (p[..., 1] > 1.47) & (lab == 0)
+    img = rib(g, img, collar.astype(np.float32), 0.7)
+    zip_ = (np.abs(p[..., 0]) < 0.005) & (p[..., 2] > 0.05)
+    img = mix(img, hexrgb('#b8b8b0'), zip_.astype(np.float32))
+    # карман на рукаве (molle) и оранжевая подкладка у ворота
+    pocket = (p[..., 0] < -0.24) & (p[..., 0] > -0.31) & (np.abs(p[..., 1] - 1.38) < 0.03)
+    img = mix(img, img * 0.75, pocket.astype(np.float32))
+    zp = pocket & (np.abs(p[..., 1] - 1.405) < 0.004)
+    img = mix(img, hexrgb('#b8b8b0'), zp.astype(np.float32))
+    lin = (np.abs(ax - 0.012) < 0.006) & (p[..., 1] > 1.42) & (p[..., 2] > 0.05)
+    img = mix(img, hexrgb(lining), lin.astype(np.float32))
+    tee = fabric(g, '#1d1d20', 0.04, seed + 2, 0.05)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], tee, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, cargo(g, pants, seed + 3), '#1a1a1a', '#5a5a5a'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#2a2218', scuff=0.25, sole='#3a2c1c', seed=seed + 4)
+    out['skin'] = paint_skin(tag, stubble=0.5, seed=3)
+    return out
+
+
+def paint_trackjacket(tag='civ_trackjkt', col='#f2f2ee', col2='#1f3f8a', seed=521):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, col, 0.04, seed, 0.04, detail=1.2)
+    ax = np.abs(p[..., 0])
+    # кокетка на плечах другого цвета + три полосы по рукаву
+    yoke = (p[..., 1] > 1.42 - np.clip(ax - 0.15, 0, 1) * 0.6) & (lab == 0)
+    img = mix(img, fabric(g, col2, 0.04, seed + 1, 0.04, detail=1.2), yoke.astype(np.float32))
+    arm = ax > 0.2
+    perp = sleeve_axis(p)
+    d = (n * perp).sum(-1)
+    stripes = ((d > 0.975) | ((d > 0.93) & (d < 0.95)) | ((d > 0.88) & (d < 0.9))) & arm
+    img = mix(img, hexrgb('#d01e2a'), stripes.astype(np.float32))
+    cuff = smoothstep(0.37, 0.4, ax) * (lab == 0) + ((lab == 5) | (lab == 6))
+    hem = smoothstep(0.99, 0.95, p[..., 1]) * (lab == 0)
+    img = rib(g, img, np.clip(cuff + hem, 0, 1), 0.85)
+    zip_ = (np.abs(p[..., 0]) < 0.006) & (p[..., 2] > 0.05)
+    img = mix(img, hexrgb('#30343a'), zip_.astype(np.float32))
+    tee = fabric(g, '#1c1c1e', 0.04, seed + 2, 0.05)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], tee, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, jeans(g, '#1f2533', seed + 3), '#1a1a1a', '#9a9a9a'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#f0f0ec', sole='#d01e2a', accent='#1f3f8a', scuff=0.1, seed=seed + 4)
+    out['skin'] = paint_skin(tag, stubble=0.3, seed=5)
+    return out
+
+
+def paint_denim(tag='civ_denim', seed=531):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = jeans(g, '#5274a6', seed)
+    ax = np.abs(p[..., 0])
+    # нагрудные карманы с клапанами, медные пуговицы, строчка
+    pk = (np.abs(ax - 0.085) < 0.045) & (p[..., 1] > 1.24) & (p[..., 1] < 1.33) & (p[..., 2] > 0.05)
+    img = mix(img, img * 0.88, pk.astype(np.float32))
+    flap = (np.abs(ax - 0.085) < 0.045) & (np.abs(p[..., 1] - 1.33) < 0.012) & (p[..., 2] > 0.05)
+    img = mix(img, img * 0.7, flap.astype(np.float32))
+    yoke = (np.abs(p[..., 1] - 1.36) < 0.004) & (lab == 0)
+    img = mix(img, hexrgb('#c9903a'), yoke.astype(np.float32) * 0.7)
+    btn = (np.abs(p[..., 0] - 0.01) < 0.008) & (p[..., 2] > 0.06) & (np.abs(np.sin(p[..., 1] * 70)) > 0.97) & (p[..., 1] > 0.98)
+    img = mix(img, hexrgb('#b07a3a') * 1.2, btn.astype(np.float32))
+    cuff = smoothstep(0.37, 0.4, ax) * (lab == 0) + ((lab == 5) | (lab == 6))
+    img = mix(img, img * 0.8, np.clip(cuff, 0, 1))
+    hem = smoothstep(0.99, 0.95, p[..., 1]) * (lab == 0)
+    img = mix(img, img * 0.82, hem)
+    hood = fabric(g, '#7a7e86', 0.05, seed + 1, 0.1)
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], hood, img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, fabric(g, '#1d1d20', 0.06, seed + 2, 0.08, detail=1.0), '#3a2a1a', '#b8b8b0'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#7a4a26', scuff=0.3, sole='#e8e0d0', seed=seed + 3)
+    out['skin'] = paint_skin(tag, stubble=0.6, seed=2)
+    return out
+
+
+def paint_polo(tag='civ_polo', col='#1f6e6a', shorts='#d8c8a0', seed=541):
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, col, 0.04, seed, 0.12, detail=1.1)
+    pique = (np.sin(p[..., 0] * 1500) * np.sin(p[..., 1] * 1500) > 0.3).astype(np.float32)
+    img = img * (0.95 + 0.06 * pique)[..., None]
+    ax = np.abs(p[..., 0])
+    # короткий рукав: дальше — голая рука
+    sleeve_end = 0.29
+    img = rib(g, img, ((np.abs(ax - sleeve_end + 0.012) < 0.012) & (lab == 0)).astype(np.float32), 0.8)
+    # воротник и планка с пуговицами
+    collar = (p[..., 1] > 1.46) & (lab == 0)
+    img = mix(img, img * 0.85 + 0.04, collar.astype(np.float32))
+    placket = (ax < 0.014) & (p[..., 1] > 1.34) & (p[..., 2] > 0.05)
+    img = mix(img, img * 0.85, placket.astype(np.float32))
+    btn = (ax < 0.006) & (p[..., 2] > 0.06) & ((np.abs(p[..., 1] - 1.38) < 0.006) | (np.abs(p[..., 1] - 1.42) < 0.006))
+    img = mix(img, hexrgb('#f0f0ea'), btn.astype(np.float32))
+    logo = (np.abs(p[..., 0] + 0.09) < 0.012) & (np.abs(p[..., 1] - 1.36) < 0.01) & (p[..., 2] > 0.05)
+    img = mix(img, hexrgb('#f0c040'), logo.astype(np.float32))
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], fabric(g, col, 0.04, seed + 1, 0.1), img)
+    img = np.where(((ax > sleeve_end) & ((lab == 0) | (lab >= 8)) | (lab == 5) | (lab == 6))[..., None], skin_fabric(g, seed + 2), img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    p, lab = g['pos'], g['lab']
+    sh = fabric(g, shorts, 0.06, seed + 3, 0.08, detail=1.1)
+    sh = belt_paint(g, sh, '#3a2a1a', '#c8b07a')
+    cut = 0.5 + (fbm(p, 40, 2, seed) - 0.5) * 0.004
+    hemm = (np.abs(p[..., 1] - cut - 0.012) < 0.01)
+    sh = mix(sh, sh * 0.8, hemm.astype(np.float32))
+    img = np.where((p[..., 1] < cut)[..., None], skin_fabric(g, seed + 4), sh)
+    # белые носки у щиколоток
+    img = np.where((p[..., 1] < 0.17)[..., None], fabric(g, '#f2f2ee', 0.03, seed + 5, 0.1), img)
+    out['bottom'] = finish('bottom', img, g, tag)
+    out['shoes'] = paint_shoes(tag, '#f4f4f0', sole='#e0d8c8', accent='#1f6e6a', scuff=0.05, seed=seed + 6)
+    out['skin'] = paint_skin(tag, stubble=0.2, seed=8)
+    return out
+
+
+def paint_summer(tag='civ_summer', seed=551):
+    # льняная рубашка навыпуск с закатанными рукавами, бежевые чиносы, мокасины
+    out = {}
+    g = geo('Wolf3D_Outfit_Top')
+    p, n, lab = g['pos'], g['nor'], g['lab']
+    img = fabric(g, '#ece4d0', 0.06, seed, 0.14, detail=1.4)
+    slub = (vnoise(p, 900, seed) > 0.8).astype(np.float32)
+    img = img * (1 - 0.05 * slub)[..., None]
+    ax = np.abs(p[..., 0])
+    roll = (np.abs(ax - 0.33) < 0.02) & (lab == 0)
+    img = mix(img, img * 0.88, roll.astype(np.float32))
+    btn = (np.abs(p[..., 0]) < 0.006) & (p[..., 2] > 0.06) & (np.abs(np.sin(p[..., 1] * 80)) > 0.96) & (p[..., 1] < 1.38)
+    img = mix(img, hexrgb('#a89878'), btn.astype(np.float32))
+    img = np.where((SHIRT_LAB(lab) | (lab == 3) | (lab >= 8))[..., None], fabric(g, '#ece4d0', 0.05, seed + 1, 0.1), img)
+    img = np.where(((ax > 0.345) & ((lab == 0) | (lab >= 8)) | (lab == 5) | (lab == 6))[..., None], skin_fabric(g, seed + 2), img)
+    out['top'] = finish('top', img, g, tag)
+    g = geo('Wolf3D_Outfit_Bottom')
+    out['bottom'] = finish('bottom', belt_paint(g, fabric(g, '#a8916a', 0.05, seed + 3, 0.08, detail=1.2), '#5a3a20', '#c8b07a'), g, tag)
+    out['shoes'] = paint_shoes(tag, '#6a4226', scuff=0.1, sole='#2a1c10', seed=seed + 4)
+    out['skin'] = paint_skin(tag, stubble=0.4, seed=1)
+    return out
+
+
 PAINT2 = {
     'civ_leather': (lambda: paint_leather(), dict(cut_y=0.95)),
     'civ_street': (lambda: paint_hoodie('civ_street', '#4b5340', seed=491), dict(cut_y=0.95)),
@@ -724,6 +920,13 @@ PAINT2 = {
     'civ_suit': (lambda: paint_suit('civ_suit', '#263248', '#c9daf0', pants='#b8a27a', shoes='#4a2e1a', stubble=0.3, seed=321), dict(cut_back_y=0.86)),
     'civ_sport': (lambda: paint_gang('civ_sport', '#2a3d72', '#c8ccd4', '', pants_col='#2a3d72'), dict(cut_y=0.95)),
     'civ_worker': (lambda: paint_worker(), dict(cut_y=0.95)),
+    'civ_bomber': (lambda: paint_bomber(), dict(cut_y=0.95)),
+    'civ_trackjkt': (lambda: paint_trackjacket(), dict(cut_y=0.95)),
+    'civ_denim': (lambda: paint_denim(), dict(cut_y=0.95)),
+    'civ_polo': (lambda: paint_polo(), dict(cut_y=0.95)),
+    'civ_summer': (lambda: paint_summer(), dict(cut_y=0.95)),
+    'civ_dandy': (lambda: paint_suit('civ_dandy', '#6e1a26', '#f4f2ec', tie='#141414', pants='#18181a', shoes='#f2f2ee', stubble=0.1, seed=561), dict(cut_back_y=0.86)),
+    'civ_brownleather': (lambda: paint_leather('civ_brownleather', '#4a2a18', seed=571), dict(cut_y=0.95)),
 }
 
 
