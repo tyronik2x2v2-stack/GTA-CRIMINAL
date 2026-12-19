@@ -139,7 +139,7 @@ export class Player extends Ped {
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
     this.h.air = this.jumpY > 0.08;
     // столкновение с машинами
-    for (const v of G.vehicles) {
+    if (!G.interior) for (const v of G.vehicles) {
       const dx = this.x - v.x, dz = this.z - v.z;
       const d = Math.hypot(dx, dz);
       const r = v.spec.len * 0.45;
@@ -156,6 +156,14 @@ export class Player extends Ped {
     else if (this.anim === 'carry') this.anim = 'walk';
     this.sync(dt);
     this.group.position.y += this.jumpY;
+  }
+
+  // внутри здания — стены интерьера (interiors.js)
+  move(dx, dz) {
+    if (!G.interior) return super.move(dx, dz);
+    const r = G.interiors.collide(this.x + dx, this.z + dz, this.radius);
+    this.x = r.x; this.z = r.z;
+    return r.hit;
   }
 
   hurt(v, reason) {
@@ -235,11 +243,12 @@ export class Player extends Ped {
     let k = 1;
     for (let s = 0.2; s <= 1; s += 0.2) {
       const px = tx + (cx - tx) * s, pz = tz + (cz - tz) * s;
-      const r = G.world.collide(px, pz, 0.3);
+      const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
       if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
     }
     const fx = tx + (cx - tx) * k, fz = tz + (cz - tz) * k;
-    cy = Math.max(ty + (cy - ty) * k, 0.5);
+    cy = Math.max(ty + (cy - ty) * k, G.interior ? this.y + 0.4 : 0.5);
+    if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
     this.camPos.lerp(want, Math.min(1, dt * 12));

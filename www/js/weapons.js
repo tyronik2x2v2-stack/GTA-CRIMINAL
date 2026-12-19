@@ -298,7 +298,7 @@ body.in-duel #btn-weapon{display:none}
     let best = null, bs = 1e9;
     const cands = [...G.peds, ...G.remotes.values()];
     for (const q of cands) {
-      if (q === pl || q.vehicle || q.down > 0 || q.disposed) continue;
+      if (q === pl || q.vehicle || q.down > 0 || q.disposed || (G.sameSpace && !G.sameSpace(q))) continue;
       if (q.kind === 'remote' && (q.anim === 'lie' || q.car)) continue;
       const dx = q.x - pl.x, dz = q.z - pl.z, d = Math.hypot(dx, dz);
       if (d > W.range || d < 0.3) continue;
@@ -564,7 +564,7 @@ body.in-duel #btn-weapon{display:none}
       w.pois.push(poi);
     }
     this.shopPoi = poi;
-    this.gp.points.push({ x: poi.x, z: poi.z, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop() });
+    this.gp.points.push({ x: poi.x, z: poi.z, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop(), type: 'gunshop', poi });
     const m = makeMarker('#e8590c', 1);
     m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
     this.gp.markers.push(m);

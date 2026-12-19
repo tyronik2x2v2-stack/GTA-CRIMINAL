@@ -329,7 +329,7 @@ export function drawMinimap() {
   const ringW = Math.max(3, W * 0.035), Ri = R - ringW;
   // масштаб: пешком ~ 90 м до края, на скорости карта отдаляется до ~260 м
   const v = pl.vehicle, spd = v ? Math.abs(v.speed) : 0;
-  const want = v ? lerp(140, 260, clamp(spd / 28, 0, 1)) : 90;
+  const want = G.interior ? 24 : v ? lerp(140, 260, clamp(spd / 28, 0, 1)) : 90;
   mm.zoom += (want - mm.zoom) * 0.08;
   const k = Ri / mm.zoom;                       // пикселей на метр
   const rot = pl.camYaw;
@@ -342,6 +342,25 @@ export function drawMinimap() {
   g.beginPath(); g.arc(R, R, Ri, 0, TAU); g.clip();
   // мир
   g.translate(R, R); g.rotate(rot); g.scale(k, k); g.translate(-pl.x, -pl.z);
+  // внутри здания — план комнаты и название вместо карты города
+  if (G.interior && G.interiors) {
+    G.interiors.paintMini(g, k);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    arrow(g, R, R, rot - pl.ry + Math.PI, 9 * dpr);
+    g.restore();
+    g.lineWidth = ringW; g.strokeStyle = 'rgba(12,14,20,0.92)';
+    g.beginPath(); g.arc(R, R, R - ringW / 2, 0, TAU); g.stroke();
+    g.lineWidth = Math.max(2, ringW * 0.45); g.strokeStyle = '#ff3045'; g.globalAlpha = 0.8;
+    g.beginPath(); g.arc(R, R, R - ringW / 2, 0, TAU); g.stroke(); g.globalAlpha = 1;
+    const txt = G.interior.name || 'Здание';
+    g.font = `800 ${Math.round(9 * dpr)}px Arial, sans-serif`;
+    const tw = Math.min(W - ringW * 2, g.measureText(txt).width + 12 * dpr), th = 15 * dpr, y = W - ringW - th - 6 * dpr;
+    g.fillStyle = 'rgba(10,12,18,0.85)';
+    roundRect(g, R - tw / 2, y, tw, th, th / 2); g.fill();
+    g.fillStyle = '#ffd43b'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(txt, R, y + th / 2 + 0.5, tw - 8 * dpr);
+    return;
+  }
   const span = mm.zoom * 1.45;
   const view = [pl.x - span, pl.z - span, pl.x + span, pl.z + span];
   g.fillStyle = C.bg; g.fillRect(view[0], view[1], span * 2, span * 2);

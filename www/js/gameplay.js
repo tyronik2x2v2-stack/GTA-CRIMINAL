@@ -84,7 +84,7 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas' });
+      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
@@ -131,8 +131,10 @@ export class Gameplay {
     // ближайшая точка
     let best = null, bd = 1e9;
     const inCar = !!pl.vehicle;
+    const here = G.interior?.id;
     for (const pt of this.points) {
       if (inCar && !pt.car) continue;
+      if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
       const d = Math.hypot(pt.x - pl.x, pt.z - pl.z);
       if (d < pt.r && d < bd) { bd = d; best = pt; }
     }
@@ -264,6 +266,7 @@ export class Gameplay {
     G.crime?.robbery && G.crime.endRobbery(false);
     pl.anim = 'lie';
     $('death').classList.remove('hidden');
+    setTimeout(() => G.interiors?.leave(true, false), 3900);
     setTimeout(() => {
       $('death').classList.add('hidden');
       const hosp = G.world.pois.find((x) => x.type === 'hospital');
@@ -283,7 +286,7 @@ export class Gameplay {
     const pl = G.player;
     if (this.dead || this.arrested || pl.anim === 'cuffed' || (G.police?.jailT > 0)) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
-    if (G.duel?.active) return;
+    if (G.duel?.active || G.interior) return;
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
     let best = null, bd = 4.5;
     for (const v of G.vehicles) {

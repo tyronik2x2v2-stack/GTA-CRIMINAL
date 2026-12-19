@@ -107,7 +107,7 @@ export class Crime {
     let best = null, bs = 1e9;
     const cands = [...G.peds, ...G.remotes.values()];
     for (const q of cands) {
-      if (q === pl || q.vehicle || q.down > 0) continue;
+      if (q === pl || q.vehicle || q.down > 0 || (G.sameSpace && !G.sameSpace(q))) continue;
       const dx = q.x - pl.x, dz = q.z - pl.z, d = Math.hypot(dx, dz);
       if (d > (mw ? mw.range : 1.9)) continue;
       const fwd = (dx * fx + dz * fz) / (d || 1);
