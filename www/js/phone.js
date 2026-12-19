@@ -17,7 +17,7 @@ const APPS = [
   ['house', '🏠', 'Дом', '#e8590c'],
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
-  ['org', '🏛', 'Организация', '#5f3dc4'],
+  ['org', '🏛', 'Фракция', '#5f3dc4'],
   ['wanted', '⭐', 'Розыск', '#c92a2a', () => isLaw(G.profile.faction)],
   ['anim', '🎭', 'Анимации', '#d6336c'],
   ['help', '❓', 'Помощь', '#868e96'],
@@ -52,13 +52,18 @@ export class Phone {
 
   home() {
     const s = $('phone-screen');
-    s.innerHTML = `<div class="apps">${APPS.filter((a) => !a[4] || a[4]()).map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
+    const p = G.profile, t = Math.floor(G.time || 0);
+    const hh = String(Math.floor(t / 60)).padStart(2, '0'), mm = String(t % 60).padStart(2, '0');
+    s.innerHTML = `<div class="ph-widget"><div class="ph-clock">${hh}:${mm}</div><div class="ph-sub">${p.name}</div>`
+      + `<div class="ph-money"><span>💵 ${fmtMoney(p.cash)}</span><span>💳 ${fmtMoney(p.bank)}</span></div></div>`
+      + `<div class="apps">${APPS.filter((a) => !a[4] || a[4]()).map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
     s.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
   }
 
   page(title, html) {
     const s = $('phone-screen');
-    s.innerHTML = `<div class="ph-title"><button class="ph-back">‹ Назад</button>${title}</div>${html}`;
+    s.innerHTML = `<div class="ph-title"><button class="ph-back">‹</button><span>${title}</span></div><div class="ph-page">${html}</div>`;
+    s.scrollTop = 0;
     s.querySelector('.ph-back').onclick = () => { sfx.click(); this.home(); };
     return s;
   }

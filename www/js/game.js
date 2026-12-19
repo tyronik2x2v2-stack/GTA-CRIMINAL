@@ -124,7 +124,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   const pl = new Player(profile);
   G.player = pl;
   const w = G.world;
-  if (profile.house != null && w.houses[profile.house]) {
+  const hqF = profile.faction && FACTIONS[profile.faction];
+  const hq0 = hqF && w.pois.find((x) => x.type === hqF.poi);
+  if (hq0) { pl.x = hq0.x; pl.z = hq0.z + 4; } // сотрудник организации — у штаба
+  else if (profile.house != null && w.houses[profile.house]) {
     const h = w.houses[profile.house];
     pl.x = h.x; pl.z = h.z;
   } else {
@@ -315,25 +318,23 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 }
 
 // выбор места появления (как на RP-серверах): последнее место, дом, штаб организации, вокзал, мэрия
+// выбор места появления: штаб своей организации и свой дом; без них — только вокзал
 async function chooseSpawn(profile, pl, w) {
   const opts = [];
   const add = (label, x, z, right = '') => Number.isFinite(x) && Number.isFinite(z) && opts.push({ label, x, z, right });
-  if (profile.pos) add('📍 Последнее место', profile.pos.x, profile.pos.z, 'где вышли из игры');
-  if (profile.house != null && w.houses[profile.house]) { const h = w.houses[profile.house]; add('🏠 Мой дом', h.x, h.z); }
   const F = profile.faction && FACTIONS[profile.faction];
   const hq = F && w.pois.find((x) => x.type === F.poi);
   if (hq) add('🏢 ' + F.name, hq.x, hq.z + 4, 'штаб');
-  add('🚉 Вокзал', w.spawn.x, w.spawn.z, 'центр города');
-  const ch = w.pois.find((x) => x.type === 'cityhall');
-  if (ch) add('🏛 Мэрия', ch.x, ch.z + 4);
-  const hosp = w.pois.find((x) => x.type === 'hospital');
-  if (hosp) add('🏥 Больница', hosp.x, hosp.z + 4);
-  if (opts.length < 2) return;
-  const r = await dialog({ title: 'Где появиться?', text: 'Выберите место появления персонажа', items: opts, ok: 'Появиться', cancel: '' });
-  const o = opts[r?.ok ? r.index : 0] || opts[0];
-  if (pl.vehicle || G.gp?.dead || G.gp?.arrested) return;
+  if (profile.house != null && w.houses[profile.house]) { const h = w.houses[profile.house]; add('🏠 Мой дом', h.x, h.z); }
+  if (!opts.length) add('🚉 Вокзал', w.spawn.x, w.spawn.z);
+  let o = opts[0];
+  if (opts.length > 1) {
+    const r = await dialog({ title: 'Где появиться?', text: 'Выберите место появления персонажа', items: opts, ok: 'Появиться', cancel: '' });
+    o = opts[r?.ok ? r.index : 0] || opts[0];
+  }
+  if (pl.vehicle || G.gp?.dead || G.gp?.arrested || G.interior) return;
   pl.x = o.x; pl.z = o.z;
-  notify('Вы появились: ' + o.label.replace(/^\S+ /, ''), 'info');
+  if (opts.length > 1 || hq) notify('Вы появились: ' + o.label.replace(/^\S+ /, ''), 'info');
 }
 
 const _sunDir = new THREE.Vector3();

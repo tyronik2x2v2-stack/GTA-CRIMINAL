@@ -717,3 +717,32 @@ body.in-duel #chat { opacity: 0.45; }
 /* надпись проекта слева снизу */
 #vx-mark { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); z-index: 2; pointer-events: none; font: 900 14px/1 'Arial Black', Arial, sans-serif; letter-spacing: 1.5px; color: #ff3045; text-shadow: 0 0 6px rgba(255,48,69,0.45), 1px 1px 0 #000, -1px -1px 0 rgba(0,0,0,0.6); opacity: 0.92; }
 #vx-mark span { font-family: Arial, sans-serif; font-weight: 800; letter-spacing: 0.5px; color: #ff6b7a; }
+
+/* прокрутка пальцем в списках (на html стоит touch-action:none) */
+.phone-screen, .dlg-body, .dlg-list, .modal-body, .pause-btns, .upd-card, #server-list, .news-card, .auth-panel, .menu-body, .ch-list { touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+/* телефон 3.1 */
+#phone { background: radial-gradient(ellipse at 80% 50%, rgba(0,0,0,0.15), rgba(0,0,0,0.55)); }
+.phone-body { width: min(270px, 60vh); height: min(94vh, 520px); border-radius: 34px; border: 5px solid #1b1d22; background: #0a0b10; box-shadow: 0 0 0 2px #3a3d46, 0 24px 70px rgba(0,0,0,0.75); position: relative; }
+.phone-body::before { content: ''; position: absolute; top: 7px; left: 50%; translate: -50% 0; width: 74px; height: 18px; border-radius: 12px; background: #000; z-index: 3; }
+.phone-bar { position: relative; z-index: 2; padding: 9px 20px 2px; font-size: 11px; color: #fff; }
+.phone-screen { padding: 6px 12px 12px; background: radial-gradient(circle at 20% 0%, rgba(255,48,69,0.35), transparent 55%), radial-gradient(circle at 100% 100%, rgba(80,60,200,0.35), transparent 60%), #0d0e14; scrollbar-width: none; }
+.phone-screen::-webkit-scrollbar { display: none; }
+.ph-widget { margin: 6px 0 12px; padding: 12px 12px 10px; border-radius: 18px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.08); }
+.ph-clock { font: 900 34px/1 'Arial Black', Arial, sans-serif; letter-spacing: 1px; }
+.ph-sub { font-size: 11px; color: #aab; margin: 3px 0 8px; }
+.ph-money { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; font-weight: 800; }
+.ph-money span { flex: 1; padding: 5px 7px; border-radius: 9px; background: rgba(0,0,0,0.3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 2px; padding: 4px 0 10px; }
+.app { min-width: 0; padding: 0; text-align: center; }
+.app { font-size: 9.5px; font-weight: 600; color: #e6e6ee; cursor: pointer; transition: transform .1s; }
+.app:active { transform: scale(0.9); }
+.app i { width: 42px; height: 42px; border-radius: 13px; font-size: 22px; background-image: linear-gradient(160deg, rgba(255,255,255,0.28), rgba(255,255,255,0) 55%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 14px rgba(0,0,0,0.45); }
+.ph-title { position: sticky; top: -6px; z-index: 2; margin: -6px -12px 8px; padding: 10px 12px 8px; background: rgba(13,14,20,0.94); border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 15px; }
+.ph-back { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.1) !important; color: #fff !important; font-size: 20px !important; line-height: 1; display: grid; place-items: center; }
+.ph-row { padding: 11px 12px; border-radius: 12px; margin-bottom: 7px; font-size: 12.5px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.05); }
+.ph-row.click { cursor: pointer; }
+.ph-row.click::after { content: '›'; color: #667; font-size: 16px; margin-left: -2px; }
+.ph-row.click:active { background: rgba(255,48,69,0.28); }
+.ph-row b { color: #ffd166; margin-left: auto; text-align: right; }
+.phone-home { height: 22px; }
+.phone-home::after { width: 100px; height: 4px; background: #9a9aa6; }
