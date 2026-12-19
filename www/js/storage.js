@@ -63,6 +63,7 @@ export function newProfile(name, gender, skin, age) {
     pos: null,
     jobStats: {},
     created: Date.now(), bumStart: true,
+    weapons: {}, wsel: '',  // оружие: { pistol: патронов } и что в руках
   };
 }
 

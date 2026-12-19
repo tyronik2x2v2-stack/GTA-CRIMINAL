@@ -42,6 +42,30 @@ const FACS = ['', 'police', 'fbi', 'army', 'gov', 'news', 'fire', 'medic', 'mafi
 const FAC_NAMES = { police: 'Полиция', fbi: 'ФБР', army: 'Армия', gov: 'Правительство', news: 'СМИ', fire: 'Пожарные', medic: 'Больница', mafia: 'Мафия', gang_north: 'Северные', gang_south: 'Южные', gang_east: 'Восточные' };
 const fac = (v) => (FACS.includes(v) ? v : '');
 const skinNum = (v) => int(v, 0, 63);
+// ---------- оружие (зеркало таблицы клиента www/js/weapons.js) ----------
+// cd — минимальная пауза между выстрелами (мс), range — дальность (м), dmg — урон
+const WPN = {
+  pistol: { cd: 340, range: 45, dmg: [20, 26] },
+  shotgun: { cd: 900, range: 18, dmg: [38, 55] },
+  rifle: { cd: 110, range: 75, dmg: [18, 24] },
+  smg: { cd: 85, range: 35, dmg: [12, 17] },
+  taser: { cd: 1600, range: 9, dmg: [0, 0], stun: 3, law: true },
+  baton: { melee: true, law: true },
+  bat: { melee: true },
+};
+const LAW = ['police', 'fbi'];
+const DEP = ['police', 'fbi', 'army', 'gov', 'medic', 'fire'];
+const wkey = (v) => (typeof v === 'string' && Object.hasOwn(WPN, v) ? v : '');
+// оружие из сохранения: только известные виды, патроны 0..999, шокер и дубинка — только у силовиков
+function cleanWeapons(w, faction) {
+  const out = {};
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return out;
+  for (const k of Object.keys(WPN)) {
+    const n = int(Number(w[k]), 0, 999, 0);
+    if (n > 0 && (!WPN[k].law || LAW.includes(faction) || (k === 'baton' && faction === 'army'))) out[k] = n;
+  }
+  return out;
+}
 const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)); };
 const sys = (p, text, color) => send(p, { t: 'sys', text, color });
 function broadcast(obj, except) {
@@ -71,7 +95,7 @@ function newProfile(name, d) {
     licenses: { car: false }, cars: [], house: null,
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
-    jobStats: {}, created: Date.now(), bumStart: true,
+    jobStats: {}, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
   };
 }
 
@@ -101,6 +125,8 @@ function acceptSave(p, incoming) {
   if (f && f !== old.faction && !p.inviteOk?.[f]) np.frank = 1;
   if (acc.leader && acc.leader !== f) acc.leader = null;
   np.fexp = int(incoming.fexp, 0, 1e6);
+  np.weapons = cleanWeapons(incoming.weapons, np.faction);
+  np.wsel = np.weapons[wkey(incoming.wsel)] ? wkey(incoming.wsel) : '';
   np.house = old.house; // дом — только через сервер
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
   const now = Date.now();
@@ -222,7 +248,7 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {} };
+  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(k, acc);
@@ -241,6 +267,12 @@ function handle(p, m) {
       if (m.k != null) p.skin = skinNum(m.k);
       if (m.f != null) p.f = fac(m.f);
       if (m.w != null) p.w = int(m.w, 0, 5);
+      p.wp = p.acc.profile.weapons?.[wkey(m.wp)] ? wkey(m.wp) : '';
+      if (m.h != null) {
+        // здоровье: после урона от сервера клиент не может «вылечиться» мгновенно
+        const h = int(Number(m.h), 0, 100, p.hp);
+        p.hp = Date.now() - (p.hurtAt || 0) < 1500 ? Math.min(h, p.hp) : h;
+      }
       p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
       break;
     case 'save': acceptSave(p, m.p); break;
@@ -249,23 +281,66 @@ function handle(p, m) {
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
+      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep'].includes(m.k) ? m.k : 'say';
       const text = clip(m.text, 120);
       if (!text) return;
+      if (k === 'dep' && !DEP.includes(p.f)) return;
       const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
-      for (const [i, q] of players) if (i !== p.id && q.ws.readyState === 1 && (k !== 'fac' || (p.f && q.f === p.f))) q.ws.send(msg);
+      for (const [i, q] of players) {
+        if (i === p.id || q.ws.readyState !== 1) continue;
+        if (k === 'fac' && !(p.f && q.f === p.f)) continue;
+        if (k === 'dep' && !DEP.includes(q.f)) continue;
+        if (k === 'w' && Math.hypot(q.x - p.x, q.z - p.z) > 6) continue; // шёпот слышат только рядом
+        q.ws.send(msg);
+      }
       break;
     }
     case 'act': {
       const now = Date.now();
       if (now - p.lastAct < 300) return;
       p.lastAct = now;
-      const a = ['hit', 'su', 'cuff', 'heal', 'pass'].includes(m.a) ? m.a : null;
+      const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
       const to = players.get(num(m.to));
-      if (!a || !to) return;
-      send(to, { t: 'act', from: p.id, name: p.name, f: p.f, a, n: int(m.n, 0, 100), text: clip(m.text, 400) });
+      if (!a || !to || to === p) return;
+      const d = Math.hypot(to.x - p.x, to.z - p.z);
+      let n = int(m.n, 0, 100);
+      let text = clip(m.text, 400);
+      // полицейские действия — только сотрудникам полиции и ФБР и только вблизи
+      if (['fine', 'frisk', 'takegun'].includes(a) && (!LAW.includes(p.f) || d > 10)) return;
+      if (['pass', 'lic', 'heal', 'cuff', 'givegun'].includes(a) && d > 10) return;
+      if (a === 'fine') {
+        n = int(m.n, 50, 10000);
+        to.fine = { by: p.id, sum: n, until: now + 120000 };
+      } else if (a === 'finepaid') {
+        // подтверждение оплаты только на выписанный этому игроку штраф
+        if (!p.fine || p.fine.by !== to.id || p.fine.until < now) return;
+        n = Math.min(p.fine.sum, int(m.n, 0, 10000)); p.fine = null;
+      } else if (a === 'frisk') {
+        to.friskBy = { id: p.id, until: now + 20000 };
+      } else if (a === 'friskres') {
+        if (!p.friskBy || p.friskBy.id !== to.id || p.friskBy.until < now) return;
+        p.friskBy = null;
+      } else if (a === 'takegun') {
+        const pw = to.acc.profile.weapons || {};
+        // изымается оружие без лицензии (у силовиков — служебное, его не трогаем)
+        if (!LAW.includes(to.f) && to.f !== 'army') {
+          const lic = !!to.acc.profile.licenses?.gun;
+          for (const k of Object.keys(pw)) if (k !== 'bat' && !(lic && (k === 'pistol' || k === 'shotgun'))) delete pw[k];
+        }
+      } else if (a === 'givegun') {
+        // передать можно только то, что есть в сохранении у отправителя
+        const k = wkey(text), pw = p.acc.profile.weapons || {};
+        if (!k || WPN[k].law || !pw[k] || d > 5) return;
+        n = Math.min(int(m.n, 1, 999), pw[k]);
+        delete pw[k];
+        const tw = to.acc.profile.weapons = to.acc.profile.weapons || {};
+        tw[k] = Math.min(999, (tw[k] || 0) + n);
+        text = k;
+      }
+      send(to, { t: 'act', from: p.id, name: p.name, f: p.f, a, n, text });
       break;
     }
+    case 'gun': gunMsg(p, m); break;
     case 'pay': {
       const to = players.get(num(m.id));
       const sum = Math.floor(num(m.sum));
@@ -323,6 +398,51 @@ function handle(p, m) {
     case 'ev':
       if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
       break;
+  }
+}
+
+// ---------- Стрельба в открытом мире ----------
+// Клиент сообщает о выстреле и попадании, сервер проверяет оружие, скорострельность, дистанцию
+// и что оба живы, сам считает урон (и попадание в голову), рассылает вспышку игрокам рядом.
+function gunMsg(p, m) {
+  if (m.a !== 'shot') return;
+  const k = wkey(m.w), w = WPN[k];
+  if (!w || w.melee || p.duel || p.frozen) return;
+  const now = Date.now();
+  if (!p.acc.profile.weapons?.[k]) { if (!p.gunWarned) { p.gunWarned = true; flag(p, `выстрел из ${k} без оружия в сохранении`); } return; }
+  if (w.law && !LAW.includes(p.f)) return;
+  if (p.hp <= 0) return;
+  if (now - (p.lastShot[k] || 0) < w.cd * 0.8) {
+    p.rateViol = (p.rateViol || 0) + 1;
+    if (p.rateViol % 25 === 1) flag(p, `скорострельность ${k}`);
+    return;
+  }
+  p.lastShot[k] = now;
+  const to = m.to ? players.get(num(m.to)) : null;
+  const ev = JSON.stringify({ t: 'gun', a: 'fire', id: p.id, w: k, to: to ? to.id : 0, hit: !!(to && m.hit) });
+  for (const q of players.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 160) q.ws.send(ev);
+  if (!to || !m.hit || to === p || to.duel) return;
+  const d = Math.hypot(to.x - p.x, to.z - p.z);
+  if (d > w.range * 1.2 + 3) { send(p, { t: 'gun', a: 'deny', why: 'Слишком далеко' }); return; }
+  if (to.hp <= 0) return;
+  const lawful = LAW.includes(p.f) && to.w > 0;
+  if (w.stun) {
+    send(to, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg: 0, stun: w.stun });
+    send(p, { t: 'gun', a: 'hitok', to: to.id, hp: to.hp, lawful });
+    return;
+  }
+  const head = Math.random() < 0.12;
+  let dmg = w.dmg[0] + Math.floor(Math.random() * (w.dmg[1] - w.dmg[0] + 1));
+  if (d > w.range * 0.6) dmg = Math.round(dmg * 0.75);
+  if (head) dmg = Math.round(dmg * 1.8);
+  to.hp = Math.max(0, to.hp - dmg);
+  to.hurtAt = now;
+  send(to, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg, hp: to.hp });
+  send(p, { t: 'gun', a: 'hitok', to: to.id, hp: to.hp, head, lawful });
+  if (to.hp <= 0) {
+    sys(to, `Вас застрелил ${p.name}[${p.id}]`, '#ff6b6b');
+    sys(p, `Вы застрелили ${to.name}[${to.id}]`, '#ff8787');
+    toAdmins(`[Убийство] ${p.name}[${p.id}] → ${to.name}[${to.id}] (${k}${lawful ? ', законно' : ''})`, '#ffa8a8');
   }
 }
 
@@ -530,7 +650,7 @@ async function banCmd(p, c, a) {
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
   if (!players.size) return;
-  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w }));
+  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined }));
   broadcast({ t: 'st', list });
 }, 100);
 

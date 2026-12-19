@@ -98,7 +98,8 @@ export class Crime {
     const pl = G.player, gp = G.gp;
     if (G.duel?.active) { G.duel.fire(); return; }
     if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || this.punchCd > 0 || pl.carry) return;
-    this.punchCd = 0.55;
+    const mw = G.weapons?.def?.type === 'melee' ? G.weapons.def : null; // дубинка / бита в руках
+    this.punchCd = mw ? mw.cd : 0.55;
     pl.playOnce('punch', 0.45);
     sfx.swing?.();
     // цель: ближайший персонаж перед игроком
@@ -108,7 +109,7 @@ export class Crime {
     for (const q of cands) {
       if (q === pl || q.vehicle || q.down > 0) continue;
       const dx = q.x - pl.x, dz = q.z - pl.z, d = Math.hypot(dx, dz);
-      if (d > 1.9) continue;
+      if (d > (mw ? mw.range : 1.9)) continue;
       const fwd = (dx * fx + dz * fz) / (d || 1);
       if (fwd < 0.2 && d > 0.8) continue;
       const score = d - fwd;
@@ -116,7 +117,7 @@ export class Crime {
     }
     if (!best) return;
     pl.ry = Math.atan2(best.x - pl.x, best.z - pl.z);
-    const dmg = randi(18, 30);
+    const dmg = mw ? randi(mw.dmg[0], mw.dmg[1]) : randi(18, 30);
     if (best.kind === 'remote') {
       G.net?.act(best.id, 'hit', dmg);
       sfx.punch?.();

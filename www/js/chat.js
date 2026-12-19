@@ -365,14 +365,16 @@ export function rpCommands() {
     },
     help: () => {
       chat.sys('————— Помощь —————');
-      chat.info('Чат: /me /do /try /s (крик) /b (OOC) /ad (объявление $50) /report');
+      chat.info('Чат: /me /do /try /todo фраза*действие /s (крик) /w (шёпот) /b или /n (НонРП) /ad (объявление $50) /report');
       chat.info('Арена: /duel [id] — вызвать игрока на дуэль 1 на 1 на пистолетах (стрелять — кнопка-прицел или X)');
       chat.info('Новичку: /tutorial — пройти обучение заново, /daily — задания дня');
-      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /dice /id [ник]');
+      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /lic [id] /dice /id [ник] /time');
+      chat.info('Оружие: /gun (выбор, кнопка 🔫 или C) /reload /holster /seeweapons /givegun [id]. Лицензия — полиция или мэрия, склад оружия — в штабе организации');
       chat.info('Анимации: /anim (меню, кнопка 🎭) /beg /handsup /sit /lie /wave /stand');
       chat.info('Улица: /beg (милостыня) /search (мусорка) /rob (ограбить 24/7) /lockpick /wanted /surrender');
       chat.info('Транспорт: /car (вызвать свой) /engine /lock /fill (на АЗС) /repair');
-      chat.info('Фракции: /r рация /f чат банды /su /cuff /uncuff /arrest /m /capture /heal [id] /revive /duty /quitfaction');
+      chat.info('Фракции: /r рация /f чат банды /d волна департаментов /duty /armory /quitfaction /capture /heal [id] /revive');
+      chat.info('Полиция: /su /cuff /uncuff /arrest /m (мегафон) /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /wanted');
       chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
     },
     online: () => {

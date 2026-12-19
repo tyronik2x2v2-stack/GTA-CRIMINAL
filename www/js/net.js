@@ -150,6 +150,7 @@ export class Net {
           const r = G.remotes.get(s.id);
           if (!r) continue;
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
+          r.wp = s.wp || ''; // оружие в руках
           // скин, фракция и розыск (необязательные поля — совместимость со старыми клиентами)
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
           if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
@@ -175,6 +176,7 @@ export class Net {
         else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok);
         else if (m.k === 'ooc') chat.ooc(m.name, m.id, m.text);
         else if (m.k === 'ad') chat.ad(m.name, m.id, m.text);
+        else if (m.k === 'w' || m.k === 'todo' || m.k === 'dep') G.rp?.onChat(m);
         else if (m.k === 'fac') {
           const F = FACTIONS[G.profile.faction];
           if (F) chat.addLine(`${F.gang ? '[F]' : '[R]'} ${m.name}[${m.id}]: ${m.text}`, F.gang ? F.color : '#8da2fb');
@@ -199,6 +201,7 @@ export class Net {
         break;
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;
+      case 'gun': G.weapons?.onNet(m); break;
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;
@@ -229,6 +232,7 @@ export class Net {
     this.send({
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
+      wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health),
       v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1) } : null,
     });
   }
@@ -237,6 +241,7 @@ export class Net {
     const pl = G.player;
     const from = G.remotes.get(m.from);
     const near = from ? Math.hypot(from.x - pl.x, from.z - pl.z) : 999;
+    if (G.rp?.onAct(m, near)) return;
     switch (m.a) {
       case 'hit':
         if (near < 4) { pl.hurt(Math.min(35, Number(m.n) || 10), `Вас ударил ${m.name}`); sfx.punch?.(); }

@@ -157,6 +157,37 @@ function signTexture() {
   return t;
 }
 const PROP_CACHE = {};
+// Оружие (низкополигональные модели): ствол смотрит вперёд (+Z), начало координат — у рукояти
+const box = (w, h, d, m, x = 0, y = 0, z = 0, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; return o; };
+const WEAPON_PROPS = {
+  shotgun: () => {
+    const g = new THREE.Group(), steel = mat('#232427', { metalness: 0.7, roughness: 0.35 }), wood = mat('#6b4423', { roughness: 0.7 });
+    g.add(box(0.04, 0.05, 0.62, steel, 0, 0.04, 0.24), box(0.045, 0.035, 0.22, wood, 0, 0.0, 0.3), box(0.045, 0.1, 0.26, wood, 0, -0.02, -0.16, 0.2), box(0.03, 0.09, 0.04, wood, 0, -0.05, 0.0, -0.3));
+    return g;
+  },
+  rifle: () => {
+    const g = new THREE.Group(), dark = mat('#1d1f1c', { metalness: 0.6, roughness: 0.4 }), olive = mat('#3f4a2e', { roughness: 0.8 });
+    g.add(box(0.05, 0.08, 0.42, dark, 0, 0.04, 0.1), box(0.022, 0.022, 0.28, dark, 0, 0.05, 0.44), box(0.045, 0.06, 0.2, olive, 0, 0.03, 0.28),
+      box(0.035, 0.16, 0.06, dark, 0, -0.08, 0.14, 0.35), box(0.03, 0.1, 0.04, olive, 0, -0.05, -0.01, -0.3), box(0.045, 0.09, 0.22, olive, 0, 0.0, -0.2), box(0.03, 0.03, 0.1, dark, 0, 0.1, 0.08));
+    return g;
+  },
+  smg: () => {
+    const g = new THREE.Group(), dark = mat('#18191b', { metalness: 0.6, roughness: 0.35 });
+    g.add(box(0.045, 0.07, 0.3, dark, 0, 0.04, 0.08), box(0.02, 0.02, 0.12, dark, 0, 0.05, 0.28), box(0.03, 0.18, 0.04, dark, 0, -0.08, 0.1), box(0.03, 0.1, 0.045, dark, 0, -0.04, -0.01, -0.25), box(0.015, 0.05, 0.14, dark, 0, 0.03, -0.12));
+    return g;
+  },
+  taser: () => {
+    const g = new THREE.Group();
+    g.add(box(0.036, 0.05, 0.16, mat('#f2c200', { roughness: 0.5 }), 0, 0.035, 0.06), box(0.032, 0.1, 0.045, mat('#1c1c1c', { roughness: 0.8 }), 0, -0.02, 0, -0.25), box(0.03, 0.03, 0.02, mat('#222'), 0, 0.035, 0.15));
+    return g;
+  },
+  bat: () => {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.016, 0.85, 8), mat('#b8874d', { roughness: 0.6 }));
+    m.position.y = 0.3; g.add(m);
+    return g;
+  },
+};
 function makeProp(name) {
   // сначала ищем модель из handprops.glb
   const src = A.city.handprops?.scene.getObjectByName(name);
@@ -185,6 +216,8 @@ function makeProp(name) {
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.05), mat('#2a2724', { roughness: 0.8 })); grip.position.set(0, -0.02, 0); grip.rotation.x = -0.25;
       const guard = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.06), dark); guard.position.set(0, 0.0, 0.04);
       g.add(slide, grip, guard); PROP_CACHE[name] = g;
+    } else if (WEAPON_PROPS[name]) {
+      PROP_CACHE[name] = WEAPON_PROPS[name]();
     } else if (name === 'bottle') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 10), new THREE.MeshStandardMaterial({ color: '#3a6a2a', roughness: 0.1, transparent: true, opacity: 0.8 }));
       m.position.y = 0.1; const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
@@ -236,7 +269,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? 'pistol' : h.userProp || null;
+  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
   switch (state) {
     case 'carry':
@@ -323,6 +356,11 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       aimBone(b.Neck, b.Head, V(_a, 1, 0.15, 0), 0.5);
       break;
     }
+    case 'watch':
+      // смотрит на наручные часы: левая рука перед грудью, голова опущена
+      arm(b, true, V(_a, 0.5, -0.7, 0.2), V(_b, 0.45, 0.35, -0.85));
+      aimBone(b.Neck, b.Head, V(_a, 0.8, -0.45, 0.15), 0.6);
+      break;
     case 'ride':
       for (const s2 of [1, -1]) arm(b, s2 > 0, V(_a, 0.75, -0.45, s2 * 0.3), V(_b, 1, -0.2, -s2 * 0.05));
       // fallthrough → ноги как сидя
@@ -369,7 +407,12 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     h.prop.rotation.set(0, 0, 0);
     if (h.propName === 'baton') h.prop.rotation.x = 1.2;
     if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
-    if (h.propName === 'pistol') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
+    if (h.propName === 'pistol' || h.propName === 'taser') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
+    else if (h.propName === 'bat') h.prop.rotation.x = 1.2;
+    else if (WEAPON_PROPS[h.propName]) {
+      // оружие в руке: при прицеливании — по линии взгляда, в покое — стволом вниз-вперёд
+      h.prop.rotation.x = state === 'aim' ? -(h.recoil || 0) * 0.35 : 0.9;
+    }
   }
 }
 
