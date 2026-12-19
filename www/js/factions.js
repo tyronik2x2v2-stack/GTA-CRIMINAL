@@ -439,7 +439,7 @@ export class Factions {
     if (w.length && Math.random() < 0.7) {
       const b = pick(w);
       chat.addLine(`[R] Диспетчер: Всем постам! Замечен ${b.name}[${b.id}] (${'★'.repeat(b.wanted)}, ${b.crime || 'розыск'}). ~${Math.round(Math.hypot(b.x - pl.x, b.z - pl.z))} м от вас.`, '#8da2fb');
-    } else chat.addLine(`[R] ${randomRpName()}: ${pick(RADIO)}`, '#8da2fb');
+    } else if (!G.online) chat.addLine(`[R] ${randomRpName()}: ${pick(RADIO)}`, '#8da2fb'); // на сервере — только реальные игроки
   }
 
   // ---------- Рация / чат фракции ----------
@@ -583,7 +583,7 @@ export class Factions {
       if (a === 'arrest') this.arrestBots();
       if (a === 'leave' && (await confirmBox('Увольнение', `Покинуть: ${F.name}?`))) this.leave();
       if (a === 'hall') this.gp.cityHall?.();
-      if (a === 'ranks') msgBox(F.name, F.ranks.map((x, i) => `${i + 1}. ${x} — ${fmtMoney(F.salary[i])}/PayDay`).join('\n') + `\n\nЛидер: ${randomRpName()} · Онлайн: ${randi(4, 25)} чел.`);
+      if (a === 'ranks') msgBox(F.name, F.ranks.map((x, i) => `${i + 1}. ${x} — ${fmtMoney(F.salary[i])}/PayDay`).join('\n') + (G.online ? '' : `\n\nЛидер: ${randomRpName()} · Онлайн: ${randi(4, 25)} чел.`));
     });
   }
 

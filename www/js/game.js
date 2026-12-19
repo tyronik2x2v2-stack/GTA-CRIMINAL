@@ -266,7 +266,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     const ch = w.pois.find((x) => x.type === 'cityhall');
     G.waypoint = { x: ch.x, z: ch.z };
   }
-  setTimeout(() => chat.admin('Приятной игры! Соблюдайте правила RP. Вопросы — /report'), 6000);
+  setTimeout(() => chat.info('Приятной игры! Соблюдайте правила RP. Вопрос администрации — /report'), 6000);
 
   dailyLogin();
   // обучение для новичка (первый вход новым персонажем)
