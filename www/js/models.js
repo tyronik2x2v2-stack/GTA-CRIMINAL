@@ -32,6 +32,26 @@ export const SKINS = [
   { id: 14, name: 'Медик', gender: 'm', model: 'medic', hidden: true, faction: 'medic', fallback: { model: 'man', look: { top: '#a8c8e0', bottom: '#a8c8e0', skin: 0 } } },
   { id: 15, name: 'Горожанин', gender: 'm', model: 'man', price: 400, look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } },
   { id: 16, name: 'Бездомная', gender: 'f', model: 'woman', start: true, look: { top: '#7a6a50' } },
+  // организации
+  { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi', hidden: true, faction: 'fbi', fallback: { model: 'man', look: { top: '#14182a', bottom: '#14161c', shoes: '#0a0a0a', skin: 1 } } },
+  { id: 18, name: 'Военный', gender: 'm', model: 'army', hidden: true, faction: 'army', fallback: { model: 'man', look: { top: '#4b5a32', bottom: '#4b5a32', shoes: '#2a2418', skin: 2 } } },
+  { id: 19, name: 'Мафиози', gender: 'm', model: 'mafia', hidden: true, faction: 'mafia', fallback: { model: 'man', look: { top: '#111111', bottom: '#111111', shoes: '#0a0a0a', skin: 1 } } },
+  { id: 20, name: 'Репортёр', gender: 'm', model: 'reporter', hidden: true, faction: 'news', fallback: { model: 'man', look: { top: '#c8b48a', bottom: '#3a4a6a', skin: 0 } } },
+  { id: 21, name: 'Сотрудник правительства', gender: 'm', model: 'gov', hidden: true, faction: 'gov', fallback: { model: 'man', look: { top: '#5a5e66', bottom: '#4a4e56', shoes: '#1a1410', skin: 1 } } },
+  { id: 22, name: 'Банда «Восточные»', gender: 'm', model: 'gang_east', hidden: true, faction: 'gang_east', fallback: { model: 'man', look: { top: '#d9480f', bottom: '#1f1f22', skin: 2 } } },
+  { id: 23, name: 'Пожарный', gender: 'm', model: 'fire', hidden: true, faction: 'fire', fallback: { model: 'man', look: { top: '#2a3040', bottom: '#2a3040', shoes: '#111', skin: 2 } } },
+  // гражданская одежда (магазин)
+  { id: 24, name: 'Худи и джинсы', gender: 'm', model: 'civ_hoodie', price: 1800, fallback: { model: 'man', look: { top: '#4a4e58', bottom: '#2d3a55', skin: 3 } } },
+  { id: 25, name: 'Офисный стиль', gender: 'm', model: 'civ_suit', price: 7000, fallback: { model: 'man', look: { top: '#3a4458', bottom: '#b8a888', skin: 0 } } },
+  { id: 26, name: 'Спортивный костюм', gender: 'm', model: 'civ_sport', price: 2200, fallback: { model: 'man', look: { top: '#1d3a7a', bottom: '#1d3a7a', skin: 1 } } },
+  { id: 27, name: 'Строитель', gender: 'm', model: 'civ_worker', price: 900, fallback: { model: 'man', look: { top: '#e8590c', bottom: '#3a4a6a', skin: 2 } } },
+  { id: 28, name: 'Стиляга', gender: 'm', model: 'man', price: 4000, look: { top: '#7a1f2a', bottom: '#1f1f22', shoes: '#ffffff', skin: 0 } },
+  { id: 29, name: 'Летний', gender: 'm', model: 'man', price: 1000, look: { top: '#e8e0c8', bottom: '#8a7a5a', skin: 3 } },
+  { id: 30, name: 'В кожанке', gender: 'm', model: 'man', price: 3500, look: { top: '#2a1a12', bottom: '#202024', shoes: '#111', skin: 2 } },
+  { id: 31, name: 'Гламур', gender: 'f', model: 'woman', price: 8000, look: { top: '#e0b0c8' } },
+  { id: 32, name: 'Спортсменка', gender: 'f', model: 'woman', price: 2000, look: { top: '#5a8ad8' } },
+  { id: 33, name: 'Готика', gender: 'f', model: 'woman', price: 2500, look: { top: '#3a3a42' } },
+  { id: 34, name: 'Кэжуал', gender: 'f', model: 'woman', price: 900, look: { top: '#c8a070' } },
 ];
 export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 

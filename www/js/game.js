@@ -91,6 +91,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   onLoad?.('Генерация города...', 0.3);
   await tick();
   G.world = new World(scene, settings.graphics);
+  G.world.drawDistance = settings.drawDistance;
   G.world.spawnParked(Vehicle);
 
   // ---------- Сеть ----------
@@ -194,6 +195,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     camera.far = Math.max(4500, s.drawDistance + 400);
     camera.updateProjectionMatrix();
     scene.fog.far = s.drawDistance;
+    if (G.world) G.world.drawDistance = s.drawDistance;
     scene.fog.near = s.drawDistance * 0.25;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);

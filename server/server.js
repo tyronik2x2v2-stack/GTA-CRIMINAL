@@ -45,7 +45,7 @@ function broadcast(obj, except) {
   for (const [id, p] of players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
 }
 const pub = (id, p) => ({ id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w });
-const FACS = ['', 'police', 'gang_north', 'gang_south', 'medic'];
+const FACS = ['', 'police', 'fbi', 'army', 'gov', 'news', 'fire', 'medic', 'mafia', 'gang_north', 'gang_south', 'gang_east'];
 const fac = (v) => (FACS.includes(v) ? v : '');
 const skinNum = (v) => Math.max(0, Math.min(63, Math.floor(num(v))));
 

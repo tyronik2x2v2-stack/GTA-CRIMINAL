@@ -5,6 +5,7 @@ import { input } from './input.js';
 import { sfx } from './audio.js';
 import { CAR_MODELS } from './models.js';
 import { chat } from './chat.js';
+import { isLaw, FACTIONS } from './factions.js';
 
 const APPS = [
   ['stats', '👤', 'Профиль', '#5c7cfa'],
@@ -17,7 +18,7 @@ const APPS = [
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
   ['org', '🏛', 'Организация', '#5f3dc4'],
-  ['wanted', '⭐', 'Розыск', '#c92a2a', () => G.profile.faction === 'police'],
+  ['wanted', '⭐', 'Розыск', '#c92a2a', () => isLaw(G.profile.faction)],
   ['anim', '🎭', 'Анимации', '#d6336c'],
   ['help', '❓', 'Помощь', '#868e96'],
   ['settings', '⚙️', 'Настройки', '#495057'],
@@ -133,12 +134,13 @@ export class Phone {
       case 'org': {
         const F = G.factions, f = F.f;
         if (!f) {
-          const s = this.page('Организация', this.rows([['Вы не состоите в организации', ''], ['🚓 Полиция (участок, 2 lvl + права)', '', 'police'], ['🟢 Банда «Северные» (штаб)', '', 'gang_north'], ['🟣 Банда «Южные» (штаб)', '', 'gang_south'], ['🚑 Больница (медики)', '', 'hospital']]));
-          const go = (t) => () => { const x = G.world.pois.find((q) => q.type === t); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
-          this.bind(s, { police: go('police'), gang_north: go('gang_north'), gang_south: go('gang_south'), hospital: go('hospital') });
+          const ORGS = [['police', '🚓'], ['fbi', '🕴'], ['army', '🎖'], ['gov', '🏛'], ['news', '📰'], ['fire', '🚒'], ['medic', '🚑'], ['mafia', '♠'], ['gang_north', '🟢'], ['gang_south', '🟣'], ['gang_east', '🟠']];
+          const s = this.page('Организации штата', this.rows([['Вы не состоите в организации', ''], ...ORGS.map(([k, ic]) => [`${ic} ${FACTIONS[k].name} (${FACTIONS[k].minLevel} lvl${FACTIONS[k].license ? ' + права' : ''})`, '', k])]));
+          const go = (k) => () => { const x = G.world.pois.find((q) => q.type === FACTIONS[k].poi); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
+          this.bind(s, Object.fromEntries(ORGS.map(([k]) => [k, go(k)])));
         } else {
-          const s = this.page(f.name, this.rows([['Ранг', F.rankName()], ['Очки ранга', `${p.fexp}/${p.frank * 4}`], ['Зарплата / PayDay', fmtMoney(f.salary[p.frank - 1])], ['Форма', p.duty ? 'надета' : 'нет'], ['👕 Форма вкл/выкл', '', 'duty'], ['🚗 Служебный транспорт', '', 'car'], ['🚪 Покинуть', '', 'leave']]));
-          this.bind(s, { duty: () => { F.toggleDuty(); this.close(); }, car: () => { F.factionCar(p.faction); this.close(); }, leave: () => { this.close(); F.commands().quitfaction(); } });
+          const s = this.page(f.name, this.rows([['Ранг', F.rankName()], ['Очки ранга', `${p.fexp}/${p.frank * 4}`], ['Зарплата / PayDay', fmtMoney(f.salary[p.frank - 1])], ['Форма', p.duty ? 'надета' : 'нет'], ['👕 Форма вкл/выкл', '', 'duty'], ['🚗 Служебный транспорт', '', 'car'], ...(f.mission ? [['📋 ' + f.mission, '', 'mis']] : []), ['🚪 Покинуть', '', 'leave']]));
+          this.bind(s, { duty: () => { F.toggleDuty(); this.close(); }, car: () => { F.factionCar(p.faction); this.close(); }, mis: () => { F.commands().mission(); this.close(); }, leave: () => { this.close(); F.commands().quitfaction(); } });
         }
         break;
       }

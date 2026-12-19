@@ -67,17 +67,22 @@ export class Gameplay {
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
       gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
+      gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
+      army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
+      fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
+      gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
+      fire: 'Пожарная часть', casino: 'Казино',
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
       this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas' });
       if (poi.type !== 'gas') {
-        const col = poi.type === 'atm' ? '#3ddc84' : poi.type === 'gang_north' ? '#40c057' : poi.type === 'gang_south' ? '#be4bdb' : poi.type === 'police' ? '#4c6ef5' : '#ffcc00';
+        const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
@@ -157,6 +162,47 @@ export class Gameplay {
   action() {
     if (this.dead) return;
     if (this.near) { sfx.click(); this.near.fn(); }
+  }
+
+  // ---------- Казино ----------
+  casino() {
+    const p = this.p;
+    if (p.level < 2) { notify('Вход в казино с 2 уровня', 'err'); return; }
+    const bets = [100, 500, 1000, 5000];
+    dialog({
+      title: 'Казино «Золотая фишка»', text: `Наличные: ${fmtMoney(p.cash)}. Выберите игру и ставку.`,
+      items: [
+        ...bets.map((b) => ({ label: `Рулетка: красное/чёрное`, right: fmtMoney(b), g: 'roul', b })),
+        ...bets.slice(0, 3).map((b) => ({ label: 'Кости: больше 7 (x2.4)', right: fmtMoney(b), g: 'dice', b })),
+        ...bets.slice(0, 3).map((b) => ({ label: 'Слоты «777» (до x10)', right: fmtMoney(b), g: 'slot', b })),
+      ],
+    }).then((r) => {
+      if (!r.ok) return;
+      const { g, b } = r.item;
+      if (!this.spend(b)) return;
+      let win = 0, txt = '';
+      if (g === 'roul') {
+        const n = randi(0, 36), red = n && [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36].includes(n);
+        const mine = pick(['красное', 'чёрное']);
+        const res = n === 0 ? 'зеро' : red ? 'красное' : 'чёрное';
+        txt = `Вы поставили на ${mine}. Выпало ${n} (${res}).`;
+        if (res === mine) win = b * 2;
+      } else if (g === 'dice') {
+        const a = randi(1, 6), c = randi(1, 6);
+        txt = `Кубики: ${a} + ${c} = ${a + c}.`;
+        if (a + c > 7) win = Math.round(b * 2.4);
+      } else {
+        const sym = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
+        const s3 = [pick(sym), pick(sym), pick(sym)];
+        txt = s3.join(' ');
+        if (s3[0] === s3[1] && s3[1] === s3[2]) win = b * (s3[0] === '7️⃣' ? 10 : 5);
+        else if (s3[0] === s3[1] || s3[1] === s3[2]) win = Math.round(b * 1.5);
+      }
+      chat.me(p.name, g === 'roul' ? 'сделал ставку на рулетке' : g === 'dice' ? 'бросил кости' : 'дёрнул ручку игрового автомата');
+      if (win) { this.addMoney(win, 'выигрыш'); msgBox('Казино', `${txt}\n\nВыигрыш: ${fmtMoney(win)}!`); }
+      else msgBox('Казино', `${txt}\n\nСтавка проиграна.`);
+      this.save();
+    });
   }
 
   save() {

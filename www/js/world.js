@@ -13,7 +13,7 @@ function smoothIco(r, d) {
 }
 import { rand, randi, pick } from './state.js';
 
-export const N = 10;          // кварталов по стороне
+export const N = 16;          // кварталов по стороне
 export const LOT = 64;        // размер квартала
 export const ROAD = 14;       // ширина дороги
 export const CELL = LOT + ROAD;
@@ -175,8 +175,17 @@ export class World {
     this.build();
   }
 
+  // геометрия группируется по материалу и по чанку карты (для отсечения по видимости)
   bucket(name, geo) {
-    (this.buckets[name] || (this.buckets[name] = [])).push(...(Array.isArray(geo) ? geo : [geo]));
+    const CH = (N * CELL) / 4;
+    for (const g of Array.isArray(geo) ? geo : [geo]) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox;
+      const ci = Math.max(0, Math.min(3, Math.floor(((b.min.x + b.max.x) / 2 + HALF) / CH)));
+      const cj = Math.max(0, Math.min(3, Math.floor(((b.min.z + b.max.z) / 2 + HALF) / CH)));
+      const key = name + '@' + ci + ',' + cj;
+      (this.buckets[key] || (this.buckets[key] = [])).push(g);
+    }
   }
 
   addCollider(minX, minZ, maxX, maxZ, tag = 'bld') {
@@ -242,10 +251,12 @@ export class World {
   district(bx, bz) {
     const key = bx + ',' + bz;
     if (POI_BLOCKS[key]) return POI_BLOCKS[key];
-    if (bx >= 3 && bx <= 6 && bz >= 3 && bz <= 6) return 'downtown';
-    if ((bx <= 2 && bz <= 4) || (bx >= 7 && bz >= 6) || (bx >= 7 && bz >= 3 && bz <= 5 && bx >= 8)) return 'residential';
-    if ((bx <= 2 && bz >= 7) || (bx >= 7 && bz <= 2)) return 'industrial';
-    return 'midrise';
+    if (bx >= 6 && bx <= 9 && bz >= 6 && bz <= 9) return 'downtown';
+    if (bx >= 4 && bx <= 11 && bz >= 4 && bz <= 11) return (bx + bz) % 5 === 0 ? 'downtown' : 'midrise';
+    if ((bx <= 3 && bz >= 11) || (bx >= 12 && bz <= 4)) return 'industrial';
+    if (bx >= 12 && bz >= 12) return 'villa';
+    if ((bx * 7 + bz * 3) % 11 === 0) return 'park2';
+    return 'residential';
   }
 
   build() {
@@ -670,8 +681,9 @@ export class World {
         break;
       }
       case 'gang_north':
-      case 'gang_south': {
-        const north = d === 'gang_north';
+      case 'gang_south':
+      case 'gang_east': {
+        const north = d !== 'gang_south', east = d === 'gang_east';
         this.lotBase(cx, cz, 'dirt');
         this.building(cx - 12, cz - 12, 26, 20, 10, 'brick', SIDEWALK_H, true, { store: false });
         this.building(cx + 18, cz - 18, 16, 16, 7, 'f5', SIDEWALK_H, true, { store: false });
@@ -686,7 +698,7 @@ export class World {
         this.prop('mattress', cx - 2, SIDEWALK_H, cz + 18, 0.4);
         for (let i = 0; i < 4; i++) this.prop('fence', cx - 24 + i * 4, SIDEWALK_H, cz + 26, 0, 1);
         this.crates(cx + 20, cz + 6, 5);
-        this.poi(d, north ? 'Штаб «Северных»' : 'Штаб «Южных»', cx, cz + 6, north ? '#40c057' : '#be4bdb', '☠');
+        this.poi(d, east ? 'Штаб «Восточных»' : north ? 'Штаб «Северных»' : 'Штаб «Южных»', cx, cz + 6, east ? '#fd7e14' : north ? '#40c057' : '#be4bdb', '☠');
         break;
       }
       case 'camp': {
@@ -707,6 +719,132 @@ export class World {
         this.prop('dumpster', cx - 20, SIDEWALK_H, cz - 12, 0, 1, 1.2);
         this.prop('shopping_cart', cx + 6, SIDEWALK_H, cz + 14, 0.8);
         this.poi('camp', 'Лагерь бездомных', cx, cz + 4, '#c0a070', '⛺');
+        break;
+      }
+      case 'villa': {
+        // богатый район: виллы с бассейнами
+        this.lotBase(cx, cz, 'grass');
+        for (const sx of [-1, 1]) {
+          const hx = cx + sx * 14, hz = cz - 6;
+          const id = this.houses.length;
+          this.building(hx, hz, 18, 14, 7, 'h' + randi(0, 3));
+          this.building(hx + sx * 3, hz - 2, 10, 9, 4, 'f4', SIDEWALK_H + 7.46, false, { store: false });
+          const pool = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 4.5), new THREE.MeshStandardMaterial({ color: '#3fb6e0', roughness: 0.08, metalness: 0.1, emissive: '#06303d' }));
+          pool.position.set(hx, SIDEWALK_H + 0.06, hz + 13); this.props.add(pool);
+          for (const k of [-1, 1]) this.prop('palm', hx + k * 7, SIDEWALK_H, hz + 13, rand(0, 6), 1, 0.3);
+          const door = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.6), mat('#3a2614'));
+          door.position.set(hx, SIDEWALK_H + 1.3, hz + 7.02); this.props.add(door);
+          this.houses.push({ id, x: hx + 4, z: hz + 9, price: 120000 + randi(0, 12) * 10000, cls: 'Элитный' });
+        }
+        for (let i = 0; i < 6; i++) this.prop('fence', cx - 26 + i * 10.4, SIDEWALK_H, cz + 28, 0, 1);
+        break;
+      }
+      case 'park2': {
+        this.lotBase(cx, cz, 'grass');
+        for (let i = 0; i < 12; i++) this.trees.push([cx + rand(-26, 26), cz + rand(-26, 26)]);
+        for (const a of [0, 2]) this.bench(cx + Math.cos(a) * 6, cz + Math.sin(a) * 6, a);
+        break;
+      }
+      case 'fbi': {
+        this.lotBase(cx, cz, 'plaza');
+        this.building(cx, cz - 4, 36, 30, 62, 'f0');
+        this.building(cx, cz - 4, 22, 18, 14, 'f0', SIDEWALK_H + 62.46, false, { store: false });
+        this.antenna(cx + 4, SIDEWALK_H + 76.9, cz - 6, 16);
+        this.sign('ФБР', cx, SIDEWALK_H + 9, cz + 11.1, 0, 10, 2.8, '#0b1b3a');
+        for (let i = 0; i < 4; i++) this.prop('bollard', cx - 9 + i * 6, SIDEWALK_H, cz + 20, 0, 1, 0.2);
+        for (const k of [0, 1]) {
+          const c = makeCar('suv', '#111111');
+          c.group.position.set(cx + 16 + k * 0, SIDEWALK_H, cz + 16 + k * 6); c.group.rotation.y = Math.PI / 2;
+          this.props.add(c.group);
+          this.addCollider(cx + 13, cz + 14.8 + k * 6, cx + 19, cz + 17.2 + k * 6, 'prop');
+        }
+        this.flag(cx - 16, cz + 20);
+        this.poi('fbi', 'ФБР', cx, cz + 15, '#1c7ed6', 'F');
+        break;
+      }
+      case 'gov': {
+        this.lotBase(cx, cz, 'plaza');
+        this.building(cx, cz - 10, 40, 24, 26, 'f4');
+        for (let i = -2; i <= 2; i++) this.column(cx + i * 7, cz + 4, 18, 0.8);
+        this.bucket('roof', roofGeo(cx, cz + 3.5, 40, 6, SIDEWALK_H + 18));
+        this.addCollider(cx - 20, cz - 22, cx + 20, cz + 6.5, 'bld');
+        this.sign('ПРАВИТЕЛЬСТВО', cx, SIDEWALK_H + 20, cz + 2.1, 0, 20, 2.6, '#5a4510');
+        this.flag(cx - 10, cz + 22); this.flag(cx + 10, cz + 22);
+        this.poi('gov', 'Правительство', cx, cz + 12, '#fab005', 'П');
+        break;
+      }
+      case 'news': {
+        this.lotBase(cx, cz, 'concrete');
+        this.building(cx - 6, cz - 8, 34, 24, 30, 'f3');
+        this.antenna(cx - 6, SIDEWALK_H + 30.9, cz - 8, 26);
+        this.sign('СМИ · РАДИО «ГОРОД FM»', cx - 6, SIDEWALK_H + 6, cz + 4.1, 0, 20, 2.4, '#862e9c');
+        this.prop('billboard', cx + 22, SIDEWALK_H, cz + 10, -0.4, 1, 0.5);
+        const van = makeCar('van', '#e8e8e8');
+        van.group.position.set(cx + 14, SIDEWALK_H, cz + 18); van.group.rotation.y = Math.PI / 2;
+        this.props.add(van.group);
+        this.addCollider(cx + 11, cz + 16.8, cx + 17, cz + 19.2, 'prop');
+        this.poi('news', 'СМИ', cx - 6, cz + 10, '#cc5de8', '📰');
+        break;
+      }
+      case 'casino': {
+        this.lotBase(cx, cz, 'plaza');
+        this.building(cx, cz - 8, 46, 28, 20, 'f0');
+        const neon = new THREE.Mesh(new THREE.BoxGeometry(30, 3.2, 0.4), new THREE.MeshStandardMaterial({ color: '#ffd43b', emissive: '#ff9f1c', emissiveIntensity: 0.6 }));
+        neon.position.set(cx, SIDEWALK_H + 16, cz + 6.3); this.props.add(neon); this.nightMats.push(neon.material);
+        this.sign('КАЗИНО «ЗОЛОТАЯ ФИШКА»', cx, SIDEWALK_H + 16, cz + 6.6, 0, 28, 2.8, '#7a0b0b');
+        for (let i = -2; i <= 2; i++) this.column(cx + i * 9, cz + 9, 7, 0.5, '#d4b05a');
+        this.bucket('roof', roofGeo(cx, cz + 8, 46, 6, SIDEWALK_H + 7));
+        for (const k of [-1, 1]) this.prop('palm', cx + k * 20, SIDEWALK_H, cz + 22, rand(0, 6), 1.1, 0.3);
+        this.poi('casino', 'Казино', cx, cz + 14, '#ffd43b', '🎰');
+        break;
+      }
+      case 'fire': {
+        this.lotBase(cx, cz, 'concrete');
+        this.building(cx, cz - 12, 42, 22, 11, 'brick');
+        for (let i = -1; i <= 1; i++) {
+          const gate = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), mat('#b02020'));
+          gate.position.set(cx + i * 12, SIDEWALK_H + 3.5, cz - 0.95); this.props.add(gate);
+        }
+        this.sign('ПОЖАРНАЯ ЧАСТЬ №1', cx, SIDEWALK_H + 9, cz - 0.9, 0, 18, 2.4, '#a61e1e');
+        const tower = this.building(cx + 26, cz - 18, 6, 6, 22, 'brick', SIDEWALK_H, true, { store: false });
+        this.prop('hydrant', cx - 18, SIDEWALK_H, cz + 8, 0, 1, 0.2);
+        this.poi('fire', 'Пожарная часть', cx, cz + 6, '#fa5252', '🔥');
+        break;
+      }
+      case 'army': {
+        this.lotBase(cx, cz, 'dirt');
+        this.hangar(cx - 10, cz - 12, 34, 24, 11);
+        this.building(cx + 20, cz - 18, 14, 18, 8, 'f5', SIDEWALK_H, true, { store: false });
+        this.sign('ВОИНСКАЯ ЧАСТЬ', cx - 10, SIDEWALK_H + 7, cz + 0.1, 0, 16, 2.4, '#2b4a1f');
+        for (let i = 0; i < 12; i++) this.prop('fence', cx - 30 + i * 5.2, SIDEWALK_H, cz + 28, 0, 1, 0.3);
+        for (let i = 0; i < 3; i++) this.prop('police_barrier', cx + 6 + i * 3, SIDEWALK_H, cz + 24, 0, 1);
+        const tw = new THREE.Mesh(new THREE.BoxGeometry(3.5, 9, 3.5), mat('#4d5a3a'));
+        tw.position.set(cx + 26, SIDEWALK_H + 4.5, cz + 22); this.props.add(tw);
+        this.addCollider(cx + 24.2, cz + 20.2, cx + 27.8, cz + 23.8, 'prop');
+        for (let k = 0; k < 2; k++) {
+          const t = makeCar('van', '#4b5a32');
+          t.group.position.set(cx - 18 + k * 10, SIDEWALK_H, cz + 12); this.props.add(t.group);
+          this.addCollider(cx - 19.3 + k * 10, cz + 9, cx - 16.7 + k * 10, cz + 15, 'prop');
+        }
+        this.crates(cx + 16, cz + 4, 8);
+        this.flag(cx - 26, cz + 20);
+        this.poi('army', 'Армия', cx, cz + 18, '#82c91e', '🎖');
+        break;
+      }
+      case 'mafia': {
+        this.lotBase(cx, cz, 'grass');
+        this.building(cx, cz - 8, 34, 22, 12, 'h1');
+        this.building(cx, cz - 8, 20, 14, 5, 'h1', SIDEWALK_H + 12.46, false, { store: false });
+        for (let i = -2; i <= 2; i++) this.column(cx + i * 6, cz + 4.5, 8, 0.5);
+        this.bucket('roof', roofGeo(cx, cz + 4, 34, 5, SIDEWALK_H + 8));
+        const pool = new THREE.Mesh(new THREE.BoxGeometry(12, 0.1, 5), new THREE.MeshStandardMaterial({ color: '#3fb6e0', roughness: 0.08, emissive: '#06303d' }));
+        pool.position.set(cx + 16, SIDEWALK_H + 0.06, cz + 16); this.props.add(pool);
+        for (let i = 0; i < 6; i++) this.prop('fence', cx - 26 + i * 10.4, SIDEWALK_H, cz + 28, 0, 1, 0.3);
+        for (const k of [-1, 1]) this.prop('palm', cx + k * 22, SIDEWALK_H, cz + 22, rand(0, 6), 1.1, 0.3);
+        const c = makeCar('sedan', '#0d0d0d');
+        c.group.position.set(cx - 12, SIDEWALK_H, cz + 16); c.group.rotation.y = 0.3; this.props.add(c.group);
+        this.addCollider(cx - 13.5, cz + 13.5, cx - 10.5, cz + 18.5, 'prop');
+        this.poi('mafia', 'Особняк семьи', cx, cz + 10, '#868e96', '♠');
         break;
       }
       default:
@@ -875,17 +1013,29 @@ export class World {
     const shadowProps = /tree|palm|streetlight|trafficlight|busstop|fuelpump|watertank/;
     const make = (name, list, matOverride) => {
       const parts = propParts(name);
+      // разбивка по чанкам 6x6: работает отсечение по камере и по дальности
+      const CN = 6, CH = (2 * HALF + 520) / CN, groups = new Map();
+      for (const it of list) {
+        const ci = Math.max(0, Math.min(CN - 1, Math.floor((it[0] + HALF + 260) / CH)));
+        const cj = Math.max(0, Math.min(CN - 1, Math.floor((it[2] + HALF + 260) / CH)));
+        const k = ci * CN + cj;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(it);
+      }
       for (const part of parts) {
         const material = matOverride?.(part.material) || part.material;
-        const im = new THREE.InstancedMesh(part.geometry, material, list.length);
-        list.forEach(([x, y, z, ry, s], i) => {
-          m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, ry), sv.set(s, s, s)).multiply(part.matrix);
-          im.setMatrixAt(i, m);
-        });
-        im.computeBoundingSphere();
-        im.castShadow = shadowProps.test(name) && this.quality !== 'low';
-        im.receiveShadow = true;
-        this.scene.add(im);
+        for (const sub of groups.values()) {
+          const im = new THREE.InstancedMesh(part.geometry, material, sub.length);
+          sub.forEach(([x, y, z, ry, s], i) => {
+            m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, ry), sv.set(s, s, s)).multiply(part.matrix);
+            im.setMatrixAt(i, m);
+          });
+          im.computeBoundingSphere();
+          im.castShadow = shadowProps.test(name) && this.quality !== 'low';
+          im.receiveShadow = true;
+          this.scene.add(im);
+          this.chunks.push(im);
+        }
         if (/LampGlow|Fire/.test(material.name)) this.lampMats.add(material);
       }
     };
@@ -929,6 +1079,18 @@ export class World {
     });
     for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
     for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    // дальние чанки города не рисуем (за туманом)
+    this.chT = (this.chT || 0) - dt;
+    if (this.chT < 0 && this.chunks) {
+      this.chT = 0.5;
+      const far = (this.drawDistance || 600) + 40;
+      for (const m of this.chunks) {
+        const bs = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere;
+        m.visible = Math.hypot(bs.center.x - px, bs.center.z - pz) - bs.radius < far;
+      }
+      // отдельные объекты города (машины-декорации, вывески, двери)
+      for (const o of this.props.children) o.visible = Math.hypot(o.position.x - px, o.position.z - pz) < far;
+    }
     // дальние припаркованные машины не рисуем
     this.parkT = (this.parkT || 0) - dt;
     if (this.parkT < 0 && this.parked) {
@@ -986,8 +1148,11 @@ export class World {
   }
 
   flushBuckets() {
-    for (const [name, list] of Object.entries(this.buckets)) {
+    this.chunks = this.chunks || [];
+    for (const [key, list] of Object.entries(this.buckets)) {
+      const name = key.split('@')[0];
       const mesh = new THREE.Mesh(mergeGeos(list), this.mats[name]);
+      this.chunks.push(mesh);
       mesh.receiveShadow = true;
       if (name.startsWith('f') || name.startsWith('h') || name === 'brick') mesh.castShadow = true;
       this.scene.add(mesh);
@@ -1003,7 +1168,7 @@ export class World {
 
   // Предрендер миникарты
   buildMinimap() {
-    const S = 1024, scale = S / (HALF * 2 + 120);
+    const S = 2048, scale = S / (HALF * 2 + 120);
     this.mapScale = scale;
     this.mapSize = S;
     const c = document.createElement('canvas');
@@ -1018,7 +1183,7 @@ export class World {
     }
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const d = this.district(i, j);
-      g.fillStyle = d === 'residential' || d === 'park' ? '#6f9a52' : d === 'mine' ? '#8a7356' : '#9d9a92';
+      g.fillStyle = ['residential', 'park', 'park2', 'villa', 'mafia'].includes(d) ? '#6f9a52' : ['mine', 'army', 'camp'].includes(d) || d.startsWith('gang') ? '#8a7356' : '#9d9a92';
       g.fillRect(P(blockCenter(i) - LOT / 2), P(blockCenter(j) - LOT / 2), LOT * scale, LOT * scale);
     }
     g.fillStyle = '#5d636b';
@@ -1035,23 +1200,38 @@ export class World {
 }
 
 const POI_BLOCKS = {
-  '1,3': 'gang_north',
-  '8,8': 'gang_south',
-  '3,7': 'camp',
-  '4,4': 'cityhall',
-  '5,4': 'bank',
-  '3,5': 'shop',
-  '7,2': 'shop',
-  '5,6': 'gas',
-  '2,6': 'gas',
-  '6,5': 'dealer',
-  '3,4': 'school',
-  '5,5': 'hospital',
-  '4,5': 'park',
-  '6,4': 'police',
-  '4,6': 'station',
-  '1,8': 'warehouse',
-  '8,1': 'mine',
-  '6,7': 'taxi',
-  '2,2': 'delivery',
+  '4,6': 'gang_north',
+  '11,11': 'gang_south',
+  '6,10': 'camp',
+  '7,7': 'cityhall',
+  '8,7': 'bank',
+  '6,8': 'shop',
+  '10,5': 'shop',
+  '8,9': 'gas',
+  '5,9': 'gas',
+  '9,8': 'dealer',
+  '6,7': 'school',
+  '8,8': 'hospital',
+  '7,8': 'park',
+  '9,7': 'police',
+  '7,9': 'station',
+  '4,11': 'warehouse',
+  '11,4': 'mine',
+  '9,10': 'taxi',
+  '5,5': 'delivery',
+  '9,6': 'fbi',
+  '7,6': 'gov',
+  '6,6': 'news',
+  '8,6': 'casino',
+  '10,8': 'fire',
+  '14,1': 'army',
+  '13,13': 'mafia',
+  '2,13': 'gang_east',
+  '3,3': 'hospital',
+  '12,9': 'shop',
+  '3,9': 'shop',
+  '12,12': 'gas',
+  '2,5': 'gas',
+  '13,6': 'gas',
+  '10,12': 'bank',
 };

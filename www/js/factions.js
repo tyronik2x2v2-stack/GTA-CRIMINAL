@@ -1,34 +1,86 @@
 // Фракции: полиция, две банды (Северные / Южные), медики. Ранги, зарплата, рация, захват территорий.
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
-import { Ped, Vehicle } from './entities.js';
+import { Ped, Vehicle, makeMarker } from './entities.js';
+import { N, LOT, blockCenter } from './world.js';
+import * as THREE from '../lib/three.module.min.js';
 import { SKINS, skinBy } from './models.js';
 import { randomRpName } from './ai.js';
 import { dialog, msgBox, confirmBox, notify, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 
+const GANG_RANKS = ['Шнырь', 'Бродяга', 'Боец', 'Смотрящий', 'Правая рука', 'Лидер'];
+const GANG_PAY = [150, 250, 350, 500, 700, 1000];
 export const FACTIONS = {
   police: {
-    name: 'Полиция', tag: 'Полиция', color: '#5c7cfa', minLevel: 2, license: true,
+    name: 'Полиция', tag: 'Полиция', color: '#5c7cfa', minLevel: 2, license: true, law: true, poi: 'police',
     ranks: ['Кадет', 'Офицер', 'Сержант', 'Лейтенант', 'Капитан', 'Шериф'],
-    salary: [400, 600, 800, 1100, 1500, 2000],
+    salary: [400, 600, 800, 1100, 1500, 2000], car: ['police', '#1b1b1b'],
+    mission: 'Патрулирование района',
   },
-  gang_north: {
-    name: 'Банда «Северные»', tag: 'Северные', color: '#40c057', minLevel: 1, gang: true, rival: 'gang_south',
-    ranks: ['Шнырь', 'Бродяга', 'Боец', 'Смотрящий', 'Правая рука', 'Лидер'],
-    salary: [150, 250, 350, 500, 700, 1000],
+  fbi: {
+    name: 'ФБР', tag: 'ФБР', color: '#1c7ed6', minLevel: 4, license: true, law: true, poi: 'fbi',
+    ranks: ['Стажёр', 'Агент', 'Специальный агент', 'Старший агент', 'Зам. директора', 'Директор ФБР'],
+    salary: [700, 1000, 1400, 1900, 2500, 3200], car: ['suv', '#111111'],
+    mission: 'Спецоперация: особо опасный преступник',
+    desc: 'Федеральное бюро расследований.\n\n• Все полномочия полиции: /su, /cuff, /arrest, /wanted\n• Спецоперации: поимка особо опасных (★★★★)\n• Чёрные внедорожники, рация /r\n• Зарплата $700–3200\n\nТребования: 4 уровень и права.',
   },
-  gang_south: {
-    name: 'Банда «Южные»', tag: 'Южные', color: '#be4bdb', minLevel: 1, gang: true, rival: 'gang_north',
-    ranks: ['Шнырь', 'Бродяга', 'Боец', 'Смотрящий', 'Правая рука', 'Лидер'],
-    salary: [150, 250, 350, 500, 700, 1000],
+  army: {
+    name: 'Армия', tag: 'Армия', color: '#82c91e', minLevel: 2, poi: 'army',
+    ranks: ['Рядовой', 'Ефрейтор', 'Сержант', 'Лейтенант', 'Майор', 'Генерал'],
+    salary: [450, 650, 900, 1200, 1600, 2200], car: ['van', '#4b5a32'],
+    mission: 'Поставка боеприпасов в полицию и ФБР',
+    desc: 'Воинская часть за городом.\n\n• Поставки боеприпасов на грузовике\n• Форма, служебный транспорт, рация /r\n• Зарплата $450–2200\n\nТребования: 2 уровень.',
+  },
+  gov: {
+    name: 'Правительство', tag: 'Правительство', color: '#fab005', minLevel: 3, poi: 'gov',
+    ranks: ['Секретарь', 'Охранник', 'Адвокат', 'Советник', 'Вице-губернатор', 'Губернатор'],
+    salary: [500, 700, 1000, 1400, 2000, 3000], car: ['sedan', '#151515'],
+    mission: 'Проверка городских учреждений',
+    desc: 'Администрация штата.\n\n• Проверки учреждений по городу\n• /gov — государственные объявления на весь город\n• Зарплата $500–3000\n\nТребования: 3 уровень.',
+  },
+  news: {
+    name: 'СМИ', tag: 'СМИ', color: '#cc5de8', minLevel: 1, poi: 'news',
+    ranks: ['Стажёр', 'Репортёр', 'Ведущий', 'Редактор', 'Зам. главреда', 'Главный редактор'],
+    salary: [300, 450, 650, 900, 1200, 1700], car: ['van', '#eeeeee'],
+    mission: 'Снять репортаж',
+    desc: 'Телерадиокомпания «Город FM».\n\n• /news [текст] — эфир на весь город (+$)\n• Репортажи с мест событий\n• Зарплата $300–1700',
+  },
+  fire: {
+    name: 'Пожарные', tag: 'Пожарный', color: '#fa5252', minLevel: 1, poi: 'fire',
+    ranks: ['Курсант', 'Пожарный', 'Ст. пожарный', 'Командир отделения', 'Нач. караула', 'Нач. части'],
+    salary: [300, 450, 650, 900, 1200, 1600], car: ['van', '#c92a2a'],
+    mission: 'Вызов: пожар',
+    desc: 'Пожарная часть №1.\n\n• Выезды на пожары по городу\n• Премия за каждое тушение\n• Зарплата $300–1600',
   },
   medic: {
-    name: 'Больница', tag: 'Медик', color: '#ff8787', minLevel: 1,
+    name: 'Больница', tag: 'Медик', color: '#ff8787', minLevel: 1, poi: 'hospital',
     ranks: ['Интерн', 'Фельдшер', 'Врач', 'Хирург', 'Заведующий', 'Главврач'],
-    salary: [300, 450, 650, 900, 1200, 1600],
+    salary: [300, 450, 650, 900, 1200, 1600], car: ['van', '#ffffff'],
+    mission: 'Вызов скорой помощи',
+  },
+  gang_north: {
+    name: 'Банда «Северные»', tag: 'Северные', color: '#40c057', minLevel: 1, gang: true, poi: 'gang_north',
+    ranks: GANG_RANKS, salary: GANG_PAY, car: ['muscle', '#2f6b32'],
+  },
+  gang_south: {
+    name: 'Банда «Южные»', tag: 'Южные', color: '#be4bdb', minLevel: 1, gang: true, poi: 'gang_south',
+    ranks: GANG_RANKS, salary: GANG_PAY, car: ['suv', '#5a2a7a'],
+  },
+  gang_east: {
+    name: 'Банда «Восточные»', tag: 'Восточные', color: '#fd7e14', minLevel: 1, gang: true, poi: 'gang_east',
+    ranks: GANG_RANKS, salary: GANG_PAY, car: ['hatch', '#d9480f'],
+  },
+  mafia: {
+    name: 'Мафия «Чёрная роза»', tag: 'Мафия', color: '#868e96', minLevel: 3, gang: true, mafia: true, poi: 'mafia',
+    ranks: ['Помощник', 'Солдат', 'Капо', 'Консильери', 'Младший босс', 'Дон'],
+    salary: [400, 600, 900, 1300, 1800, 2500], car: ['sedan', '#0d0d0d'],
+    mission: 'Собрать дань с бизнесов',
   },
 };
+export const isLaw = (f) => !!FACTIONS[f]?.law;
+export const isGang = (f) => !!FACTIONS[f]?.gang;
+export const enemies = (a, b) => isGang(a) && isGang(b) && a !== b;
 export const factionColor = (f) => FACTIONS[f]?.color || '#ffffff';
 const skinOf = (f) => (skinBy?.(f) || SKINS.find((s) => s.faction === f))?.id;
 const GANG_LINES = ['Слышь, это наш район', 'Чё смотришь?', 'Вали отсюда', 'Наши всё держат', 'Есть чё?', 'Спокойно, братан'];
@@ -45,11 +97,15 @@ export class Factions {
     p.frank = p.frank || 1;
     p.fexp = p.fexp || 0;
     // NPC банд у штабов
-    for (const g of ['gang_north', 'gang_south']) {
-      const hq = this.hq(g);
+    this.mission = null;
+    // NPC у штабов банд и сотрудники организаций у своих зданий
+    for (const g of Object.keys(FACTIONS)) {
+      if (g === 'police') continue;
+      const hq = G.world.pois.find((x) => x.type === FACTIONS[g].poi);
       if (!hq) continue;
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
+      const n = isGang(g) ? 4 : 2;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + (isGang(g) ? 0 : 0.8);
         this.spawnMember(g, hq.x + Math.cos(a) * 3.5, hq.z + Math.sin(a) * 3.5 + 2, true);
       }
     }
@@ -84,7 +140,7 @@ export class Factions {
       if (m.tmp && !this.war && d > 60) { this.removeMember(m); continue; }
       if (G.ai.updateState(m, dt)) { if (near) m.sync(dt); continue; }
       // враждебность к игроку из чужой банды на своей территории
-      if (FACTIONS[my]?.rival === m.gang && d < 13 && !G.gp.dead && !pl.vehicle && Math.random() < dt * 1.5) {
+      if (enemies(my, m.gang) && d < 13 && !G.gp.dead && !pl.vehicle && Math.random() < dt * 1.5) {
         m.fight = 25; m.target = pl;
         if (Math.random() < 0.5) G.chat?.shout(m.name, m.id, pick(['Э, ты чё тут забыл', 'Это наш район', 'Мочи его']), m);
       }
@@ -97,6 +153,7 @@ export class Factions {
       if (near) m.sync(dt);
     }
     if (this.war) this.updateWar(dt);
+    if (this.mission) this.updateMission(dt);
   }
 
   removeMember(m) {
@@ -111,13 +168,17 @@ export class Factions {
     if (p.faction) { notify(`Вы уже состоите: ${FACTIONS[p.faction].name}. Сначала уйдите (/quitfaction)`, 'err'); return; }
     if (p.level < F.minLevel) { notify(`Нужен ${F.minLevel} уровень`, 'err'); return; }
     if (F.license && !p.licenses.car) { notify('Нужны водительские права (автошкола)', 'err'); return; }
-    if (f === 'police' && (G.crime?.wanted || 0) > 0) { notify('Вы в розыске! Сначала решите вопрос с законом', 'err'); return; }
+    if ((isLaw(f) || f === 'army' || f === 'gov') && (G.crime?.wanted || 0) > 0) { notify('Вы в розыске! Сначала решите вопрос с законом', 'err'); return; }
     p.faction = f; p.frank = 1; p.fexp = 0; p.duty = true;
     sfx.levelup();
     chat.sys(`Вы вступили: ${F.name}. Ранг: ${F.ranks[0]}. Зарплата каждый PayDay.`);
     if (f === 'police') chat.info('Команды: /r рация, /su [id] [звёзды] розыск, /cuff [id], /uncuff [id], /arrest у участка, /m мегафон, /wanted. Телефон → Розыск');
     else if (F.gang) chat.info('Команды: /f чат банды, /capture — захват территории врага (у их штаба), /quitfaction');
-    else chat.info('Команды: /heal [id] вылечить, /revive — помочь лежащему, /r рация');
+    else if (f === 'fbi') chat.info('Команды: /r рация, /su, /cuff, /arrest (у участка или ФБР), /wanted, /mission — спецоперация');
+    else if (f === 'medic') chat.info('Команды: /heal [id] вылечить, /revive — помочь лежащему, /r рация, /mission — вызовы');
+    else if (f === 'news') chat.info('Команды: /news [текст] — эфир, /mission — репортаж, /r рация');
+    else if (f === 'gov') chat.info('Команды: /gov [текст] — гос. объявление, /mission — проверки, /r рация');
+    else chat.info('Команды: /r рация, /mission — задание организации, /duty — форма');
     this.applyUniform();
     G.net?.sendNow?.();
   }
@@ -128,6 +189,7 @@ export class Factions {
     const name = FACTIONS[p.faction].name;
     if (this.fcar) { if (G.player.vehicle === this.fcar) this.gp.exitVehicle(true); this.fcar.dispose(); this.fcar = null; }
     this.applyUniform(false, true);
+    if (this.mission) this.endMission(false, 'Вы покинули организацию');
     p.faction = null; p.frank = 1; p.fexp = 0;
     chat.sys(`Вы покинули организацию: ${name}`);
   }
@@ -178,8 +240,8 @@ export class Factions {
   }
 
   onPlayerCrime() {
-    if (this.p.faction === 'police' && (G.crime?.wanted || 0) >= 3) {
-      chat.addLine('[R] Шериф: вы уволены из полиции за преступление!', '#8da2fb');
+    if (isLaw(this.p.faction) && (G.crime?.wanted || 0) >= 3) {
+      chat.addLine(`[R] Руководство: вы уволены (${this.f.name}) за преступление!`, '#8da2fb');
       this.leave();
     }
   }
@@ -220,7 +282,7 @@ export class Factions {
       items.push({ label: 'Взять машину банды', a: 'car' });
       items.push({ label: 'Захват территории — как это работает', a: 'info' });
       items.push({ label: 'Покинуть банду', a: 'leave', color: '#ff8787' });
-    } else if (p.faction === F.rival) {
+    } else if (enemies(p.faction, g)) {
       items.push({ label: 'Это штаб врагов! Начать захват (/capture)', a: 'capture', color: '#ff8787' });
     } else items.push({ label: 'Вступить в банду', a: 'join' });
     dialog({ title: `${F.name}${member ? ' · ' + this.rankName() : ''}`, text: member ? `Ранг: ${this.rankName()} · Очки: ${p.fexp}/${p.frank * 4}` : 'Улицы принадлежат тем, кто их держит.', items }).then(async (r) => {
@@ -256,11 +318,11 @@ export class Factions {
 
   factionCar(f) {
     if (this.p.faction !== f) return;
-    const poi = G.world.pois.find((x) => x.type === (f === 'medic' ? 'hospital' : f)) || G.player;
+    const F = FACTIONS[f];
+    const poi = G.world.pois.find((x) => x.type === F.poi) || G.player;
     if (this.fcar) { if (G.player.vehicle === this.fcar) { notify('Вы уже в служебной машине', 'err'); return; } this.fcar.dispose(); }
     const s = this.gp.roadSpotNear(poi.x, poi.z);
-    const model = f === 'police' ? 'police' : f === 'medic' ? 'van' : f === 'gang_north' ? 'muscle' : 'suv';
-    const color = f === 'police' ? '#1b1b1b' : f === 'medic' ? '#ffffff' : f === 'gang_north' ? '#2f6b32' : '#5a2a7a';
+    const [model, color] = F.car || ['sedan', '#333333'];
     this.fcar = new Vehicle(model, color, s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
     this.fcar.faction = f;
     G.waypoint = { x: s.x, z: s.z };
@@ -282,7 +344,7 @@ export class Factions {
   }
 
   needPolice() {
-    if (this.p.faction !== 'police') { notify('Доступно только сотрудникам полиции', 'err'); return false; }
+    if (!isLaw(this.p.faction)) { notify('Доступно только сотрудникам полиции и ФБР', 'err'); return false; }
     return true;
   }
 
@@ -325,12 +387,13 @@ export class Factions {
   arrestBots() {
     if (!this.needPolice()) return;
     const pl = G.player;
-    const st = G.world.pois.filter((x) => x.type === 'police' || x.type === 'jail');
+    const st = G.world.pois.filter((x) => x.type === 'police' || x.type === 'jail' || x.type === 'fbi');
     if (!st.some((s) => Math.hypot(s.x - pl.x, s.z - pl.z) < 30)) { notify('Арестовать можно только у полицейского участка', 'err'); return; }
     const list = G.peds.filter((b) => b.cuffed && b.escort === pl);
     if (!list.length) { notify('Нет задержанных рядом', 'err'); return; }
     for (const b of list) {
-      const pay = 150 + (b.wanted || 1) * 150;
+      const pay = (150 + (b.wanted || 1) * 150) * (b.special ? 3 : 1);
+      if (b.special && this.mission?.target === b) this.endMission(true);
       this.gp.addMoney(pay, 'премия за задержание');
       chat.sys(`${b.name || 'Задержанный'} помещён в КПЗ. Премия: ${fmtMoney(pay)}`);
       this.addFexp(2);
@@ -376,7 +439,7 @@ export class Factions {
     const p = this.p;
     if (!p.faction) { notify('Вы не состоите в организации', 'err'); return; }
     const F = this.f;
-    const color = F.gang ? F.color : '#8da2fb';
+    const color = F.gang ? F.color : F.law ? '#8da2fb' : F.color;
     const pre = F.gang ? '[F]' : '[R]';
     chat.addLine(`${pre} ${this.rankName()} ${p.name}[${G.playerId}]: ${text}`, color);
     G.net?.chat('fac', text);
@@ -422,26 +485,29 @@ export class Factions {
     const F = this.f;
     if (!F?.gang) { notify('Захватывать территории могут только банды', 'err'); return; }
     if (this.war) { notify('Захват уже идёт', 'err'); return; }
-    const enemyHq = this.hq(F.rival);
-    if (!enemyHq || Math.hypot(enemyHq.x - pl.x, enemyHq.z - pl.z) > 60) { notify(`Идите к штабу врагов (${FACTIONS[F.rival].name})`, 'err'); G.waypoint = enemyHq ? { x: enemyHq.x, z: enemyHq.z } : null; return; }
+    const hqs = Object.keys(FACTIONS).filter((g) => enemies(p.faction, g)).map((g) => this.hq(g)).filter(Boolean)
+      .sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z));
+    const enemyHq = hqs[0];
+    if (!enemyHq || Math.hypot(enemyHq.x - pl.x, enemyHq.z - pl.z) > 60) { notify('Идите к штабу вражеской банды (метка GPS)', 'err'); G.waypoint = enemyHq ? { x: enemyHq.x, z: enemyHq.z } : null; return; }
+    const rival = enemyHq.type;
     if (Date.now() < (p.captureCd || 0)) { notify(`Территорию можно атаковать через ${Math.ceil((p.captureCd - Date.now()) / 60000)} мин.`, 'err'); return; }
     p.captureCd = Date.now() + 6 * 60000;
-    const enemies = [];
+    const foes = [];
     for (let i = 0; i < 4; i++) {
       const a = rand(0, Math.PI * 2);
-      const m = this.spawnMember(F.rival, enemyHq.x + Math.cos(a) * 12, enemyHq.z + Math.sin(a) * 12, false);
+      const m = this.spawnMember(rival, enemyHq.x + Math.cos(a) * 12, enemyHq.z + Math.sin(a) * 12, false);
       m.tmp = true; m.fight = 999; m.target = pl;
-      enemies.push(m);
+      foes.push(m);
     }
-    for (const m of this.members) if (m.gang === F.rival && m.home && Math.hypot(m.x - pl.x, m.z - pl.z) < 40) { m.fight = 999; m.target = pl; enemies.push(m); }
+    for (const m of this.members) if (m.gang === rival && m.home && Math.hypot(m.x - pl.x, m.z - pl.z) < 40) { m.fight = 999; m.target = pl; foes.push(m); }
     const allies = [];
     for (let i = 0; i < 2; i++) {
       const m = this.spawnMember(p.faction, pl.x + rand(-3, 3), pl.z + rand(-3, 3), false);
       m.tmp = true; m.ally = true;
       allies.push(m);
     }
-    this.war = { t: 90, enemies, allies, hq: enemyHq };
-    chat.addLine(`[Война] ${F.name} начали захват территории ${FACTIONS[F.rival].name}! Вырубите всех врагов за 90 секунд.`, '#ff6b6b');
+    this.war = { t: 90, enemies: foes, allies, hq: enemyHq };
+    chat.addLine(`[Война] ${F.name} начали захват территории ${FACTIONS[rival].name}! Вырубите всех врагов за 90 секунд.`, '#ff6b6b');
     sfx.wanted?.();
     $('crime-bar').classList.remove('hidden');
     G.crime?.witnessed('Бандитские разборки', 1, 0.5);
@@ -479,6 +545,219 @@ export class Factions {
     } else chat.addLine('[Война] Захват провален.', '#ff6b6b');
   }
 
+  // ---------- Универсальное меню организации ----------
+  orgMenu(f) {
+    const F = FACTIONS[f], p = this.p, member = p.faction === f;
+    const items = [];
+    if (member) {
+      if (F.mission) items.push({ label: this.mission ? 'Отменить задание' : 'Задание: ' + F.mission, a: 'mission', color: '#ffd43b' });
+      items.push({ label: p.duty ? 'Раздевалка: снять форму' : 'Раздевалка: надеть форму', a: 'duty' });
+      items.push({ label: 'Взять служебный транспорт', a: 'car' });
+      if (isLaw(f)) items.push({ label: 'База розыска', a: 'wanted' }, { label: 'Сдать задержанных (/arrest)', a: 'arrest' });
+      items.push({ label: 'Состав и ранги', a: 'ranks' });
+      items.push({ label: 'Уволиться', a: 'leave', color: '#ff8787' });
+    } else {
+      items.push({ label: 'Вступить: ' + F.name, right: `${F.minLevel} lvl${F.license ? ' + права' : ''}`, a: 'join' });
+      items.push({ label: 'Состав и ранги', a: 'ranks' });
+    }
+    if (f === 'gov') items.push({ label: 'Получить пособие / документы', a: 'hall' });
+    dialog({ title: F.name + (member ? ' · ' + this.rankName() : ''), text: member ? `Ранг: ${this.rankName()} · Очки: ${p.fexp}/${p.frank * 4}` : (F.desc || '').split('\n')[0], items }).then(async (r) => {
+      if (!r.ok) return;
+      const a = r.item.a;
+      if (a === 'join' && (await confirmBox(F.name, F.desc || `Вступить: ${F.name}?`, 'Вступить', 'Отмена'))) this.join(f);
+      if (a === 'mission') this.mission ? this.endMission(false, 'Задание отменено') : this.startMission();
+      if (a === 'duty') this.toggleDuty();
+      if (a === 'car') this.factionCar(f);
+      if (a === 'wanted') this.wantedList();
+      if (a === 'arrest') this.arrestBots();
+      if (a === 'leave' && (await confirmBox('Увольнение', `Покинуть: ${F.name}?`))) this.leave();
+      if (a === 'hall') this.gp.cityHall?.();
+      if (a === 'ranks') msgBox(F.name, F.ranks.map((x, i) => `${i + 1}. ${x} — ${fmtMoney(F.salary[i])}/PayDay`).join('\n') + `\n\nЛидер: ${randomRpName()} · Онлайн: ${randi(4, 25)} чел.`);
+    });
+  }
+
+  // ---------- Задания организаций ----------
+  randomSpot(min = 120, max = 420) {
+    const pl = G.player;
+    for (let k = 0; k < 60; k++) {
+      const bx = randi(0, N - 1), bz = randi(0, N - 1);
+      const x = blockCenter(bx) + rand(-14, 14), z = blockCenter(bz) + LOT / 2 - 2;
+      const d = Math.hypot(x - pl.x, z - pl.z);
+      if (d > min && d < max) return { x, z };
+    }
+    return { x: pl.x + 60, z: pl.z };
+  }
+
+  startMission() {
+    const f = this.p.faction, F = this.f;
+    if (!F?.mission) { notify('У вашей организации нет заданий. Банды: /capture', 'err'); return; }
+    if (this.mission) { notify('Задание уже идёт: ' + this.mission.title, 'err'); return; }
+    if (Date.now() < (this.missionCd || 0)) { notify(`Новое задание через ${Math.ceil((this.missionCd - Date.now()) / 1000)} с`, 'err'); return; }
+    const W = G.world, pl = G.player;
+    const near = (types) => W.pois.filter((q) => types.includes(q.type)).sort(() => Math.random() - 0.5);
+    const m = { f, title: F.mission, steps: [], i: 0, reward: 600, t: 0, limit: 420 };
+    const sp = (label, x, z, dur, extra = {}) => ({ label, x, z, dur, ...extra });
+    switch (f) {
+      case 'police': for (let k = 0; k < 3; k++) { const s = this.randomSpot(80, 350); m.steps.push(sp('Осмотреть район', s.x, s.z, 3, { msg: 'Район осмотрен, нарушений нет', car: true })); } m.reward = 700; break;
+      case 'gov': near(['bank', 'hospital', 'shop', 'gas', 'school', 'dealer', 'casino']).slice(0, 3).forEach((q) => m.steps.push(sp('Провести проверку', q.x, q.z, 4, { msg: `Проверка «${q.name}» завершена` }))); m.reward = 1000; break;
+      case 'news': {
+        const q = pick(W.pois.filter((x) => !['news', 'atm', 'rent'].includes(x.type)));
+        const home = W.pois.find((x) => x.type === 'news');
+        m.steps.push(sp('Снять репортаж', q.x, q.z, 6, { msg: `Репортаж у «${q.name}» снят. Отвезите материал в редакцию` }));
+        m.steps.push(sp('Сдать материал', home.x, home.z, 1, { car: true }));
+        m.reward = 800; break;
+      }
+      case 'fire': { const s = this.randomSpot(); m.steps.push(sp('Тушить пожар', s.x, s.z, 8, { fire: true, car: false })); m.reward = 1000; m.limit = 300; break; }
+      case 'medic': {
+        const s = this.randomSpot(); const h = W.pois.find((x) => x.type === 'hospital');
+        m.steps.push(sp('Оказать помощь', s.x, s.z, 5, { patient: true, msg: 'Пациент стабилен. Доставьте его в больницу' }));
+        m.steps.push(sp('Сдать пациента', h.x, h.z, 1, { car: true }));
+        m.reward = 900; break;
+      }
+      case 'army': {
+        const base = W.pois.find((x) => x.type === 'army'); const dst = pick(W.pois.filter((x) => x.type === 'police' || x.type === 'fbi'));
+        m.steps.push(sp('Загрузить боеприпасы', base.x, base.z, 4, { car: true, msg: `Груз на борту. Доставьте в «${dst.name}»` }));
+        m.steps.push(sp('Разгрузить', dst.x, dst.z, 4, { car: true }));
+        m.reward = 1400; break;
+      }
+      case 'mafia': near(['shop', 'gas', 'casino', 'dealer']).slice(0, 3).forEach((q) => m.steps.push(sp('Получить дань', q.x, q.z, 3, { cash: randi(250, 500), crime: true, msg: `«${q.name}» заплатил за защиту` }))); m.reward = 600; break;
+      case 'fbi': {
+        const cands = G.ai.bots.filter((b) => !b.cuffed && !b.vehicle && Math.hypot(b.x - pl.x, b.z - pl.z) > 80);
+        const b = pick(cands.length ? cands : G.ai.bots);
+        if (!b) { notify('Нет целей', 'err'); return; }
+        b.wanted = 4; b.special = true; b.crime = pick(['Терроризм', 'Торговля оружием', 'Похищение человека', 'Ограбление банка']);
+        m.target = b; m.reward = 0; m.limit = 480;
+        chat.addLine(`[R] Директор ФБР: Цель — ${b.name}[${b.id}] (${b.crime}). Задержать и доставить в участок или ФБР. Награда x3.`, '#74c0fc');
+        break;
+      }
+      default: return;
+    }
+    this.mission = m;
+    if (!m.marker) m.marker = makeMarker('#ffd43b', 1.4);
+    chat.addLine(`[Задание] ${F.name}: ${m.title}`, '#ffd43b');
+    this.nextStep();
+  }
+
+  nextStep() {
+    const m = this.mission;
+    if (this.pt) { const k = this.gp.points.indexOf(this.pt); if (k >= 0) this.gp.points.splice(k, 1); this.pt = null; }
+    if (m.target) { m.marker.visible = false; return; }
+    const st = m.steps[m.i];
+    if (!st) { this.endMission(true); return; }
+    m.marker.visible = true;
+    m.marker.position.set(st.x, G.world.groundY(st.x, st.z) + 0.6, st.z);
+    G.waypoint = { x: st.x, z: st.z };
+    this.pt = { x: st.x, z: st.z, r: st.fire ? 7 : st.car ? 6 : 3, label: st.label, car: true, fn: () => this.doStep() };
+    this.gp.points.push(this.pt);
+    if (st.fire) this.spawnFire(st.x, st.z);
+    if (st.patient) {
+      const civ = SKINS.filter((s) => !s.hidden && !s.start);
+      const v = new Ped(pick(civ).id, { kind: 'npc', name: randomRpName(), id: randi(300, 999) });
+      v.x = st.x + 1.5; v.z = st.z; v.anim = 'lie'; v.down = 9999; v.mission = true;
+      G.peds.push(v); v.sync(0); m.patient = v;
+    }
+    notify(`${st.label} — метка на карте (${m.steps.length > 1 ? m.i + 1 + '/' + m.steps.length : '1/1'})`, 'info', 3500);
+  }
+
+  doStep() {
+    const m = this.mission, st = m?.steps[m.i];
+    if (!st || m.busy > 0) return;
+    if (st.car && st.label !== 'Осмотреть район' && !G.player.vehicle && (m.f === 'army')) { notify('Нужен служебный грузовик (меню организации)', 'err'); return; }
+    m.busy = st.dur; m.busyTotal = st.dur;
+    if (st.fire) chat.me(this.p.name, 'размотал пожарный рукав и начал тушить огонь');
+    if (st.patient) chat.me(this.p.name, 'достал аптечку и начал оказывать первую помощь');
+    $('crime-bar').classList.remove('hidden');
+  }
+
+  spawnFire(x, z) {
+    const g = new THREE.Group();
+    const fm = new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.85, depthWrite: false });
+    const fm2 = new THREE.MeshBasicMaterial({ color: '#ffd43b', transparent: true, opacity: 0.9, depthWrite: false });
+    for (let i = 0; i < 9; i++) {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(rand(0.5, 1.1), rand(1.8, 3.6), 6), i % 3 ? fm : fm2);
+      c.position.set(rand(-3, 3), 1.2, rand(-2.5, 1));
+      g.add(c);
+    }
+    const smoke = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), new THREE.MeshBasicMaterial({ color: '#333', transparent: true, opacity: 0.35, depthWrite: false }));
+    smoke.position.y = 7; smoke.scale.set(1, 1.8, 1); g.add(smoke);
+    const l = new THREE.PointLight('#ff6a1a', 30, 25, 1.6); l.position.y = 2.5; g.add(l);
+    g.position.set(x, G.world.groundY(x, z), z - 2);
+    G.scene.add(g);
+    this.fireFx = g;
+  }
+
+  clearFx() {
+    const m = this.mission;
+    if (this.fireFx) { G.scene.remove(this.fireFx); this.fireFx = null; }
+    if (m?.patient) { m.patient.dispose(); m.patient = null; }
+  }
+
+  updateMission(dt) {
+    const m = this.mission, pl = G.player;
+    m.t += dt;
+    if (this.fireFx) for (const c of this.fireFx.children) if (c.geometry?.type === 'ConeGeometry') c.scale.y = 0.75 + Math.random() * 0.5;
+    if (m.target) {
+      const b = m.target;
+      m.tt = (m.tt || 0) - dt;
+      if (m.tt < 0) { m.tt = 3; G.waypoint = { x: b.x, z: b.z }; }
+      if (!G.ai.bots.includes(b) && !b.cuffed) { this.endMission(false, 'Цель ушла'); return; }
+    }
+    if (m.t > m.limit) { this.endMission(false, 'Время вышло'); return; }
+    if (m.busy > 0) {
+      const st = m.steps[m.i];
+      if (Math.hypot(st.x - (pl.vehicle?.x ?? pl.x), st.z - (pl.vehicle?.z ?? pl.z)) > (st.fire ? 9 : 7)) { m.busy = 0; $('crime-bar').classList.add('hidden'); notify('Вы отошли слишком далеко', 'err'); return; }
+      m.busy -= dt;
+      $('crime-text').textContent = `${st.label}... ${Math.ceil(m.busy)} с`;
+      $('crime-prog').style.width = clamp(1 - m.busy / m.busyTotal, 0, 1) * 100 + '%';
+      if (this.fireFx) this.fireFx.scale.setScalar(Math.max(0.15, m.busy / m.busyTotal));
+      if (m.busy <= 0) {
+        $('crime-bar').classList.add('hidden');
+        if (st.cash) this.gp.addMoney(st.cash, 'дань');
+        if (st.crime) G.crime?.witnessed('Вымогательство', 1, 0.3);
+        if (st.msg) chat.info(st.msg);
+        if (st.fire) { this.clearFx(); chat.me(this.p.name, 'потушил пожар'); }
+        if (st.patient && m.patient) { m.patient.dispose(); m.patient = null; }
+        sfx.checkpoint?.();
+        m.i++;
+        this.nextStep();
+      }
+    }
+  }
+
+  endMission(ok, why) {
+    const m = this.mission;
+    if (!m) return;
+    this.clearFx();
+    if (this.pt) { const k = this.gp.points.indexOf(this.pt); if (k >= 0) this.gp.points.splice(k, 1); this.pt = null; }
+    if (m.marker) { G.scene.remove(m.marker); }
+    if (m.target && !ok) { m.target.special = false; }
+    $('crime-bar').classList.add('hidden');
+    this.mission = null;
+    this.missionCd = Date.now() + 20000;
+    G.waypoint = null;
+    if (ok) {
+      const bonus = Math.round(m.reward * (1 + (this.p.frank - 1) * 0.15));
+      if (bonus) this.gp.addMoney(bonus, 'за задание');
+      this.addFexp(2);
+      chat.addLine(`[Задание] Выполнено: ${m.title}${bonus ? ' · +' + fmtMoney(bonus) : ''}`, '#51cf66');
+      sfx.levelup();
+    } else chat.addLine(`[Задание] ${why || 'Провалено'}: ${m.title}`, '#ff6b6b');
+  }
+
+  // эфир СМИ и гос. объявления
+  broadcast(kind, text) {
+    const p = this.p;
+    if (kind === 'news' && p.faction !== 'news') { notify('Только для сотрудников СМИ', 'err'); return; }
+    if (kind === 'gov' && p.faction !== 'gov') { notify('Только для сотрудников правительства', 'err'); return; }
+    if (!text) { chat.info(`Используйте: /${kind} [текст]`); return; }
+    if (Date.now() < (this.bcCd || 0)) { notify('Подождите перед следующим эфиром', 'err'); return; }
+    this.bcCd = Date.now() + 20000;
+    const line = kind === 'news' ? `[Эфир «Город FM»] ${this.rankName()} ${p.name}: ${text}` : `[Правительство] ${p.name}: ${text}`;
+    chat.addLine(line, kind === 'news' ? '#e599f7' : '#ffd43b');
+    G.net?.chat('ad', line);
+    if (kind === 'news') { this.gp.addMoney(randi(60, 140), 'за эфир'); this.addFexp(1); }
+  }
+
   commands() {
     return {
       r: (a) => { if (!a) chat.info('Используйте: /r [текст]'); else this.radio(a); },
@@ -489,6 +768,9 @@ export class Factions {
       arrest: () => this.arrestBots(),
       m: (a) => { if (!a) chat.info('Используйте: /m [текст]'); else this.megaphone(a); },
       capture: () => this.capture(),
+      mission: () => (this.mission ? this.endMission(false, 'Задание отменено') : this.startMission()),
+      news: (a) => this.broadcast('news', a),
+      gov: (a) => this.broadcast('gov', a),
       quitfaction: () => confirmBox('Организация', 'Покинуть организацию?').then((ok) => ok && this.leave()),
       duty: () => this.toggleDuty(),
       heal: (a) => { if (this.p.faction === 'medic' && a) this.healCmd(a); else this.gp.useItem('medkit'); },

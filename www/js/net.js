@@ -7,6 +7,7 @@ import { FACTIONS } from './factions.js';
 
 const tagSub = (r) => [r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
+import { isLaw } from './factions.js';
 
 export class Net {
   constructor(url) {
@@ -180,11 +181,11 @@ export class Net {
         if (near < 4) { pl.hurt(Math.min(35, Number(m.n) || 10), `Вас ударил ${m.name}`); sfx.punch?.(); }
         break;
       case 'su':
-        if (m.f === 'police') G.crime?.commit(`${m.text || 'Розыск'} (офицер ${m.name})`, Math.min(5, Number(m.n) || 1));
+        if (isLaw(m.f)) G.crime?.commit(`${m.text || 'Розыск'} (офицер ${m.name})`, Math.min(5, Number(m.n) || 1));
         break;
       case 'cuff':
-        if (m.f === 'police' && near < 5 && (G.crime?.wanted || 0) > 0) G.police?.arrest({ name: m.name });
-        else if (m.f === 'police') chat.info(`${m.name} попытался надеть на вас наручники, но вы не в розыске`);
+        if (isLaw(m.f) && near < 5 && (G.crime?.wanted || 0) > 0) G.police?.arrest({ name: m.name });
+        else if (isLaw(m.f)) chat.info(`${m.name} попытался надеть на вас наручники, но вы не в розыске`);
         break;
       case 'heal':
         if (m.f === 'medic' && near < 6) { G.profile.health = 100; chat.info(`Медик ${m.name} вылечил вас`); }

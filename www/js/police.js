@@ -7,6 +7,7 @@ import { randomRpName } from './ai.js';
 import { $, notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
+import { isLaw } from './factions.js';
 
 const MAX_UNITS = 6;          // одновременно преследующих (пешие + машины)
 const COP_COLOR = '#5c7cfa';
@@ -114,7 +115,7 @@ export class Police {
       if (md < 120) { this.sirenAlt = !this.sirenAlt; sfx.siren?.(this.sirenAlt, clamp(1 - md / 120, 0.1, 1)); }
     }
     // рация для полицейских-игроков
-    if (G.profile.faction === 'police') {
+    if (isLaw(G.profile.faction)) {
       this.radioT -= dt;
       if (this.radioT <= 0) { this.radioT = rand(45, 90); G.factions?.dispatch(); }
     }

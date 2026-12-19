@@ -3,6 +3,7 @@ import { G, rand, randi, pick, fmtMoney } from './state.js';
 import { notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
+import { isLaw } from './factions.js';
 
 const GIVE_LINES = ['Держи, бедолага', 'На, купи себе поесть', 'Удачи тебе', 'Иди работать!', 'Только не на выпивку', 'Держись, брат'];
 const REFUSE_LINES = ['Нет мелочи', 'Работать иди', 'Отстань', 'Сам без денег'];
@@ -25,7 +26,7 @@ export class Street {
     const pl = G.player;
     if (this.begging) { this.stopBeg(); return; }
     if (pl.vehicle) { notify('Выйдите из транспорта', 'err'); return; }
-    if (this.p.faction === 'police') { notify('Сотруднику полиции не подобает', 'err'); return; }
+    if (isLaw(this.p.faction)) { notify('Сотруднику полиции не подобает', 'err'); return; }
     this.begging = true;
     this.begT = 0;
     pl.anim = 'beg';

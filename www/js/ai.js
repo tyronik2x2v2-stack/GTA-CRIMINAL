@@ -3,6 +3,7 @@ import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
+import { isLaw } from './factions.js';
 
 // скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
 export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
@@ -361,7 +362,7 @@ export class AI {
     const ddx = p.x - pl.x, ddz = p.z - pl.z, dd = Math.hypot(ddx, ddz);
     if (dd < 0.9 && dd > 0.01) { p.x += (ddx / dd) * (0.9 - dd); p.z += (ddz / dd) * (0.9 - dd); }
     // полицейский-игрок рядом — разыскиваемые убегают
-    if (p.wanted && G.profile?.faction === 'police' && !p.fight && dd < 14 && Math.random() < dt * 0.5) {
+    if (p.wanted && isLaw(G.profile?.faction) && !p.fight && dd < 14 && Math.random() < dt * 0.5) {
       p.flee = rand(10, 16); p.fleeFrom = pl;
       G.chat?.shout(p.name, p.id, pick(['Атас, мусора', 'Валим', 'Я ничего не делал']), p);
     }

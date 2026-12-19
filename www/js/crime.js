@@ -4,6 +4,7 @@ import { $, notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
+import { isLaw } from './factions.js';
 
 const STAR_FULL = '★', STAR_EMPTY = '☆';
 
@@ -25,7 +26,7 @@ export class Crime {
 
   // ---------- Розыск ----------
   commit(reason, stars = 1, opts = {}) {
-    if (this.p.faction === 'police' && opts.policeOk) return;
+    if (isLaw(this.p.faction) && opts.policeOk) return;
     const before = this.wanted;
     this.wanted = clamp(opts.set ? Math.max(this.wanted, stars) : this.wanted + stars, 0, 5);
     this.lostT = 0;
@@ -35,7 +36,7 @@ export class Crime {
       chat.addLine(`[Розыск] Вы объявлены в розыск: ${reason}. Уровень розыска: ${STAR_FULL.repeat(this.wanted)}`, '#ff6b6b');
       notify(`Розыск ${STAR_FULL.repeat(this.wanted)} — ${reason}`, 'err', 3000);
       sfx.wanted?.();
-      if (G.profile.faction === 'police' && before === 0) chat.addLine('[R] Диспетчер: сотрудник полиции совершил преступление! Вас могут уволить.', '#8da2fb');
+      if (isLaw(G.profile.faction) && before === 0) chat.addLine('[R] Диспетчер: сотрудник полиции совершил преступление! Вас могут уволить.', '#8da2fb');
       G.factions?.onPlayerCrime?.(reason);
     }
     this.renderStars();
@@ -124,7 +125,7 @@ export class Crime {
     G.ai.hitPed(best, dmg, pl);
     if (!wasDown && best.down > 0 && best.name) chat.addLine(`${best.name} без сознания`, '#c2a2da');
     // преступление
-    const police = this.p.faction === 'police';
+    const police = isLaw(this.p.faction);
     if (best.kind === 'cop') {
       this.commit('Нападение на сотрудника полиции', 2);
     } else if (police && (best.wanted || best.fight > 0)) {
@@ -141,7 +142,7 @@ export class Crime {
   // Наезд на пешехода
   onCarHit(ped, v) {
     if (ped.kind === 'cop') { this.commit('Наезд на полицейского', 2); return; }
-    if (this.p.faction === 'police' && v.model === 'police' && ped.wanted) return;
+    if (isLaw(this.p.faction) && v.model === 'police' && ped.wanted) return;
     this.witnessed('Наезд на пешехода', 1, 0.7);
   }
 
@@ -253,7 +254,7 @@ export class Crime {
     const shops = G.world.pois.filter((x) => x.type === 'shop');
     const i = shops.findIndex((s) => Math.hypot(s.x - pl.x, s.z - pl.z) < 8);
     if (i < 0) { notify('Грабить можно только магазин 24/7 (подойдите к кассе)', 'err'); return; }
-    if (this.p.faction === 'police') { notify('Вы сотрудник полиции!', 'err'); return; }
+    if (isLaw(this.p.faction)) { notify('Вы сотрудник полиции!', 'err'); return; }
     const now = Date.now();
     if (this.robCooldown[i] > now) { notify(`Касса пуста. Приходите через ${Math.ceil((this.robCooldown[i] - now) / 60000)} мин.`, 'err'); return; }
     this.robbery = { poi: shops[i], idx: i, t: 0, total: 15 };
@@ -291,7 +292,7 @@ export class Crime {
       rob: () => this.rob(),
       lockpick: () => this.startLockpick(),
       wanted: () => {
-        if (this.p.faction === 'police') { G.factions?.wantedList(); return; }
+        if (isLaw(this.p.faction)) { G.factions?.wantedList(); return; }
         chat.info(this.wanted ? `Ваш уровень розыска: ${STAR_FULL.repeat(this.wanted)} (${this.lastCrime || 'преступление'})` : 'Вы не в розыске');
       },
       punch: () => this.punch(),
