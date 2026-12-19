@@ -17,6 +17,7 @@ export const LAYOUT_ITEMS = [
   { id: 'btn-run', name: 'Бег', grp: 'foot' },
   { id: 'btn-anim', name: 'Анимации', grp: 'foot' },
   { id: 'btn-jump', name: 'Прыжок', grp: 'foot' },
+  { id: 'btn-weapon', name: 'Оружие', grp: 'foot' },
   { id: 'btn-engine', name: 'Двигатель', grp: 'car' },
   { id: 'btn-lock', name: 'Замок дверей', grp: 'car' },
   { id: 'btn-horn', name: 'Сигнал', grp: 'car' },

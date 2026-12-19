@@ -699,7 +699,7 @@ export class World {
         this.prop('mattress', cx - 2, SIDEWALK_H, cz + 18, 0.4);
         for (let i = 0; i < 4; i++) this.prop('fence', cx - 24 + i * 4, SIDEWALK_H, cz + 26, 0, 1);
         this.crates(cx + 20, cz + 6, 5);
-        this.poi(d, east ? 'Штаб «Восточных»' : north ? 'Штаб «Северных»' : 'Штаб «Южных»', cx, cz + 6, east ? '#fd7e14' : north ? '#40c057' : '#be4bdb', '☠');
+        this.poi(d, east ? 'Штаб «Восточных»' : north ? 'Штаб «Северных»' : 'Штаб «Южных»', cx, cz + 6, east ? '#339af0' : north ? '#40c057' : '#be4bdb', '☠');
         break;
       }
       case 'camp': {
