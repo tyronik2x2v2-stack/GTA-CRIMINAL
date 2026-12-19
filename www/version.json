@@ -1,14 +1,18 @@
 {
- "version": "2.0.1",
+ "version": "2.1.0",
  "date": "2026-12-19",
  "notes": [
-  "Исправлен запуск на iPhone (чёрный экран)",
-  "Совместимость со старыми версиями iOS"
+  "Полиция: патрули, погони, звёзды розыска, арест и КПЗ",
+  "Преступления: драки, угон, взлом, ограбление 24/7",
+  "Банды «Северные» и «Южные» с захватом территорий, фракция полиции и медики",
+  "Старт бомжом: табличка /beg, мусорки /search, лагерь бездомных",
+  "Новые скины и уличные объекты, граффити, парковки, бочки с огнём",
+  "Подключение к онлайн-серверу по адресу прямо из меню"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 9543
+   "size": 10537
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -51,8 +55,28 @@
    "size": 159952
   },
   {
+   "path": "assets/chars/bomzh.glb",
+   "size": 638108
+  },
+  {
+   "path": "assets/chars/cop.glb",
+   "size": 605592
+  },
+  {
+   "path": "assets/chars/gang_north.glb",
+   "size": 642792
+  },
+  {
+   "path": "assets/chars/gang_south.glb",
+   "size": 636488
+  },
+  {
    "path": "assets/chars/man.glb",
    "size": 698568
+  },
+  {
+   "path": "assets/chars/medic.glb",
+   "size": 656032
   },
   {
    "path": "assets/chars/police.glb",
@@ -63,8 +87,12 @@
    "size": 1847632
   },
   {
+   "path": "assets/city/handprops.glb",
+   "size": 61332
+  },
+  {
    "path": "assets/city/props.glb",
-   "size": 286624
+   "size": 749612
   },
   {
    "path": "assets/hdr/day.hdr",
@@ -147,6 +175,22 @@
    "size": 103343
   },
   {
+   "path": "assets/tex/graffiti0.png",
+   "size": 41450
+  },
+  {
+   "path": "assets/tex/graffiti1.png",
+   "size": 46006
+  },
+  {
+   "path": "assets/tex/graffiti2.png",
+   "size": 38097
+  },
+  {
+   "path": "assets/tex/graffiti3.png",
+   "size": 43889
+  },
+  {
    "path": "assets/tex/grass.jpg",
    "size": 59085
   },
@@ -196,7 +240,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 21093
+   "size": 23703
   },
   {
    "path": "icons/icon-192.png",
@@ -208,55 +252,67 @@
   },
   {
    "path": "js/ai.js",
-   "size": 13016
+   "size": 20743
   },
   {
    "path": "js/assets.js",
-   "size": 14114
+   "size": 14303
   },
   {
    "path": "js/audio.js",
-   "size": 3846
+   "size": 4153
   },
   {
    "path": "js/chat.js",
-   "size": 8009
+   "size": 8452
+  },
+  {
+   "path": "js/crime.js",
+   "size": 13140
   },
   {
    "path": "js/entities.js",
-   "size": 7262
+   "size": 9322
+  },
+  {
+   "path": "js/factions.js",
+   "size": 28233
   },
   {
    "path": "js/game.js",
-   "size": 13152
+   "size": 14266
   },
   {
    "path": "js/gameplay.js",
-   "size": 42918
+   "size": 49484
   },
   {
    "path": "js/input.js",
-   "size": 6055
+   "size": 6099
   },
   {
    "path": "js/main.js",
-   "size": 16148
+   "size": 18215
   },
   {
    "path": "js/models.js",
-   "size": 7840
+   "size": 13875
   },
   {
    "path": "js/net.js",
-   "size": 5519
+   "size": 7813
   },
   {
    "path": "js/phone.js",
-   "size": 7176
+   "size": 11716
   },
   {
    "path": "js/player.js",
-   "size": 6031
+   "size": 6368
+  },
+  {
+   "path": "js/police.js",
+   "size": 16595
   },
   {
    "path": "js/settings.js",
@@ -268,7 +324,11 @@
   },
   {
    "path": "js/storage.js",
-   "size": 3304
+   "size": 3416
+  },
+  {
+   "path": "js/street.js",
+   "size": 6256
   },
   {
    "path": "js/textures.js",
@@ -276,11 +336,11 @@
   },
   {
    "path": "js/ui.js",
-   "size": 9378
+   "size": 10587
   },
   {
    "path": "js/world.js",
-   "size": 40239
+   "size": 48814
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",
@@ -293,6 +353,46 @@
   {
    "path": "lib/addons/objects/Sky.js",
    "size": 6839
+  },
+  {
+   "path": "lib/addons/postprocessing/EffectComposer.js",
+   "size": 4671
+  },
+  {
+   "path": "lib/addons/postprocessing/MaskPass.js",
+   "size": 2231
+  },
+  {
+   "path": "lib/addons/postprocessing/OutputPass.js",
+   "size": 2544
+  },
+  {
+   "path": "lib/addons/postprocessing/Pass.js",
+   "size": 1726
+  },
+  {
+   "path": "lib/addons/postprocessing/RenderPass.js",
+   "size": 1961
+  },
+  {
+   "path": "lib/addons/postprocessing/ShaderPass.js",
+   "size": 1596
+  },
+  {
+   "path": "lib/addons/postprocessing/UnrealBloomPass.js",
+   "size": 12430
+  },
+  {
+   "path": "lib/addons/shaders/CopyShader.js",
+   "size": 571
+  },
+  {
+   "path": "lib/addons/shaders/LuminosityHighPassShader.js",
+   "size": 1167
+  },
+  {
+   "path": "lib/addons/shaders/OutputShader.js",
+   "size": 1490
   },
   {
    "path": "lib/addons/utils/BufferGeometryUtils.js",
@@ -309,6 +409,10 @@
   {
    "path": "manifest.webmanifest",
    "size": 548
+  },
+  {
+   "path": "servers.json",
+   "size": 3
   }
  ]
 }
