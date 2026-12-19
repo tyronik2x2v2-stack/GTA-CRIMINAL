@@ -31,15 +31,32 @@ export function initInput(root) {
   };
 
   const area = root.querySelector('#touch-area');
+  let joyPrev = null;
+  // Зона джойстика: по умолчанию — левые 42% экрана; если игрок передвинул джойстик
+  // в «Расположении кнопок» — область вокруг его нового места.
+  const joyZone = (rect) => {
+    const W = window.innerWidth, H = window.innerHeight;
+    if (!joy.dataset.lay) return { l: 10, r: W * 0.42, t: 60, b: H - 10 };
+    const pad = Math.max(rect.width * 0.6, 60);
+    return { l: Math.max(0, rect.left - pad), r: Math.min(W, rect.right + pad), t: Math.max(0, rect.top - pad), b: Math.min(H, rect.bottom + pad) };
+  };
+  const inZone = (z, x, y) => x >= z.l && x <= z.r && y >= z.t && y <= z.b;
   area.addEventListener('touchstart', (e) => {
     for (const t of e.changedTouches) {
-      if (t.clientX < window.innerWidth * 0.42 && joyId === null) {
+      const rect = joy.getBoundingClientRect();
+      const zone = joyZone(rect);
+      if (joyId === null && (joy.dataset.lay ? inZone(zone, t.clientX, t.clientY) : t.clientX < zone.r)) {
         joyId = t.identifier;
-        const rect = joy.getBoundingClientRect();
         joyR = rect.width * 0.42;
-        // плавающий джойстик: центр там, где коснулись (в пределах левой зоны)
-        joy.style.left = clamp(t.clientX - rect.width / 2, 10, window.innerWidth * 0.42 - rect.width) + 'px';
-        joy.style.top = clamp(t.clientY - rect.height / 2, 60, window.innerHeight - rect.height - 10) + 'px';
+        joyPrev = { left: joy.style.left, top: joy.style.top, bottom: joy.style.bottom, translate: joy.style.translate };
+        // плавающий джойстик: центр там, где коснулись (в пределах зоны)
+        const hw = rect.width / 2, hh = rect.height / 2;
+        const cx = zone.r - zone.l > rect.width ? clamp(t.clientX, zone.l + hw, zone.r - hw) : (zone.l + zone.r) / 2;
+        const cy = zone.b - zone.t > rect.height ? clamp(t.clientY, zone.t + hh, zone.b - hh) : (zone.t + zone.b) / 2;
+        // offsetWidth — размер без масштаба (scale из раскладки масштабирует вокруг центра)
+        joy.style.translate = 'none';
+        joy.style.left = cx - joy.offsetWidth / 2 + 'px';
+        joy.style.top = cy - joy.offsetHeight / 2 + 'px';
         joy.style.bottom = 'auto';
         const r2 = joy.getBoundingClientRect();
         joyCx = r2.left + r2.width / 2; joyCy = r2.top + r2.height / 2;
@@ -67,7 +84,8 @@ export function initInput(root) {
         joyId = null; input.mx = input.my = 0;
         knob.style.transform = '';
         joy.classList.remove('active');
-        joy.style.left = ''; joy.style.top = ''; joy.style.bottom = '';
+        if (joyPrev) Object.assign(joy.style, joyPrev);
+        joyPrev = null;
       } else if (t.identifier === camId) camId = null;
     }
   };

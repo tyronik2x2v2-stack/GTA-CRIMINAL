@@ -15,6 +15,7 @@ import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
+import { applyLayout } from './layout.js';
 import { Duel } from './duel.js';
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
@@ -221,6 +222,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     document.documentElement.style.setProperty('--chat-size', s.chatSize);
     for (const p of [...G.peds, ...G.remotes.values()]) if (p.tag) p.tag.visible = s.nametags;
     chat.addLine('', '#000'); // перерисовать чат
+    applyLayout();
     resize();
   }
 

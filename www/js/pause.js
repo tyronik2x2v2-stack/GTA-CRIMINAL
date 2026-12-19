@@ -6,6 +6,7 @@ import { sfx, engineSound, ambience } from './audio.js';
 import { runCommand } from './chat.js';
 import { openDaily } from './daily.js';
 import { FACTIONS } from './factions.js';
+import { openLayoutEditor } from './layout.js';
 
 let api = null;
 let openedAt = 0;
@@ -52,6 +53,7 @@ async function act(a) {
     case 'map': closePause(); openBigMap(); break;
     case 'daily': closePause(); openDaily(); break;
     case 'settings': closePause(); api.settings(); break;
+    case 'layout': closePause(); openLayoutEditor(); break;
     case 'help': closePause(); runCommand('/help'); break;
     case 'lobby': {
       closePause();

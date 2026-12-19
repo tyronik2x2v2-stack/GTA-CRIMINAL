@@ -3,6 +3,7 @@ import { saveSettings, DEFAULT_SETTINGS, resetAll } from './storage.js';
 import { $, toast } from './ui.js';
 import { sfx, setVolume } from './audio.js';
 import { input } from './input.js';
+import { openLayoutEditor } from './layout.js';
 
 const FIELDS = [
   ['g', 'Графика'],
@@ -18,9 +19,12 @@ const FIELDS = [
   ['joystickSize', 'Размер джойстика', 'range', [0.7, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
   ['buttonsOpacity', 'Прозрачность кнопок', 'range', [0.3, 1, 0.05], (v) => Math.round(v * 100) + '%'],
   ['vibration', 'Вибрация', 'switch'],
+  ['layout', 'Расположение и размер кнопок', 'button', 'Настроить', null, 'inGame'],
   ['g', 'Интерфейс'],
   ['chatLines', 'Строк чата', 'range', [3, 15, 1], (v) => v],
   ['chatSize', 'Размер шрифта чата', 'range', [0.8, 1.4, 0.05], (v) => Math.round(v * 100) + '%'],
+  ['chatFade', 'Скрывать старые сообщения чата', 'range', [0, 60, 5], (v) => (+v ? 'через ' + v + ' с' : 'никогда')],
+  ['chatTime', 'Время сообщений в чате', 'switch'],
   ['nametags', 'Ники над головами', 'switch'],
   ['g', 'Сеть'],
   ['serverUrl', 'Адрес своего сервера (ws://...)', 'text'],
@@ -40,7 +44,8 @@ export function openSettings(settings, onChange, opts = {}) {
       body.appendChild(g);
       continue;
     }
-    const [key, label, type, arg, fmt] = f;
+    const [key, label, type, arg, fmt, only] = f;
+    if (only === 'inGame' && !opts.inGame) continue;
     const row = document.createElement('div');
     row.className = 'set-row';
     const l = document.createElement('span');
@@ -71,6 +76,15 @@ export function openSettings(settings, onChange, opts = {}) {
       row.appendChild(wrap);
       body.appendChild(row);
       continue;
+    } else if (type === 'button') {
+      el = document.createElement('button');
+      el.className = 'btn set-btn';
+      el.textContent = arg;
+      el.onclick = () => {
+        sfx.click();
+        $('settings').classList.add('hidden');
+        openLayoutEditor(() => { input.enabled = prevInput || opts.inGame; });
+      };
     } else if (type === 'switch') {
       el = document.createElement('button');
       el.className = 'switch' + (settings[key] ? ' on' : '');
