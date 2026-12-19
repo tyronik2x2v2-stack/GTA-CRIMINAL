@@ -395,6 +395,9 @@ export const CAR_MODELS = {
   taxi:    { name: 'Такси', price: 0, maxSpeed: 30, accel: 9, kind: 'car', len: 4.6, wid: 1.9, h: 1.45, seats: 4, tank: 55, taxi: true },
   van:     { name: 'Фургон доставки', price: 0, maxSpeed: 24, accel: 6.5, kind: 'van', len: 5.4, wid: 2.1, h: 2.4, seats: 2, tank: 80 },
   police:  { name: 'Патрульная', price: 0, maxSpeed: 36, accel: 12, kind: 'car', len: 4.7, wid: 1.95, h: 1.45, seats: 4, tank: 60, police: true },
+  moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
+  pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
+  lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];

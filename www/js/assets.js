@@ -8,7 +8,7 @@ export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, l
 
 const MANIFEST = {
   chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel'],
-  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police'],
+  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto'],
   city: ['props', 'handprops'],
 };
 
@@ -279,12 +279,63 @@ export function propParts(name) {
 function prepareCars() {
   for (const g of Object.values(A.cars)) {
     g.scene.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        if (o.material && /Glass/i.test(o.material.name)) { o.material.transparent = true; o.castShadow = false; }
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      const m = o.material;
+      if (!m) return;
+      if (/Glass/i.test(m.name)) {
+        // тонированное стекло: сквозь него виден салон
+        m.transparent = true; m.opacity = 0.58; m.depthWrite = false;
+        m.color.set('#0a1117'); m.metalness = 0.1; m.roughness = 0.04; m.envMapIntensity = 1.4;
+        o.castShadow = false;
+      } else if (/Chrome|Housing|Rim/.test(m.name)) {
+        m.envMapIntensity = 1.3;
+      } else if (/Interior|Dash|Tire|Plastic/.test(m.name)) {
+        o.castShadow = !/Interior|Dash/.test(m.name);
       }
+      if (/^(tub|interior)/.test(o.name) || /^(tub|interior)/.test(o.parent?.name || '')) o.castShadow = false;
     });
   }
+}
+
+// Номерные знаки: оригинальный формат Vexorium (буква, 3 цифры, 2 буквы, регион)
+const PLATE_LETTERS = 'ABEKMHOPCTYX';
+const plateCache = [];
+function plateTexture() {
+  if (plateCache.length < 24 || Math.random() < 0.02) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 112;
+    const g = c.getContext('2d');
+    const L = () => PLATE_LETTERS[Math.floor(Math.random() * PLATE_LETTERS.length)];
+    const num = String(Math.floor(Math.random() * 999) + 1).padStart(3, '0');
+    const reg = String([77, 99, 177, 23, 50, 78, 161, 197][Math.floor(Math.random() * 8)]);
+    g.fillStyle = '#fafaf6'; g.fillRect(0, 0, 512, 112);
+    g.strokeStyle = '#141416'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(3, 3, 506, 106, 10); g.stroke();
+    const rx = 389;
+    g.beginPath(); g.moveTo(rx, 6); g.lineTo(rx, 106); g.stroke();
+    g.fillStyle = '#101012'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const big = 'bold 82px "DejaVu Sans Condensed", "Arial Narrow", Arial, sans-serif';
+    const small = 'bold 64px "DejaVu Sans Condensed", "Arial Narrow", Arial, sans-serif';
+    const parts = [[L(), small], [num, big], [L() + L(), small]];
+    const ws = parts.map(([t, f]) => { g.font = f; return g.measureText(t).width; });
+    let x = (rx - ws.reduce((a, b) => a + b, 0) - 20) / 2;
+    parts.forEach(([t, f], i) => { g.font = f; g.fillText(t, x, 98); x += ws[i] + 10; });
+    g.textAlign = 'center';
+    g.font = `bold ${reg.length > 2 ? 44 : 52}px "DejaVu Sans Condensed", Arial, sans-serif`;
+    g.fillText(reg, (rx + 509) / 2, 62);
+    g.font = 'bold 22px Arial, sans-serif'; g.textAlign = 'left';
+    g.fillText('VXR', rx + 10, 96);
+    const fx = rx + 66, fw = 509 - 10 - fx;
+    ['#ffffff', '#2878c8', '#e6aa14'].forEach((col, i) => { g.fillStyle = col; g.fillRect(fx, 78 + i * 7, fw, 7); });
+    g.strokeStyle = '#1e1e1e'; g.lineWidth = 1; g.strokeRect(fx, 78, fw, 21);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+    plateCache.push(t);
+    if (plateCache.length > 24) plateCache.shift();
+    return t;
+  }
+  return plateCache[Math.floor(Math.random() * plateCache.length)];
 }
 
 export function createCarModel(model, color) {
@@ -292,12 +343,16 @@ export function createCarModel(model, color) {
   if (!g) return null;
   const root = g.scene.clone(true);
   const paint = new THREE.MeshPhysicalMaterial();
-  let paintSet = false;
+  let paintSet = false, plateMat = null;
   const wheels = [], front = [];
   root.traverse((o) => {
     if (o.isMesh && o.material?.name === 'Paint') {
       if (!paintSet) { paint.copy(o.material); paintSet = true; }
       o.material = paint;
+    }
+    if (o.isMesh && o.material?.name === 'Plate' && typeof document !== 'undefined') {
+      if (!plateMat) { plateMat = o.material.clone(); plateMat.map = plateTexture(); }
+      o.material = plateMat;
     }
     if (o.isMesh && /HeadLight|TailLight|Siren|TaxiSign/.test(o.material?.name)) A.lightMats.add(o.material);
     if (/^wheel_[A-Z]+$/.test(o.name)) {
@@ -306,7 +361,14 @@ export function createCarModel(model, color) {
       if (/^wheel_F/.test(o.name)) front.push(o);
     }
   });
+  // автомобильная эмаль: металлик под лаком (clearcoat) с отражениями окружения
+  paint.clearcoat = 1;
+  paint.clearcoatRoughness = 0.06;
+  paint.roughness = 0.34;
+  paint.envMapIntensity = 1.15;
   if (color) paint.color.set(color);
+  const hsl = paint.color.getHSL({});
+  paint.metalness = hsl.l > 0.55 ? 0.15 : hsl.s < 0.15 ? 0.6 : 0.45;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.add(root);
