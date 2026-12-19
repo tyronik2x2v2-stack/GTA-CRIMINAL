@@ -152,6 +152,7 @@ export class Net {
           if (!r) continue;
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
           r.wp = s.wp || ''; // оружие в руках
+          r.int = s.i || ''; // в каком интерьере (interiors.js)
           // скин, фракция и розыск (необязательные поля — совместимость со старыми клиентами)
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
           if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
@@ -234,7 +235,7 @@ export class Net {
     this.send({
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
-      wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health),
+      wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
       v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1) } : null,
     });
   }

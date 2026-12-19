@@ -91,7 +91,7 @@ export class Ped {
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
     this.group.rotation.z = this.lean;
     this.group.visible = true;
-    this.y = G.world.groundY(this.x, this.z);
+    this.y = this.floorY ?? G.world.groundY(this.x, this.z); // floorY — пол интерьера (interiors.js)
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     // дальние персонажи анимируются реже

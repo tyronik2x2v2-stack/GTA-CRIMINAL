@@ -270,6 +270,7 @@ function handle(p, m) {
       if (m.f != null) p.f = fac(m.f);
       if (m.w != null) p.w = int(m.w, 0, 5);
       p.wp = p.acc.profile.weapons?.[wkey(m.wp)] ? wkey(m.wp) : '';
+      p.i = clip(m.i, 24); // интерьер здания
       if (m.h != null) {
         // здоровье: после урона от сервера клиент не может «вылечиться» мгновенно
         const h = int(Number(m.h), 0, 100, p.hp);
@@ -654,7 +655,7 @@ async function banCmd(p, c, a) {
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
   if (!players.size) return;
-  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined }));
+  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined, i: p.i || undefined }));
   broadcast({ t: 'st', list });
 }, 100);
 

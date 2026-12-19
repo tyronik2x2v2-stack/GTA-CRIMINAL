@@ -143,6 +143,7 @@ export class RelaySocket {
         if (m.k != null) me.skin = skinNum(m.k);
         if (m.f != null) me.f = fac(m.f);
         if (m.w != null) me.w = Math.max(0, Math.min(5, Math.floor(num(m.w))));
+        me.i = clip(m.i, 24);
         me.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
         // 5 раз в секунду достаточно (интерполяция сглаживает)
         const now = performance.now();
@@ -252,7 +253,7 @@ export class RelaySocket {
 
   pubState() {
     const m = this.me;
-    return { id: this.id, name: m.name, skin: m.skin, x: m.x, z: m.z, ry: m.ry || 0, s: m.s || 0, a: m.a || 'walk', v: m.v || null, f: m.f, w: m.w || 0 };
+    return { id: this.id, name: m.name, skin: m.skin, x: m.x, z: m.z, ry: m.ry || 0, s: m.s || 0, a: m.a || 'walk', v: m.v || null, f: m.f, w: m.w || 0, i: m.i || '' };
   }
 
   // сообщения других клиентов: проверяем так же строго, как это делал бы сервер
@@ -270,7 +271,7 @@ export class RelaySocket {
         const name = clip(m.name, 32);
         if (!NAME_RE.test(name) || from <= 0) return;
         const p = { id: from, name, skin: skinNum(m.skin), x: num(m.x), z: num(m.z), f: fac(m.f), w: Math.max(0, Math.min(5, Math.floor(num(m.w)))) };
-        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null };
+        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null };
         const known = this.peers.get(from);
         this.peers.set(from, { seen: Date.now(), p });
         if (!this.welcomed) return;

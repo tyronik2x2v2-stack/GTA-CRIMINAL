@@ -20,6 +20,7 @@ import { Duel } from './duel.js';
 import { Weapons } from './weapons.js';
 import { RP } from './rp.js';
 import { Territory } from './territory.js'; // территории банд
+import { Interiors } from './interiors.js'; // интерьеры зданий
 import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
 import { A } from './assets.js';
@@ -140,6 +141,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.weapons = new Weapons(gp, net);
   G.rp = new RP(gp, net);
   new Territory(gp); // территории банд (G.territory)
+  new Interiors(gp); // входы в здания (G.interiors)
   window.G = G; // для отладки из консоли
   if (net?.isServer) net.start();
 
@@ -298,6 +300,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
     updateSky();
+    G.interiors.frame(dt);
     updateHud();
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
