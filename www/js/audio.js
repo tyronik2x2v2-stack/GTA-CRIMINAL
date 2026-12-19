@@ -1,4 +1,6 @@
-// Звуковой движок Vexorium: синтез в реальном времени (WebAudio), без внешних файлов.
+// Звуковой движок Vexorium: настоящие записанные звуки (assets/sfx/*.m4a, см. CREDITS.md),
+// загружаемые лениво после первого жеста пользователя; пока сэмпл не загружен (или формат
+// не поддерживается) — играет прежний синтезированный вариант (WebAudio).
 // Шина: звуки → (сухой + отправка в реверб) → компрессор → громкость → динамики.
 let ctx = null;
 let master = null; // общая громкость
@@ -40,6 +42,7 @@ export function initAudio() {
   const bd = BROWN.getChannelData(0);
   let last = 0;
   for (let i = 0; i < bd.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = last * 3.5; }
+  loadSamples();
   if (wantMusic) menuMusic(true);
 }
 
@@ -104,7 +107,7 @@ function noise({ dur = 0.2, gain = 0.3, type = 'lowpass', freq = 800, freq2 = 0,
 // Глухой удар (кик): синус с быстрым падением частоты
 const thump = (f = 110, gain = 0.5, d = 0.18, delay = 0) => tone(f, { gain, d, slide: -f * 0.6, delay, wet: 0.05, a: 0.002 });
 
-export const sfx = {
+const synth = {
   // интерфейс
   click: () => { noise({ dur: 0.025, gain: 0.12, type: 'bandpass', freq: 3800, q: 2, wet: 0 }); tone(1900, { gain: 0.035, d: 0.04, wet: 0 }); },
   open: () => { tone(660, { gain: 0.1, d: 0.25, type: 'triangle' }); tone(990, { gain: 0.08, d: 0.3, type: 'triangle', delay: 0.07 }); tone(1320, { gain: 0.03, d: 0.3, delay: 0.07 }); },
@@ -175,7 +178,7 @@ export const sfx = {
 };
 let stepAlt = false;
 
-// ---------- двигатель ----------
+// ---------- двигатель (синтез, запасной вариант) ----------
 // Пила + саб-синус + шум «выхлопа» через перегруз и фильтр, обороты зависят от скорости и передачи.
 function shaper() {
   const ws = ctx.createWaveShaper();
@@ -184,8 +187,7 @@ function shaper() {
   ws.curve = c;
   return ws;
 }
-export function engineSound(on, speed = 0) {
-  if (!ctx) return;
+function synthEngine(on, speed = 0) {
   if (on && !engine) {
     const t = now();
     const o = ctx.createOscillator(); o.type = 'sawtooth';
@@ -203,7 +205,7 @@ export function engineSound(on, speed = 0) {
     o.start(); o2.start(); o3.start(); nz.start();
     // стартер
     noise({ dur: 0.35, gain: 0.12, type: 'bandpass', freq: 300, q: 3 });
-    engine = { o, o2, o3, nz, f, g };
+    engine = { synth: true, o, o2, o3, nz, f, g };
   }
   if (!on && engine) {
     const e = engine;
@@ -225,18 +227,17 @@ export function engineSound(on, speed = 0) {
   }
 }
 
-// ---------- шум города ----------
+// ---------- шум города (синтез, запасной вариант) ----------
 // Далёкий гул улиц + ветер; днём иногда птицы, ночью сверчки.
 let amb = null, ambT = 0;
-export function ambience(on, { night = false, dt = 0, inCar = false } = {}) {
-  if (!ctx) return;
+function synthAmbience(on, { night = false, dt = 0, inCar = false } = {}) {
   if (on && !amb) {
     const src = ctx.createBufferSource(); src.buffer = BROWN; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
     const g = ctx.createGain(); g.gain.value = 0;
     src.connect(f).connect(g); out(g, 0.2);
     src.start();
-    amb = { src, g };
+    amb = { synth: true, src, g };
   }
   if (!on && amb) { const a = amb; a.g.gain.setTargetAtTime(0, now(), 0.3); setTimeout(() => { try { a.src.stop(); } catch {} }, 1500); amb = null; return; }
   if (!amb) return;
@@ -254,20 +255,18 @@ export function ambience(on, { night = false, dt = 0, inCar = false } = {}) {
   }
 }
 
-// ---------- музыка меню ----------
+// ---------- музыка меню (синтез, запасной вариант) ----------
 // Медленный синт-пэд и бас по кругу аккордов (Am – F – C – G) с тихим арпеджио.
 let wantMusic = false, music = null;
 const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-export function menuMusic(on) {
-  wantMusic = on;
-  if (!ctx) return;
+function synthMusic(on) {
   if (on && !music) {
     const g = ctx.createGain(); g.gain.value = 0;
     g.gain.setTargetAtTime(0.55, now(), 1.5);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800;
     g.connect(lp); out(lp, 0.5);
-    music = { g, step: 0, next: now() + 0.1, timer: null };
+    music = { synth: true, g, step: 0, next: now() + 0.1, timer: null };
     const BAR = 3.2;
     const tick = () => {
       if (!music) return;
@@ -286,7 +285,8 @@ export function menuMusic(on) {
   }
   if (!on && music) {
     const m = music; music = null;
-    clearTimeout(m.timer);
+    if (m.timer) clearTimeout(m.timer);
+    if (m.src) setTimeout(() => { try { m.src.stop(); } catch {} }, 2500);
     m.g.gain.setTargetAtTime(0, now(), 0.4);
     setTimeout(() => m.g.disconnect(), 3000);
   }
@@ -308,3 +308,297 @@ function pluck(f, delay, dest) {
   o.connect(g).connect(dest);
   o.start(t); o.stop(t + 0.65);
 }
+
+// =====================================================================
+// ---------- настоящие звуки: загрузка и воспроизведение сэмплов ----------
+// Файлы лежат в assets/sfx/<имя>[_N].m4a (моно AAC, музыка — стерео). Число — сколько вариантов.
+const SFX_DIR = new URL('../assets/sfx/', import.meta.url).href;
+const BANK = {
+  // интерфейс и музыка меню — первыми
+  music_menu: 0, click: 2, open: 0, error: 0, confirm: 0, msg: 0, phone: 0, coins: 2, coin_drop: 0, levelup: 0, checkpoint: 0,
+  // персонаж и бой
+  step_walk: 5, step_run: 5, punch: 4, punch_hard: 2, swing: 4,
+  shot_pistol: 3, shot_smg: 1, shot_rifle: 2, shot_shotgun: 2, reload: 0, empty: 0, shell: 2,
+  // транспорт и мир
+  car_door_open: 0, car_door_close: 0, car_start: 0, engine_idle: 0, engine_high: 0, lock: 0, crash: 2, glass: 0, mine: 3,
+  amb_city: 0, amb_night: 0,
+};
+// Зацикленные: обрезаем тишину по краям и сшиваем конец с началом кроссфейдом (с), чтобы не было щелчка.
+const LOOPS = { engine_idle: 0.12, engine_high: 0.12, amb_city: 2, amb_night: 2, music_menu: 0 };
+const buffers = {};             // имя → [AudioBuffer, ...]
+const failed = new Set();
+const stats = { sample: {}, synth: {} };
+let loadState = 'idle';          // idle | loading | done | off
+const lastPick = {};
+
+function canUseSamples() {
+  try {
+    const a = document.createElement('audio');
+    return !!a.canPlayType && a.canPlayType('audio/mp4; codecs="mp4a.40.2"') !== '';
+  } catch { return false; }
+}
+
+function prepLoop(buf, xf) {
+  const sr = buf.sampleRate, ch = buf.numberOfChannels;
+  const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
+  // обрезка почти-тишины по краям (паддинг кодека), не больше 0.1 с
+  const lim = Math.floor(sr * 0.1), th = 1e-4;
+  const loud = (i) => data.some((d) => Math.abs(d[i]) > th);
+  let a = 0; while (a < lim && !loud(a)) a++;
+  let b = buf.length - 1; while (buf.length - 1 - b < lim && b > a && !loud(b)) b--;
+  const L = b - a + 1;
+  const F = Math.min(Math.floor(xf * sr), Math.floor(L / 3));
+  const out = ctx.createBuffer(ch, L - F, sr);
+  for (let c = 0; c < ch; c++) {
+    const d = data[c], o = out.getChannelData(c);
+    for (let i = 0; i < L - F; i++) o[i] = d[a + i];
+    // начало петли = вход начала + хвост (равномощный кроссфейд) → стык конца с началом непрерывен
+    for (let i = 0; i < F; i++) { const t = i / F; o[i] = d[a + i] * Math.sqrt(t) + d[a + L - F + i] * Math.sqrt(1 - t); }
+  }
+  return out;
+}
+
+async function loadOne(name) {
+  const n = BANK[name];
+  const files = n ? Array.from({ length: n }, (_, i) => `${name}_${i + 1}`) : [name];
+  const list = [];
+  for (const f of files) {
+    try {
+      const res = await fetch(SFX_DIR + f + '.m4a');
+      if (!res.ok) throw new Error(res.status);
+      const ab = await res.arrayBuffer();
+      let buf = await new Promise((ok, bad) => { const p = ctx.decodeAudioData(ab, ok, bad); if (p && p.catch) p.catch(bad); });
+      if (name in LOOPS) buf = prepLoop(buf, LOOPS[name]);
+      list.push(buf);
+    } catch (e) { /* вариант не загрузился — останется синтез */ }
+  }
+  if (list.length) buffers[name] = list; else failed.add(name);
+  onLoaded(name);
+}
+
+async function loadSamples() {
+  if (loadState !== 'idle' || !ctx) return;
+  if (!canUseSamples()) { loadState = 'off'; return; }
+  loadState = 'loading';
+  const queue = Object.keys(BANK);
+  const worker = async () => { while (queue.length) await loadOne(queue.shift()); };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  loadState = 'done';
+}
+
+// Как только загрузилось то, что уже звучит синтезом, — подменяем на запись.
+function onLoaded(name) {
+  if (name === 'music_menu') { if (wantMusic && (!music || music.synth)) { if (music) synthMusic(false); menuMusic(true); } else if (wantMusic && !music && failed.has(name)) synthMusic(true); }
+}
+
+function has(name) { return !!buffers[name]; }
+function pick(name) {
+  const l = buffers[name];
+  if (l.length === 1) return l[0];
+  let i = Math.floor(Math.random() * l.length);
+  if (i === lastPick[name]) i = (i + 1) % l.length;
+  lastPick[name] = i;
+  return l[i];
+}
+
+// Проиграть сэмпл через общую цепочку (панорама, реверб). Возвращает источник или null, если сэмпла нет.
+function play(name, { gain = 0.6, rate = 0, pitch = 0.05, pan = 0, wet = 0.12, delay = 0, lowpass = 0, loop = false, dest = null } = {}) {
+  if (!ctx || !has(name)) return null;
+  const t = now() + delay;
+  const src = ctx.createBufferSource();
+  src.buffer = pick(name);
+  src.loop = loop;
+  src.playbackRate.value = rate || 1 + (Math.random() * 2 - 1) * pitch;
+  const g = ctx.createGain(); g.gain.value = gain;
+  let n = src;
+  if (lowpass) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lowpass; n.connect(f); n = f; }
+  n.connect(g);
+  if (dest) g.connect(dest); else out(g, wet, pan);
+  src.start(t);
+  src.onended = () => { try { g.disconnect(); } catch {} };
+  stats.sample[name] = (stats.sample[name] || 0) + 1;
+  return src;
+}
+// Сэмпл, а если его ещё нет — синтезированный вариант
+function either(name, opts, fallbackKey, ...args) {
+  if (play(name, opts)) return;
+  stats.synth[fallbackKey] = (stats.synth[fallbackKey] || 0) + 1;
+  synth[fallbackKey]?.(...args);
+}
+
+// ---------- публичные звуки (имена прежние) ----------
+const SHOT_KIND = { pistol: 'pistol', glock: 'pistol', deagle: 'pistol', revolver: 'pistol', colt: 'pistol',
+  smg: 'smg', uzi: 'smg', mp5: 'smg', tec9: 'smg',
+  rifle: 'rifle', ak: 'rifle', ak47: 'rifle', m4: 'rifle', assault: 'rifle', sniper: 'rifle', carbine: 'rifle',
+  shotgun: 'shotgun', pump: 'shotgun', sawnoff: 'shotgun' };
+let stepAlt2 = false;
+export const sfx = {
+  click: () => either('click', { gain: 0.35, wet: 0, pitch: 0.03 }, 'click'),
+  open: () => either('open', { gain: 0.32, wet: 0.05, pitch: 0.02 }, 'open'),
+  error: () => either('error', { gain: 0.4, wet: 0.05, pitch: 0 }, 'error'),
+  msg: () => either('msg', { gain: 0.4, wet: 0.1, pitch: 0 }, 'msg'),
+  phone: () => either('phone', { gain: 0.45, wet: 0.1, pitch: 0 }, 'msg'),
+  confirm: () => either('confirm', { gain: 0.4, wet: 0.1, pitch: 0 }, 'checkpoint'),
+  // деньги: звон монет (иногда — монета падает сверху)
+  money: () => {
+    if (!play('coins', { gain: 0.55, wet: 0.08 })) { stats.synth.money = (stats.synth.money || 0) + 1; return synth.money(); }
+    if (Math.random() < 0.5) play('coin_drop', { gain: 0.3, wet: 0.15, delay: 0.12 });
+  },
+  levelup: () => either('levelup', { gain: 0.55, wet: 0.2, pitch: 0 }, 'levelup'),
+  checkpoint: () => either('checkpoint', { gain: 0.45, wet: 0.15, pitch: 0 }, 'checkpoint'),
+  // дверь машины (kind: 'open' | 'close', по умолчанию — хлопок закрытия)
+  door: (kind = 'close') => either(kind === 'open' ? 'car_door_open' : 'car_door_close', { gain: 0.6, wet: 0.12 }, 'door'),
+  hit: () => either('punch_hard', { gain: 0.75, wet: 0.08 }, 'hit'),
+  mine: () => either('mine', { gain: 0.5, wet: 0.2, pitch: 0.08 }, 'mine'),
+  horn: () => { stats.synth.horn = (stats.synth.horn || 0) + 1; synth.horn(); },
+  lock: () => either('lock', { gain: 0.6, wet: 0.08 }, 'lock'),
+  punch: () => either('punch', { gain: 0.8, wet: 0.06, pitch: 0.07 }, 'punch'),
+  // выстрел: sfx.shot() — пистолет, sfx.shot(far) — как раньше, sfx.shot('rifle'|'shotgun'|'smg'|'pistol'|'ak'…, far)
+  shot: (kind = 'pistol', far = false) => {
+    if (typeof kind !== 'string') { far = !!kind; kind = 'pistol'; }
+    const k = SHOT_KIND[String(kind).toLowerCase()] || 'pistol';
+    const name = has('shot_' + k) ? 'shot_' + k : 'shot_pistol';
+    const loud = { pistol: 0.85, smg: 0.75, rifle: 0.9, shotgun: 1 }[k] || 0.85;
+    const src = play(name, far ? { gain: 0.3 * loud, wet: 0.6, lowpass: 1800, pitch: 0.06 } : { gain: loud, wet: 0.35, pitch: 0.05 });
+    if (!src) { stats.synth.shot = (stats.synth.shot || 0) + 1; return synth.shot(far); }
+    if (!far && k !== 'shotgun') play('shell', { gain: 0.16, wet: 0.05, delay: 0.35 + Math.random() * 0.15, pan: Math.random() * 0.6 - 0.3 });
+  },
+  reload: () => either('reload', { gain: 0.6, wet: 0.05, pitch: 0.03 }, 'reload'),
+  empty: () => either('empty', { gain: 0.55, wet: 0.05, pitch: 0.03 }, 'reload'),
+  swing: () => either('swing', { gain: 0.35, wet: 0.05, pitch: 0.08 }, 'swing'),
+  siren: (up, k = 1) => { stats.synth.siren = (stats.synth.siren || 0) + 1; synth.siren(up, k); },
+  wanted: () => { stats.synth.wanted = (stats.synth.wanted || 0) + 1; synth.wanted(); },
+  eat: () => { stats.synth.eat = (stats.synth.eat || 0) + 1; synth.eat(); },
+  // авария: удар металла (k — сила 0..1), при сильном — бьётся стекло
+  crash: (k = 1) => {
+    k = Math.max(0.15, Math.min(1, k));
+    if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) { stats.synth.crash = (stats.synth.crash || 0) + 1; return synth.hit(); }
+    if (k > 0.6) play('glass', { gain: 0.45 * k, wet: 0.2, delay: 0.03 });
+  },
+  // визг шин (синтез: узкополосный шум с плавающей частотой)
+  skid: (k = 1) => noise({ dur: 0.5, gain: 0.12 * k, type: 'bandpass', freq: 1700, freq2: 1300, q: 9, a: 0.05, wet: 0.15 }),
+  // шаг (run — бег), чередование левая/правая
+  step: (run = false) => {
+    stepAlt2 = !stepAlt2;
+    if (!play(run ? 'step_run' : 'step_walk', { gain: run ? 0.42 : 0.3, wet: 0.04, pitch: 0.07, pan: stepAlt2 ? -0.12 : 0.12 })) { stats.synth.step = (stats.synth.step || 0) + 1; synth.step(run); }
+  },
+};
+
+// ---------- двигатель: две записанные петли (холостые / высокие обороты) ----------
+// Кроссфейд по оборотам (равномощный) + playbackRate. Обороты считаются по скорости и «передаче».
+export function engineSound(on, speed = 0) {
+  if (!ctx) return;
+  const ready = has('engine_idle') && has('engine_high');
+  if (on && engine && engine.synth && ready) { synthEngine(false); }   // сэмплы догрузились — меняем синтез на запись
+  if (on && !engine) {
+    if (!ready) { stats.synth.engine = (stats.synth.engine || 0) + 1; return synthEngine(true, speed); }
+    const t = now();
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+    lp.connect(g); out(g, 0.05);
+    const mk = (name) => {
+      const src = ctx.createBufferSource(); src.buffer = buffers[name][0]; src.loop = true;
+      const sg = ctx.createGain(); sg.gain.value = 0;
+      src.connect(sg).connect(lp);
+      src.start(t, Math.random() * src.buffer.duration * 0.9);
+      return { src, g: sg };
+    };
+    const idle = mk('engine_idle'), high = mk('engine_high');
+    // стартер: запись запуска, петля подхватывает через ~0.9 с
+    const st = play('car_start', { gain: 0.7, wet: 0.05, pitch: 0.02 });
+    g.gain.setValueAtTime(0, t + (st ? 0.8 : 0));
+    g.gain.linearRampToValueAtTime(0.5, t + (st ? 1.7 : 0.25));
+    engine = { idle, high, lp, g, t0: t + (st ? 1.7 : 0.25) };
+    stats.sample.engine = (stats.sample.engine || 0) + 1;
+  }
+  if (!on && engine) {
+    if (engine.synth) return synthEngine(false);
+    const e = engine; engine = null;
+    e.g.gain.cancelScheduledValues(now());
+    e.g.gain.setTargetAtTime(0, now(), 0.15);
+    setTimeout(() => { try { e.idle.src.stop(); e.high.src.stop(); } catch {} try { e.g.disconnect(); } catch {} }, 900);
+    return;
+  }
+  if (!engine) return;
+  if (engine.synth) return synthEngine(true, speed);
+  const s = Math.abs(speed);
+  const gear = Math.min(4, Math.floor(s / 10));
+  // 0 — холостые, 1 — отсечка; внутри передачи обороты растут, на переключении проседают
+  const n = Math.max(0, Math.min(1, ((s - gear * 10) / 10) * 0.75 + gear * 0.06 + (s > 0.5 ? 0.05 : 0)));
+  const t = now();
+  const a = Math.cos(n * Math.PI / 2), b = Math.sin(n * Math.PI / 2);
+  engine.idle.g.gain.setTargetAtTime(a, t, 0.08);
+  engine.high.g.gain.setTargetAtTime(b * 0.9, t, 0.08);
+  engine.idle.src.playbackRate.setTargetAtTime(0.92 + n * 0.75, t, 0.06);
+  engine.high.src.playbackRate.setTargetAtTime(0.78 + n * 0.5, t, 0.06);
+  engine.lp.frequency.setTargetAtTime(1500 + n * 4000, t, 0.1);
+  if (t > engine.t0) engine.g.gain.setTargetAtTime(0.42 + Math.min(0.2, s / 160), t, 0.12);
+}
+
+// ---------- шум города: записи улицы (день) и сверчков (ночь) ----------
+export function ambience(on, opts = {}) {
+  if (!ctx) return;
+  const { night = false, inCar = false } = opts;
+  const ready = has('amb_city') && has('amb_night');
+  if (on && amb && amb.synth && ready) synthAmbience(false);           // записи догрузились — меняем
+  if (on && !amb) {
+    if (!ready) { stats.synth.ambience = (stats.synth.ambience || 0) + 1; return synthAmbience(true, opts); }
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 12000;
+    const g = ctx.createGain(); g.gain.value = 0;
+    lp.connect(g); out(g, 0.08);
+    const mk = (name) => {
+      const src = ctx.createBufferSource(); src.buffer = buffers[name][0]; src.loop = true;
+      const sg = ctx.createGain(); sg.gain.value = 0;
+      src.connect(sg).connect(lp);
+      src.start(now(), Math.random() * src.buffer.duration);
+      return { src, g: sg };
+    };
+    amb = { city: mk('amb_city'), night: mk('amb_night'), lp, g };
+    stats.sample.ambience = (stats.sample.ambience || 0) + 1;
+  }
+  if (!on && amb) {
+    if (amb.synth) return synthAmbience(false);
+    const a = amb; amb = null;
+    a.g.gain.setTargetAtTime(0, now(), 0.3);
+    setTimeout(() => { try { a.city.src.stop(); a.night.src.stop(); } catch {} try { a.g.disconnect(); } catch {} }, 1500);
+    return;
+  }
+  if (!amb) return;
+  if (amb.synth) return synthAmbience(true, opts);
+  const t = now();
+  amb.city.g.gain.setTargetAtTime(night ? 0.3 : 1, t, 1.5);
+  amb.night.g.gain.setTargetAtTime(night ? 0.75 : 0, t, 1.5);
+  amb.lp.frequency.setTargetAtTime(inCar ? 700 : 12000, t, 0.3);
+  amb.g.gain.setTargetAtTime(inCar ? 0.16 : 0.32, t, 0.5);
+}
+
+// ---------- музыка меню: записанный трек по кругу ----------
+export function menuMusic(on) {
+  wantMusic = on;
+  if (!ctx) return;
+  if (on && !music) {
+    if (!has('music_menu')) {
+      // ждём загрузку (onLoaded запустит); синтез — только если записи недоступны
+      if (loadState === 'off' || failed.has('music_menu')) synthMusic(true);
+      return;
+    }
+    const g = ctx.createGain(); g.gain.value = 0;
+    g.gain.setTargetAtTime(0.5, now(), 1.2);
+    out(g, 0.04);
+    const src = ctx.createBufferSource(); src.buffer = buffers.music_menu[0]; src.loop = true;
+    src.connect(g); src.start();
+    music = { g, src };
+    stats.sample.music = (stats.sample.music || 0) + 1;
+    return;
+  }
+  if (!on && music) synthMusic(false);  // общий путь остановки (затухание + stop)
+}
+
+// Для отладки/тестов: что загружено и что играло
+export const audioDebug = {
+  get state() { return loadState; },
+  get loaded() { return Object.fromEntries(Object.entries(buffers).map(([k, l]) => [k, l.map((b) => +b.duration.toFixed(3))])); },
+  get failed() { return [...failed]; },
+  stats,
+};
+if (typeof window !== 'undefined') window.__vxAudio = audioDebug;
