@@ -68,17 +68,19 @@ export class Gameplay {
       gas: () => this.gasStation(), dealer: () => this.dealer(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
+      garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'),
       gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
-      fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(),
+      fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
+      garbage: 'Работа', bus: 'Работа', gardener: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
-      fire: 'Пожарная часть', casino: 'Казино',
+      fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль',
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
@@ -281,6 +283,7 @@ export class Gameplay {
     const pl = G.player;
     if (this.dead || this.arrested || pl.anim === 'cuffed' || (G.police?.jailT > 0)) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
+    if (G.duel?.active) return;
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
     let best = null, bd = 4.5;
     for (const v of G.vehicles) {
@@ -447,7 +450,7 @@ export class Gameplay {
   }
 
   jobsList() {
-    const jobs = [['loader', 'Грузчик (склад)', '1 lvl'], ['miner', 'Шахтёр (шахта)', '1 lvl'], ['taxi', 'Таксист (нужны права)', '2 lvl'], ['courier', 'Доставщик (нужны права)', '2 lvl']];
+    const jobs = [['loader', 'Грузчик (склад)', '1 lvl'], ['miner', 'Шахтёр (шахта)', '1 lvl'], ['taxi', 'Таксист (нужны права)', '2 lvl'], ['courier', 'Доставщик (нужны права)', '2 lvl'], ['garbage', 'Мусорщик (переработка)', '1 lvl'], ['gardener', 'Садовник (Вексор-Хиллз)', '1 lvl'], ['bus', 'Водитель маршрутки (нужны права)', '2 lvl']];
     dialog({ title: 'Центр занятости', text: 'Выберите работу — на карте появится метка.', items: jobs.map((j) => ({ label: j[1], right: j[2] })), ok: 'Метка GPS' }).then((r) => {
       if (!r.ok) return;
       const poi = G.world.pois.find((x) => x.type === jobs[r.index][0]);
@@ -701,12 +704,15 @@ export class Gameplay {
 
   // ---------- Работы ----------
   jobMenu(type) {
-    const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик' };
+    const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик', garbage: 'Мусорщик', bus: 'Водитель маршрутки', gardener: 'Садовник' };
     const desc = {
       loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
       miner: 'Добывайте руду и относите её в вагонетку.\nОплата: $130–170 за руду.',
       taxi: 'Развозите пассажиров по городу на такси.\nОплата: зависит от расстояния.\nТребуются права и 2 уровень.',
       courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
+      garbage: 'Собирайте мешки с мусором у баков на улицах и относите их в контейнер на базе.\nОплата: $80–115 за мешок.',
+      bus: 'Возите пассажиров по маршруту из 6 остановок на маршрутке.\nОплата: $120 за остановку + бонус $350 за круг.\nТребуются права и 2 уровень.',
+      gardener: 'Ухаживайте за газонами вилл в Вексор-Хиллз: стрижка и полив.\nОплата: $140–180 за участок.',
     };
     if (G.job && G.job.type === type) {
       confirmBox(names[type], `Вы работаете: ${names[type]}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => ok && this.quitJob());
@@ -715,7 +721,7 @@ export class Gameplay {
     if (G.job) { notify('Сначала закончите текущую работу (/quitjob)', 'err'); return; }
     confirmBox(names[type], desc[type], 'Начать работу', 'Отмена').then((ok) => {
       if (!ok) return;
-      if ((type === 'taxi' || type === 'courier')) {
+      if ((type === 'taxi' || type === 'courier' || type === 'bus')) {
         if (!this.p.licenses.car) { notify('Нужны водительские права', 'err'); return; }
         if (this.p.level < 2) { notify('Работа доступна со 2 уровня', 'err'); return; }
       }
@@ -728,10 +734,10 @@ export class Gameplay {
     G.job = { type, name, step: 0, earned: 0, count: 0, target: null };
     chat.sys(`Вы начали работу: ${name}. Закончить: /quitjob или в месте устройства.`);
     G.player.anim = 'walk';
-    if (type === 'taxi' || type === 'courier') {
-      const sp = type === 'taxi' ? w.taxiSpawn : w.vanSpawn;
+    if (type === 'taxi' || type === 'courier' || type === 'bus') {
+      const sp = type === 'taxi' ? w.taxiSpawn : type === 'bus' ? w.busSpawn : w.vanSpawn;
       const s = this.roadSpotNear(sp.x, sp.z);
-      const v = new Vehicle(type === 'taxi' ? 'taxi' : 'van', type === 'taxi' ? '#f5c518' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
+      const v = new Vehicle(type === 'taxi' ? 'taxi' : 'van', type === 'taxi' ? '#f5c518' : type === 'bus' ? '#f2c230' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
       G.job.vehicle = v;
       G.job.step = -1;
       G.job.target = { x: s.x, z: s.z };
@@ -775,6 +781,21 @@ export class Gameplay {
     } else if (j.type === 'miner') {
       if (j.step === 0) { const r = pick(w.minerRocks); j.rock = r; this.setJobTarget(r.x, r.z); this.jobText('Подойдите к породе и добывайте'); }
       else { this.setJobTarget(w.mineDrop.x, w.mineDrop.z); this.jobText('Отнесите руду к вагонетке'); }
+    } else if (j.type === 'garbage') {
+      if (j.step === 0) {
+        // мусорный бак на тротуаре соседних кварталов
+        const b = w.garbageBase, o = LOT / 2 - 1.5;
+        const k = randi(0, 3), t = rand(-18, 18);
+        const off = [[t, -o], [o, t], [t, o], [-o, t]][k];
+        const bx = b.x + randi(-1, 1) * (LOT + 14), bz = b.z + randi(-1, 1) * (LOT + 14);
+        this.setJobTarget(bx + off[0], bz + off[1]);
+        this.jobText(`Соберите мусор у бака (мешок ${j.count + 1})`);
+      } else { this.setJobTarget(w.garbageDrop.x, w.garbageDrop.z); this.jobText('Отнесите мешок в контейнер на базе'); }
+    } else if (j.type === 'gardener') {
+      const vill = w.houses.filter((h) => /Вексор/.test(h.cls || ''));
+      const h = pick(vill.length ? vill : w.houses);
+      this.setJobTarget(h.x + rand(-3, 3), h.z + 4);
+      this.jobText(`Подстригите газон у виллы (участок ${j.count + 1})`);
     }
   }
 
@@ -799,23 +820,30 @@ export class Gameplay {
     const d = t ? Math.hypot(t.x - pl.x, t.z - pl.z) : 1e9;
     switch (j.type) {
       case 'loader':
+      case 'garbage':
+      case 'gardener':
       case 'miner': {
         if (d < 1.8 && !pl.vehicle) {
-          const label = j.step === 0 ? (j.type === 'miner' ? 'Добывать' : 'Взять ящик') : 'Положить';
+          const label = j.type === 'gardener' ? 'Стричь газон' : j.type === 'garbage' ? (j.step === 0 ? 'Собрать мусор' : 'Выбросить') : j.step === 0 ? (j.type === 'miner' ? 'Добывать' : 'Взять ящик') : 'Положить';
           this.setAction({ label, fn: () => this.jobAct() }, label);
         } else this.setAction(best);
         if (j.mining) {
           j.mining -= dt;
           pl.anim = 'mine';
-          this.jobText('Добыча...', 1 - j.mining / 3);
-          if (Math.random() < dt * 3) sfx.mine();
+          this.jobText(j.type === 'gardener' ? 'Стрижка газона...' : j.type === 'garbage' ? 'Сбор мусора...' : 'Добыча...', 1 - j.mining / (j.type === 'garbage' ? 1.5 : 3));
+          if (Math.random() < dt * 3) (j.type === 'miner' ? sfx.mine() : sfx.swing?.());
           if (j.mining <= 0) {
-            j.mining = 0; pl.anim = 'walk'; pl.setCarry('ore'); j.step = 1; this.nextJobStep();
+            j.mining = 0; pl.anim = 'walk';
+            if (j.type === 'gardener') { const pay = randi(140, 180); j.earned += pay; j.count++; this.addMoney(pay, 'за участок'); j.step = 0; }
+            else if (j.type === 'garbage') { pl.setCarry('bag'); j.step = 1; }
+            else { pl.setCarry('ore'); j.step = 1; }
+            this.nextJobStep();
           }
         }
         break;
       }
       case 'taxi':
+      case 'bus':
       case 'courier': {
         this.setAction(best);
         const v = j.vehicle;
@@ -845,6 +873,11 @@ export class Gameplay {
       if (j.step === 0) { pl.busy = 0.6; pl.setCarry('box'); j.step = 1; sfx.click(); }
       else { pl.setCarry(null); const pay = randi(90, 120); j.earned += pay; j.count++; this.addMoney(pay, 'за ящик'); j.step = 0; }
       this.nextJobStep();
+    } else if (j.type === 'garbage') {
+      if (j.step === 0) { if (!j.mining) { j.mining = 1.5; pl.busy = 1.5; sfx.click(); } }
+      else { pl.setCarry(null); const pay = randi(80, 115); j.earned += pay; j.count++; this.addMoney(pay, 'за мешок'); j.step = 0; this.nextJobStep(); }
+    } else if (j.type === 'gardener') {
+      if (!j.mining) { j.mining = 3; pl.busy = 3; }
     } else if (j.type === 'miner') {
       if (j.step === 0) { if (!j.mining) { j.mining = 3; pl.busy = 3; const rk = j.rock.mesh.position; pl.ry = Math.atan2(rk.x - pl.x, rk.z - pl.z); } }
       else { pl.setCarry(null); const pay = randi(130, 170); j.earned += pay; j.count++; this.addMoney(pay, 'за руду'); track('mine'); j.step = 0; this.nextJobStep(); }
@@ -853,6 +886,19 @@ export class Gameplay {
 
   jobNextVehicleTarget(resume = false) {
     const j = G.job;
+    if (j.type === 'bus') {
+      if (!j.route) {
+        j.route = [];
+        for (let i = 0; i < 6; i++) { const p = this.randomSidewalk(70, 420); j.route.push(this.roadSpotNear(p.x, p.z) || p); }
+        j.stop = 0;
+      }
+      const sp = G.world.busSpawn;
+      const t = j.stop < j.route.length ? j.route[j.stop] : { x: sp.x, z: sp.z };
+      j.dest = t;
+      this.setJobTarget(t.x, t.z);
+      this.jobText(j.stop < j.route.length ? `Остановка ${j.stop + 1}/${j.route.length} (метка)` : 'Вернитесь в автопарк за бонусом', j.stop / (j.route.length + 1));
+      return;
+    }
     if (j.type === 'taxi') {
       if (resume && j.dest) { this.setJobTarget(j.dest.x, j.dest.z); this.jobText(j.passenger?.vehicle ? 'Отвезите пассажира' : 'Заберите пассажира'); return; }
       // новый пассажир
@@ -886,6 +932,21 @@ export class Gameplay {
 
   jobVehicleArrive() {
     const j = G.job;
+    if (j.type === 'bus') {
+      if (j.stop < j.route.length) {
+        const inn = randi(0, 5), out = randi(0, 4);
+        j.earned += 120; this.addMoney(120, 'за остановку');
+        chat.info(`[Маршрутка] Остановка ${j.stop + 1}: вышло ${out}, зашло ${inn} пассажиров`);
+        j.stop++;
+      } else {
+        j.earned += 350; this.addMoney(350, 'бонус за круг');
+        chat.sys('[Автопарк] Круг пройден! Новый маршрут готов.');
+        j.route = null;
+      }
+      sfx.door();
+      this.jobNextVehicleTarget();
+      return;
+    }
     if (j.type === 'taxi') {
       if (j.phase === 'pickup') {
         j.passenger.vehicle = j.vehicle;

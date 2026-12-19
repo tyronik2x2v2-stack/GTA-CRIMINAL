@@ -82,7 +82,7 @@ function acceptSave(p, incoming) {
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
   for (const k of ['inv', 'cars', 'jobStats', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
-  for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  for (const k of ['tut', 'duelWins', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.skin = skinNum(incoming.skin);
   np.health = int(incoming.health, 0, 100);
   np.armor = int(incoming.armor, 0, 100);
@@ -174,6 +174,7 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('close', () => {
     if (!p) return;
+    if (p.duel) duelEnd(p.duel, p.duel.a === p ? p.duel.b : p.duel.a, 'соперник вышел из игры');
     players.delete(p.id);
     freeIds.push(p.id);
     freeIds.sort((a, b) => a - b);
@@ -317,11 +318,69 @@ function handle(p, m) {
       sys(p, `Вы приняты: ${FAC_NAMES[f]}`, '#51cf66');
       break;
     }
+    case 'duel': duelMsg(p, m); break;
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
     case 'ev':
       if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
       break;
   }
+}
+
+// ---------- Арена: дуэли 1 на 1 на пистолетах ----------
+// Здоровье в дуэли считает сервер: клиент сообщает только о попадании, урон назначается здесь.
+const DUEL_HP = 100;
+function duelMsg(p, m) {
+  const now = Date.now();
+  if (m.a === 'invite') {
+    const to = players.get(num(m.to));
+    if (!to || to === p) { sys(p, 'Игрок не найден', '#ff6b6b'); return; }
+    if (p.duel || to.duel) { sys(p, 'Кто-то из вас уже на дуэли', '#ff6b6b'); return; }
+    if (now - (p.lastDuelInv || 0) < 5000) { sys(p, 'Подождите несколько секунд', '#ff6b6b'); return; }
+    p.lastDuelInv = now;
+    to.duelInv = { from: p.id, until: now + 30000 };
+    send(to, { t: 'duel', a: 'invite', from: p.id, name: p.name });
+    sys(p, `Вы вызвали ${to.name} на дуэль. Ждём ответа (30 сек)...`, '#ffa8a8');
+  } else if (m.a === 'accept' || m.a === 'decline') {
+    const inv = p.duelInv;
+    p.duelInv = null;
+    const from = inv && inv.until > now ? players.get(inv.from) : null;
+    if (!from) { sys(p, 'Приглашение устарело', '#ff6b6b'); return; }
+    if (m.a === 'decline') { sys(from, `${p.name} отказался от дуэли`, '#ffa8a8'); return; }
+    if (p.duel || from.duel) { sys(p, 'Кто-то из вас уже на дуэли', '#ff6b6b'); return; }
+    const d = { a: from, b: p, hp: new Map([[from, DUEL_HP], [p, DUEL_HP]]), start: now + 3500, done: false, lastShot: new Map() };
+    from.duel = d; p.duel = d;
+    send(from, { t: 'duel', a: 'start', opp: p.id, name: p.name, side: 0, hp: DUEL_HP });
+    send(p, { t: 'duel', a: 'start', opp: from.id, name: from.name, side: 1, hp: DUEL_HP });
+    broadcast({ t: 'sys', text: `[Арена] ${from.name} и ${p.name} начинают дуэль 1 на 1!`, color: '#ff8787' });
+  } else if (m.a === 'shot') {
+    const d = p.duel;
+    if (!d || d.done || now < d.start) return;
+    if (now - (d.lastShot.get(p) || 0) < 380) return; // скорострельность пистолета
+    d.lastShot.set(p, now);
+    const o = d.a === p ? d.b : d.a;
+    send(o, { t: 'duel', a: 'fire', from: p.id });
+    if (!m.hit) return;
+    if (Math.hypot(o.x - p.x, o.z - p.z) > 70) return;
+    const dmg = m.head ? 45 : 18 + Math.floor(Math.random() * 10);
+    const hp = Math.max(0, d.hp.get(o) - dmg);
+    d.hp.set(o, hp);
+    send(o, { t: 'duel', a: 'hurt', hp, dmg, from: p.id });
+    send(p, { t: 'duel', a: 'hitok', hp, dmg, head: !!m.head });
+    if (hp <= 0) duelEnd(d, p, 'победа');
+  } else if (m.a === 'leave') {
+    const d = p.duel;
+    if (d && !d.done) duelEnd(d, d.a === p ? d.b : d.a, 'соперник сдался');
+  }
+}
+function duelEnd(d, winner, why) {
+  if (d.done) return;
+  d.done = true;
+  const loser = d.a === winner ? d.b : d.a;
+  d.a.duel = null; d.b.duel = null;
+  for (const q of [d.a, d.b]) send(q, { t: 'duel', a: 'end', win: q === winner, winner: winner.name, loser: loser.name, why });
+  const w = winner.acc.profile;
+  w.duelWins = (w.duelWins || 0) + 1;
+  broadcast({ t: 'sys', text: `[Арена] ${winner.name} победил ${loser.name} в дуэли (${why})`, color: '#ff8787' });
 }
 
 // ---------- админ-команды и команды лидеров ----------

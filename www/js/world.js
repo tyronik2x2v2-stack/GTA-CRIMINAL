@@ -268,6 +268,7 @@ export class World {
     this.buildLamps();
     this.buildTrees();
     this.buildHills();
+    this.buildLandmark();
     this.flushBuckets();
     this.buildProps();
     this.buildMinimap();
@@ -734,7 +735,7 @@ export class World {
           for (const k of [-1, 1]) this.prop('palm', hx + k * 7, SIDEWALK_H, hz + 13, rand(0, 6), 1, 0.3);
           const door = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.6), mat('#3a2614'));
           door.position.set(hx, SIDEWALK_H + 1.3, hz + 7.02); this.props.add(door);
-          this.houses.push({ id, x: hx + 4, z: hz + 9, price: 120000 + randi(0, 12) * 10000, cls: 'Элитный' });
+          this.houses.push({ id, x: hx + 4, z: hz + 9, price: 120000 + randi(0, 12) * 10000, cls: 'Элитный · Вексор-Хиллз' });
         }
         for (let i = 0; i < 6; i++) this.prop('fence', cx - 26 + i * 10.4, SIDEWALK_H, cz + 28, 0, 1);
         break;
@@ -784,6 +785,92 @@ export class World {
         this.props.add(van.group);
         this.addCollider(cx + 11, cz + 16.8, cx + 17, cz + 19.2, 'prop');
         this.poi('news', 'СМИ', cx - 6, cz + 10, '#cc5de8', '📰');
+        break;
+      }
+      case 'arena': {
+        // Арена для дуэлей 1 на 1: бетонная площадка, забор, укрытия из блоков и ящиков
+        this.lotBase(cx, cz, 'concrete');
+        const minX = cx - 26, maxX = cx + 26, minZ = cz - 27, maxZ = cz + 19;
+        const wallM = mat('#5d6168', { roughness: 0.9 });
+        const wall = (x1, z1, x2, z2) => {
+          const w = Math.max(0.5, x2 - x1), d = Math.max(0.5, z2 - z1);
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3.2, d), wallM);
+          m.position.set((x1 + x2) / 2, SIDEWALK_H + 1.6, (z1 + z2) / 2);
+          m.castShadow = m.receiveShadow = true;
+          this.props.add(m);
+          this.addCollider(x1, z1, x2, z2);
+        };
+        wall(minX, minZ, maxX, minZ + 0.5); wall(minX, maxZ - 0.5, maxX, maxZ);
+        wall(minX, minZ, minX + 0.5, maxZ); wall(maxX - 0.5, minZ, maxX, maxZ);
+        // разметка пола
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX - 1, maxZ - minZ - 1), new THREE.MeshStandardMaterial({ color: '#3a3d44', roughness: 0.95 }));
+        floor.rotation.x = -Math.PI / 2; floor.position.set(cx, SIDEWALK_H + 0.02, (minZ + maxZ) / 2); floor.receiveShadow = true; this.props.add(floor);
+        const lineM = new THREE.MeshBasicMaterial({ color: '#ff3045' });
+        const ln = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX - 2, 0.25), lineM);
+        ln.rotation.x = -Math.PI / 2; ln.position.set(cx, SIDEWALK_H + 0.04, (minZ + maxZ) / 2); this.props.add(ln);
+        // укрытия (симметрично для обеих сторон)
+        const covers = [];
+        const coverM = mat('#8a6a3a', { roughness: 0.85 }), blockM = mat('#9a9ea6', { roughness: 0.9 });
+        const cover = (x, z, w, d, h, m) => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+          b.position.set(x, SIDEWALK_H + h / 2, z); b.castShadow = b.receiveShadow = true; this.props.add(b);
+          const c = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h };
+          this.addCollider(c.minX, c.minZ, c.maxX, c.maxZ, 'prop');
+          covers.push(c);
+        };
+        const mz = (minZ + maxZ) / 2;
+        for (const sd of [-1, 1]) {
+          cover(cx - 12, mz + sd * 9, 4, 1, 1.3, blockM);
+          cover(cx + 12, mz + sd * 9, 4, 1, 1.3, blockM);
+          cover(cx, mz + sd * 6, 1.4, 1.4, 1.4, coverM);
+          cover(cx - 20, mz + sd * 3, 1.3, 1.3, 1.3, coverM);
+          cover(cx + 20, mz + sd * 3, 1.3, 1.3, 1.3, coverM);
+        }
+        cover(cx - 6, mz, 1.2, 3, 1.9, blockM);
+        cover(cx + 6, mz, 1.2, 3, 1.9, blockM);
+        this.sign('АРЕНА · ДУЭЛИ 1 НА 1', cx, SIDEWALK_H + 4.6, maxZ + 0.3, 0, 16, 2.4, '#8a0f1c');
+        this.arena = { cx, cz: mz, minX: minX + 1, maxX: maxX - 1, minZ: minZ + 1, maxZ: maxZ - 1, covers,
+          spawns: [{ x: cx, z: minZ + 4, ry: 0 }, { x: cx, z: maxZ - 4, ry: Math.PI }] };
+        this.poi('arena', 'Арена', cx, maxZ + 4, '#ff3045', '⚔');
+        break;
+      }
+      case 'garbage': {
+        this.lotBase(cx, cz, 'concrete');
+        this.hangar(cx - 8, cz - 12, 34, 24, 10);
+        this.sign('МУСОРОПЕРЕРАБОТКА · МУСОРЩИК', cx - 8, SIDEWALK_H + 6.5, cz + 0.1, 0, 20, 2.4, '#2b8a3e');
+        const cm = mat('#2f6b3a', { roughness: 0.7 });
+        for (let i = 0; i < 4; i++) {
+          const c = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 2), cm);
+          c.position.set(cx + 6 + i * 4.2, SIDEWALK_H + 0.9, cz + 16); c.castShadow = true; this.props.add(c);
+        }
+        this.addCollider(cx + 4.4, cz + 15, cx + 20.4, cz + 17, 'prop');
+        this.poi('garbage', 'Работа: Мусорщик', cx - 8, cz + 8, '#69db7c', '🗑');
+        this.garbageDrop = { x: cx + 12, z: cz + 13.5 };
+        this.garbageBase = { x: cx, z: cz };
+        break;
+      }
+      case 'busdepot': {
+        this.lotBase(cx, cz, 'concrete');
+        this.building(cx - 12, cz - 16, 30, 18, 8, 'f3');
+        this.sign('АВТОПАРК · МАРШРУТКИ', cx - 12, SIDEWALK_H + 6.2, cz - 6.9, 0, 16, 2.4, '#e67700');
+        for (let i = 0; i < 3; i++) {
+          const v = makeCar('van', '#f2c230');
+          v.group.position.set(cx + 4 + i * 7, SIDEWALK_H, cz + 4); this.props.add(v.group);
+        }
+        this.addCollider(cx + 2.9, cz + 1.3, cx + 19.1, cz + 6.7, 'prop');
+        this.poi('bus', 'Работа: Водитель маршрутки', cx - 12, cz - 2, '#ffd43b', '🚌');
+        this.busSpawn = { x: cx + 14, z: cz + 20, ry: Math.PI / 2 };
+        break;
+      }
+      case 'garden': {
+        this.lotBase(cx, cz, 'grass');
+        const gh = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 10), new THREE.MeshStandardMaterial({ color: '#cfe8d8', roughness: 0.1, transparent: true, opacity: 0.45 }));
+        gh.position.set(cx - 10, SIDEWALK_H + 2.5, cz - 12); this.props.add(gh);
+        this.addCollider(cx - 18, cz - 17, cx - 2, cz - 7);
+        this.building(cx + 14, cz - 12, 12, 10, 4.5, 'h1');
+        this.sign('САДОВАЯ СЛУЖБА «ВЕКСОР-ХИЛЛЗ»', cx + 14, SIDEWALK_H + 3.6, cz - 6.9, 0, 14, 2, '#2b8a3e');
+        for (let i = 0; i < 8; i++) this.trees.push([cx - 24 + i * 7, cz + 18]);
+        this.poi('gardener', 'Работа: Садовник', cx + 14, cz - 2, '#8ce99a', '🌿');
         break;
       }
       case 'casino': {
@@ -1147,6 +1234,72 @@ export class World {
     }
   }
 
+  // Холм над районом Вексор-Хиллз с огромными буквами VEXORIUM — главный ориентир города.
+  // Туман на него не действует (видно из любой точки), цвет заранее «подмешан» к дымке.
+  buildLandmark() {
+    const HX = 360, HZ = HALF + 300, R = 260, H = 175;
+    const fogC = new THREE.Color('#b9cde0');
+    const hillM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, fog: false });
+    const g = smoothIco(1, 5);
+    const pos = g.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    const low = new THREE.Color('#5d7a43'), high = new THREE.Color('#8b8a63'), rock = new THREE.Color('#9a8f7c');
+    const SX = R * 1.6, SZ = R * 0.8;
+    const height = (dx, dz) => { const d = Math.hypot(dx / SX, dz / SZ); return d >= 1 ? 0 : H * Math.sqrt(1 - d * d); };
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), z = pos.getZ(k);
+      let y = Math.max(pos.getY(k), -0.05);
+      const n = 1 + 0.04 * Math.sin(x * 7 + 1.3) * Math.cos(z * 6);
+      pos.setXYZ(k, x * SX, y * H * n, z * SZ);
+      const t = Math.min(1, y);
+      const c = low.clone().lerp(high, t).lerp(rock, Math.max(0, t - 0.55) * 1.6).lerp(fogC, 0.38);
+      c.toArray(col, k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    g.translate(HX, -3, HZ);
+    const hill = new THREE.Mesh(g, hillM);
+    this.scene.add(hill);
+    // буквы на южном склоне, повёрнуты к городу
+    const word = 'VEXORIUM', step = 34, lw = 28, lh = 38;
+    const letterM = [];
+    const dz = -SZ * 0.72;
+    for (let i = 0; i < word.length; i++) {
+      const c = document.createElement('canvas');
+      c.width = 192; c.height = 256;
+      const x2 = c.getContext('2d');
+      x2.fillStyle = '#ffffff';
+      x2.font = 'bold 250px Arial, sans-serif';
+      x2.textAlign = 'center'; x2.textBaseline = 'alphabetic';
+      x2.fillText(word[i], 96, 236);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const front = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, fog: false, side: THREE.DoubleSide, color: '#f4f4f0' });
+      const back = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.4, fog: false, side: THREE.DoubleSide, color: '#9fa6b0' });
+      letterM.push(front);
+      const lx = HX - (i - (word.length - 1) / 2) * step; // смотрим с юга на север: +X слева
+      const hy = height(lx - HX, dz);
+      const grp = new THREE.Group();
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), front);
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), back);
+      b.position.z = -1.2;
+      grp.add(b, f);
+      // опоры
+      const legM = new THREE.MeshBasicMaterial({ color: '#7b8088', fog: false });
+      for (const ox of [-8, 8]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14, 0.9), legM); leg.position.set(ox, -lh / 2 - 2, -2.2); grp.add(leg); }
+      grp.position.set(lx, hy - 8 + lh / 2, HZ + dz);
+      grp.rotation.set(-0.32, Math.PI, 0);
+      grp.rotation.order = 'YXZ';
+      grp.rotation.y = Math.PI;
+      this.scene.add(grp);
+    }
+    this.landmark = { hillM, letterM };
+    this.districtLabels = [
+      ['ДАУНТАУН', 0, 0], ['ВЕКСОР-ХИЛЛЗ', 468, 468], ['ПРОМЗОНА', -468, 450], ['ПРОМЗОНА', 470, -470],
+      ['СТАРЫЙ ГОРОД', -420, -420], ['СПАЛЬНЫЙ РАЙОН', -440, 60], ['ЗАРЕЧЬЕ', 440, 40], ['СЕВЕРНЫЙ КВАРТАЛ', 0, -470], ['ЮЖНЫЙ КВАРТАЛ', -60, 470],
+    ];
+  }
+
   flushBuckets() {
     this.chunks = this.chunks || [];
     for (const [key, list] of Object.entries(this.buckets)) {
@@ -1164,6 +1317,11 @@ export class World {
     this.night = k;
     for (const m of this.nightMats) m.emissiveIntensity = k * 1.4;
     for (const m of this.lampMats || []) if (!/Fire/.test(m.name)) m.emissiveIntensity = 0.2 + k * 8;
+    // ориентир без тумана: ночью холм темнеет, буквы — в подсветке прожекторов
+    if (this.landmark) {
+      this.landmark.hillM.color.setScalar(1 - k * 0.8);
+      for (const m of this.landmark.letterM) m.color.setScalar(1 - k * 0.25);
+    }
   }
 
   // Предрендер миникарты
@@ -1234,4 +1392,8 @@ const POI_BLOCKS = {
   '2,5': 'gas',
   '13,6': 'gas',
   '10,12': 'bank',
+  '10,10': 'arena',
+  '3,6': 'garbage',
+  '12,7': 'busdepot',
+  '13,12': 'garden',
 };

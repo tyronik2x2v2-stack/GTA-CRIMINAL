@@ -198,6 +198,7 @@ export class Net {
         else delete G.gp.houseOwners[m.id];
         break;
       case 'act': this.handleAct(m); break;
+      case 'duel': G.duel?.onNet(m); break;
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;

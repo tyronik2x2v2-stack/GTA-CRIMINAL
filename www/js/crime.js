@@ -96,6 +96,7 @@ export class Crime {
   // ---------- Драка ----------
   punch() {
     const pl = G.player, gp = G.gp;
+    if (G.duel?.active) { G.duel.fire(); return; }
     if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || this.punchCd > 0 || pl.carry) return;
     this.punchCd = 0.55;
     pl.playOnce('punch', 0.45);

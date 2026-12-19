@@ -165,6 +165,7 @@ export function rpCommands() {
     help: () => {
       chat.sys('————— Помощь —————');
       chat.info('Чат: /me /do /try /s (крик) /b (OOC) /ad (объявление $50) /report');
+      chat.info('Арена: /duel [id] — вызвать игрока на дуэль 1 на 1 на пистолетах (стрелять — кнопка-прицел или X)');
       chat.info('Новичку: /tutorial — пройти обучение заново, /daily — задания дня');
       chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /dice /id [ник]');
       chat.info('Анимации: /anim (меню, кнопка 🎭) /beg /handsup /sit /lie /wave /stand');

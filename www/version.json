@@ -1,16 +1,16 @@
 {
- "version": "2.8.0",
+ "version": "2.9.0",
  "date": "2026-12-19",
  "notes": [
-  "Обучение для новичков: пошаговые подсказки и 00 за прохождение (/tutorial — пройти заново)",
-  "Новая анимация удара: стойка, замах, прямой удар с разворотом корпуса, руки чередуются",
-  "Исправлено: игрок теперь сидит на скутере, а не стоит рядом",
-  "Обязательные обновления и «Запомнить меня»"
+  "Арена: дуэли 1 на 1 на пистолетах — /duel [id] или у арены (оффлайн — тренировка с ботом)",
+  "Холм с огромной надписью VEXORIUM над элитным районом Вексор-Хиллз, названия районов на карте",
+  "Новые работы: мусорщик, садовник, водитель маршрутки",
+  "Новые скины в магазине: байкер в коже, спортивный костюм, деловой костюм, худи, рубашки в клетку"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 20573
+   "size": 21342
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -61,16 +61,40 @@
    "size": 565596
   },
   {
+   "path": "assets/chars/civ_biz.glb",
+   "size": 608760
+  },
+  {
+   "path": "assets/chars/civ_flannel.glb",
+   "size": 751796
+  },
+  {
    "path": "assets/chars/civ_hoodie.glb",
    "size": 611048
+  },
+  {
+   "path": "assets/chars/civ_leather.glb",
+   "size": 627752
+  },
+  {
+   "path": "assets/chars/civ_plaid.glb",
+   "size": 681864
   },
   {
    "path": "assets/chars/civ_sport.glb",
    "size": 644016
   },
   {
+   "path": "assets/chars/civ_street.glb",
+   "size": 609544
+  },
+  {
    "path": "assets/chars/civ_suit.glb",
    "size": 648872
+  },
+  {
+   "path": "assets/chars/civ_track.glb",
+   "size": 643504
   },
   {
    "path": "assets/chars/civ_worker.glb",
@@ -282,7 +306,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 45288
+   "size": 48049
   },
   {
    "path": "icons/icon-192.png",
@@ -306,23 +330,27 @@
   },
   {
    "path": "js/assets.js",
-   "size": 14420
+   "size": 14501
   },
   {
    "path": "js/audio.js",
-   "size": 16577
+   "size": 16981
   },
   {
    "path": "js/chat.js",
-   "size": 8769
+   "size": 8953
   },
   {
    "path": "js/crime.js",
-   "size": 13143
+   "size": 13194
   },
   {
    "path": "js/daily.js",
    "size": 5144
+  },
+  {
+   "path": "js/duel.js",
+   "size": 14453
   },
   {
    "path": "js/entities.js",
@@ -334,15 +362,15 @@
   },
   {
    "path": "js/game.js",
-   "size": 15626
+   "size": 15868
   },
   {
    "path": "js/gameplay.js",
-   "size": 54091
+   "size": 58760
   },
   {
    "path": "js/input.js",
-   "size": 6711
+   "size": 6741
   },
   {
    "path": "js/main.js",
@@ -350,11 +378,11 @@
   },
   {
    "path": "js/models.js",
-   "size": 24608
+   "size": 26166
   },
   {
    "path": "js/net.js",
-   "size": 13237
+   "size": 13281
   },
   {
    "path": "js/pause.js",
@@ -366,7 +394,7 @@
   },
   {
    "path": "js/player.js",
-   "size": 11839
+   "size": 11927
   },
   {
    "path": "js/police.js",
@@ -398,11 +426,11 @@
   },
   {
    "path": "js/tutorial.js",
-   "size": 7574
+   "size": 7691
   },
   {
    "path": "js/ui.js",
-   "size": 11368
+   "size": 11693
   },
   {
    "path": "js/updater.js",
@@ -410,7 +438,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 59120
+   "size": 68721
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",

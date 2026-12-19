@@ -158,12 +158,21 @@
     <div class="sp-row"><span id="sp-fuel">0 л</span><span id="sp-eng">ДВС</span><span id="sp-lock">🔓</span><span id="sp-hp">100%</span></div>
   </div>
 
+  <div id="duel-hud" class="hidden">
+    <div class="dh-side"><span id="duel-me"></span><div class="dh-bar"><i id="duel-hp-me"></i></div></div>
+    <div class="dh-mid"><b>VS</b><span id="duel-ammo"></span></div>
+    <div class="dh-side opp"><span id="duel-opp"></span><div class="dh-bar"><i id="duel-hp-opp"></i></div></div>
+  </div>
+  <div id="duel-count"></div>
+  <div id="xhair" class="hidden"></div>
+  <div id="duel-flash"></div>
   <div id="joystick"><div id="joy-knob"></div></div>
 
   <div id="controls">
     <button class="cb big hidden" id="btn-action" data-act="action"><span id="action-label">Действие</span></button>
     <button class="cb" id="btn-enter" data-act="enter"><svg class="ic"><use href="#i-car"/></svg></button>
     <div class="foot-ctrl">
+      <button class="cb fire hidden" id="btn-fire" data-act="fire"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button class="cb hit" id="btn-punch" data-act="punch"><svg class="ic"><use href="#i-fist"/></svg></button>
       <button class="cb" id="btn-run" data-hold="runBtn"><svg class="ic"><use href="#i-run"/></svg></button>
       <button class="cb small" id="btn-anim" data-act="anim"><svg class="ic"><use href="#i-mask"/></svg></button>

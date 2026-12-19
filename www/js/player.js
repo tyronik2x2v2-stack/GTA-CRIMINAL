@@ -37,8 +37,8 @@ export class Player extends Ped {
     if (this.carryMesh) { this.carryMesh.parent?.remove(this.carryMesh); this.carryMesh = null; }
     this.carry = kind;
     if (!kind) return;
-    const color = kind === 'box' ? '#a0743c' : kind === 'ore' ? '#c9a24a' : '#c33';
-    const geo = kind === 'box' ? new THREE.BoxGeometry(0.7, 0.55, 0.55) : new THREE.DodecahedronGeometry(0.35, 0);
+    const color = kind === 'box' ? '#a0743c' : kind === 'ore' ? '#c9a24a' : kind === 'bag' ? '#1c1d20' : '#c33';
+    const geo = kind === 'box' ? new THREE.BoxGeometry(0.7, 0.55, 0.55) : kind === 'bag' ? new THREE.DodecahedronGeometry(0.38, 1) : new THREE.DodecahedronGeometry(0.35, 0);
     this.carryMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: kind === 'ore' ? 0.5 : 0.85, metalness: kind === 'ore' ? 0.6 : 0, flatShading: true }));
     this.carryMesh.position.set(0, 1.0, 0.42);
     this.carryMesh.castShadow = true;

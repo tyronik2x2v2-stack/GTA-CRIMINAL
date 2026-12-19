@@ -146,6 +146,8 @@ export const sfx = {
   // удар кулаком: низ + «шлепок»
   punch: () => { thump(95, 0.55, 0.14); noise({ dur: 0.07, gain: 0.4, type: 'bandpass', freq: 1400, q: 0.9 }); noise({ dur: 0.12, gain: 0.2, freq: 500 }); },
   // взмах: свист воздуха
+  shot: (far = false) => { const g = far ? 0.35 : 1; thump(70, 0.9 * g, 0.18); noise({ dur: 0.09, gain: 0.75 * g, type: 'highpass', freq: 900, wet: 0.45 }); noise({ dur: 0.35, gain: 0.3 * g, freq: 1600, freq2: 300, wet: 0.5 }); },
+  reload: () => { noise({ dur: 0.05, gain: 0.25, type: 'bandpass', freq: 2600, q: 3 }); noise({ dur: 0.06, gain: 0.3, type: 'bandpass', freq: 1800, q: 3, delay: 0.35 }); },
   swing: () => noise({ dur: 0.18, gain: 0.16, type: 'bandpass', freq: 600, freq2: 2600, q: 1.4, a: 0.04 }),
   // сирена (вызывается каждые 0.5 с, up — направление свипа, k — громкость по расстоянию)
   siren: (up, k = 1) => {

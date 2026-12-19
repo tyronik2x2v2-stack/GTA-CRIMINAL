@@ -16,21 +16,21 @@ export function mat(color, opts = {}) {
 // model — базовая 3D-модель, look — цвета одежды (множители текстур) и тон кожи
 export const SKINS = [
   { id: 0, name: 'Бомж', gender: 'm', model: 'bomzh', start: true, fallback: { model: 'man', look: { top: '#5a4a36', bottom: '#4a4434', shoes: '#3a3026', skin: 2 } } },
-  { id: 1, name: 'Уличный', gender: 'm', model: 'man', price: 800, look: { top: '#3a3a3e', bottom: '#5a6a80', skin: 2 } },
-  { id: 2, name: 'Деловой', gender: 'm', model: 'man', price: 5000, look: { top: '#2b3242', bottom: '#30343c', shoes: '#3a2a20', skin: 1 } },
-  { id: 3, name: 'Спортсмен', gender: 'm', model: 'man', price: 1500, look: { top: '#c23a3a', bottom: '#2a2a2e', skin: 3 } },
-  { id: 4, name: 'Работяга', gender: 'm', model: 'man', price: 600, look: { top: '#6b7a4a', bottom: '#4a4038', shoes: '#5a4030', skin: 2 } },
+  { id: 1, name: 'Уличный', gender: 'm', model: 'civ_street', price: 800, fallback: { model: 'man', look: { top: '#3a3a3e', bottom: '#5a6a80', skin: 2 } } },
+  { id: 2, name: 'Деловой', gender: 'm', model: 'civ_biz', price: 5000, fallback: { model: 'man', look: { top: '#2b3242', bottom: '#30343c', shoes: '#3a2a20', skin: 1 } } },
+  { id: 3, name: 'Спортсмен', gender: 'm', model: 'civ_track', price: 1500, fallback: { model: 'man', look: { top: '#c23a3a', bottom: '#2a2a2e', skin: 3 } } },
+  { id: 4, name: 'Работяга', gender: 'm', model: 'civ_plaid', price: 600, fallback: { model: 'man', look: { top: '#6b7a4a', bottom: '#4a4038', shoes: '#5a4030', skin: 2 } } },
   { id: 5, name: 'Студентка', gender: 'f', model: 'woman', price: 1200, look: { top: '#ffffff' } },
   { id: 6, name: 'Бизнесвумен', gender: 'f', model: 'woman', price: 5000, look: { top: '#6a7a9a' } },
   { id: 7, name: 'Модница', gender: 'f', model: 'woman', price: 3000, look: { top: '#c48a9a' } },
-  { id: 8, name: 'Байкер', gender: 'm', model: 'man', price: 2500, look: { top: '#1d1d1f', bottom: '#2d3a55', shoes: '#111111', skin: 1 } },
+  { id: 8, name: 'Байкер', gender: 'm', model: 'civ_leather', price: 2500, fallback: { model: 'man', look: { top: '#1d1d1f', bottom: '#2d3a55', shoes: '#111111', skin: 1 } } },
   { id: 9, name: 'Сёрфер', gender: 'f', model: 'woman', price: 1500, look: { top: '#9ac8c0' } },
   { id: 10, name: 'Спецназ', gender: 'm', model: 'police', look: null, hidden: true, faction: 'swat' },
   { id: 11, name: 'Полицейский', gender: 'm', model: 'cop', hidden: true, faction: 'police', fallback: { model: 'man', look: { top: '#1c2a4a', bottom: '#151c2c', shoes: '#111111', skin: 1 } } },
   { id: 12, name: 'Банда «Северные»', gender: 'm', model: 'gang_north', hidden: true, faction: 'gang_north', fallback: { model: 'man', look: { top: '#2f6b32', bottom: '#2a2a2e', skin: 3 } } },
   { id: 13, name: 'Банда «Южные»', gender: 'm', model: 'gang_south', hidden: true, faction: 'gang_south', fallback: { model: 'man', look: { top: '#5a2a7a', bottom: '#2a2a2e', skin: 2 } } },
   { id: 14, name: 'Медик', gender: 'm', model: 'medic', hidden: true, faction: 'medic', fallback: { model: 'man', look: { top: '#a8c8e0', bottom: '#a8c8e0', skin: 0 } } },
-  { id: 15, name: 'Горожанин', gender: 'm', model: 'man', price: 400, look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } },
+  { id: 15, name: 'Горожанин', gender: 'm', model: 'civ_flannel', price: 400, fallback: { model: 'man', look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } } },
   { id: 16, name: 'Бездомная', gender: 'f', model: 'woman', start: true, look: { top: '#7a6a50' } },
   // организации
   { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi', hidden: true, faction: 'fbi', fallback: { model: 'man', look: { top: '#14182a', bottom: '#14161c', shoes: '#0a0a0a', skin: 1 } } },
@@ -177,6 +177,14 @@ function makeProp(name) {
     } else if (name === 'phone') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), mat('#151515', { metalness: 0.5, roughness: 0.3 }));
       const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
+    } else if (name === 'pistol') {
+      // пистолет: ствол смотрит вперёд (+Z), рукоять вниз
+      const g = new THREE.Group();
+      const dark = mat('#1c1d20', { metalness: 0.7, roughness: 0.35 });
+      const slide = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.2), dark); slide.position.set(0, 0.035, 0.07);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.05), mat('#2a2724', { roughness: 0.8 })); grip.position.set(0, -0.02, 0); grip.rotation.x = -0.25;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.06), dark); guard.position.set(0, 0.0, 0.04);
+      g.add(slide, grip, guard); PROP_CACHE[name] = g;
     } else if (name === 'bottle') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.26, 10), new THREE.MeshStandardMaterial({ color: '#3a6a2a', roughness: 0.1, transparent: true, opacity: 0.8 }));
       m.position.y = 0.1; const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
@@ -216,6 +224,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
+  if (h.recoil) h.recoil = Math.max(0, h.recoil - dt * 5);
   h.root.position.y = 0;
   h.root.position.z = 0;
   h.root.rotation.x = 0;
@@ -227,7 +236,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : h.userProp || null;
+  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? 'pistol' : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
   switch (state) {
     case 'carry':
@@ -306,6 +315,14 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     case 'phone':
       arm(b, false, V(_a, 0.2, -0.7, -0.5), V(_b, 0.25, 1, 0.55));
       break;
+    case 'aim': {
+      // стойка стрелка: правая рука прямо вперёд, левая поддерживает снизу; после выстрела — отдача
+      const kick = h.recoil > 0 ? h.recoil : 0;
+      arm(b, false, V(_a, 1, 0.08 + kick * 0.5, -0.12), V(_b, 1, 0.06 + kick * 0.9, -0.03));
+      arm(b, true, V(_a, 0.85, -0.05, -0.32), V(_b, 0.75, 0.05, -0.65));
+      aimBone(b.Neck, b.Head, V(_a, 1, 0.15, 0), 0.5);
+      break;
+    }
     case 'ride':
       for (const s2 of [1, -1]) arm(b, s2 > 0, V(_a, 0.75, -0.45, s2 * 0.3), V(_b, 1, -0.2, -s2 * 0.05));
       // fallthrough → ноги как сидя
@@ -352,6 +369,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     h.prop.rotation.set(0, 0, 0);
     if (h.propName === 'baton') h.prop.rotation.x = 1.2;
     if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
+    if (h.propName === 'pistol') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
   }
 }
 

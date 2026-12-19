@@ -239,6 +239,12 @@ export function openBigMap() {
   const draw = () => {
     g.drawImage(w.mapCanvas, 0, 0);
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    // названия районов
+    g.font = 'bold 64px Arial'; g.lineWidth = 9;
+    for (const [name, x, z] of w.districtLabels || []) {
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.strokeText(name, w.toMap(x), w.toMap(z)); g.fillText(name, w.toMap(x), w.toMap(z));
+    }
     for (const p of w.pois) {
       if (p.type === 'atm') continue;
       blip(g, w.toMap(p.x), w.toMap(p.z), p.color, p.icon, 2);
