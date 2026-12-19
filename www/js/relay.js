@@ -162,6 +162,91 @@ export class RelaySocket {
       case 'act': this.mq.pub(T + 'a', { to: num(m.to), from: this.id, name: this.me.name, f: this.me.f, a: m.a, n: num(m.n), text: clip(m.text, 400) }); break;
       case 'pay': this.mq.pub(T + 'p', { to: num(m.id), from: this.id, name: this.me.name, sum: Math.floor(num(m.sum)) }); break;
       case 'ev': this.mq.pub(T + 'e', { id: this.id, e: clip(m.e, 10) }); break;
+      case 'duel': this.duelSend(m); break;
+    }
+  }
+
+  // ---------- дуэли без сервера: каждый игрок сам ведёт свои HP ----------
+  dsys(text) { this.emit({ t: 'sys', text, color: '#ff6b6b' }); }
+  dpub(to, a, extra = {}) { this.mq.pub(this.T + 'd', { to, from: this.id, name: this.me.name, a, ...extra }); }
+  duelSend(m) {
+    const now = Date.now();
+    if (m.a === 'invite') {
+      const to = num(m.to), peer = this.peers.get(to);
+      if (!peer || to === this.id) { this.dsys('Игрок не найден'); return; }
+      if (this.duel) { this.dsys('Вы уже на дуэли'); return; }
+      if (now - (this.lastDuelInv || 0) < 5000) { this.dsys('Подождите несколько секунд'); return; }
+      this.lastDuelInv = now;
+      this.duelOut = { to, until: now + 30000 };
+      this.dpub(to, 'invite');
+      this.emit({ t: 'sys', text: `Вы вызвали ${peer.p.name} на дуэль. Ждём ответа (30 сек)...`, color: '#ffa8a8' });
+    } else if (m.a === 'accept' || m.a === 'decline') {
+      const inv = this.duelInv;
+      this.duelInv = null;
+      const peer = inv && inv.until > now ? this.peers.get(inv.from) : null;
+      if (!peer) { this.dsys('Приглашение устарело'); return; }
+      this.dpub(inv.from, m.a);
+      if (m.a === 'decline' || this.duel) return;
+      this.duel = { opp: inv.from, name: peer.p.name, hp: 100, start: now + 3500, last: 0 };
+      this.emit({ t: 'duel', a: 'start', opp: inv.from, name: peer.p.name, side: 1, hp: 100 });
+    } else if (m.a === 'shot') {
+      const d = this.duel;
+      if (!d || now < d.start || now - d.last < 380) return;
+      d.last = now;
+      this.dpub(d.opp, 'shot', { hit: !!m.hit, head: !!m.head });
+    } else if (m.a === 'leave') {
+      const d = this.duel;
+      if (!d) return;
+      this.dpub(d.opp, 'leave');
+      this.duelFinish(false, 'вы сдались');
+    }
+  }
+  duelFinish(win, why) {
+    const d = this.duel;
+    if (!d) return;
+    this.duel = null;
+    const me = this.me.name;
+    this.emit({ t: 'duel', a: 'end', win, winner: win ? me : d.name, loser: win ? d.name : me, why });
+  }
+  duelRecv(m) {
+    const from = num(m.from), peer = this.peers.get(from);
+    if (num(m.to) !== this.id || !peer) return;
+    const now = Date.now(), d = this.duel;
+    switch (m.a) {
+      case 'invite':
+        if (this.duel) return;
+        this.duelInv = { from, until: now + 30000 };
+        this.emit({ t: 'duel', a: 'invite', from, name: peer.p.name });
+        break;
+      case 'accept':
+        if (!this.duelOut || this.duelOut.to !== from || this.duelOut.until < now || this.duel) return;
+        this.duelOut = null;
+        this.duel = { opp: from, name: peer.p.name, hp: 100, start: now + 3500, last: 0 };
+        this.emit({ t: 'duel', a: 'start', opp: from, name: peer.p.name, side: 0, hp: 100 });
+        break;
+      case 'decline':
+        if (this.duelOut?.to === from) { this.duelOut = null; this.emit({ t: 'sys', text: `${peer.p.name} отказался от дуэли`, color: '#ffa8a8' }); }
+        break;
+      case 'shot': {
+        if (!d || d.opp !== from || now < d.start - 500) return;
+        this.emit({ t: 'duel', a: 'fire', from });
+        if (!m.hit) return;
+        const dmg = m.head ? 45 : 18 + Math.floor(Math.random() * 10);
+        d.hp = Math.max(0, d.hp - dmg);
+        this.emit({ t: 'duel', a: 'hurt', hp: d.hp, dmg, from });
+        this.dpub(from, 'hitok', { hp: d.hp, dmg, head: !!m.head });
+        if (d.hp <= 0) { this.dpub(from, 'won'); this.duelFinish(false, 'победа соперника'); }
+        break;
+      }
+      case 'hitok':
+        if (d && d.opp === from) this.emit({ t: 'duel', a: 'hitok', hp: Math.max(0, Math.min(100, num(m.hp))), dmg: num(m.dmg), head: !!m.head });
+        break;
+      case 'won':
+        if (d && d.opp === from) this.duelFinish(true, 'победа');
+        break;
+      case 'leave':
+        if (d && d.opp === from) this.duelFinish(true, 'соперник сдался');
+        break;
     }
   }
 
@@ -194,8 +279,10 @@ export class RelaySocket {
         break;
       }
       case 'l':
+        if (this.duel?.opp === from) this.duelFinish(true, 'соперник вышел из игры');
         if (this.peers.delete(from) && this.welcomed) this.emit({ t: 'leave', id: from });
         break;
+      case 'd': if (this.welcomed) this.duelRecv(m); break;
       case 'c': {
         if (!this.welcomed || !this.peers.has(from)) return;
         const kk = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
@@ -221,7 +308,7 @@ export class RelaySocket {
   // игроки, от которых давно нет вестей, считаются вышедшими
   reap() {
     const now = Date.now();
-    for (const [id, q] of this.peers) if (now - q.seen > 8000) { this.peers.delete(id); this.emit({ t: 'leave', id }); }
+    for (const [id, q] of this.peers) if (now - q.seen > 8000) { if (this.duel?.opp === id) this.duelFinish(true, 'соперник вышел из игры'); this.peers.delete(id); this.emit({ t: 'leave', id }); }
     // хартбит, даже если игрок стоит на месте
     if (now - (this.lastBeat || 0) > 2500 && this.me) { this.lastBeat = now; this.mq.pub(this.T + 's', this.pubState()); }
   }
