@@ -9,6 +9,7 @@ import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
 import { loadAssets } from './assets.js';
 import { relayProbe } from './relay.js';
+import { Net } from './net.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -113,7 +114,7 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
-  servers.push({ id: 'shared', name: 'Criminal RP · Общий сервер', desc: 'Все игроки в одном городе · чат и RP вместе', color: '#51cf66', url: 'relay:main', pending: true });
+  servers.push({ id: 'shared', name: 'Criminal RP · Общий (без аккаунтов)', desc: 'Резервный: все в одном городе, прогресс хранится на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
   servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
@@ -121,12 +122,17 @@ async function buildServers() {
     servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
   }
   // публичные серверы из servers.json (приходит вместе с обновлениями)
-  try {
-    const r = await fetch('servers.json?t=' + Date.now(), { cache: 'no-store' });
-    if (r.ok) for (const [i, x] of (await r.json()).entries()) {
-      if (x?.url && !servers.some((s) => s.url === x.url)) servers.push({ id: 'pub' + i, name: x.name || 'Criminal RP · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true });
-    }
-  } catch { /* нет списка */ }
+  // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
+  const lists = await Promise.all([
+    'servers.json?t=' + Date.now(),
+    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now(),
+  ].map(async (u) => {
+    try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000); const r = await fetch(u, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; } catch { return []; }
+  }));
+  let pi = 0;
+  for (const x of lists.flat()) {
+    if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Criminal RP · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
+  }
   if (settings.serverUrl && !servers.some((s) => s.url === settings.serverUrl)) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
   // кнопка подключения к онлайн-серверу по адресу
   servers.push({ id: 'add', name: 'Онлайн · подключиться к серверу', desc: 'Введите адрес сервера друзей или свой', color: '#4dabf7', url: null, add: true, ok: true });
@@ -143,7 +149,7 @@ async function buildServers() {
   if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
-  const def = ['host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);
+  const def = ['pub0', 'host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);
   selected = idx >= 0 ? idx : def ?? 0;
   renderServers();
 }
@@ -272,13 +278,32 @@ async function doRegister() {
   if (pass.length < 4) { err('Пароль должен быть не короче 4 символов'); return; }
   const gender = $('reg-gender').value;
   if (SKINS[skinIdx].gender !== gender) { err('Выберите скин, подходящий по полу'); return; }
+  if (isAccountServer(s)) { serverAuth(s, 'reg', name, pass, { gender, skin: skinIdx, age }); return; }
   const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
   if (!r.ok) { err(r.error); return; }
   launch(r.profile, s);
 }
 
+// сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
+const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
+
+async function serverAuth(s, mode, name, pass, data) {
+  const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
+  btn.disabled = true;
+  $('auth-err').style.color = '#ccc';
+  $('auth-err').textContent = 'Подключение к серверу...';
+  const net = new Net(s.url);
+  const r = await net.auth(mode, name, pass, data);
+  btn.disabled = false;
+  $('auth-err').style.color = '';
+  if (!r.ok) { err(r.error); net.close(); return; }
+  localStorage.setItem('crp_last_acc', JSON.stringify({ server: s.id, name }));
+  launch(r.profile, s, net);
+}
+
 async function doLogin() {
   const s = servers[selected];
+  if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
   const r = await loginAccount(s.id, $('login-name').value.trim(), $('login-pass').value);
   if (!r.ok) { err(r.error); return; }
   launch(r.profile, s);
@@ -286,7 +311,7 @@ async function doLogin() {
 
 function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
-async function launch(profile, server) {
+async function launch(profile, server, net = null) {
   preview?.stop(); preview = null;
   show('boot');
   const status = $('boot-status'), bar = $('boot-bar');
@@ -294,8 +319,8 @@ async function launch(profile, server) {
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
   await startGame({
-    profile, server, settings,
-    saveProfile: (p) => saveProfile(server.id, p),
+    profile, server, settings, net,
+    saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
     openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
     onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
   });

@@ -417,7 +417,7 @@ export class AI {
   }
 
   updateChat(dt) {
-    if (!G.chat) return;
+    if (!G.chat || !this.bots.length) return;
     this.chatTimer -= dt;
     this.adTimer -= dt;
     const pl = G.player;

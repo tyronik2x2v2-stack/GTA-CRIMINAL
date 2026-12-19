@@ -29,7 +29,7 @@ const COUNTS = {
 let composer = null, bloom = null;
 let sun, hemi, stars, sky, envDay, envNight, curEnv = null;
 
-export async function startGame({ profile, server, settings, saveProfile, openSettings, onLoad }) {
+export async function startGame({ profile, server, settings, net: authNet, saveProfile, openSettings, onLoad }) {
   G.profile = profile;
   G.settings = settings;
   G.serverName = server.name;
@@ -96,7 +96,9 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
 
   // ---------- Сеть ----------
   let net = null;
-  if (server.url) {
+  if (authNet) {
+    net = authNet; G.online = true; G.net = net;
+  } else if (server.url) {
     onLoad?.('Подключение к серверу...', 0.55);
     net = new Net(server.url);
     const ok = await net.connect(profile);
@@ -125,6 +127,7 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   const gp = new Gameplay();
   G.gp = gp;
   window.G = G; // для отладки из консоли
+  if (net?.isServer) net.start();
 
   // ---------- Хуки ----------
   G.saveProfile = () => saveProfile(profile);

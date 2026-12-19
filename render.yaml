@@ -1,9 +1,19 @@
-# Бесплатный хостинг онлайн-сервера на Render.com: New → Blueprint → выбрать этот репозиторий.
+# Онлайн-сервер Criminal RP на Render.com (бесплатно): Dashboard → New → Blueprint → этот репозиторий.
+# Аккаунты хранятся в Postgres: вставьте строку подключения бесплатной базы Neon (neon.tech) в DATABASE_URL.
+# ADMIN_NAMES — ваш игровой ник (Имя_Фамилия): при входе он получит админку 5 уровня.
 services:
   - type: web
     name: criminal-rp
     runtime: node
     plan: free
+    branch: claude/happy-euler-evrbgb
     buildCommand: cd server && npm install
     startCommand: node server/server.js
     healthCheckPath: /status
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_NAMES
+        sync: false
+      - key: SERVER_NAME
+        value: Criminal RP · Официальный сервер

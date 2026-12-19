@@ -2,7 +2,7 @@
 import { G, angleLerp } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
-import { notify, msgBox } from './ui.js';
+import { notify, msgBox, confirmBox } from './ui.js';
 import { FACTIONS } from './factions.js';
 
 const tagSub = (r) => [r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
@@ -17,6 +17,58 @@ export class Net {
     this.sendT = 0;
     this.connected = false;
   }
+
+  // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
+  auth(mode, name, pass, profile) {
+    this.isServer = true;
+    this.queue = [];
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (r) => { if (!done) { done = true; clearTimeout(to); resolve(r); } };
+      try { this.ws = new WebSocket(this.url); } catch { finish({ ok: false, error: 'Не удалось подключиться к серверу' }); return; }
+      const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, 60000);
+      this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile }));
+      this.ws.onmessage = (e) => {
+        let m;
+        try { m = JSON.parse(e.data); } catch { return; }
+        if (m.t === 'authfail') { finish({ ok: false, error: m.error }); return; }
+        if (m.t === 'welcome') {
+          this.connected = true;
+          this.welcome = m;
+          G.playerId = m.id;
+          G.admin = m.admin || 0;
+          G.leader = m.leader || null;
+          finish({ ok: true, profile: m.profile });
+          return;
+        }
+        if (this.queue) this.queue.push(m); else this.handle(m);
+      };
+      this.ws.onclose = () => {
+        finish({ ok: false, error: 'Сервер закрыл соединение' });
+        if (this.connected) {
+          this.connected = false;
+          chat.err('Соединение с сервером потеряно. Перезайдите в игру — прогресс сохранён на сервере.');
+          for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+          G.online = false;
+        }
+      };
+      this.ws.onerror = () => finish({ ok: false, error: 'Сервер недоступен' });
+    });
+  }
+
+  // мир загружен: показать игроков и обработать накопившиеся сообщения
+  start() {
+    G.playerId = this.welcome.id;
+    for (const p of this.welcome.players) this.addRemote(p);
+    if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
+    const q = this.queue || [];
+    this.queue = null;
+    for (const m of q) this.handle(m);
+    if (G.admin) chat.addLine(`Вы вошли как администратор ${G.admin} уровня. Команды: /ahelp`, '#ffa8a8');
+  }
+
+  save(profile) { this.send({ t: 'save', p: profile }); }
+  cmd(c, args) { this.send({ t: 'cmd', c, a: args }); }
 
   connect(profile) {
     return new Promise((resolve) => {
@@ -136,7 +188,14 @@ export class Net {
         notify(`+$${m.sum} от ${m.name}`, 'ok');
         break;
       case 'sys':
-        chat.admin(m.text);
+        if (m.color) chat.addLine(m.text, m.color); else chat.admin(m.text);
+        break;
+      case 'adm': this.handleAdmin(m); break;
+      case 'house':
+        if (m.ok) G.gp?.houseBought(m);
+        else if (m.fail) { notify(m.fail, 'err'); if (m.owner) G.gp.houseOwners[m.id] = m.owner; }
+        else if (m.owner) G.gp.houseOwners[m.id] = m.owner;
+        else delete G.gp.houseOwners[m.id];
         break;
       case 'act': this.handleAct(m); break;
       case 'ev':
@@ -193,6 +252,40 @@ export class Net {
         break;
       case 'pass':
         if (near < 8) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+    }
+  }
+
+  // команды администратора и лидера (выполняет сервер)
+  handleAdmin(m) {
+    const p = G.profile, pl = G.player, gp = G.gp;
+    switch (m.a) {
+      case 'tp': if (pl.vehicle) gp.exitVehicle(true); pl.x = Number(m.x) || 0; pl.z = Number(m.z) || 0; break;
+      case 'hp': p.health = Number(m.hp); break;
+      case 'money': gp.addMoney(Number(m.sum) || 0, 'от администрации'); gp.save(); break;
+      case 'money_set': p.cash = Number(m.cash) || 0; p.bank = Number(m.bank) || 0; chat.err('Сервер отклонил изменение денег'); break;
+      case 'level': p.level = Number(m.level) || 1; p.exp = 0; break;
+      case 'skin': p.skin = Number(m.skin) || 0; pl.setSkin(p.skin); break;
+      case 'admin': G.admin = Number(m.level) || 0; break;
+      case 'freeze': pl.busy = m.on ? 1e9 : 0; notify(m.on ? 'Вас заморозил администратор' : 'Вы разморожены', 'info'); break;
+      case 'slap': pl.vy = 9; p.health = Math.max(1, p.health - 5); break;
+      case 'jail':
+        if (m.sec > 0) G.police?.toJail(m.sec);
+        else if (G.police) { G.police.jailT = 0.01; }
+        break;
+      case 'faction': {
+        const F = G.factions;
+        if (!m.f) { if (p.faction) F.leave(); break; }
+        if (p.faction && p.faction !== m.f) F.leave();
+        if (p.faction !== m.f) { p.faction = m.f; p.frank = m.rank || 1; p.fexp = 0; p.duty = true; F.applyUniform(); }
+        else p.frank = m.rank || p.frank;
+        if (m.leader) G.leader = m.f;
+        chat.sys(`Организация: ${FACTIONS[m.f]?.name} · ранг ${p.frank}${m.leader ? ' · лидер' : ''}`);
+        gp.save();
+        break;
+      }
+      case 'invite':
+        confirmBox('Приглашение', `${m.from} приглашает вас в организацию «${FACTIONS[m.f]?.name}». Вступить?`, 'Вступить', 'Отказаться').then((ok) => ok && this.send({ t: 'accept', f: m.f }));
         break;
     }
   }

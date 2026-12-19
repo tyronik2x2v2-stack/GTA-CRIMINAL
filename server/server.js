@@ -1,24 +1,128 @@
-// Сервер Criminal RP: статика клиента + WebSocket синхронизация игроков и чата.
-// Запуск: cd server && npm install && npm start  → http://localhost:3000
+// Сервер Criminal RP: аккаунты, сохранение персонажей, синхронизация игроков, чат, дома и админка.
+// Запуск: cd server && npm install && npm start → http://localhost:3000 (WebSocket: /ws)
+// Переменные окружения:
+//   PORT, MAX_PLAYERS, SERVER_NAME
+//   ADMIN_NAMES=Ivan_Petrov,Anna_Volkova — эти аккаунты получают админку 5 уровня при входе
+//   DATABASE_URL=postgres://... — хранить аккаунты в Postgres (иначе файл server/data/db.json)
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { openStore } from './db.js';
 
 const PORT = Number(process.env.PORT) || 3000;
-const MAX = Number(process.env.MAX_PLAYERS) || 100;
-const NAME = process.env.SERVER_NAME || 'Criminal RP · Онлайн';
+const MAX = Number(process.env.MAX_PLAYERS) || 200;
+const NAME = process.env.SERVER_NAME || 'Criminal RP · Официальный сервер';
+const ADMINS = new Set((process.env.ADMIN_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
-const players = new Map(); // id -> {ws, name, skin, x, z, ry, s, a, v, lastChat}
+const db = await openStore();
+const players = new Map(); // id -> сессия
+const houses = (await db.getKV('houses')) || {}; // id дома -> ник владельца
 
+// ---------- утилиты ----------
+const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+const int = (v, lo, hi, d = lo) => Math.max(lo, Math.min(hi, Math.floor(num(v, d))));
+const clip = (t, n) => String(t ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, n);
+const key = (name) => String(name).toLowerCase();
+const FACS = ['', 'police', 'fbi', 'army', 'gov', 'news', 'fire', 'medic', 'mafia', 'gang_north', 'gang_south', 'gang_east'];
+const FAC_NAMES = { police: 'Полиция', fbi: 'ФБР', army: 'Армия', gov: 'Правительство', news: 'СМИ', fire: 'Пожарные', medic: 'Больница', mafia: 'Мафия', gang_north: 'Северные', gang_south: 'Южные', gang_east: 'Восточные' };
+const fac = (v) => (FACS.includes(v) ? v : '');
+const skinNum = (v) => int(v, 0, 63);
+const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)); };
+const sys = (p, text, color) => send(p, { t: 'sys', text, color });
+function broadcast(obj, except) {
+  const s = JSON.stringify(obj);
+  for (const [id, p] of players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
+}
+const admins = () => [...players.values()].filter((p) => p.acc.admin > 0);
+const toAdmins = (text, color = '#ff8787') => { for (const a of admins()) send(a, { t: 'sys', text, color }); };
+const byName = (n) => [...players.values()].find((p) => key(p.name) === key(n));
+const findP = (arg) => { const id = Number(arg); return players.get(id) || (arg ? byName(arg) : null); };
+
+function hashPass(pass, salt = randomBytes(16).toString('hex')) {
+  return { salt, hash: scryptSync(String(pass), salt, 32).toString('hex') };
+}
+function checkPass(acc, pass) {
+  const h = scryptSync(String(pass), acc.salt, 32);
+  const want = Buffer.from(acc.hash, 'hex');
+  return want.length === h.length && timingSafeEqual(h, want);
+}
+
+// ---------- профиль ----------
+function newProfile(name, d) {
+  const f = d?.gender === 'f';
+  return {
+    name, gender: f ? 'f' : 'm', skin: f ? 16 : 0, age: int(d?.age, 18, 70, 21),
+    cash: 50, bank: 0, level: 1, exp: 0, playedMin: 0, health: 100, armor: 0, hunger: 100,
+    licenses: { car: false }, cars: [], house: null,
+    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
+    faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
+    jobStats: {}, created: Date.now(), bumStart: true,
+  };
+}
+
+// Проверка сохранения от клиента: деньги и уровень не могут вырасти больше, чем позволяет игра.
+function acceptSave(p, incoming) {
+  const acc = p.acc, old = acc.profile;
+  if (!incoming || typeof incoming !== 'object') return;
+  if (JSON.stringify(incoming).length > 24000) return;
+  const np = { ...old };
+  for (const k of ['inv', 'cars', 'jobStats', 'licenses', 'wardrobe', 'pos']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  for (const k of ['introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  np.skin = skinNum(incoming.skin);
+  np.health = int(incoming.health, 0, 100);
+  np.armor = int(incoming.armor, 0, 100);
+  np.hunger = int(incoming.hunger, 0, 100);
+  np.wanted = int(incoming.wanted, 0, 5);
+  np.jailT = Math.max(num(incoming.jailT), p.adminJail > Date.now() ? (p.adminJail - Date.now()) / 1000 : 0);
+  // уровень: не больше +1 за сохранение (админ может выставить через /setlevel)
+  np.level = int(incoming.level, 1, 200, old.level);
+  if (np.level > old.level + 1) { np.level = old.level + 1; flag(p, `уровень ${old.level}→${incoming.level}`); }
+  np.exp = int(incoming.exp, 0, 1e7);
+  // организация: ранг растёт не быстрее чем на 1
+  const f = fac(incoming.faction || '');
+  np.faction = f || null;
+  np.frank = int(incoming.frank, 1, 6, 1);
+  if (f && f === old.faction && np.frank > (old.frank || 1) + 1) np.frank = (old.frank || 1) + 1;
+  if (f && f !== old.faction && !p.inviteOk?.[f]) np.frank = 1;
+  if (acc.leader && acc.leader !== f) acc.leader = null;
+  np.fexp = int(incoming.fexp, 0, 1e6);
+  np.house = old.house; // дом — только через сервер
+  // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
+  const now = Date.now();
+  const mins = Math.max(0.25, (now - (p.lastSave || p.joined)) / 60000);
+  const before = num(old.cash) + num(old.bank);
+  const cash = Math.max(0, Math.floor(num(incoming.cash, old.cash)));
+  const bank = Math.max(0, Math.floor(num(incoming.bank, old.bank)));
+  const allowed = before + 6000 * mins + 20000 + (p.allowance || 0);
+  if (cash + bank > allowed) {
+    flag(p, `деньги ${before} → ${cash + bank} за ${mins.toFixed(1)} мин`);
+    send(p, { t: 'adm', a: 'money_set', cash: old.cash, bank: old.bank });
+  } else {
+    np.cash = cash; np.bank = bank;
+    p.allowance = 0;
+  }
+  p.lastSave = now;
+  acc.profile = np;
+  db.putAccount(key(acc.name), acc);
+}
+
+function flag(p, what) {
+  console.log(`[античит] ${p.name}: ${what}`);
+  toAdmins(`[Античит] ${p.name}[${p.id}]: ${what}`, '#ff6b6b');
+}
+
+// ---------- HTTP: статика клиента и /status ----------
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX }));
+    res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
     return;
   }
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
@@ -26,113 +130,328 @@ const server = http.createServer(async (req, res) => {
   if (path.includes('..')) { res.writeHead(400); res.end(); return; }
   try {
     const data = await readFile(join(WWW, path));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': path === 'version.json' ? 'no-store' : 'no-cache' });
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': path === 'version.json' ? 'no-store' : 'no-cache', 'access-control-allow-origin': '*' });
     res.end(data);
   } catch {
     res.writeHead(404); res.end('Not found');
   }
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 32768 });
 let nextId = 1;
 const freeIds = [];
-const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
-const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
-const clip = (t, n) => String(t ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, n);
+const pub = (p) => ({ id: p.id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w, adm: p.acc.admin > 0 ? 1 : 0 });
 
-function broadcast(obj, except) {
-  const s = JSON.stringify(obj);
-  for (const [id, p] of players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
-}
-const pub = (id, p) => ({ id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w });
-const FACS = ['', 'police', 'fbi', 'army', 'gov', 'news', 'fire', 'medic', 'mafia', 'gang_north', 'gang_south', 'gang_east'];
-const fac = (v) => (FACS.includes(v) ? v : '');
-const skinNum = (v) => Math.max(0, Math.min(63, Math.floor(num(v))));
-
-wss.on('connection', (ws) => {
-  let id = null;
-  ws.on('message', (raw) => {
+wss.on('connection', (ws, req) => {
+  let p = null;
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  let authTries = 0;
+  ws.on('message', async (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
-    if (!id) {
-      if (m.t !== 'join') return;
-      const name = clip(m.name, 32);
-      if (!NAME_RE.test(name)) { ws.send(JSON.stringify({ t: 'sys', text: 'Неверный ник' })); ws.close(); return; }
-      if ([...players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase())) { ws.send(JSON.stringify({ t: 'sys', text: 'Игрок с таким ником уже в игре' })); ws.close(); return; }
-      if (players.size >= MAX) { ws.send(JSON.stringify({ t: 'sys', text: 'Сервер заполнен' })); ws.close(); return; }
-      id = freeIds.length ? freeIds.shift() : nextId++;
-      const p = { ws, name, skin: skinNum(m.skin), f: fac(m.f), w: Math.max(0, Math.min(5, num(m.w))), x: 0, z: 0, ry: 0, s: 0, a: 'walk', v: null, lastChat: 0, lastAct: 0 };
-      players.set(id, p);
-      ws.send(JSON.stringify({ t: 'welcome', id, players: [...players].filter(([i]) => i !== id).map(([i, q]) => pub(i, q)) }));
-      broadcast({ t: 'join', p: pub(id, p) }, id);
-      console.log(`+ ${name} [${id}] (${players.size})`);
+    if (!p) {
+      if (m.t !== 'auth' || ws.authBusy) return;
+      ws.authBusy = true;
+      try { p = await auth(ws, m, ip, ++authTries); } catch (e) { console.error('auth', e); } finally { ws.authBusy = false; }
       return;
     }
-    const p = players.get(id);
-    if (!p) return;
-    switch (m.t) {
-      case 'st':
-        p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
-        if (m.k != null) p.skin = skinNum(m.k);
-        if (m.f != null) p.f = fac(m.f);
-        if (m.w != null) p.w = Math.max(0, Math.min(5, Math.floor(num(m.w))));
-        p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
-        break;
-      case 'chat': {
-        const now = Date.now();
-        if (now - p.lastChat < 600) return;
-        p.lastChat = now;
-        const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
-        const text = clip(m.text, 120);
-        if (!text) return;
-        const msg = JSON.stringify({ t: 'chat', id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
-        // рация / чат фракции — только своим
-        for (const [i, q] of players) if (i !== id && q.ws.readyState === 1 && (k !== 'fac' || (p.f && q.f === p.f))) q.ws.send(msg);
-        break;
-      }
-      case 'act': {
-        // взаимодействие игроков: удар, розыск, наручники, лечение, паспорт
-        const now = Date.now();
-        if (now - p.lastAct < 300) return;
-        p.lastAct = now;
-        const a = ['hit', 'su', 'cuff', 'heal', 'pass'].includes(m.a) ? m.a : null;
-        const to = players.get(num(m.to));
-        if (!a || !to || to.ws.readyState !== 1) return;
-        to.ws.send(JSON.stringify({ t: 'act', from: id, name: p.name, f: p.f, a, n: Math.max(0, Math.min(100, num(m.n))), text: clip(m.text, 400) }));
-        break;
-      }
-      case 'pay': {
-        const to = players.get(num(m.id));
-        const sum = Math.floor(num(m.sum));
-        if (to && sum > 0 && sum <= 100000) to.ws.send(JSON.stringify({ t: 'paid', from: id, name: p.name, sum }));
-        break;
-      }
-      case 'ev':
-        if (m.e === 'horn') broadcast({ t: 'ev', id, e: 'horn' }, id);
-        break;
-    }
+    try { handle(p, m); } catch (e) { console.error('handle', e); }
   });
   ws.on('close', () => {
-    if (!id) return;
-    const p = players.get(id);
-    players.delete(id);
-    freeIds.push(id);
+    if (!p) return;
+    players.delete(p.id);
+    freeIds.push(p.id);
     freeIds.sort((a, b) => a - b);
-    broadcast({ t: 'leave', id });
-    console.log(`- ${p?.name} [${id}] (${players.size})`);
+    p.acc.lastSeen = Date.now();
+    db.putAccount(key(p.name), p.acc);
+    broadcast({ t: 'leave', id: p.id });
+    console.log(`- ${p.name} [${p.id}] (${players.size})`);
   });
 });
+
+async function auth(ws, m, ip, tries) {
+  const fail = (error) => { ws.send(JSON.stringify({ t: 'authfail', error })); if (tries > 5) ws.close(); return null; };
+  const name = clip(m.name, 32);
+  if (!NAME_RE.test(name)) return fail('Ник должен быть в формате Имя_Фамилия латиницей');
+  if (String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
+  if (players.size >= MAX) return fail('Сервер заполнен');
+  const k = key(name);
+  let acc = await db.getAccount(k);
+  if (m.mode === 'reg') {
+    if (acc) return fail('Этот ник уже занят на сервере');
+    acc = { name, ...hashPass(m.pass), admin: 0, created: Date.now(), ip, profile: newProfile(name, m.profile) };
+    await db.putAccount(k, acc);
+    console.log(`[рег] ${name} (${ip})`);
+  } else {
+    if (!acc) return fail('Аккаунт не найден. Зарегистрируйтесь.');
+    if (!checkPass(acc, m.pass)) return fail('Неверный пароль');
+  }
+  if (acc.ban && acc.ban.until > Date.now()) {
+    const left = acc.ban.until > 9e12 ? 'навсегда' : `до ${new Date(acc.ban.until).toLocaleString('ru-RU')}`;
+    return fail(`Аккаунт заблокирован ${left}. Причина: ${acc.ban.reason} (админ ${acc.ban.by})`);
+  }
+  const old = byName(name);
+  if (old) { sys(old, 'В ваш аккаунт выполнен вход с другого устройства'); players.delete(old.id); old.ws.close(); }
+  if (ADMINS.has(k) && acc.admin < 5) acc.admin = 5;
+  const id = freeIds.length ? freeIds.shift() : nextId++;
+  const pr = acc.profile;
+  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {} };
+  players.set(id, p);
+  acc.lastIp = ip; acc.lastSeen = Date.now();
+  db.putAccount(k, acc);
+  send(p, { t: 'welcome', id, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  broadcast({ t: 'join', p: pub(p) }, id);
+  if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
+  console.log(`+ ${acc.name} [${id}] (${players.size})`);
+  return p;
+}
+
+function handle(p, m) {
+  switch (m.t) {
+    case 'st':
+      if (p.frozen) return;
+      p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
+      if (m.k != null) p.skin = skinNum(m.k);
+      if (m.f != null) p.f = fac(m.f);
+      if (m.w != null) p.w = int(m.w, 0, 5);
+      p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
+      break;
+    case 'save': acceptSave(p, m.p); break;
+    case 'chat': {
+      const now = Date.now();
+      if (now - p.lastChat < 600) return;
+      p.lastChat = now;
+      if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
+      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
+      const text = clip(m.text, 120);
+      if (!text) return;
+      const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
+      for (const [i, q] of players) if (i !== p.id && q.ws.readyState === 1 && (k !== 'fac' || (p.f && q.f === p.f))) q.ws.send(msg);
+      break;
+    }
+    case 'act': {
+      const now = Date.now();
+      if (now - p.lastAct < 300) return;
+      p.lastAct = now;
+      const a = ['hit', 'su', 'cuff', 'heal', 'pass'].includes(m.a) ? m.a : null;
+      const to = players.get(num(m.to));
+      if (!a || !to) return;
+      send(to, { t: 'act', from: p.id, name: p.name, f: p.f, a, n: int(m.n, 0, 100), text: clip(m.text, 400) });
+      break;
+    }
+    case 'pay': {
+      const to = players.get(num(m.id));
+      const sum = Math.floor(num(m.sum));
+      if (!to || to === p || !(sum > 0) || sum > 100000) return;
+      const pr = p.acc.profile;
+      if (num(pr.cash) + num(pr.bank) + (p.allowance || 0) < sum) { flag(p, `перевод $${sum} без денег`); return; }
+      to.allowance = (to.allowance || 0) + sum;
+      send(to, { t: 'paid', from: p.id, name: p.name, sum });
+      console.log(`[перевод] ${p.name} → ${to.name}: $${sum}`);
+      break;
+    }
+    case 'buyhouse': {
+      const id = int(m.id, 0, 100000), price = int(m.price, 0, 1e7);
+      const pr = p.acc.profile;
+      if (houses[id]) { send(p, { t: 'house', id, owner: houses[id], fail: 'Дом уже куплен' }); return; }
+      if (pr.house != null) { send(p, { t: 'house', id, fail: 'У вас уже есть дом' }); return; }
+      if (num(pr.cash) + num(pr.bank) < price || price < 20000) { send(p, { t: 'house', id, fail: 'Недостаточно денег' }); return; }
+      houses[id] = p.name; db.putKV('houses', houses);
+      const c = Math.min(pr.cash, price); pr.cash -= c; pr.bank -= price - c; pr.house = id;
+      db.putAccount(key(p.name), p.acc);
+      send(p, { t: 'house', id, owner: p.name, ok: 1, cash: pr.cash, bank: pr.bank });
+      broadcast({ t: 'house', id, owner: p.name }, p.id);
+      break;
+    }
+    case 'sellhouse': {
+      const pr = p.acc.profile;
+      if (pr.house == null || houses[pr.house] !== p.name) return;
+      const price = int(m.price, 0, 1e7);
+      delete houses[pr.house]; db.putKV('houses', houses);
+      broadcast({ t: 'house', id: pr.house, owner: null });
+      pr.house = null; p.allowance += Math.floor(price * 0.7);
+      db.putAccount(key(p.name), p.acc);
+      break;
+    }
+    case 'report': {
+      const text = clip(m.text, 200);
+      if (!text) return;
+      if (Date.now() - (p.lastReport || 0) < 30000) { sys(p, 'Репорт можно отправлять раз в 30 секунд'); return; }
+      p.lastReport = Date.now();
+      if (!admins().length) { sys(p, 'Сейчас нет администраторов онлайн. Попробуйте позже.', '#ffa94d'); return; }
+      toAdmins(`[Репорт] ${p.name}[${p.id}]: ${text}  → /ans ${p.id} [ответ]`, '#ffd43b');
+      sys(p, 'Репорт отправлен администрации', '#ffd43b');
+      break;
+    }
+    case 'accept': {
+      const f = fac(m.f);
+      if (!f || p.invite?.f !== f || p.invite.until < Date.now()) return;
+      p.inviteOk[f] = true; p.invite = null;
+      send(p, { t: 'adm', a: 'faction', f, rank: 1 });
+      sys(p, `Вы приняты: ${FAC_NAMES[f]}`, '#51cf66');
+      break;
+    }
+    case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
+    case 'ev':
+      if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
+      break;
+  }
+}
+
+// ---------- админ-команды и команды лидеров ----------
+const ADMIN_HELP = [
+  [1, '/a [текст] — админ-чат · /ans [id] [ответ] — ответ на репорт · /admins · /goto [id] · /gethere [id]'],
+  [1, '/kick [id] [причина] · /mute [id] [мин] [причина] · /unmute [id] · /freeze [id] · /unfreeze [id] · /slap [id]'],
+  [2, '/jail [id] [мин] [причина] (деморган) · /unjail [id] · /sethp [id] [hp] · /tpc [x] [z] · /ann [текст] — объявление'],
+  [3, '/ban [id или ник] [дней, 0 = навсегда] [причина] · /unban [ник] · /setskin [id] [скин] · /getstats [id]'],
+  [4, '/givemoney [id] [сумма] · /setlevel [id] [lvl] · /makeleader [id] [орг] · /setfaction [id] [орг] [ранг]'],
+  [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома]'],
+];
+
+function command(p, c, a) {
+  const lvl = p.acc.admin || 0;
+  const need = (n) => { if (lvl < n) { sys(p, n === 1 ? 'Команда доступна только администрации' : `Нужен ${n} уровень админки`, '#ff6b6b'); return false; } return true; };
+  const target = (arg) => { const t = findP(arg); if (!t) sys(p, 'Игрок не найден (укажите ID или ник)', '#ff6b6b'); return t; };
+  const rest = (i) => a.slice(i).join(' ').trim();
+  const pr = p.acc.profile;
+  const leader = pr.faction && (p.acc.leader === pr.faction || lvl >= 4);
+  // ---- лидеры организаций ----
+  switch (c) {
+    case 'invite': {
+      if (!leader) { sys(p, 'Приглашать могут только лидеры организаций', '#ff6b6b'); return; }
+      const t = target(a[0]); if (!t) return;
+      if (t.acc.profile.faction) { sys(p, 'Игрок уже состоит в организации'); return; }
+      t.invite = { f: pr.faction, until: Date.now() + 60000 };
+      send(t, { t: 'adm', a: 'invite', f: pr.faction, from: p.name });
+      sys(p, `Приглашение отправлено ${t.name}`);
+      return;
+    }
+    case 'uninvite': case 'giverank': {
+      if (!leader) { sys(p, 'Только для лидеров организаций', '#ff6b6b'); return; }
+      const t = target(a[0]); if (!t) return;
+      if (t.acc.profile.faction !== pr.faction) { sys(p, 'Игрок не в вашей организации'); return; }
+      if (c === 'uninvite') { send(t, { t: 'adm', a: 'faction', f: null }); sys(t, `${p.name} уволил вас из организации. ${rest(1)}`, '#ff8787'); }
+      else { const r = int(Number(a[1]), 1, 5); t.acc.profile.frank = r; send(t, { t: 'adm', a: 'faction', f: pr.faction, rank: r }); sys(t, `${p.name} установил вам ранг ${r}`, '#51cf66'); }
+      sys(p, 'Готово');
+      return;
+    }
+    case 'lmembers': {
+      if (!pr.faction) { sys(p, 'Вы не в организации'); return; }
+      const list = [...players.values()].filter((q) => q.f === pr.faction).map((q) => `${q.name}[${q.id}] ранг ${q.acc.profile.frank || 1}`);
+      sys(p, `Онлайн в организации (${list.length}): ${list.join(', ') || 'никого'}`);
+      return;
+    }
+  }
+  if (!need(1)) return;
+  const t0 = a[0];
+  switch (c) {
+    case 'ahelp': for (const [n, line] of ADMIN_HELP) if (lvl >= n) sys(p, `[${n}] ${line}`, '#ffa8a8'); return;
+    case 'a': for (const q of admins()) sys(q, `[A] ${p.name} (${lvl}): ${rest(0)}`, '#ffa8a8'); return;
+    case 'admins': sys(p, 'Админы онлайн: ' + admins().map((q) => `${q.name}[${q.id}] (${q.acc.admin})`).join(', ')); return;
+    case 'ans': { const t = target(t0); if (!t) return; sys(t, `[Ответ администратора ${p.name}]: ${rest(1)}`, '#ffd43b'); toAdmins(`[A] ${p.name} ответил ${t.name}: ${rest(1)}`, '#ffa8a8'); return; }
+    case 'goto': { const t = target(t0); if (!t) return; send(p, { t: 'adm', a: 'tp', x: t.x + 1.5, z: t.z }); return; }
+    case 'gethere': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'tp', x: p.x + 1.5, z: p.z }); sys(t, `Администратор ${p.name} телепортировал вас`); return; }
+    case 'kick': { const t = target(t0); if (!t) return; broadcast({ t: 'sys', text: `Администратор ${p.name} кикнул ${t.name}. Причина: ${rest(1) || 'не указана'}`, color: '#ff6b6b' }); setTimeout(() => t.ws.close(), 300); return; }
+    case 'mute': case 'unmute': {
+      const t = target(t0); if (!t) return;
+      const mins = c === 'mute' ? int(Number(a[1]), 1, 1440, 10) : 0;
+      t.acc.mute = mins ? Date.now() + mins * 60000 : 0;
+      db.putAccount(key(t.name), t.acc);
+      broadcast({ t: 'sys', text: mins ? `Администратор ${p.name} выдал бан чата ${t.name} на ${mins} мин. Причина: ${rest(2) || '—'}` : `${p.name} снял бан чата с ${t.name}`, color: '#ff8787' });
+      return;
+    }
+    case 'freeze': case 'unfreeze': { const t = target(t0); if (!t) return; t.frozen = c === 'freeze'; send(t, { t: 'adm', a: 'freeze', on: t.frozen }); sys(p, 'Готово'); return; }
+    case 'slap': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'slap' }); sys(t, `Администратор ${p.name} дал вам пинка`); return; }
+  }
+  if (!need(2)) return;
+  switch (c) {
+    case 'jail': case 'unjail': {
+      const t = target(t0); if (!t) return;
+      const mins = c === 'jail' ? int(Number(a[1]), 1, 600, 10) : 0;
+      t.adminJail = mins ? Date.now() + mins * 60000 : 0;
+      send(t, { t: 'adm', a: 'jail', sec: mins * 60 });
+      broadcast({ t: 'sys', text: mins ? `Администратор ${p.name} посадил ${t.name} в деморган на ${mins} мин. Причина: ${rest(2) || '—'}` : `${p.name} выпустил ${t.name} из деморгана`, color: '#ff8787' });
+      return;
+    }
+    case 'sethp': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'hp', hp: int(Number(a[1]), 0, 100, 100) }); sys(p, 'Готово'); return; }
+    case 'tpc': send(p, { t: 'adm', a: 'tp', x: num(Number(a[0])), z: num(Number(a[1])) }); return;
+    case 'ann': broadcast({ t: 'sys', text: `[Объявление] ${p.name}: ${rest(0)}`, color: '#ffd43b' }); return;
+  }
+  if (!need(3)) return;
+  switch (c) {
+    case 'ban': case 'unban': banCmd(p, c, a); return;
+    case 'setskin': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'skin', skin: skinNum(Number(a[1])) }); sys(p, 'Готово'); return; }
+    case 'getstats': {
+      const t = target(t0); if (!t) return;
+      const q = t.acc.profile;
+      sys(p, `${t.name}[${t.id}]: lvl ${q.level}, $${q.cash} нал., $${q.bank} банк, орг: ${q.faction || '—'} (${q.frank}), дом: ${q.house ?? '—'}, IP: ${t.ip}, админ: ${t.acc.admin || 0}`);
+      return;
+    }
+  }
+  if (!need(4)) return;
+  switch (c) {
+    case 'givemoney': {
+      const t = target(t0); if (!t) return;
+      const sum = int(Number(a[1]), -1e7, 1e7, 0);
+      t.allowance = (t.allowance || 0) + Math.max(0, sum);
+      send(t, { t: 'adm', a: 'money', sum });
+      toAdmins(`[A] ${p.name} выдал $${sum} игроку ${t.name}`, '#ffa8a8');
+      return;
+    }
+    case 'setlevel': { const t = target(t0); if (!t) return; const l = int(Number(a[1]), 1, 200, 1); t.acc.profile.level = l; send(t, { t: 'adm', a: 'level', level: l }); sys(p, 'Готово'); return; }
+    case 'makeleader': case 'setfaction': {
+      const t = target(t0); if (!t) return;
+      const f = fac(a[1] || '');
+      if (a[1] && !f) { sys(p, 'Организации: ' + FACS.filter(Boolean).join(', ')); return; }
+      const rank = c === 'makeleader' ? 6 : int(Number(a[2]), 1, 6, 1);
+      t.acc.leader = c === 'makeleader' ? f || null : null;
+      if (f) t.inviteOk[f] = true;
+      t.acc.profile.faction = f || null; t.acc.profile.frank = rank;
+      db.putAccount(key(t.name), t.acc);
+      send(t, { t: 'adm', a: 'faction', f: f || null, rank, leader: c === 'makeleader' && !!f });
+      broadcast({ t: 'sys', text: f ? `${t.name} назначен ${c === 'makeleader' ? 'лидером' : 'членом'} организации «${FAC_NAMES[f]}»` : `${t.name} снят с организации`, color: '#51cf66' });
+      return;
+    }
+  }
+  if (!need(5)) return;
+  switch (c) {
+    case 'makeadmin': {
+      const lv = int(Number(a[1]), 0, 5, 0);
+      const t = findP(t0);
+      const apply = (acc) => { acc.admin = lv; db.putAccount(key(acc.name), acc); };
+      if (t) { apply(t.acc); sys(t, lv ? `Вам выдана админка ${lv} уровня. Команды: /ahelp` : 'С вас снята админка', '#ffa8a8'); send(t, { t: 'adm', a: 'admin', level: lv }); sys(p, 'Готово'); return; }
+      db.getAccount(key(t0 || '')).then((acc) => { if (!acc) { sys(p, 'Аккаунт не найден'); return; } apply(acc); sys(p, `Админка ${lv} выдана ${acc.name} (оффлайн)`); });
+      return;
+    }
+    case 'freehouse': { const id = int(Number(t0), 0, 1e5); delete houses[id]; db.putKV('houses', houses); broadcast({ t: 'house', id, owner: null }); sys(p, `Дом №${id} освобождён`); return; }
+  }
+  sys(p, `Неизвестная команда /${c}. Список: /ahelp`, '#ff6b6b');
+}
+
+async function banCmd(p, c, a) {
+  const t = findP(a[0]);
+  const acc = t ? t.acc : await db.getAccount(key(a[0] || ''));
+  if (!acc) { sys(p, 'Аккаунт не найден'); return; }
+  if (acc !== p.acc && (acc.admin || 0) >= p.acc.admin) { sys(p, 'Нельзя забанить администратора своего уровня или выше'); return; }
+  if (c === 'unban') { acc.ban = null; db.putAccount(key(acc.name), acc); toAdmins(`[A] ${p.name} разбанил ${acc.name}`, '#ffa8a8'); return; }
+  const days = int(Number(a[1]), 0, 3650, 0);
+  const reason = a.slice(2).join(' ').trim() || 'нарушение правил';
+  acc.ban = { until: days ? Date.now() + days * 86400000 : 9.9e12, reason, by: p.name };
+  db.putAccount(key(acc.name), acc);
+  broadcast({ t: 'sys', text: `Администратор ${p.name} забанил ${acc.name} ${days ? 'на ' + days + ' дн.' : 'навсегда'}. Причина: ${reason}`, color: '#ff6b6b' });
+  if (t) setTimeout(() => t.ws.close(), 300);
+}
 
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
   if (!players.size) return;
-  const list = [...players].map(([id, p]) => ({ id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w }));
+  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w }));
   broadcast({ t: 'st', list });
 }, 100);
 
 // объявления сервера
-const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Помощь — /help', 'Аренда скутеров — у вокзала.'];
+const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Вопрос администрации — /report', 'Аренда скутеров — у вокзала.', 'Организации набирают сотрудников — телефон → Организация'];
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
-server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)`));
+server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS].join(', ') || 'не заданы (ADMIN_NAMES)'}`));

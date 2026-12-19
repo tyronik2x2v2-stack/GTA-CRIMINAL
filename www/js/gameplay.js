@@ -90,7 +90,7 @@ export class Gameplay {
     }
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
-      if (Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
+      if (!G.online && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
       const m = makeMarker('#51cf66', 0.6);
       m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
       m.visible = false;
@@ -498,7 +498,7 @@ export class Gameplay {
     else { if (p.cash < sum) { notify('Недостаточно наличных', 'err'); return; } p.cash -= sum; }
     if (!fromBank) chat.me(p.name, `передал ${target.name} деньги`);
     chat.money(`Вы передали ${fmtMoney(sum)} игроку ${target.name}[${id}]`);
-    if (remote) G.net?.pay(id, sum);
+    if (remote) { this.save(); G.net?.pay(id, sum); }
     else setTimeout(() => chat.say(bot.name, bot.id, pick(['Спасибо!', 'О, благодарю', 'Спасибо, брат']), bot), 1200);
   }
 
@@ -658,6 +658,7 @@ export class Gameplay {
         if (!r.ok) return;
         if (r.index === 0) { p.health = 100; p.hunger = 100; chat.me(p.name, 'зашёл домой и отдохнул'); notify('Вы отдохнули дома', 'ok'); }
         if (r.index === 1 && (await confirmBox('Продажа', `Продать дом за ${fmtMoney(h.price * 0.7)}?`))) {
+          if (G.net?.isServer) G.net.send({ t: 'sellhouse', price: h.price });
           p.house = null; p.bank += Math.floor(h.price * 0.7); notify('Дом продан. Деньги на счёте', 'ok');
         }
       });
@@ -669,11 +670,22 @@ export class Gameplay {
       if (p.house != null) { notify('У вас уже есть дом', 'err'); return; }
       if (p.level < 2) { notify('Покупка дома доступна со 2 уровня', 'err'); return; }
       if (p.cash + p.bank < h.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(h.price)}`, 'err'); return; }
+      if (G.net?.isServer) { this.save(); G.net.send({ t: 'buyhouse', id: h.id, price: h.price }); return; }
       const c = Math.min(p.cash, h.price); p.cash -= c; p.bank -= h.price - c;
       p.house = h.id;
       sfx.levelup();
       chat.sys(`Поздравляем! Вы купили дом №${h.id}. Теперь вы появляетесь здесь после входа.`);
     });
+  }
+
+  // сервер подтвердил покупку дома
+  houseBought(m) {
+    const p = this.p;
+    p.house = m.id; p.cash = m.cash; p.bank = m.bank;
+    this.houseOwners[m.id] = p.name;
+    sfx.levelup();
+    chat.sys(`Поздравляем! Вы купили дом №${m.id}. Теперь вы появляетесь здесь после входа.`);
+    this.save();
   }
 
   goHome() {
@@ -955,7 +967,17 @@ export class Gameplay {
       ...G.crime.commands(),
       ...G.street.commands(),
       ...G.factions.commands(),
+      ...(G.net?.isServer ? this.serverCommands() : {}),
     };
+  }
+
+  // команды, которые выполняет сервер: админка, лидеры, репорты
+  serverCommands() {
+    const out = {};
+    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers'];
+    for (const c of list) out[c] = (a, r) => { this.save(); G.net.cmd(c, r.filter(Boolean)); };
+    out.report = (a) => { if (!a) chat.info('Используйте: /report [вопрос администрации]'); else G.net.send({ t: 'report', text: a }); };
+    return out;
   }
 
   passportText(p = this.p) {
