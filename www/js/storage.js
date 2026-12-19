@@ -5,7 +5,7 @@ const LAST_KEY = 'crp_last_account';
 
 export const DEFAULT_SETTINGS = {
   graphics: 'medium',     // low | medium | high
-  drawDistance: 260,
+  drawDistance: 200,
   shadows: false,
   showFps: false,
   volume: 0.7,

@@ -30,8 +30,8 @@ import { UnrealBloomPass } from '../lib/addons/postprocessing/UnrealBloomPass.js
 import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 
 const COUNTS = {
-  low: { traffic: 8, peds: 10, bots: 8 },
-  medium: { traffic: 14, peds: 18, bots: 12 },
+  low: { traffic: 6, peds: 7, bots: 6 },
+  medium: { traffic: 10, peds: 13, bots: 9 },
   high: { traffic: 20, peds: 28, bots: 16 },
 };
 
@@ -48,7 +48,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   onLoad?.('Подготовка графики...', 0.1);
 
   // ---------- Рендер ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: settings.graphics !== 'low', powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: settings.graphics === 'high', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   $('canvas-wrap').appendChild(renderer.domElement);
   G.renderer = renderer;
@@ -202,7 +202,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     const s = G.settings;
     pl.applyCamView?.();
     const dpr = window.devicePixelRatio || 1;
-    const pr = s.graphics === 'low' ? Math.min(dpr, 1) * 0.75 : s.graphics === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+    // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
+    prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.6);
+    prCur = prMax;
+    const pr = prCur;
     renderer.setPixelRatio(pr);
     // свечение (bloom) — на высоком качестве
     if (s.graphics === 'high' && !composer) {
@@ -240,6 +243,17 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
+  let prMax = 1, prCur = 1, dynT = 0, dynN = 0;
+  // динамическое разрешение: при низком FPS снижаем, при высоком — возвращаем
+  G.dynRes = (dt) => {
+    dynT += dt; dynN++;
+    if (dynT < 2) return;
+    const fps = dynN / dynT; dynT = 0; dynN = 0;
+    let next = prCur;
+    if (fps < 38) next = Math.max(0.55, prCur - 0.12);
+    else if (fps > 55) next = Math.min(prMax, prCur + 0.06);
+    if (Math.abs(next - prCur) > 0.01) { prCur = next; renderer.setPixelRatio(prCur); composer?.setPixelRatio(Math.min(prCur, 1.5)); resize(); }
+  };
   applySettings();
 
   // ---------- Приветствие ----------
@@ -286,7 +300,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     updateSky();
     updateHud();
     mmT += dt;
-    if (mmT > 0.05) { mmT = 0; drawMinimap(); }
+    if (mmT > 0.08) { mmT = 0; drawMinimap(); }
+    G.dynRes(dt);
     if (composer) composer.render(); else renderer.render(scene, camera);
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }
