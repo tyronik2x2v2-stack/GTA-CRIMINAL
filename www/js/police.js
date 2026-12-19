@@ -27,11 +27,12 @@ export class Police {
     this.radioT = rand(20, 40);
     this.station = G.world.pois.find((p) => p.type === 'police');
     const st = this.station;
-    if (st) {
+    // на сервере NPC-полиции нет: ловят только игроки-полицейские
+    if (st && !G.mp) {
       this.spawnCop(st.x - 3.5, st.z + 2, 'guard');
       this.spawnCop(st.x + 3.5, st.z + 2, 'guard');
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (G.mp ? 0 : 3); i++) {
       const s = G.gp.randomSidewalk(40, 160);
       this.spawnCop(s.x, s.z, 'patrol');
     }
@@ -76,7 +77,7 @@ export class Police {
   update(dt) {
     const pl = G.player;
     // онлайн: ловят живые игроки-полицейские, NPC-полиция не выезжает
-    const W = G.online || G.gp.arrested || G.gp.dead || this.jailT > 0 ? 0 : (G.crime?.wanted || 0);
+    const W = G.online || G.mp || G.gp.arrested || G.gp.dead || this.jailT > 0 ? 0 : (G.crime?.wanted || 0);
     this.updateJail(dt);
     // пешие
     for (const c of [...this.cops]) this.updateCop(c, dt, W);

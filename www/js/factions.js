@@ -100,7 +100,7 @@ export class Factions {
     this.mission = null;
     // NPC у штабов банд и сотрудники организаций у своих зданий
     for (const g of Object.keys(FACTIONS)) {
-      if (g === 'police' || G.online) continue;
+      if (g === 'police' || G.online || G.mp) continue;
       const hq = G.world.pois.find((x) => x.type === FACTIONS[g].poi);
       if (!hq) continue;
       const n = isGang(g) ? 4 : 2;
@@ -439,7 +439,7 @@ export class Factions {
     if (w.length && Math.random() < 0.7) {
       const b = pick(w);
       chat.addLine(`[R] Диспетчер: Всем постам! Замечен ${b.name}[${b.id}] (${'★'.repeat(b.wanted)}, ${b.crime || 'розыск'}). ~${Math.round(Math.hypot(b.x - pl.x, b.z - pl.z))} м от вас.`, '#8da2fb');
-    } else if (!G.online) chat.addLine(`[R] ${randomRpName()}: ${pick(RADIO)}`, '#8da2fb'); // на сервере — только реальные игроки
+    } else if (!G.online && !G.mp) chat.addLine(`[R] ${randomRpName()}: ${pick(RADIO)}`, '#8da2fb'); // на сервере — только реальные игроки
   }
 
   // ---------- Рация / чат фракции ----------
@@ -451,7 +451,7 @@ export class Factions {
     const pre = F.gang ? '[F]' : '[R]';
     chat.addLine(`${pre} ${this.rankName()} ${p.name}[${G.playerId}]: ${text}`, color);
     G.net?.chat('fac', text);
-    if (!G.online && Math.random() < 0.4) setTimeout(() => chat.addLine(`${pre} ${pick(F.ranks.slice(0, 4))} ${randomRpName()}: ${F.gang ? pick(['Понял', 'Я на районе', 'Скоро буду', 'Держимся', '+']) : pick(RADIO)}`, color), rand(1500, 4000));
+    if (!G.online && !G.mp && Math.random() < 0.4) setTimeout(() => chat.addLine(`${pre} ${pick(F.ranks.slice(0, 4))} ${randomRpName()}: ${F.gang ? pick(['Понял', 'Я на районе', 'Скоро буду', 'Держимся', '+']) : pick(RADIO)}`, color), rand(1500, 4000));
   }
 
   megaphone(text) {
@@ -583,7 +583,7 @@ export class Factions {
       if (a === 'arrest') this.arrestBots();
       if (a === 'leave' && (await confirmBox('Увольнение', `Покинуть: ${F.name}?`))) this.leave();
       if (a === 'hall') this.gp.cityHall?.();
-      if (a === 'ranks') msgBox(F.name, F.ranks.map((x, i) => `${i + 1}. ${x} — ${fmtMoney(F.salary[i])}/PayDay`).join('\n') + (G.online ? '' : `\n\nЛидер: ${randomRpName()} · Онлайн: ${randi(4, 25)} чел.`));
+      if (a === 'ranks') msgBox(F.name, F.ranks.map((x, i) => `${i + 1}. ${x} — ${fmtMoney(F.salary[i])}/PayDay`).join('\n') + (G.online || G.mp ? '' : `\n\nЛидер: ${randomRpName()} · Онлайн: ${randi(4, 25)} чел.`));
     });
   }
 

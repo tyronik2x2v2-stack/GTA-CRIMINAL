@@ -110,12 +110,12 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   // ---------- Сеть ----------
   let net = null;
   if (authNet) {
-    net = authNet; G.online = true; G.net = net;
+    net = authNet; G.online = true; G.mp = true; G.net = net;
   } else if (server.url) {
     onLoad?.('Подключение к серверу...', 0.55);
     net = new Net(server.url);
     const ok = await net.connect(profile);
-    if (ok) { G.online = true; G.net = net; }
+    if (ok) { G.online = true; G.mp = true; G.net = net; }
     else { net = null; notify('Сервер недоступен — запущен оффлайн режим', 'err', 5000); }
   }
   if (!G.online) G.playerId = randi(1, 299);

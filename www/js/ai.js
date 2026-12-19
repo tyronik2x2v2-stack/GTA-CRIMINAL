@@ -431,7 +431,7 @@ export class AI {
         if (t < 0.55) G.chat.say(b.name, b.id, pick(LOCAL_LINES), b);
         else if (t < 0.8) G.chat.me(b.name, pick(ME_LINES));
         else G.chat.doo(b.name, pick(DO_LINES));
-      } else if (r < 0.75 && !G.online) {
+      } else if (r < 0.75 && !G.online && !G.mp) {
         const b = pick(this.bots);
         G.chat.ooc(b.name, b.id, pick(OOC_LINES));
       }
@@ -439,7 +439,7 @@ export class AI {
     if (this.adTimer <= 0) {
       this.adTimer = rand(50, 110);
       const b = pick(this.bots);
-      if (b && !G.online) G.chat.ad(b.name, b.id, pick(ADS) + randi(100000, 999999));
+      if (b && !G.online && !G.mp) G.chat.ad(b.name, b.id, pick(ADS) + randi(100000, 999999));
     }
   }
 

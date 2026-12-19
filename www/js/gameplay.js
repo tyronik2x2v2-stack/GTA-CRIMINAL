@@ -94,7 +94,7 @@ export class Gameplay {
     }
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
-      if (!G.online && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
+      if (!G.online && !G.mp && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
       const m = makeMarker('#51cf66', 0.6);
       m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
       m.visible = false;

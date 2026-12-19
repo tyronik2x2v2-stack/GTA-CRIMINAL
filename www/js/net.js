@@ -36,6 +36,7 @@ export class Net {
         if (m.t === 'welcome') {
           this.connected = true;
           this.welcome = m;
+          this.keepAwake();
           G.playerId = m.id;
           G.admin = m.admin || 0;
           G.leader = m.leader || null;
@@ -51,6 +52,9 @@ export class Net {
           chat.err('Соединение с сервером потеряно. Перезайдите в игру — прогресс сохранён на сервере.');
           for (const id of [...G.remotes.keys()]) this.removeRemote(id);
           G.online = false;
+          clearInterval(this.awakeH);
+          // на сервере оффлайн-режима нет: предлагаем переподключиться
+          setTimeout(() => confirmBox('Нет связи с сервером', 'Соединение с сервером потеряно.\nПрогресс сохранён на сервере. Переподключиться?', 'Переподключиться', 'Позже').then((ok) => { if (ok) location.reload(); }), 300);
         }
       };
       this.ws.onerror = () => finish({ ok: false, error: 'Сервер недоступен' });
@@ -108,6 +112,14 @@ export class Net {
       };
       this.ws.onerror = () => finish(false);
     });
+  }
+
+  // бесплатный Render засыпает без HTTP-запросов — во время игры раз в 4 минуты дёргаем /status
+  keepAwake() {
+    clearInterval(this.awakeH);
+    let http;
+    try { const u = new URL(this.url); http = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.host + '/status'; } catch { return; }
+    this.awakeH = setInterval(() => { if (this.connected) fetch(http, { cache: 'no-store' }).catch(() => {}); }, 240000);
   }
 
   send(o) { if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
