@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { VERSION, G } from './state.js';
 import { loadSettings, saveSettings, registerAccount, loginAccount, newProfile, saveProfile, lastAccount } from './storage.js';
 import { $, toast } from './ui.js';
-import { initAudio, sfx } from './audio.js';
+import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
@@ -341,6 +341,7 @@ function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
 async function launch(profile, server, net = null) {
   preview?.stop(); preview = null;
+  menuMusic(false);
   show('boot');
   const status = $('boot-status'), bar = $('boot-bar');
   $('boot-sub').textContent = server.name;
@@ -371,6 +372,7 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
+  menuMusic(true);
   renderAcc();
   buildServers();
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };

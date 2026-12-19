@@ -11,7 +11,7 @@ import { Net } from './net.js';
 import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
-import { sfx, engineSound, setVolume } from './audio.js';
+import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { makeHuman } from './models.js';
 import { A } from './assets.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
@@ -234,7 +234,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   setTimeout(() => chat.admin('Приятной игры! Соблюдайте правила RP. Вопросы — /report'), 6000);
 
   window.addEventListener('pagehide', () => gp.save());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); ambience(false); } });
 
   onLoad?.('Готово!', 1);
 
@@ -251,6 +251,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     net?.update(dt);
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
+    ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);

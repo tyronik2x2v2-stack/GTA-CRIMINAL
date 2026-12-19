@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
 import { readMove, consumeCam, input } from './input.js';
-import { engineSound } from './audio.js';
+import { engineSound, sfx } from './audio.js';
 
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
@@ -95,6 +95,12 @@ export class Player extends Ped {
       this.move(dx * target * dt, dz * target * dt);
     }
     this.speed = target;
+    // шаги: по пройденному расстоянию (длина шага при беге больше)
+    if (target > 0.5 && this.jumpY <= 0.001) {
+      this.stepD = (this.stepD || 0) + target * dt;
+      const stride = target > 4 ? 2.1 : 1.15;
+      if (this.stepD >= stride) { this.stepD -= stride; sfx.step(target > 4); }
+    }
     // прыжок
     if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
     input.jump = false;
