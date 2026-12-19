@@ -30,34 +30,35 @@
 
 <!-- ===== Главное меню лаунчера ===== -->
 <section id="menu" class="screen">
-  <div class="menu-bg"><div class="skyline"></div></div>
+  <div class="menu-bg photo"><div class="menu-photo"></div><div class="menu-shade"></div></div>
   <div class="menu-top">
     <div class="logo"><span class="l1">CRIMINAL</span><span class="l2">ROLE PLAY</span></div>
     <div class="menu-top-right">
-      <button class="icon-btn" id="btn-news" title="Новости">📰</button>
-      <button class="icon-btn" id="btn-settings" title="Настройки">⚙️</button>
+      <div class="online-badge" id="online-badge"><i></i><span id="online-total">—</span> онлайн</div>
+      <button class="icon-btn" id="btn-news" title="Новости"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h5M8 12h5M8 16h3"/></svg></button>
+      <button class="icon-btn" id="btn-settings" title="Настройки"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </div>
   <div class="menu-body">
     <div class="servers">
-      <div class="servers-title">Выберите сервер</div>
+      <div class="servers-title"><span>Серверы</span><a href="#" id="btn-add-srv">+ Добавить сервер</a></div>
       <div id="server-list"></div>
     </div>
     <div class="menu-side">
       <div class="news-card" id="news-card"></div>
-      <button class="play-btn" id="btn-play">ИГРАТЬ</button>
       <div class="menu-acc" id="menu-acc"></div>
+      <button class="play-btn" id="btn-play"><span>ИГРАТЬ</span><small id="play-sub"></small></button>
     </div>
   </div>
-  <div class="menu-footer"><span id="menu-ver"></span> · <a href="#" id="btn-check-upd">Проверить обновления</a> · <a href="#" id="btn-install">Установить на телефон</a></div>
+  <div class="menu-footer"><span id="menu-ver"></span><i>•</i><a href="#" id="btn-check-upd">Проверить обновления</a><i>•</i><a href="#" id="btn-install">Установить на телефон</a></div>
 </section>
 
 <!-- ===== Вход / Регистрация ===== -->
 <section id="auth" class="screen">
-  <div class="menu-bg"><div class="skyline"></div></div>
+  <div class="menu-bg photo"><div class="menu-photo"></div><div class="menu-shade"></div></div>
   <div class="auth-wrap">
     <div class="auth-panel">
-      <div class="auth-server" id="auth-server"></div>
+      <div class="auth-head"><div class="logo"><span class="l1">CRIMINAL</span><span class="l2">ROLE PLAY</span></div><div class="auth-server" id="auth-server"></div></div>
       <div class="tabs"><button class="tab active" data-tab="login">Вход</button><button class="tab" data-tab="reg">Регистрация</button></div>
       <div class="tab-body" id="tab-login">
         <label>Никнейм<input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></label>

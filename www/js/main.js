@@ -134,14 +134,13 @@ async function buildServers() {
     if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Criminal RP · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
   }
   if (settings.serverUrl && !servers.some((s) => s.url === settings.serverUrl)) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
-  // кнопка подключения к онлайн-серверу по адресу
-  servers.push({ id: 'add', name: 'Онлайн · подключиться к серверу', desc: 'Введите адрес сервера друзей или свой', color: '#4dabf7', url: null, add: true, ok: true });
   renderServers();
   await Promise.all(servers.filter((s) => s.pending).map(async (s) => {
     const r = await probe(s.url);
     s.pending = false;
     s.ok = r.ok;
     if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    renderServers();
   }));
   // убрать недоступный «хост», если это просто статический хостинг
   const host = servers.find((s) => s.id === 'host');
@@ -154,27 +153,42 @@ async function buildServers() {
   renderServers();
 }
 
+function srvTags(s) {
+  if (s.id === 'offline') return ['Одиночная', 'Боты'];
+  if (s.id === 'shared') return ['Без аккаунта', 'Общий город'];
+  if (isAccountServer(s)) return ['Аккаунты', 'Админка', 'Фракции'];
+  return [];
+}
+
 function renderServers() {
   const list = $('server-list');
   list.innerHTML = '';
+  let total = 0, any = false;
   servers.forEach((s, i) => {
+    if (s.add) return;
+    if (s.ok && s.online != null) { total += s.online; any = true; }
     const d = document.createElement('div');
-    d.className = 'srv' + (i === selected ? ' sel' : '') + (s.add ? ' srv-add' : '');
-    const info = s.add ? '＋' : s.pending ? 'проверка...' : !s.ok ? '<span class="off">недоступен</span>' :
-      s.online == null ? 'боты' : `${s.online}/${s.max} · ${s.ping} мс`;
-    const load = s.online != null && s.max ? Math.round((s.online / s.max) * 100) : 30;
-    d.innerHTML = `<div class="srv-dot" style="color:${s.color};background:${s.color}"></div>
-      <div><div class="srv-name"></div><div class="srv-desc"></div></div>
-      <div class="srv-info">${info}<div class="srv-load"><div style="width:${load}%"></div></div></div>`;
+    d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
+    d.style.setProperty('--c', s.color);
+    let info;
+    if (s.pending) info = '<span class="wait">проверка…</span>';
+    else if (!s.ok) info = '<span class="off">недоступен</span>';
+    else if (s.online == null) info = '<div class="srv-online">∞ <small>боты</small></div>';
+    else {
+      const bars = s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1;
+      info = `<div class="srv-online">${s.online}<small>/${s.max}</small></div><div class="srv-ping"><em>${s.ping} мс</em>${[5, 7, 9, 11].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
+    }
+    const tags = srvTags(s);
+    d.innerHTML = `<div class="srv-ico"></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;
+    d.querySelector('.srv-ico').textContent = s.id === 'offline' ? '1P' : s.id === 'shared' ? 'ALL' : String(servers.filter((x) => isAccountServer(x)).indexOf(s) + 1 || '#');
     d.querySelector('.srv-name').textContent = s.name;
     d.querySelector('.srv-desc').textContent = s.desc;
-    d.onclick = () => {
-      sfx.click();
-      if (s.add) { addServer(); return; }
-      selected = i; userPicked = true; renderServers();
-    };
+    d.onclick = () => { sfx.click(); selected = i; userPicked = true; renderServers(); };
     list.appendChild(d);
   });
+  $('online-total').textContent = any ? total : '—';
+  const sel = servers[selected];
+  $('play-sub').textContent = sel && !sel.add ? sel.name : '';
 }
 
 // Ввод адреса онлайн-сервера: host[:port] или ws(s)://host/ws
@@ -200,9 +214,19 @@ function renderNews() {
   try { notes = JSON.parse(localStorage.getItem('crp_notes') || '[]'); } catch {}
   if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
-  $('news-card').innerHTML = `<h3>Новости штата</h3><div class="ver">Версия ${ver}</div><ul style="padding-left:18px;margin:6px 0">${notes.map((n) => `<li></li>`).join('')}</ul>
-    <div style="color:#ccc">Начните с мэрии: получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину!</div>`;
+  $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
+    <div class="news-tip">Совет: начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
   $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
+}
+
+function renderAcc() {
+  const last = lastAccount();
+  const el = $('menu-acc');
+  el.innerHTML = '<div class="av"></div><div><b></b><span></span></div>';
+  const ini = last ? last.name.split('_').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() : '?';
+  el.querySelector('.av').textContent = ini;
+  el.querySelector('b').textContent = last ? last.name : 'Новый игрок';
+  el.querySelector('span').textContent = last ? 'Последний вход' : 'Нажмите «Играть» и зарегистрируйтесь';
 }
 
 // ================= ВХОД / РЕГИСТРАЦИЯ =================
@@ -343,9 +367,9 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
-  const last = lastAccount();
-  $('menu-acc').textContent = last ? `Последний вход: ${last.name}` : 'Новый игрок? Нажмите «Играть» и зарегистрируйтесь';
+  renderAcc();
   buildServers();
+  $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
   $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };

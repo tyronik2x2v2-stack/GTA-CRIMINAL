@@ -15,7 +15,10 @@ import { openStore } from './db.js';
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
 const NAME = process.env.SERVER_NAME || 'Criminal RP · Официальный сервер';
-const ADMINS = new Set((process.env.ADMIN_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+// админы: из переменной ADMIN_NAMES (5 уровень) и из файла server/admins.json { "Ник": уровень }
+const ADMIN_LEVELS = new Map((process.env.ADMIN_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((n) => [n, 5]));
+try { for (const [n, l] of Object.entries(JSON.parse(await readFile(new URL('./admins.json', import.meta.url), 'utf8')))) ADMIN_LEVELS.set(n.toLowerCase(), Math.max(1, Math.min(5, Number(l) || 1))); } catch { /* нет файла */ }
+const ADMINS = ADMIN_LEVELS;
 const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
@@ -192,7 +195,7 @@ async function auth(ws, m, ip, tries) {
   }
   const old = byName(name);
   if (old) { sys(old, 'В ваш аккаунт выполнен вход с другого устройства'); players.delete(old.id); old.ws.close(); }
-  if (ADMINS.has(k) && acc.admin < 5) acc.admin = 5;
+  if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
   const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {} };
@@ -454,4 +457,4 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
-server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS].join(', ') || 'не заданы (ADMIN_NAMES)'}`));
+server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));
