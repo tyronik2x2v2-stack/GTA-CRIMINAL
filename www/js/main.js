@@ -8,6 +8,7 @@ import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
 import { loadAssets } from './assets.js';
+import { relayProbe } from './relay.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -97,6 +98,7 @@ let selected = 0;
 let userPicked = false;
 
 async function probe(url) {
+  if (url.startsWith('relay:')) return relayProbe(url.slice(6));
   // url вида ws(s)://host:port → http(s)://host:port/status
   const http = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + '/status';
   const t0 = performance.now();
@@ -111,6 +113,7 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
+  servers.push({ id: 'shared', name: 'Criminal RP · Общий сервер', desc: 'Все игроки в одном городе · чат и RP вместе', color: '#51cf66', url: 'relay:main', pending: true });
   servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
@@ -140,7 +143,8 @@ async function buildServers() {
   if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
-  selected = idx >= 0 ? idx : servers.findIndex((s) => s.id === 'host') >= 0 ? servers.findIndex((s) => s.id === 'host') : 0;
+  const def = ['host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);
+  selected = idx >= 0 ? idx : def ?? 0;
   renderServers();
 }
 

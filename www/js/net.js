@@ -8,6 +8,7 @@ import { FACTIONS } from './factions.js';
 const tagSub = (r) => [r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
+import { RelaySocket } from './relay.js';
 
 export class Net {
   constructor(url) {
@@ -22,12 +23,12 @@ export class Net {
       let done = false;
       const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
       try {
-        this.ws = new WebSocket(this.url);
+        this.ws = this.url.startsWith('relay:') ? new RelaySocket(this.url.slice(6)) : new WebSocket(this.url);
       } catch {
         finish(false);
         return;
       }
-      const to = setTimeout(() => { finish(false); try { this.ws.close(); } catch {} }, 5000);
+      const to = setTimeout(() => { finish(false); try { this.ws.close(); } catch {} }, this.url.startsWith('relay:') ? 20000 : 5000);
       this.ws.onopen = () => {
         this.ws.send(JSON.stringify({ t: 'join', name: profile.name, skin: profile.skin, level: profile.level, f: profile.faction || '', w: profile.wanted || 0 }));
       };

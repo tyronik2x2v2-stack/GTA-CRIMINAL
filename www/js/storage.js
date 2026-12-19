@@ -58,7 +58,7 @@ export function newProfile(name, gender, skin, age) {
     wanted: 0, jailT: 0,
     pos: null,
     jobStats: {},
-    created: Date.now(),
+    created: Date.now(), bumStart: true,
   };
 }
 
@@ -78,7 +78,17 @@ export async function loginAccount(server, name, password) {
   if (!rec) return { ok: false, error: 'Аккаунт не найден. Зарегистрируйтесь.' };
   if (rec.pass !== (await hash(name + ':' + password))) return { ok: false, error: 'Неверный пароль' };
   localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
-  return { ok: true, profile: rec.profile };
+  return { ok: true, profile: migrateProfile(rec.profile) };
+}
+
+// Старые аккаунты (до 2.1): все начинают бездомными, как в RP-проектах
+export function migrateProfile(p) {
+  if (p && !p.bumStart) {
+    p.bumStart = true;
+    if (!p.faction) { p.skin = p.gender === 'f' ? 16 : 0; p.civSkin = p.skin; }
+    p.wardrobe = p.wardrobe || [];
+  }
+  return p;
 }
 
 export function accountExists(server, name) {

@@ -87,16 +87,27 @@ export function initInput(root) {
   area.addEventListener('wheel', (e) => { input.zoom = (input.zoom || 0) + Math.sign(e.deltaY); }, { passive: true });
 
   // Кнопки
-  root.querySelectorAll('[data-act]').forEach((b) => {
+  root.querySelectorAll('[data-act],[data-hold]').forEach((b) => {
     const act = b.dataset.act;
     const hold = b.dataset.hold;
+    let t0 = 0, wasOn = false, down = false;
     const start = (e) => {
       e.preventDefault(); e.stopPropagation();
+      if (down) return;
+      down = true; t0 = performance.now();
       b.classList.add('pressed');
-      if (hold) input[hold] = true; else fire(act);
+      if (hold) { wasOn = !!input[hold]; input[hold] = true; } else fire(act);
       if (G.settings?.vibration && navigator.vibrate) navigator.vibrate(8);
     };
-    const stop = (e) => { b.classList.remove('pressed'); if (hold) input[hold] = false; };
+    // удержание — пока держишь; короткий тап — включить/выключить (как переключатель)
+    const stop = () => {
+      if (!down) return;
+      down = false;
+      if (!hold) { b.classList.remove('pressed'); return; }
+      const tap = performance.now() - t0 < 250;
+      input[hold] = tap ? !wasOn : false;
+      b.classList.toggle('pressed', !!input[hold]);
+    };
     b.addEventListener('touchstart', start, { passive: false });
     b.addEventListener('touchend', stop);
     b.addEventListener('touchcancel', stop);

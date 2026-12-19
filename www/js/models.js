@@ -74,7 +74,7 @@ export function makeHuman(skinId = 0, overrides = {}) {
   ch.prop = null;
   ch.setProp = (name) => setHandProp(ch, name);
   ch.state = '';
-  ch.group.traverse((o) => { if (o.isMesh && /Teeth/.test(o.name)) o.visible = false; });
+  ch.group.traverse((o) => { if (o.isMesh && /Teeth|Beard/.test(o.name)) o.visible = false; });
   return ch;
 }
 
