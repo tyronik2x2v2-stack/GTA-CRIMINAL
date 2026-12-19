@@ -11,7 +11,8 @@
   NSDictionary *m = @{ @"html": @"text/html", @"js": @"text/javascript", @"mjs": @"text/javascript", @"css": @"text/css",
                        @"json": @"application/json", @"webmanifest": @"application/manifest+json", @"png": @"image/png",
                        @"jpg": @"image/jpeg", @"jpeg": @"image/jpeg", @"webp": @"image/webp", @"svg": @"image/svg+xml",
-                       @"glb": @"model/gltf-binary", @"hdr": @"application/octet-stream", @"wav": @"audio/wav", @"mp3": @"audio/mpeg" };
+                       @"glb": @"model/gltf-binary", @"hdr": @"application/octet-stream", @"wav": @"audio/wav", @"mp3": @"audio/mpeg",
+                       @"m4a": @"audio/mp4", @"aac": @"audio/aac", @"ogg": @"audio/ogg", @"md": @"text/markdown" };
   return m[ext.lowercaseString] ?: @"application/octet-stream";
 }
 
