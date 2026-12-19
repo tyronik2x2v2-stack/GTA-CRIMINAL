@@ -100,7 +100,7 @@ export class Factions {
     this.mission = null;
     // NPC у штабов банд и сотрудники организаций у своих зданий
     for (const g of Object.keys(FACTIONS)) {
-      if (g === 'police') continue;
+      if (g === 'police' || G.online) continue;
       const hq = G.world.pois.find((x) => x.type === FACTIONS[g].poi);
       if (!hq) continue;
       const n = isGang(g) ? 4 : 2;
@@ -622,6 +622,14 @@ export class Factions {
       }
       case 'mafia': near(['shop', 'gas', 'casino', 'dealer']).slice(0, 3).forEach((q) => m.steps.push(sp('Получить дань', q.x, q.z, 3, { cash: randi(250, 500), crime: true, msg: `«${q.name}» заплатил за защиту` }))); m.reward = 600; break;
       case 'fbi': {
+        if (G.online) {
+          const ws = [...G.remotes.values()].filter((r) => r.wanted > 0);
+          if (!ws.length) { notify('Сейчас нет игроков в розыске. Следите за /wanted', 'info'); return; }
+          const r = ws.sort((a, b) => b.wanted - a.wanted)[0];
+          G.waypoint = { x: r.x, z: r.z };
+          chat.addLine(`[R] Директор ФБР: Задержите ${r.name}[${r.id}] (${'★'.repeat(r.wanted)}). Метка на последнем местоположении.`, '#74c0fc');
+          return;
+        }
         const cands = G.ai.bots.filter((b) => !b.cuffed && !b.vehicle && Math.hypot(b.x - pl.x, b.z - pl.z) > 80);
         const b = pick(cands.length ? cands : G.ai.bots);
         if (!b) { notify('Нет целей', 'err'); return; }

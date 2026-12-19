@@ -145,7 +145,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
   const moving = speed > 0.2;
-  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup';
+  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
   else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
@@ -180,6 +180,15 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.55, -0.75, s * 0.25), V(_b, 1, 0.55 + Math.sin(t * 2) * 0.05, -s * 0.35));
       aimBone(b.Neck, b.Head, V(_a, 0.25, 1, 0), 0.8);
       break;
+    case 'tired': {
+      // одышка: наклон вперёд, руки упираются в колени, грудь ходит от тяжёлого дыхания
+      const br = Math.sin(t * 6.5);
+      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.35 + br * 0.03, 1, 0), 0.9);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.75 + br * 0.08, 1, 0), 0.9);
+      aimBone(b.Neck, b.Head, V(_a, 0.9, 0.55 + br * 0.06, 0), 0.8);
+      for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.5, -0.85, s * 0.12), V(_b, 0.15, -1, -s * 0.06));
+      break;
+    }
     case 'handsup':
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.1, 0.25, s * 1), V(_b, 0.1, 1, s * 0.1));
       break;

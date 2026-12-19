@@ -75,7 +75,8 @@ export class Police {
 
   update(dt) {
     const pl = G.player;
-    const W = G.gp.arrested || G.gp.dead || this.jailT > 0 ? 0 : (G.crime?.wanted || 0);
+    // онлайн: ловят живые игроки-полицейские, NPC-полиция не выезжает
+    const W = G.online || G.gp.arrested || G.gp.dead || this.jailT > 0 ? 0 : (G.crime?.wanted || 0);
     this.updateJail(dt);
     // пешие
     for (const c of [...this.cops]) this.updateCop(c, dt, W);

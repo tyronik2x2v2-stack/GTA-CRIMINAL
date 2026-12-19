@@ -120,7 +120,8 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
 
   onLoad?.('Жители выходят на улицы...', 0.85);
   await tick();
-  G.ai = new AI(COUNTS[settings.graphics] || COUNTS.medium);
+  // на онлайн-сервере в городе только живые игроки — без NPC
+  G.ai = new AI(G.online ? { traffic: 0, peds: 0, bots: 0 } : COUNTS[settings.graphics] || COUNTS.medium);
   const gp = new Gameplay();
   G.gp = gp;
   window.G = G; // для отладки из консоли

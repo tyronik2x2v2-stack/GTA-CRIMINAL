@@ -58,7 +58,16 @@ export class Street {
     this.begT = rand(2.5, 4.5);
     const now = performance.now() / 1000;
     const nearby = G.peds.filter((q) => (q.kind === 'npc' || q.kind === 'bot') && !q.beggar && !(q.down > 0) && !(q.flee > 0) && Math.hypot(q.x - pl.x, q.z - pl.z) < 9 && (this.given.get(q) || 0) < now);
-    if (!nearby.length) return;
+    if (!nearby.length) {
+      // онлайн NPC нет — изредка подают «прохожие» за кадром
+      if (G.online && Math.random() < 0.3) {
+        const sum = randi(1, 6);
+        this.p.cash += sum; sfx.money();
+        chat.money(`Прохожий бросил вам ${fmtMoney(sum)}`);
+        this.p.begTotal = (this.p.begTotal || 0) + sum;
+      }
+      return;
+    }
     const q = pick(nearby);
     this.given.set(q, now + 90);
     // ночью и в лохмотьях подают охотнее

@@ -640,8 +640,8 @@ export class Gameplay {
 
   rent() {
     if (this.rentVeh) { notify('У вас уже есть арендованный скутер', 'err'); return; }
-    confirmBox('Аренда', 'Арендовать скутер «Шмель» за $100?\nПрава не нужны.', 'Арендовать', 'Отмена').then((ok) => {
-      if (!ok || !this.spend(100)) return;
+    confirmBox('Аренда', 'Арендовать скутер «Шмель» за $15?\nПрава не нужны.', 'Арендовать', 'Отмена').then((ok) => {
+      if (!ok || !this.spend(15)) return;
       const poi = G.world.pois.find((x) => x.type === 'rent');
       const s = this.roadSpotNear(poi.x, poi.z);
       this.rentVeh = new Vehicle('scooter', '#ffd43b', s.x, s.z, s.ry, { kind: 'rent', owner: this.p.name });

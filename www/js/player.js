@@ -72,6 +72,15 @@ export class Player extends Ped {
     else this.stamina = Math.min(100, this.stamina + dt * 12);
     if (this.stamina <= 0) run = false;
     let target = 0;
+    // одышка: после долгого бега персонаж останавливается и переводит дух
+    if (len > 0.1) { if (this.anim === 'tired') this.anim = 'walk'; this.tiredT = 0; }
+    else if (this.runT > 7 || (this.runT > 2 && this.stamina < 30)) {
+      if (this.anim === 'walk' && !this.carry) { this.anim = 'tired'; this.tiredT = Math.min(6, 2 + this.runT * 0.3); }
+      this.runT = 0;
+    }
+    if (this.anim === 'tired') { this.tiredT -= dt; this.stamina = Math.min(100, this.stamina + dt * 10); if (this.tiredT <= 0) this.anim = 'walk'; }
+    if (run && len > 0.1 && this.stamina > 0) this.runT = (this.runT || 0) + dt;
+    else if (len > 0.1) this.runT = Math.max(0, (this.runT || 0) - dt * 0.5);
     if (len > 0.1) {
       if (STILL_ANIMS.has(this.anim)) { this.anim = 'walk'; this.onStopEmote?.(); }
       // направление относительно камеры
