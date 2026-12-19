@@ -41,6 +41,8 @@ jobs:
               [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
             done
           done
+          # адаптивная иконка обрезала бы круглый логотип — используем обычные png
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
       - name: Сборка APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Переименование
