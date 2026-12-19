@@ -10,7 +10,8 @@ import { Phone } from './phone.js';
 import { Net } from './net.js';
 import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
-import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
+import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
+import { FACTIONS } from './factions.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
@@ -271,6 +272,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   dailyLogin();
   // обучение для новичка (первый вход новым персонажем)
   if (!profile.tut && (profile.level || 1) <= 1 && (profile.playedMin || 0) < 20) setTimeout(() => startTutorial(gp), 2500);
+  else setTimeout(() => chooseSpawn(profile, pl, w), 400);
   window.addEventListener('pagehide', () => gp.save());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); ambience(false); } });
 
@@ -307,6 +309,28 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }
   }
   frame();
+}
+
+// выбор места появления (как на RP-серверах): последнее место, дом, штаб организации, вокзал, мэрия
+async function chooseSpawn(profile, pl, w) {
+  const opts = [];
+  const add = (label, x, z, right = '') => Number.isFinite(x) && Number.isFinite(z) && opts.push({ label, x, z, right });
+  if (profile.pos) add('📍 Последнее место', profile.pos.x, profile.pos.z, 'где вышли из игры');
+  if (profile.house != null && w.houses[profile.house]) { const h = w.houses[profile.house]; add('🏠 Мой дом', h.x, h.z); }
+  const F = profile.faction && FACTIONS[profile.faction];
+  const hq = F && w.pois.find((x) => x.type === F.poi);
+  if (hq) add('🏢 ' + F.name, hq.x, hq.z + 4, 'штаб');
+  add('🚉 Вокзал', w.spawn.x, w.spawn.z, 'центр города');
+  const ch = w.pois.find((x) => x.type === 'cityhall');
+  if (ch) add('🏛 Мэрия', ch.x, ch.z + 4);
+  const hosp = w.pois.find((x) => x.type === 'hospital');
+  if (hosp) add('🏥 Больница', hosp.x, hosp.z + 4);
+  if (opts.length < 2) return;
+  const r = await dialog({ title: 'Где появиться?', text: 'Выберите место появления персонажа', items: opts, ok: 'Появиться', cancel: '' });
+  const o = opts[r?.ok ? r.index : 0] || opts[0];
+  if (pl.vehicle || G.gp?.dead || G.gp?.arrested) return;
+  pl.x = o.x; pl.z = o.z;
+  notify('Вы появились: ' + o.label.replace(/^\S+ /, ''), 'info');
 }
 
 const _sunDir = new THREE.Vector3();
