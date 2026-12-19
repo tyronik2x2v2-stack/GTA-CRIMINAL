@@ -140,21 +140,29 @@ async function buildServers() {
     s.pending = false;
     s.ok = r.ok;
     if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    prune();
     renderServers();
   }));
-  const selId = servers[selected]?.id;
-  // убрать недоступный «хост», если это просто статический хостинг
-  const host = servers.find((s) => s.id === 'host');
-  if (host && !host.ok) servers.splice(servers.indexOf(host), 1);
-  // есть сервер с аккаунтами — резервный «общий без аккаунтов» не нужен: всё хранится на сервере
-  const shared = servers.find((s) => s.id === 'shared');
-  if (shared && servers.some((s) => s.ok && isAccountServer(s))) servers.splice(servers.indexOf(shared), 1);
-  if (userPicked) { selected = Math.max(0, servers.findIndex((s) => s.id === selId)); renderServers(); return; }
+  prune();
+  if (userPicked) { renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
   const def = ['pub0', 'host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);
   selected = idx >= 0 ? idx : def ?? 0;
   renderServers();
+}
+
+// убрать лишнее из списка, не сбивая выбранный сервер
+function prune() {
+  const selId = servers[selected]?.id;
+  const drop = (s) => s && servers.splice(servers.indexOf(s), 1);
+  // недоступный «хост» — это просто статический хостинг
+  const host = servers.find((s) => s.id === 'host');
+  if (host && !host.pending && !host.ok) drop(host);
+  // есть сервер с аккаунтами — резервный «общий без аккаунтов» не нужен: всё хранится на сервере
+  if (servers.some((s) => s.ok && isAccountServer(s))) drop(servers.find((s) => s.id === 'shared'));
+  const i = servers.findIndex((s) => s.id === selId);
+  selected = i >= 0 ? i : 0;
 }
 
 function srvTags(s) {
