@@ -166,7 +166,6 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
-  servers.push({ id: 'shared', name: 'Vexorium · Общий (без аккаунтов)', desc: 'Резервный, пока не запущен официальный сервер · прогресс на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
   servers.push({ id: 'offline', name: 'Vexorium · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
@@ -192,6 +191,7 @@ async function buildServers() {
     s.pending = false;
     s.ok = r.ok;
     if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    else if (isAccountServer(s) && s.id !== 'host') wakeServer(s); // бесплатный сервер спит — будим и даём зайти
     prune();
     renderServers();
   }));
@@ -205,6 +205,19 @@ async function buildServers() {
 }
 
 // убрать лишнее из списка, не сбивая выбранный сервер
+// бесплатный хостинг засыпает без игроков: первый запрос будит его (до минуты)
+function wakeServer(s) {
+  s.ok = true; s.waking = true;
+  const t0 = Date.now();
+  const retry = async () => {
+    if (!servers.includes(s) || !s.waking) return;
+    const r = await probe(s.url);
+    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); return; }
+    if (Date.now() - t0 < 120000) setTimeout(retry, 4000);
+  };
+  setTimeout(retry, 3000);
+}
+
 function prune() {
   const selId = servers[selected]?.id;
   const drop = (s) => s && servers.splice(servers.indexOf(s), 1);
@@ -231,12 +244,13 @@ function renderServers() {
   let total = 0, any = false;
   servers.forEach((s, i) => {
     if (s.add) return;
-    if (s.ok && s.online != null) { total += s.online; any = true; }
+    if (s.ok && !s.waking && s.online != null) { total += s.online; any = true; }
     const d = document.createElement('div');
     d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
     d.style.setProperty('--c', s.color);
     let info;
     if (s.pending) info = '<span class="st-wait">проверка</span>';
+    else if (s.waking) info = '<span class="st-wait">запускается…</span>';
     else if (!s.ok) info = '<span class="st-off">недоступен</span>';
     else if (s.online == null) info = '<div class="srv-online">∞</div><span class="st-bots">боты-жители</span>';
     else {
