@@ -215,89 +215,68 @@ def paint_skin(tag, stubble=0.0, dirt=0.0, seed=1):
 
 
 def paint_bomzh():
+    """Бездомный: застиранное тёмное худи (капюшон — отдельный меш в игре), рваные шорты по колено,
+    голые ноги с бинтами, ступни замотаны тряпками."""
     tag = 'bomzh'
     out = {}
-    # ---- верх: рваное пальто ----
+    LEG = '#a3765a'
+    # ---- верх: тёмно-синее худи ----
     g = geo('Wolf3D_Outfit_Top')
     p, n, lab = g['pos'], g['nor'], g['lab']
-    coat = fabric(g, '#5a5236', 0.25, 11, 0.09)
-    coat = mix(coat, fabric(g, '#3f3a29', 0.2, 12), smoothstep(0.45, 0.7, fbm(p, 4, 3, 5)) * 0.5)
-    # грязь снизу, у манжет, на локтях
-    grime = smoothstep(1.0, 0.6, p[..., 1]) * 0.6 + smoothstep(0.33, 0.45, np.abs(p[..., 0])) * 0.5
-    grime = np.clip(grime * fbm(p, 9, 4, 7) * 1.6, 0, 1)
-    coat = mix(coat, hexrgb('#2a2418'), grime * 0.7)
-    # пятна
-    st = smoothstep(0.66, 0.7, fbm(p, 14, 4, 21))
-    coat = mix(coat, coat * 0.55, st)
-    ring = np.abs(fbm(p, 10, 3, 31) - 0.62) < 0.012
-    coat = mix(coat, coat * 1.35, ring * 0.6)
-    img = coat
-    # заплатки (центр, нормаль-фасинг)
-    patches = [((-0.13, 1.0, 0.13), (1, 0, 0), (0, 1, 0), 0.11, 0.09, (0, 0, 1), 'denim'),
-               ((0.34, 1.2, -0.02), (0.55, 0.83, 0), (0, 0, -1), 0.09, 0.09, (0.6, -0.2, -0.75), 'plaid'),
-               ((-0.12, 1.38, -0.13), (-1, 0, 0), (0, 1, 0), 0.12, 0.1, (0, 0, -1), 'plaid'),
-               ((0.12, 0.85, -0.09), (-1, 0, 0), (0, 1, 0), 0.1, 0.12, (0, 0, -1), 'denim')]
-    for c, r, u, w, h, f, kind in patches:
-        pim = Image.new('RGBA', (100, 100), (0, 0, 0, 0))
-        dr = ImageDraw.Draw(pim)
-        if kind == 'denim':
-            dr.polygon([(4, 8), (95, 3), (97, 92), (6, 96)], fill=(70, 84, 110, 255))
-        else:
-            dr.polygon([(3, 5), (96, 9), (92, 95), (8, 93)], fill=(120, 40, 35, 255))
-            for k in range(0, 100, 20):
-                dr.rectangle((k, 0, k + 6, 100), fill=(40, 30, 25, 255))
-                dr.rectangle((0, k, 100, k + 6), fill=(40, 30, 25, 255))
-        for k in range(6, 94, 10):  # стежки
-            for (x0, y0, x1, y1) in ((k, 8, k + 5, 10), (k, 89, k + 5, 91), (8, k, 10, k + 5), (89, k, 91, k + 5)):
-                dr.rectangle((x0, y0, x1, y1), fill=(200, 190, 160, 255))
-        rg = decal(g, pim, c, r, u, w, h, f, 0.1)
-        img = apply(img, rg)
-    # дыры с бахромой
-    holes = smoothstep(0.775, 0.79, fbm(p, 7, 4, 41)) * (lab == 0)
-    edge = smoothstep(0.74, 0.775, fbm(p, 7, 4, 41)) * (1 - holes) * (lab == 0)
-    img = mix(img, img * 0.6, edge)
-    img = mix(img, hexrgb('#0d0b08'), holes)
-    # рваный подол
-    hem = smoothstep(0.86, 0.80, p[..., 1] + (fbm(p, 40, 2, 3) - 0.5) * 0.06) * (lab == 0)
-    img = mix(img, hexrgb('#1a160f'), hem)
-    # рубашка/свитер под пальто
-    shirt = fabric(g, '#8d8670', 0.3, 51, 0.1)
-    shirt = mix(shirt, hexrgb('#4b3f2c'), smoothstep(0.5, 0.75, fbm(p, 12, 4, 52)) * 0.7)
-    img = np.where(((lab == 1) | (lab == 5) | (lab == 6))[..., None], shirt, img)
-    sweater = fabric(g, '#5d2a26', 0.25, 61, 0.18)
-    rib = (np.sin(p[..., 0] * 700) > 0).astype(np.float32) * 0.12
-    sweater = sweater * (1 - rib[..., None])
-    sweater = mix(sweater, hexrgb('#2a1714'), smoothstep(0.55, 0.75, fbm(p, 10, 4, 62)) * 0.6)
-    img = np.where((lab == 3)[..., None], sweater, img)
-    btn = (lab >= 8)
-    img = np.where(btn[..., None], hexrgb('#2c2620') * (1 + g['detail'][..., None]), img)
+    col = '#262b3d'
+    img = fabric(g, col, 0.18, 211, 0.12, detail=0.8)
+    img = np.where(((lab == 3) | (lab == 1) | (lab >= 8))[..., None], fabric(g, '#202433', 0.1, 212, 0.12, detail=0.2), img)
+    fade = smoothstep(0.45, 0.8, fbm(p, 5, 3, 213))  # выцветшие пятна
+    img = mix(img, img * 1.35, fade * 0.35)
+    grime = np.clip((smoothstep(1.0, 0.85, p[..., 1]) * 0.5 + smoothstep(0.33, 0.42, np.abs(p[..., 0])) * 0.6) * fbm(p, 9, 4, 214) * 1.7, 0, 1)
+    img = mix(img, hexrgb('#16140f'), grime * 0.6)
+    st = smoothstep(0.68, 0.72, fbm(p, 14, 4, 215))
+    img = mix(img, img * 0.6, st)
+    cuff = smoothstep(0.37, 0.4, np.abs(p[..., 0])) * (lab == 0) + ((lab == 5) | (lab == 6))
+    img = mix(img, img * 0.75, np.clip(cuff, 0, 1))
+    holes = smoothstep(0.79, 0.8, fbm(p, 8, 4, 216)) * (lab == 0)
+    img = mix(img, hexrgb('#0b0b0d'), holes)
+    hem = smoothstep(0.9, 0.86, p[..., 1] + (fbm(p, 40, 2, 217) - 0.5) * 0.05)
+    img = mix(img, hexrgb('#121318'), hem)
     out['top'] = finish('top', img, g, tag)
-    # ---- низ: штаны ----
+    # ---- низ: рваные шорты + голые голени с бинтами ----
     g = geo('Wolf3D_Outfit_Bottom')
     p, lab = g['pos'], g['lab']
-    pants = fabric(g, '#4a4a46', 0.22, 71, 0.08)
-    pants = mix(pants, hexrgb('#3a3226'), smoothstep(0.45, 0.75, fbm(p, 5, 4, 72)) * 0.6)
-    mud = smoothstep(0.35, 0.1, p[..., 1]) * (0.6 + 0.6 * fbm(p, 20, 3, 73))
-    pants = mix(pants, hexrgb('#3b2e1e'), np.clip(mud, 0, 1) * 0.85)
-    knee = np.exp(-(((p[..., 1] - 0.52) / 0.07) ** 2)) * smoothstep(0.0, 0.08, p[..., 2])
-    pants = mix(pants, pants * 0.55, knee * 0.8)
-    # дыра на колене (правое) и заплатка (левое)
-    kh = decal(g, Image.new('RGBA', (8, 8), (20, 15, 10, 255)), (-0.1, 0.52, 0.1), (1, 0, 0), (0, 1, 0), 0.07, 0.05, (0, 0, 1), 0.3)
-    holemask = kh[..., 3] * smoothstep(0.35, 0.6, fbm(p, 60, 2, 74) + 0.15)
-    pants = mix(pants, hexrgb('#120e0a'), holemask)
-    pim = Image.new('RGBA', (60, 60), (88, 70, 50, 255))
-    dr = ImageDraw.Draw(pim)
-    for k in range(4, 56, 8):
-        dr.rectangle((k, 3, k + 4, 5), fill=(210, 200, 170, 255))
-        dr.rectangle((k, 55, k + 4, 57), fill=(210, 200, 170, 255))
-    pants = apply(pants, decal(g, pim, (0.1, 0.58, 0.1), (1, 0, 0), (0, 1, 0), 0.08, 0.09, (0, 0, 1), 0.3))
-    fray = smoothstep(0.14, 0.1, p[..., 1] + (fbm(p, 50, 2, 75) - 0.5) * 0.04)
-    pants = mix(pants, hexrgb('#16120c'), fray)
-    pants = np.where((lab >= 1)[..., None], fabric(g, '#3b2a1c', 0.3, 76), pants)  # верёвка/старый ремень
-    out['bottom'] = finish('bottom', pants, g, tag)
-    # ---- обувь ----
-    out['shoes'] = paint_shoes(tag, '#2e241b', mud=0.9, scuff=0.6)
-    out['skin'] = paint_skin(tag, stubble=1.0, dirt=0.5)
+    y = p[..., 1]
+    shorts = fabric(g, '#3a3f4a', 0.25, 221, 0.1)
+    shorts = mix(shorts, hexrgb('#24272e'), smoothstep(0.45, 0.75, fbm(p, 5, 4, 222)) * 0.6)
+    shorts = mix(shorts, hexrgb('#2e281f'), np.clip(fbm(p, 12, 4, 223) * 1.6 - 0.6, 0, 1) * 0.6)
+    # рваный край зубцами чуть выше колена
+    ang = np.arctan2(p[..., 2], np.abs(p[..., 0]) - 0.1)
+    zig = np.abs(((ang * 7 / np.pi) % 2) - 1) * 0.045 + (fbm(p, 30, 2, 224) - 0.5) * 0.02
+    cut = 0.53 - zig
+    leg = fabric(g, LEG, 0.18, 225, 0.02, detail=0.15)
+    leg = mix(leg, hexrgb('#6b4a36'), smoothstep(0.5, 0.8, fbm(p, 10, 4, 226)) * 0.55)  # грязь
+    leg = mix(leg, hexrgb('#5a3f2e'), smoothstep(0.2, 0.05, y) * 0.5)
+    # бинты: на голени и у щиколотки
+    band = lambda y0, y1: smoothstep(y0, y0 + 0.006, y) * smoothstep(y1, y1 - 0.006, y)
+    wraps = np.clip(band(0.28, 0.38) + band(0.07, 0.13), 0, 1)
+    gauze = mix(hexrgb('#b5ab92'), hexrgb('#7a6c55'), np.clip(fbm(p, 20, 3, 227), 0, 1)[..., None] * 0.8)
+    gauze = gauze * (0.85 + 0.15 * (np.sin(y * 320 + p[..., 0] * 60) > 0))[..., None]
+    leg = mix(leg, gauze, wraps)
+    img = np.where((y < cut)[..., None], leg, shorts)
+    edge = smoothstep(0.012, 0.0, np.abs(y - cut))
+    img = mix(img, hexrgb('#15161a'), edge * 0.8)
+    img = np.where((lab >= 1)[..., None], fabric(g, '#2a2620', 0.3, 228), img)
+    out['bottom'] = finish('bottom', img, g, tag)
+    # ---- ступни, обмотанные тряпками ----
+    g = geo('Wolf3D_Outfit_Footwear')
+    p = g['pos'].copy(); p[..., 0] = np.abs(p[..., 0])
+    g2 = dict(g, pos=p)
+    sk = fabric(g2, LEG, 0.2, 231, 0.02, detail=0.2)
+    sk = mix(sk, hexrgb('#4a3424'), smoothstep(0.05, 0.0, p[..., 1]) * 0.85)
+    sk = mix(sk, hexrgb('#5a3f2e'), np.clip(fbm(p, 14, 3, 234) * 1.5 - 0.4, 0, 1) * 0.6)
+    wrap = mix(hexrgb('#7d7360'), hexrgb('#4a4034'), np.clip(fbm(p, 25, 3, 232), 0, 1)[..., None])
+    wrap = wrap * (0.8 + 0.2 * (np.sin(p[..., 1] * 400 + p[..., 2] * 120) > 0))[..., None]
+    m = smoothstep(0.5, 0.62, fbm(p, 9, 3, 233)) * smoothstep(0.02, 0.05, p[..., 1]) * 0.85
+    sk = mix(sk, wrap, m)
+    out['shoes'] = finish('shoes', sk, g, tag)
+    out['skin'] = paint_skin(tag, stubble=1.0, dirt=0.6)
     return out
 
 
@@ -695,7 +674,7 @@ if __name__ == '__main__':
     res = {}
     for w in which:
         if w == 'bomzh':
-            res[w] = paint_bomzh(); res[w]['keep'] = top_keep(cut_back_y=0.9)
+            res[w] = paint_bomzh(); res[w]['keep'] = top_keep(cut_y=0.9)
         elif w == 'cop':
             res[w] = paint_cop(); res[w]['keep'] = top_keep(cut_back_y=0.92)
         elif w == 'gang_north':

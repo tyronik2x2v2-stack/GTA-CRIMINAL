@@ -8,7 +8,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'www'
 PREFIX = {'bomzh': 'Bomzh', 'cop': 'Cop', 'gang_north': 'GangNorth', 'gang_south': 'GangSouth', 'medic': 'Medic',
           'fbi': 'Fbi', 'army': 'Army', 'mafia': 'Mafia', 'reporter': 'Reporter', 'gov': 'Gov', 'gang_east': 'GangEast',
           'fire': 'Fire', 'civ_hoodie': 'CivHoodie', 'civ_suit': 'CivSuit', 'civ_sport': 'CivSport', 'civ_worker': 'CivWorker'}
-ATTACH = {'bomzh': {'acc_beanie': 'Head'},
+ATTACH = {'bomzh': {},  # капюшон и табличка на шее добавляются в игре (models.js)
           'cop': {'acc_police_cap': 'Head', 'lbl_police_back': 'Spine2', 'lbl_badge': 'Spine2'},
           'gang_north': {'acc_bandana': 'Head', 'lbl_north_back': 'Spine2'},
           'gang_south': {'acc_cap_back': 'Head', 'lbl_south_back': 'Spine2'},

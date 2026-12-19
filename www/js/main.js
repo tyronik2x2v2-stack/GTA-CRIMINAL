@@ -114,7 +114,7 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
-  servers.push({ id: 'shared', name: 'Criminal RP · Общий (без аккаунтов)', desc: 'Резервный: все в одном городе, прогресс хранится на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
+  servers.push({ id: 'shared', name: 'Criminal RP · Общий (без аккаунтов)', desc: 'Резервный, пока не запущен официальный сервер · прогресс на телефоне', color: '#51cf66', url: 'relay:main', pending: true });
   servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
@@ -142,10 +142,14 @@ async function buildServers() {
     if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
     renderServers();
   }));
+  const selId = servers[selected]?.id;
   // убрать недоступный «хост», если это просто статический хостинг
   const host = servers.find((s) => s.id === 'host');
   if (host && !host.ok) servers.splice(servers.indexOf(host), 1);
-  if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
+  // есть сервер с аккаунтами — резервный «общий без аккаунтов» не нужен: всё хранится на сервере
+  const shared = servers.find((s) => s.id === 'shared');
+  if (shared && servers.some((s) => s.ok && isAccountServer(s))) servers.splice(servers.indexOf(shared), 1);
+  if (userPicked) { selected = Math.max(0, servers.findIndex((s) => s.id === selId)); renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
   const def = ['pub0', 'host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);

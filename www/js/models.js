@@ -75,7 +75,72 @@ export function makeHuman(skinId = 0, overrides = {}) {
   ch.setProp = (name) => setHandProp(ch, name);
   ch.state = '';
   ch.group.traverse((o) => { if (o.isMesh && /Teeth|Beard/.test(o.name)) o.visible = false; });
+  if (model === 'bomzh') dressBum(ch);
   return ch;
+}
+
+// ---------- Бездомный: капюшон и табличка на шее ----------
+function neckSignTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 200;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8f6c43'; g.fillRect(0, 0, 256, 200);
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,38,15,${Math.random() * 0.18})`; g.fillRect(Math.random() * 256, Math.random() * 200, Math.random() * 70, 2 + Math.random() * 3); }
+  g.strokeStyle = 'rgba(50,30,10,0.5)'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 194);
+  g.fillStyle = '#16110c'; g.textAlign = 'center'; g.font = 'bold 44px "Comic Sans MS", "Marker Felt", cursive';
+  g.save(); g.translate(128, 100); g.rotate(-0.05);
+  g.fillText('ПОМОГИТЕ', 0, -32); g.fillText('НА ЕДУ', 0, 18); g.font = 'bold 30px "Comic Sans MS", cursive'; g.fillText('спасибо :)', 0, 64);
+  g.restore();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+let BUM_MATS = null;
+function dressBum(ch) {
+  const b = ch.bones;
+  if (!b.Head || !(b.Spine2 || b.Spine1)) return;
+  if (!BUM_MATS) {
+    BUM_MATS = {
+      hood: new THREE.MeshStandardMaterial({ color: '#232838', roughness: 0.95, side: THREE.DoubleSide }),
+      inner: new THREE.MeshStandardMaterial({ color: '#0c0d12', roughness: 1, side: THREE.BackSide }),
+      card: new THREE.MeshStandardMaterial({ color: '#8f6c43', roughness: 1 }),
+      face: new THREE.MeshStandardMaterial({ map: neckSignTexture(), roughness: 1 }),
+      rope: new THREE.MeshStandardMaterial({ color: '#c9b48a', roughness: 1 }),
+    };
+  }
+  // персонаж в позе покоя смотрит в +Z мира: собираем вещи в мировых координатах и прикрепляем к костям
+  ch.group.updateMatrixWorld(true);
+  const H = b.Head.getWorldPosition(new THREE.Vector3());
+  // капюшон: сфера с вырезом спереди + накидка к плечам
+  const hood = new THREE.Group();
+  const open = 1.45; // ширина выреза для лица (рад)
+  const top = 1.12; // макушка и лоб закрыты целиком, ниже — вырез для лица
+  for (const geo of [new THREE.SphereGeometry(0.142, 20, 8, 0, Math.PI * 2, 0, top), new THREE.SphereGeometry(0.142, 20, 10, Math.PI / 2 + open / 2, Math.PI * 2 - open, top, 2.05 - top)]) {
+    hood.add(new THREE.Mesh(geo, BUM_MATS.hood));
+    const lin = new THREE.Mesh(geo, BUM_MATS.inner); lin.scale.setScalar(0.97); hood.add(lin);
+  }
+  const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.19, 0.2, 20, 1, true, open / 2 + 0.25, Math.PI * 2 - open - 0.5), BUM_MATS.hood);
+  cape.position.y = -0.14; cape.position.z = -0.025; hood.add(cape);
+  hood.position.set(0, 0.075, 0.055);
+  hood.scale.set(1, 1.08, 1.05);
+  hood.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // табличка на верёвке
+  const S = (b.Spine2 || b.Spine1).getWorldPosition(new THREE.Vector3());
+  const sign = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.008), [BUM_MATS.card, BUM_MATS.card, BUM_MATS.card, BUM_MATS.card, BUM_MATS.face, BUM_MATS.card]);
+  board.rotation.x = -0.05; sign.add(board);
+  for (const sx of [-1, 1]) {
+    const len = 0.26;
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, len, 4), BUM_MATS.rope);
+    r.position.set(sx * 0.085, 0.11 + len / 2 * 0.92, -0.075);
+    r.rotation.set(-0.6, 0, sx * 0.25);
+    sign.add(r);
+  }
+  sign.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const place = (obj, pos, bone) => { obj.position.add(pos); obj.updateMatrixWorld(true); bone.attach(obj); };
+  place(hood, H, b.Head);
+  sign.position.set(0, -0.1, 0.215);
+  place(sign, S, b.Spine2 || b.Spine1);
+  ch.neckSign = true;
 }
 
 
@@ -160,7 +225,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' ? null : state === 'beg' ? 'sign' : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : h.userProp || null;
+  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
   switch (state) {
     case 'carry':
