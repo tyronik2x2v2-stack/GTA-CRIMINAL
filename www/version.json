@@ -1,17 +1,14 @@
 {
- "version": "2.0.0",
- "date": "2026-12-18",
+ "version": "2.0.1",
+ "date": "2026-12-19",
  "notes": [
-  "Новая графика: реалистичные персонажи со скелетной анимацией",
-  "Машины и уличные объекты смоделированы в Blender",
-  "HDR-освещение, физическое небо, мягкие тени",
-  "Текстуры дорог с разметкой, зебры, светофоры, фонари, деревья",
-  "Ночной город: окна, фары, мигалки, свет фонарей"
+  "Исправлен запуск на iPhone (чёрный экран)",
+  "Совместимость со старыми версиями iOS"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 8955
+   "size": 9543
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -243,7 +240,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 15967
+   "size": 16148
   },
   {
    "path": "js/models.js",
@@ -287,23 +284,23 @@
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",
-   "size": 110273
+   "size": 110293
   },
   {
    "path": "lib/addons/loaders/RGBELoader.js",
-   "size": 11377
+   "size": 11397
   },
   {
    "path": "lib/addons/objects/Sky.js",
-   "size": 6819
+   "size": 6839
   },
   {
    "path": "lib/addons/utils/BufferGeometryUtils.js",
-   "size": 31768
+   "size": 31788
   },
   {
    "path": "lib/addons/utils/SkeletonUtils.js",
-   "size": 8802
+   "size": 8822
   },
   {
    "path": "lib/three.module.min.js",

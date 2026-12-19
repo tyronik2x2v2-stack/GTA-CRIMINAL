@@ -190,6 +190,12 @@
 
 <div id="toast"></div>
 
+<script>
+// показываем ошибки загрузки прямо на экране (удобно на телефоне)
+window.__bootErr = function (m) { var el = document.getElementById('boot-status'); if (el) el.textContent = 'Ошибка: ' + m; };
+window.addEventListener('error', function (e) { window.__bootErr((e.message || 'ресурс') + ' ' + (e.filename || (e.target && (e.target.src || e.target.href)) || '')); }, true);
+window.addEventListener('unhandledrejection', function (e) { window.__bootErr(String(e.reason && e.reason.message || e.reason)); });
+</script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 <script type="module" src="js/main.js"></script>
 </body>

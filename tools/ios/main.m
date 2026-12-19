@@ -17,9 +17,13 @@
   NSURL *url = task.request.URL;
   NSString *path = url.path;
   if (path.length == 0 || [path isEqualToString:@"/"]) path = @"/index.html";
+  path = [path stringByRemovingPercentEncoding] ?: path;
   NSString *root = [[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"www"];
-  NSString *file = [[root stringByAppendingPathComponent:path] stringByStandardizingPath];
-  NSData *data = [file hasPrefix:root] ? [NSData dataWithContentsOfFile:file] : nil;
+  NSString *file = [root stringByAppendingPathComponent:path];
+  // не выпускаем запросы за пределы папки www
+  BOOL bad = [path containsString:@".."];
+  NSData *data = bad ? nil : [NSData dataWithContentsOfFile:file];
+  if (!data) NSLog(@"[CriminalRP] 404 %@", path);
   NSInteger code = data ? 200 : 404;
   if (!data) data = [NSData data];
   NSDictionary *headers = @{ @"Content-Type": [self mimeFor:file.pathExtension], @"Content-Length": [NSString stringWithFormat:@"%lu", (unsigned long)data.length],
