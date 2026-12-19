@@ -2,36 +2,56 @@
 import { saveSettings, DEFAULT_SETTINGS, resetAll } from './storage.js';
 import { $, toast } from './ui.js';
 import { sfx, setVolume } from './audio.js';
-import { input } from './input.js';
+import { input, isPC, applyControlMode, lockInput, unlockInput } from './input.js';
 
-const FIELDS = [
+// Список полей настроек. getFields() зависит от устройства: на ПК показываем
+// настройки клавиатуры и мыши, на телефоне — джойстика и вибрации.
+function getFields() {
+  return [
   ['g', 'Графика'],
-  ['graphics', 'Качество графики', 'select', [['low', 'Низкое (слабые телефоны)'], ['medium', 'Среднее'], ['high', 'Высокое']]],
+  ['graphics', 'Качество графики', 'select', [['low', 'Низкое (слабые ПК/телефоны)'], ['medium', 'Среднее'], ['high', 'Высокое']]],
   ['drawDistance', 'Дальность прорисовки', 'range', [120, 500, 10], (v) => v + ' м'],
   ['shadows', 'Тени', 'switch'],
   ['showFps', 'Показывать FPS', 'switch'],
   ['g', 'Звук'],
   ['volume', 'Громкость', 'range', [0, 1, 0.05], (v) => Math.round(v * 100) + '%'],
   ['g', 'Управление'],
+  ['controlsMode', 'Режим управления', 'select', [['auto', 'Авто (по устройству)'], ['pc', 'Клавиатура и мышь (ПК)'], ['touch', 'Сенсор (телефон)']]],
   ['sensitivity', 'Чувствительность камеры', 'range', [0.3, 2.5, 0.1], (v) => (+v).toFixed(1)],
-  ['joystickSize', 'Размер джойстика', 'range', [0.7, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
-  ['buttonsOpacity', 'Прозрачность кнопок', 'range', [0.3, 1, 0.05], (v) => Math.round(v * 100) + '%'],
-  ['vibration', 'Вибрация', 'switch'],
+  ...(isPC() ? [
+    ['mouseLock', 'Захват мыши (обзор от движения)', 'switch'],
+    ['invertY', 'Инвертировать ось Y', 'switch'],
+    ['pcHints', 'Панель подсказок управления', 'switch'],
+  ] : [
+    ['joystickSize', 'Размер джойстика', 'range', [0.7, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
+    ['buttonsOpacity', 'Прозрачность кнопок', 'range', [0.3, 1, 0.05], (v) => Math.round(v * 100) + '%'],
+    ['vibration', 'Вибрация', 'switch'],
+  ]),
   ['g', 'Интерфейс'],
   ['chatLines', 'Строк чата', 'range', [3, 15, 1], (v) => v],
   ['chatSize', 'Размер шрифта чата', 'range', [0.8, 1.4, 0.05], (v) => Math.round(v * 100) + '%'],
   ['nametags', 'Ники над головами', 'switch'],
   ['g', 'Сеть'],
   ['serverUrl', 'Адрес своего сервера (ws://...)', 'text'],
-];
+  ];
+}
 
 export function openSettings(settings, onChange, opts = {}) {
   const body = $('settings-body');
   body.innerHTML = '';
-  const prevInput = input.enabled;
-  input.enabled = false;
+  lockInput();
   const needRestart = ['graphics'];
-  for (const f of FIELDS) {
+  let closed = false;
+  const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+  const onClose = () => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener('keydown', onEsc, true);
+    $('settings').classList.add('hidden');
+    unlockInput();
+    opts.onClose?.();
+  };
+  for (const f of getFields()) {
     if (f[0] === 'g') {
       const g = document.createElement('div');
       g.className = 'set-group';
@@ -86,7 +106,7 @@ export function openSettings(settings, onChange, opts = {}) {
   btns.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
   const reset = document.createElement('button');
   reset.className = 'btn'; reset.textContent = 'Сбросить настройки';
-  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
+  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); applyControlMode(); onClose(); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
   btns.appendChild(reset);
   if (opts.allowWipe) {
     const wipe = document.createElement('button');
@@ -99,9 +119,20 @@ export function openSettings(settings, onChange, opts = {}) {
   function commit(key) {
     saveSettings(settings);
     if (needRestart.includes(key) && opts.inGame) toast('Качество графики применится полностью после перезахода');
+    if (key === 'controlsMode' || key === 'mouseLock' || key === 'invertY' || key === 'pcHints') {
+      applyControlMode();
+      opts.onControlMode?.();
+    }
+    if (key === 'controlsMode') {
+      // состав настроек зависит от режима — перерисуем окно
+      onClose();
+      openSettings(settings, onChange, opts);
+    }
     onChange?.();
   }
 
   $('settings').classList.remove('hidden');
-  $('settings-close').onclick = () => { $('settings').classList.add('hidden'); input.enabled = prevInput || opts.inGame; };
+  $('settings-close').onclick = onClose;
+  $('settings').onclick = (e) => { if (e.target.id === 'settings') onClose(); };
+  window.addEventListener('keydown', onEsc, true);
 }

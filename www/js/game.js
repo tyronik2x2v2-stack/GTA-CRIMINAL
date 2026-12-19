@@ -7,11 +7,12 @@ import { AI } from './ai.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
-import { initInput, on, input } from './input.js';
+import { initInput, on, input, isPC, applyControlMode } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox } from './ui.js';
 import { sfx, engineSound, setVolume } from './audio.js';
 import { makeHuman } from './models.js';
+import { saveSettings } from './storage.js';
 
 const COUNTS = {
   low: { traffic: 8, peds: 10, bots: 8 },
@@ -131,15 +132,47 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('inventory', () => gp.inventory());
-  on('menu', () => phone.toggle());
+  on('menu', () => { if (phone.isOpen) phone.close(); else openBigMap(); });
   on('horn', () => gp.horn());
   on('lock', () => gp.toggleLock());
   on('engine', () => gp.toggleEngine());
   on('jumpBtn', () => { input.jump = true; });
-  // Escape закрывает окна даже когда ввод заблокирован
+  on('hints', () => {
+    G.settings.pcHints = !G.settings.pcHints;
+    applySettings();
+    saveSettings(G.settings);
+    notify(G.settings.pcHints ? 'Подсказки управления включены' : 'Подсказки управления скрыты (F1 — вернуть)', 'info', 1800);
+  });
+  // Escape: закрыть верхнее окно, а если всё закрыто — открыть телефон (меню паузы).
+  // Работает и когда ввод заблокирован окном.
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && phone.isOpen) phone.close();
-    if (e.key === 'Escape' && !$('bigmap').classList.contains('hidden')) { $('bigmap').classList.add('hidden'); input.enabled = true; }
+    if (e.key !== 'Escape') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return; // чат/поля закрывают себя сами
+    if (!$('settings').classList.contains('hidden')) return;                  // настройки закрываются сами
+    if (phone.isOpen) { phone.close(); return; }
+    if (!$('bigmap').classList.contains('hidden')) { $('bigmap')._close?.(); return; }
+    if (!$('dialog-layer').classList.contains('hidden')) { $('dlg-cancel')?.click(); return; }
+    if (input.enabled && !gp.dead) phone.open();
+  });
+
+  // ---------- ПК-интерфейс: подсказки и захват мыши ----------
+  const updatePcUi = () => {
+    const pc = isPC();
+    const hints = $('pc-hints');
+    if (hints) hints.classList.toggle('hidden', !pc || !G.settings.pcHints);
+    document.documentElement.classList.toggle('show-hints', !!(pc && G.settings.pcHints));
+    const ch = $('pc-cursor-hint');
+    if (ch) ch.classList.toggle('hidden', !(pc && input.enabled && !input.locked && G.settings.mouseLock !== false));
+    const hint = $('pc-hint');
+    if (!pc && hint) hint.classList.add('hidden');
+  };
+  input.onStateChange = updatePcUi;
+  updatePcUi();
+  window.addEventListener('crp-hints', () => {
+    G.settings.pcHints = true;
+    applySettings();
+    saveSettings(G.settings);
+    notify('Панель управления включена', 'info', 1800);
   });
 
   initChat({ ...rpCommands(), ...gp.commands(), settings: () => openSettings(applySettings), menu: () => phone.open() });
@@ -158,6 +191,9 @@ export async function startGame({ profile, server, settings, saveProfile, openSe
     scene.fog.near = s.drawDistance * 0.25;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);
+    const pcHintsEl = $('pc-hints');
+    if (pcHintsEl) pcHintsEl.classList.toggle('hidden', !isPC() || !s.pcHints);
+    document.documentElement.classList.toggle('show-hints', !!(isPC() && s.pcHints));
     document.documentElement.style.setProperty('--joy', s.joystickSize);
     document.documentElement.style.setProperty('--btn-op', s.buttonsOpacity);
     document.documentElement.style.setProperty('--chat-size', s.chatSize);

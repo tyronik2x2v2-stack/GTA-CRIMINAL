@@ -1,19 +1,19 @@
 {
- "version": "1.0.0",
- "date": "2026-12-18",
+ "version": "1.0.1",
+ "date": "2026-12-19",
  "notes": [
-  "Первый релиз: открытый город, 4 работы, автосалон, дома",
-  "Мобильное управление и PWA-установка",
-  "Онлайн-сервер с чатом"
+  "Полноценная ПК-версия: приложение для Windows / Linux / macOS",
+  "ПК-управление: захват мыши, клавиатура WASD, подсказки, F1/F11/F12",
+  "Встроенный онлайн-сервер в ПК-приложении и окно «Сервер для друзей»"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 8871
+   "size": 10629
   },
   {
    "path": "css/style.css",
-   "size": 21093
+   "size": 24661
   },
   {
    "path": "icons/icon-192.png",
@@ -33,7 +33,7 @@
   },
   {
    "path": "js/chat.js",
-   "size": 8009
+   "size": 8016
   },
   {
    "path": "js/entities.js",
@@ -41,19 +41,19 @@
   },
   {
    "path": "js/game.js",
-   "size": 10473
+   "size": 12475
   },
   {
    "path": "js/gameplay.js",
-   "size": 42893
+   "size": 43104
   },
   {
    "path": "js/input.js",
-   "size": 6055
+   "size": 9694
   },
   {
    "path": "js/main.js",
-   "size": 15436
+   "size": 16997
   },
   {
    "path": "js/models.js",
@@ -65,7 +65,7 @@
   },
   {
    "path": "js/phone.js",
-   "size": 7176
+   "size": 7193
   },
   {
    "path": "js/player.js",
@@ -73,7 +73,7 @@
   },
   {
    "path": "js/settings.js",
-   "size": 5350
+   "size": 6897
   },
   {
    "path": "js/state.js",
@@ -81,7 +81,7 @@
   },
   {
    "path": "js/storage.js",
-   "size": 3304
+   "size": 3591
   },
   {
    "path": "js/textures.js",
@@ -89,7 +89,7 @@
   },
   {
    "path": "js/ui.js",
-   "size": 9378
+   "size": 9421
   },
   {
    "path": "js/world.js",

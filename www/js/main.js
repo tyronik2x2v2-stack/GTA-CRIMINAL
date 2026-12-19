@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { VERSION, G } from './state.js';
 import { loadSettings, saveSettings, registerAccount, loginAccount, newProfile, saveProfile, lastAccount } from './storage.js';
 import { $, toast } from './ui.js';
+import { applyControlMode, isPC } from './input.js';
 import { initAudio, sfx } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
@@ -115,6 +116,16 @@ async function buildServers() {
     servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
   }
   if (settings.serverUrl) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
+  // ПК-приложение (Electron): свой сервер уже работает на этом компьютере
+  if (window.crpDesktop?.serverInfo) {
+    try {
+      const info = await window.crpDesktop.serverInfo();
+      if (info?.port && !servers.some((x) => x.id === 'desktop')) {
+        const url = `ws://localhost:${info.port}/ws`;
+        servers.push({ id: 'desktop', name: 'Criminal RP · Онлайн (этот ПК)', desc: `localhost:${info.port} · для друзей в сети`, color: '#ff6b6b', url, pending: true });
+      }
+    } catch { /* без встроенного сервера */ }
+  }
   renderServers();
   await Promise.all(servers.filter((s) => s.pending).map(async (s) => {
     const r = await probe(s.url);
@@ -128,7 +139,8 @@ async function buildServers() {
   if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
-  selected = idx >= 0 ? idx : servers.findIndex((s) => s.id === 'host') >= 0 ? servers.findIndex((s) => s.id === 'host') : 0;
+  const preferred = servers.find((s) => s.id === 'host' && s.ok) || servers.find((s) => s.id === 'desktop' && s.ok);
+  selected = idx >= 0 ? idx : preferred ? servers.indexOf(preferred) : 0;
   renderServers();
 }
 
@@ -154,7 +166,7 @@ function renderServers() {
 function renderNews() {
   let notes = [];
   try { notes = JSON.parse(localStorage.getItem('crp_notes') || '[]'); } catch {}
-  if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
+  if (!notes.length) notes = ['Первый релиз RP-игры: телефоны, браузер и ПК'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
   $('news-card').innerHTML = `<h3>Новости штата</h3><div class="ver">Версия ${ver}</div><ul style="padding-left:18px;margin:6px 0">${notes.map((n) => `<li></li>`).join('')}</ul>
     <div style="color:#ccc">Начните с мэрии: получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину!</div>`;
@@ -251,12 +263,16 @@ async function launch(profile, server) {
   show('boot');
   const status = $('boot-status'), bar = $('boot-bar');
   $('boot-sub').textContent = server.name;
-  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
-  try { await screen.orientation?.lock?.('landscape'); } catch {}
+  applyControlMode();
+  if (!isPC()) {
+    // на телефоне — полноэкранный ландшафт; на ПК оставляем окно как есть
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+  }
   await startGame({
     profile, server, settings,
     saveProfile: (p) => saveProfile(server.id, p),
-    openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
+    openSettings: (apply) => openSettings(settings, apply, { inGame: true, onControlMode: () => applyControlMode() }),
     onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
   });
   show('game');
@@ -264,6 +280,11 @@ async function launch(profile, server) {
 
 // ================= СТАРТ =================
 async function boot() {
+  applyControlMode();
+  if (window.crpDesktop) {
+    document.documentElement.classList.add('desktop-app');
+    window.crpDesktop.onOpenHints?.(() => window.dispatchEvent(new Event('crp-hints')));
+  }
   document.addEventListener('touchstart', initAudio, { once: true });
   document.addEventListener('mousedown', initAudio, { once: true });
   document.addEventListener('keydown', initAudio, { once: true });
@@ -277,12 +298,17 @@ async function boot() {
   buildServers();
 
   $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
-  $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
+  $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true, onControlMode: () => applyControlMode() }); };
   $('btn-news').onclick = () => { sfx.click(); $('news-card').scrollIntoView({ behavior: 'smooth' }); toast('Список изменений — в блоке новостей'); };
   $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
+    if (window.crpDesktop) { toast('Вы уже играете в ПК-версии (приложение Criminal RP)', 3000); return; }
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
+    if (isPC()) {
+      toast('ПК: установите приложение Criminal RP (Electron) — сборки в GitHub Releases или npm run desktop', 5500);
+      return;
+    }
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     toast(ios ? 'Safari → «Поделиться» → «На экран Домой»' : 'Меню браузера → «Установить приложение» / «Добавить на главный экран»', 5000);
   };

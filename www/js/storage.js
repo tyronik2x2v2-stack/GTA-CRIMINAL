@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS = {
   nametags: true,
   serverUrl: '',
   vibration: true,
+  controlsMode: 'auto',   // auto | pc | touch
+  mouseLock: true,        // захват мыши на ПК
+  invertY: false,         // инверсия вертикальной оси мыши
+  pcHints: true,          // панель подсказок управления на ПК
 };
 
 export function loadSettings() {

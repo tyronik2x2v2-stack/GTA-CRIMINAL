@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Criminal RP · Сервер для друзей</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0f17; color: #fff; font-family: 'Segoe UI', Roboto, Arial, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 18px 20px; gap: 12px; }
+  .header { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #51cf66; box-shadow: 0 0 12px #51cf66; flex: none; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: 0.5px; }
+  .sub { color: #9aa4b5; font-size: 12px; line-height: 1.5; }
+  .card { background: #121826; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #ff9f1c; font-weight: 700; }
+  .addr-row { display: flex; align-items: center; gap: 8px; }
+  .addr { flex: 1; font: 700 15px/1.4 Consolas, 'Courier New', monospace; color: #fff; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 8px 10px; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+  button { background: linear-gradient(180deg, #ffd166, #ff9f1c); border: 0; border-radius: 8px; color: #1a1006; font-weight: 800; font-size: 12px; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: rgba(255,255,255,0.1); color: #fff; }
+  .hint { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; color: #c6cedd; line-height: 1.45; }
+  .hint b { color: #fff; }
+  .offline { font-size: 12px; color: #ffb3b3; background: rgba(255,107,107,0.12); border: 1px solid rgba(255,107,107,0.35); border-radius: 8px; padding: 8px 10px; }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; color: #7c8699; font-size: 11px; }
+</style>
+</head>
+<body>
+  <div class="header"><span class="dot" id="dot"></span><h1>Criminal RP · Сервер для друзей</h1></div>
+  <div class="sub">Пока открыта игра, на этом компьютере работает игровой сервер. Друзья в той же Wi-Fi/локальной сети могут зайти с телефона (браузер или приложение) или с ПК.</div>
+
+  <div class="card" id="addr-card">
+    <div class="label">Адрес для друзей</div>
+    <div class="addr-row"><div class="addr" id="addr">...</div><button id="copy">Копировать</button></div>
+    <button class="ghost" id="copy-all" style="display:none">Копировать все адреса</button>
+  </div>
+  <div class="offline" id="offline" style="display:none">Встроенный сервер не запустился (возможно, порт занят). Игра работает в оффлайн-режиме.</div>
+
+  <div class="hint">
+    <div><b>Телефон/ПК в той же сети:</b> откройте адрес выше в браузере и выберите сервер «Criminal RP · Онлайн».</div>
+    <div><b>Интернет:</b> проброс порта <b id="port">3000</b> на роутере или хостинг из README (Render/Railway/VPS).</div>
+  </div>
+
+  <div class="foot"><span id="fwd"></span><button class="ghost" id="close">Скрыть окно</button></div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const port = q.get('port') || '3000';
+  let ips = [];
+  try { ips = JSON.parse(q.get('ips') || '[]'); } catch {}
+  const addrEl = document.getElementById('addr');
+  const all = ips.includes('localhost') ? ips : [...ips, 'localhost'];
+  document.getElementById('port').textContent = port;
+  if (all.length) {
+    addrEl.textContent = 'http://' + all[0] + ':' + port;
+    document.getElementById('fwd').textContent = 'Порт: ' + port;
+    if (all.length > 1) {
+      document.getElementById('copy-all').style.display = '';
+      document.getElementById('copy-all').onclick = () => navigator.clipboard.writeText(all.map((ip) => 'http://' + ip + ':' + port).join('\n'));
+    }
+    document.getElementById('copy').onclick = () => navigator.clipboard.writeText(addrEl.textContent);
+  } else {
+    document.getElementById('addr-card').style.display = 'none';
+    document.getElementById('offline').style.display = '';
+    document.getElementById('dot').style.background = '#ff6b6b';
+  }
+  document.getElementById('close').onclick = () => window.close();
+</script>
+</body>
+</html>

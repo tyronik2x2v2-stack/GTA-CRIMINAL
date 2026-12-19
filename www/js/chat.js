@@ -1,7 +1,7 @@
 // Чат в стиле RP-серверов: локальный чат, /me, /do, /try, /s, /b, объявления, команды.
 import { G, pick, fmtMoney } from './state.js';
 import { $, notify } from './ui.js';
-import { input } from './input.js';
+import { input, lockInput, unlockInput } from './input.js';
 import { sfx } from './audio.js';
 
 const COLORS = {
@@ -76,7 +76,7 @@ export function openChat(prefix = '') {
   w.classList.remove('hidden');
   const inp = $('chat-input');
   inp.value = prefix;
-  input.enabled = false;
+  lockInput();
   input.keys.clear();
   setTimeout(() => inp.focus(), 30);
 }
@@ -84,7 +84,7 @@ export function openChat(prefix = '') {
 export function closeChat() {
   $('chat-input-wrap').classList.add('hidden');
   $('chat-input').blur();
-  input.enabled = true;
+  unlockInput();
 }
 
 export function initChat(commands) {

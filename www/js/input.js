@@ -1,4 +1,4 @@
-// Ввод: сенсорный джойстик, свайп камеры, кнопки и клавиатура.
+// Ввод: сенсорный джойстик, свайп камеры, кнопки, клавиатура и мышь (ПК).
 import { G, clamp } from './state.js';
 
 export const input = {
@@ -10,7 +10,50 @@ export const input = {
   keys: new Set(),
   handlers: {},           // action -> fn
   enabled: true,
+  locked: false,          // мышь захвачена (pointer lock)
+  onStateChange: null,    // колбэк при смене enabled / захвата мыши
 };
+
+// ---------- Режим управления: ПК или сенсор ----------
+export function isPC() {
+  const mode = G.settings?.controlsMode || 'auto';
+  if (mode === 'pc') return true;
+  if (mode === 'touch') return false;
+  if (typeof window !== 'undefined' && window.crpDesktop) return true;
+  return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+}
+
+export function applyControlMode() {
+  const pc = isPC();
+  document.documentElement.classList.toggle('pc', pc);
+  document.documentElement.classList.toggle('touch', !pc);
+  if (!pc && document.pointerLockElement) document.exitPointerLock?.();
+  return pc;
+}
+
+// Блокировка ввода (диалоги, телефон, чат) автоматически отпускает мышь,
+// чтобы можно было пользоваться курсором.
+let _enabled = true;
+Object.defineProperty(input, 'enabled', {
+  get: () => _enabled,
+  set: (v) => {
+    v = !!v;
+    if (v === _enabled) return;
+    _enabled = v;
+    if (!v) {
+      input.keys.clear();
+      if (document.pointerLockElement) document.exitPointerLock?.();
+    }
+    input.onStateChange?.();
+  },
+});
+
+// Стек блокировок: окна/диалоги/чат могут открываться друг поверх друга,
+// поэтому ввод разблокируется, только когда закрыто последнее окно.
+let lockCount = 0;
+export function lockInput() { lockCount++; input.enabled = false; }
+export function unlockInput() { lockCount = Math.max(0, lockCount - 1); if (!lockCount) input.enabled = true; }
+export function resetInput() { lockCount = 0; input.enabled = true; }
 
 export function on(action, fn) { input.handlers[action] = fn; }
 function fire(action) { if (input.enabled && input.handlers[action]) input.handlers[action](); }
@@ -74,17 +117,56 @@ export function initInput(root) {
   area.addEventListener('touchend', end);
   area.addEventListener('touchcancel', end);
 
-  // Мышь (ПК): перетаскивание камеры
-  let mouseDown = false;
-  area.addEventListener('mousedown', (e) => { mouseDown = true; camX = e.clientX; camY = e.clientY; });
-  window.addEventListener('mouseup', () => { mouseDown = false; });
-  window.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement) { input.camDX += e.movementX; input.camDY += e.movementY; return; }
-    if (!mouseDown) return;
-    input.camDX += e.clientX - camX; input.camDY += e.clientY - camY;
-    camX = e.clientX; camY = e.clientY;
+  // ---------- Мышь (ПК) ----------
+  // Клик по игре захватывает мышь (pointer lock) — камера крутится движением мыши.
+  // Если захват отключён в настройках или недоступен — камера вращается перетаскиванием
+  // (левой или правой кнопкой). Колесо мыши — зум.
+  let dragging = false, dragBtn = -1, mx = 0, my = 0;
+  const inv = () => (G.settings?.invertY ? -1 : 1);
+
+  area.addEventListener('mousedown', (e) => {
+    if (!isPC() || !input.enabled) return;
+    if (e.button === 0) {
+      if (G.settings?.mouseLock !== false && !document.pointerLockElement && area.requestPointerLock) {
+        try {
+          const p = area.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch { /* перетаскивание ниже */ }
+        return;
+      }
+      dragging = true; dragBtn = 0; mx = e.clientX; my = e.clientY;
+    } else if (e.button === 2) {
+      dragging = true; dragBtn = 2; mx = e.clientX; my = e.clientY;
+      e.preventDefault();
+    }
   });
-  area.addEventListener('wheel', (e) => { input.zoom = (input.zoom || 0) + Math.sign(e.deltaY); }, { passive: true });
+  area.addEventListener('contextmenu', (e) => { if (isPC()) e.preventDefault(); });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === dragBtn) { dragging = false; dragBtn = -1; }
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement) {
+      if (input.enabled && document.pointerLockElement === area) {
+        input.camDX += e.movementX || 0;
+        input.camDY += (e.movementY || 0) * inv();
+      }
+      return;
+    }
+    if (!dragging || !input.enabled) return;
+    input.camDX += e.clientX - mx;
+    input.camDY += (e.clientY - my) * inv();
+    mx = e.clientX; my = e.clientY;
+  });
+  document.addEventListener('pointerlockchange', () => {
+    input.locked = document.pointerLockElement === area;
+    document.documentElement.classList.toggle('mouse-locked', input.locked);
+    input.onStateChange?.();
+  });
+  area.addEventListener('wheel', (e) => {
+    if (!input.enabled) return;
+    input.zoom = (input.zoom || 0) + Math.sign(e.deltaY);
+    e.preventDefault();
+  }, { passive: false });
 
   // Кнопки
   root.querySelectorAll('[data-act]').forEach((b) => {
@@ -110,16 +192,20 @@ export function initInput(root) {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const k = e.code;
-    input.keys.add(k);
-    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes' };
+    if (input.enabled) input.keys.add(k);
+    const map = {
+      KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone',
+      KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', KeyI: 'inventory', KeyY: 'yes', F1: 'hints',
+    };
     if (k === 'Slash') { fire('chatSlash'); e.preventDefault(); return; }
+    if (k === 'F1') { fire('hints'); e.preventDefault(); return; }
+    if (k === 'Space' && input.enabled) { input.jump = true; e.preventDefault(); return; }
     if (map[k]) { fire(map[k]); e.preventDefault(); }
-    if (k === 'Space') input.jump = true;
   });
   window.addEventListener('keyup', (e) => {
     input.keys.delete(e.code);
   });
-  window.addEventListener('blur', () => input.keys.clear());
+  window.addEventListener('blur', () => { input.keys.clear(); input.mx = input.my = 0; });
 }
 
 // Сводный ввод с клавиатуры поверх джойстика

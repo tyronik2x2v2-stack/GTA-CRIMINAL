@@ -1,0 +1,64 @@
+# Сборка ПК-версии (Windows / Linux / macOS) на Electron.
+# Готовые файлы: вкладка Actions → запуск → Artifacts.
+# При пуше тега v* (например v1.0.1) сборки прикрепляются к релизу.
+name: Desktop Builds (PC)
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            artifact: CriminalRP-windows
+          - os: ubuntu-latest
+            platform: linux
+            artifact: CriminalRP-linux
+          - os: macos-latest
+            platform: mac
+            artifact: CriminalRP-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Установка зависимостей
+        run: npm install --no-audit --no-fund
+      - name: Сборка ПК-версии
+        run: npm run desktop:${{ matrix.platform }} -- --publish never
+        env:
+          # macOS-сборка без сертификата Apple (неподписанное приложение)
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Список файлов сборки
+        shell: bash
+        run: ls -la desktop-dist || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            desktop-dist/*.exe
+            desktop-dist/*.AppImage
+            desktop-dist/*.tar.gz
+            desktop-dist/*.dmg
+          if-no-files-found: error
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop-dist/*.exe
+            desktop-dist/*.AppImage
+            desktop-dist/*.tar.gz
+            desktop-dist/*.dmg

@@ -116,10 +116,16 @@ export class Gameplay {
   setAction(pt, labelOverride) {
     this.near = pt;
     const b = $('btn-action');
+    const hint = $('pc-hint');
     if (pt) {
+      const label = labelOverride || pt.label;
       b.classList.remove('hidden');
-      $('action-label').textContent = labelOverride || pt.label;
-    } else b.classList.add('hidden');
+      $('action-label').textContent = label;
+      if (hint) { $('pc-hint-label').textContent = label; hint.classList.remove('hidden'); }
+    } else {
+      b.classList.add('hidden');
+      if (hint) hint.classList.add('hidden');
+    }
   }
 
   action() {
@@ -193,7 +199,7 @@ export class Gameplay {
     if (this.dead) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
-    let best = null, bd = 4.5;
+    let best = null, bd = 6.5;
     for (const v of G.vehicles) {
       const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3;
       if (d < bd) { bd = d; best = v; }

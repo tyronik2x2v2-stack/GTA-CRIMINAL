@@ -219,3 +219,46 @@ input:focus, select:focus { border-color: #ff9f1c; }
   .cb { width: 50px; height: 50px; font-size: 19px; }
   .hud-money { font-size: 20px; }
 }
+
+/* ================= ПК-версия (клавиатура + мышь) ================= */
+kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); border-bottom-width: 2px; font: 700 11px/1.5 'Segoe UI', Arial, sans-serif; color: #fff; text-align: center; }
+
+html.pc #joystick, html.pc #controls { display: none !important; }
+html.pc #game #rotate { display: none !important; }
+html.pc #touch-area { cursor: default; }
+html.pc.mouse-locked #touch-area { cursor: none; }
+html.pc #top-buttons { opacity: 0.85; }
+html.pc .tb:hover, html.pc .cb:hover, html.pc .btn:hover, html.pc .app:hover, html.pc .srv:hover { filter: brightness(1.2); }
+html.pc .btn, html.pc .tb, html.pc .dlg-item, html.pc .ph-row.click, html.pc .app, html.pc .play-btn { cursor: pointer; }
+html.pc .dlg-item:hover { background: rgba(255,159,28,0.22); }
+html.pc .ph-row.click:hover { background: rgba(255,159,28,0.25); }
+html.pc .app:hover i { transform: scale(1.08); }
+html.pc .app i { transition: transform 0.12s; }
+
+/* меню на широком экране — по центру */
+html.pc .menu-body { left: 50%; right: auto; transform: translateX(-50%); width: min(1220px, calc(100% - 36px)); }
+html.pc .menu-top { max-width: 1220px; margin: 0 auto; }
+
+/* чат: ввод снизу-слева, как в ПК-играх */
+html.pc #chat { width: min(38vw, 560px); }
+html.pc #chat-input-wrap { left: max(10px, env(safe-area-inset-left)); top: auto; bottom: 76px; width: min(46vw, 620px); }
+html.pc #chat-input-wrap input { font-size: 15px; }
+
+/* контекстная подсказка [E] */
+#pc-hint { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 24px; background: rgba(10,12,20,0.82); border: 1px solid #ffd166; box-shadow: 0 0 0 4px rgba(255,159,28,0.12); font-size: 14px; font-weight: 800; z-index: 6; pointer-events: none; animation: pulse 1.4s infinite; }
+#pc-hint kbd { background: #ffd166; color: #1a1006; border-color: #fff3c4; font-size: 13px; }
+#pc-hint .pch-act { color: #fff; }
+
+/* подсказка про захват мыши */
+#pc-cursor-hint { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 6px 14px; border-radius: 20px; background: rgba(10,12,20,0.78); border: 1px solid rgba(255,255,255,0.18); font-size: 12px; color: #ddd; z-index: 6; pointer-events: none; white-space: nowrap; }
+
+/* панель управления */
+#pc-hints { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 5; padding: 8px 12px; border-radius: 12px; background: rgba(10,12,20,0.72); border: 1px solid rgba(255,255,255,0.12); font-size: 11px; color: #cfd6e4; pointer-events: none; opacity: 0.92; }
+#pc-hints.hidden { display: none !important; }
+.pch-head { display: flex; justify-content: space-between; gap: 14px; font-weight: 800; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: #ff9f1c; margin-bottom: 6px; }
+.pch-head span { color: #8a93a6; font-weight: 600; display: flex; gap: 4px; align-items: center; }
+.pch-grid { display: grid; grid-template-columns: auto auto; gap: 3px 12px; align-items: center; }
+.pch-grid > div:nth-child(odd) { white-space: nowrap; text-align: right; }
+html.pc:not(.show-hints) #pc-hints { display: none; }
+
+html.touch #pc-hint, html.touch #pc-cursor-hint, html.touch #pc-hints { display: none !important; }

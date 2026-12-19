@@ -2,7 +2,7 @@
   "name": "criminal-rp",
   "version": "1.0.0",
   "private": true,
-  "description": "Criminal RP — мобильная ролевая игра в открытом городе (iPhone / Android / браузер)",
+  "description": "Criminal RP — ролевая игра в открытом городе (iPhone / Android / ПК / браузер)",
   "scripts": {
     "start": "node server/server.js",
     "version:build": "node tools/build-version.mjs",
@@ -11,12 +11,111 @@
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "ios:add": "cap add ios",
     "ios:sync": "node tools/build-version.mjs && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "desktop": "npm run version:build && electron .",
+    "desktop:pack": "npm run version:build && electron-builder --dir",
+    "desktop:build": "npm run version:build && electron-builder",
+    "desktop:win": "npm run version:build && electron-builder --win",
+    "desktop:linux": "npm run version:build && electron-builder --linux",
+    "desktop:mac": "npm run version:build && electron-builder --mac"
   },
   "devDependencies": {
     "@capacitor/android": "^6.1.2",
     "@capacitor/cli": "^6.1.2",
     "@capacitor/core": "^6.1.2",
-    "@capacitor/ios": "^6.1.2"
+    "@capacitor/ios": "^6.1.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "main": "desktop/main.cjs",
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "build": {
+    "appId": "com.criminalrp.desktop",
+    "productName": "Criminal RP",
+    "copyright": "Criminal RP",
+    "directories": {
+      "output": "desktop-dist",
+      "buildResources": "desktop/build"
+    },
+    "files": [
+      "desktop/**/*",
+      "www/**/*",
+      "server/server.js",
+      "server/package.json",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "desktop/main.cjs"
+    },
+    "asarUnpack": [
+      "server/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png",
+      "artifactName": "CriminalRP-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Criminal RP",
+      "uninstallDisplayName": "Criminal RP"
+    },
+    "portable": {
+      "artifactName": "CriminalRP-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png",
+      "category": "Game",
+      "maintainer": "Criminal RP",
+      "synopsis": "Criminal RP — ролевая игра в открытом городе",
+      "artifactName": "CriminalRP-${version}-linux-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png",
+      "category": "public.app-category.games",
+      "artifactName": "CriminalRP-${version}-mac-${arch}.${ext}"
+    }
   }
 }

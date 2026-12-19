@@ -1,18 +1,37 @@
 // Сервер Criminal RP: статика клиента + WebSocket синхронизация игроков и чата.
 // Запуск: cd server && npm install && npm start  → http://localhost:3000
 import http from 'node:http';
+import os from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT) || 3000;
-const MAX = Number(process.env.MAX_PLAYERS) || 100;
-const NAME = process.env.SERVER_NAME || 'Criminal RP · Онлайн';
+let MAX = Number(process.env.MAX_PLAYERS) || 100;
+let NAME = process.env.SERVER_NAME || 'Criminal RP · Онлайн';
 const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
 const players = new Map(); // id -> {ws, name, skin, x, z, ry, s, a, v, lastChat}
+
+// LAN-адреса компьютера — чтобы показать друзьям, куда заходить
+function lanIPs() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const n of list || []) {
+      if (n.family === 'IPv4' && !n.internal) out.push(n.address);
+    }
+  }
+  return out;
+}
+
+// createServer: поднимает HTTP+WebSocket сервер и возвращает { port, ips, close }.
+// Используется и при обычном запуске (`npm start`), и встроенно в ПК-версии (Electron).
+export function createServer(opts = {}) {
+  const port = Number(opts.port ?? PORT);
+  if (opts.maxPlayers) MAX = Number(opts.maxPlayers);
+  if (opts.name) NAME = String(opts.name);
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -34,6 +53,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+// ошибки ws (например, занятый порт) обрабатывает промис ниже
+wss.on('error', () => {});
 let nextId = 1;
 const freeIds = [];
 const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
@@ -114,6 +135,41 @@ setInterval(() => {
 // объявления сервера
 const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Помощь — /help', 'Аренда скутеров — у вокзала.'];
 let tip = 0;
-setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
+const tipsTimer = setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
+tipsTimer.unref?.();
 
-server.listen(PORT, () => console.log(`Criminal RP сервер: http://localhost:${PORT}  (ws: /ws)`));
+return new Promise((resolve, reject) => {
+  server.once('error', (err) => reject(err));
+  server.listen(port, opts.host || '0.0.0.0', () => {
+    const actual = server.address()?.port || port;
+    const ips = ['localhost', ...lanIPs()];
+    console.log(`Criminal RP сервер: http://localhost:${actual}  (ws: /ws)`);
+    for (const ip of ips.slice(1)) console.log(`  для друзей в сети: http://${ip}:${actual}`);
+    resolve({
+      port: actual,
+      ips,
+      server,
+      wss,
+      close: () => new Promise((res) => {
+        clearInterval(tipsTimer);
+        for (const p of players.values()) { try { p.ws.close(); } catch {} }
+        players.clear();
+        try { wss.close(); } catch {}
+        try { server.close(() => res()); } catch { res(); }
+        setTimeout(res, 500);
+      }),
+    });
+  });
+});
+}
+
+
+// Обычный запуск из консоли: `node server.js` / `npm start`
+const isDirectRun = process.argv[1] && fileURLToPath(import.meta.url) === (await import('node:path')).resolve(process.argv[1]);
+if (isDirectRun) {
+  createServer().catch((err) => {
+    if (err && err.code === 'EADDRINUSE') console.error(`Порт ${PORT} уже занят. Запустите с другим портом: PORT=3001 npm start`);
+    else console.error(err);
+    process.exit(1);
+  });
+}

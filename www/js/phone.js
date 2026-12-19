@@ -1,7 +1,7 @@
 // Игровой телефон: приложения статистики, GPS, банка, транспорта, работы, настроек.
 import { G, fmtMoney } from './state.js';
 import { $, notify, openBigMap, expNeed } from './ui.js';
-import { input } from './input.js';
+import { lockInput, unlockInput } from './input.js';
 import { sfx } from './audio.js';
 import { CAR_MODELS } from './models.js';
 
@@ -32,15 +32,15 @@ export class Phone {
 
   open(app) {
     this.isOpen = true;
-    input.enabled = false;
+    lockInput();
     $('phone').classList.remove('hidden');
     sfx.open();
     if (app) this.app(app); else this.home();
   }
 
   close() {
+    if (this.isOpen) unlockInput();
     this.isOpen = false;
-    input.enabled = true;
     $('phone').classList.add('hidden');
   }
 

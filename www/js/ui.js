@@ -1,7 +1,7 @@
 // Интерфейс: уведомления, диалоги, HUD, миникарта, большая карта.
 import { G, fmtMoney, clamp } from './state.js';
 import { sfx } from './audio.js';
-import { input } from './input.js';
+import { input, lockInput, unlockInput } from './input.js';
 
 const $ = (id) => document.getElementById(id);
 export { $ };
@@ -30,7 +30,7 @@ export function dialogOpen() { return !!dlgResolve; }
 export function dialog({ title, text = '', items = null, input: inp = null, ok = 'Выбрать', cancel = 'Закрыть' }) {
   if (dlgResolve) dlgResolve({ ok: false });
   sfx.open();
-  input.enabled = false;
+  lockInput();
   $('dlg-title').textContent = title;
   $('dlg-body').textContent = text;
   const list = $('dlg-list');
@@ -70,7 +70,7 @@ export function dialog({ title, text = '', items = null, input: inp = null, ok =
     const r = dlgResolve;
     dlgResolve = null;
     $('dialog-layer').classList.add('hidden');
-    input.enabled = true;
+    unlockInput();
     input.keys.clear();
     if (r) r({ ok: okPressed, index: sel, item: items ? items[sel] : null, value: inEl.value.trim() });
   }
@@ -190,7 +190,7 @@ function blip(g, x, y, color, icon, k = 1) {
 export function openBigMap() {
   const wrap = $('bigmap');
   wrap.classList.remove('hidden');
-  input.enabled = false;
+  lockInput();
   const c = $('bigmap-canvas');
   const w = G.world;
   const S = w.mapSize;
@@ -229,5 +229,7 @@ export function openBigMap() {
     notify('Метка GPS установлена', 'info');
     draw();
   };
-  $('bigmap-close').onclick = () => { wrap.classList.add('hidden'); input.enabled = true; };
+  const close = () => { wrap.classList.add('hidden'); unlockInput(); };
+  $('bigmap-close').onclick = close;
+  $('bigmap')._close = close;
 }

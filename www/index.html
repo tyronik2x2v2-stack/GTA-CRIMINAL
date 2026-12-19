@@ -49,7 +49,7 @@
       <div class="menu-acc" id="menu-acc"></div>
     </div>
   </div>
-  <div class="menu-footer"><span id="menu-ver"></span> · <a href="#" id="btn-check-upd">Проверить обновления</a> · <a href="#" id="btn-install">Установить на телефон</a></div>
+  <div class="menu-footer"><span id="menu-ver"></span> · <a href="#" id="btn-check-upd">Проверить обновления</a> · <a href="#" id="btn-install">Установить приложение</a></div>
 </section>
 
 <!-- ===== Вход / Регистрация ===== -->
@@ -163,6 +163,28 @@
   <div id="bigmap" class="hidden">
     <div class="bigmap-head"><span>Карта штата · нажмите, чтобы поставить метку GPS</span><button class="btn" id="bigmap-close">✕</button></div>
     <canvas id="bigmap-canvas"></canvas>
+  </div>
+
+  <!-- ПК: контекстная подсказка действия [E] -->
+  <div id="pc-hint" class="hidden"><kbd>E</kbd><span id="pc-hint-label"></span></div>
+  <!-- ПК: подсказка кликнуть по игре для захвата мыши -->
+  <div id="pc-cursor-hint" class="hidden">Кликните по игре — мышь захватится для обзора · <kbd>Esc</kbd> — освободить курсор</div>
+  <!-- ПК: панель управления (F1 — скрыть/показать) -->
+  <div id="pc-hints">
+    <div class="pch-head">Управление <span><kbd>F1</kbd> скрыть</span></div>
+    <div class="pch-grid">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>ходьба / газ, руль</div>
+      <div><kbd>Мышь</kbd></div><div>камера (клик — захват, <kbd>Esc</kbd> — курсор)</div>
+      <div><kbd>Колесо</kbd></div><div>зум камеры</div>
+      <div><kbd>Shift</kbd></div><div>бег</div>
+      <div><kbd>Space</kbd></div><div>прыжок / ручной тормоз</div>
+      <div><kbd>F</kbd></div><div>сесть / выйти из транспорта</div>
+      <div><kbd>E</kbd></div><div>действие (маркер, работа)</div>
+      <div><kbd>N</kbd> <kbd>L</kbd> <kbd>H</kbd></div><div>двигатель · замок · сигнал</div>
+      <div><kbd>P</kbd> <kbd>M</kbd> <kbd>I</kbd> <kbd>T</kbd></div><div>телефон · карта · инвентарь · чат</div>
+      <div><kbd>/</kbd></div><div>чат с командой (<kbd>/help</kbd>)</div>
+      <div><kbd>Esc</kbd></div><div>закрыть окно / освободить мышь</div>
+    </div>
   </div>
 
   <div id="death" class="hidden"><div>ВЫ БЕЗ СОЗНАНИЯ</div><small>Вас доставят в больницу...</small></div>
