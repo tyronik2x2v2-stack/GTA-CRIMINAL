@@ -13,6 +13,12 @@ cd "$WORK"
 [ -d android ] || npx cap add android
 npx cap sync android
 M=android/app/src/main/AndroidManifest.xml
+# нативный модуль обновления (скачать APK → установщик)
+cp "$ROOT"/tools/android/java/*.java android/app/src/main/java/com/criminalrp/game/
+grep -q REQUEST_INSTALL_PACKAGES $M || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $M
+# постоянный ключ подписи: обновление ставится поверх старой версии только с тем же ключом
+KS="$ROOT/tools/android/vexorium.keystore"
+if [ -f "$KS" ]; then mkdir -p ~/.android && cp "$KS" ~/.android/debug.keystore; fi
 grep -q screenOrientation $M || sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' $M
 sed -i -E 's#(name="(app_name|title_activity_main)">)[^<]*#\1Vexorium#' android/app/src/main/res/values/strings.xml
 for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do

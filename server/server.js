@@ -8,7 +8,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 
@@ -20,6 +20,12 @@ const ADMIN_LEVELS = new Map((process.env.ADMIN_NAMES || '').split(',').map((s) 
 try { for (const [n, l] of Object.entries(JSON.parse(await readFile(new URL('./admins.json', import.meta.url), 'utf8')))) ADMIN_LEVELS.set(n.toLowerCase(), Math.max(1, Math.min(5, Number(l) || 1))); } catch { /* нет файла */ }
 const ADMINS = ADMIN_LEVELS;
 const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
+// Версия игры на сервере: клиенты старее не пускаются в сетевую игру (нужно обновить приложение)
+let GAME_VER = '0';
+try { GAME_VER = JSON.parse(await readFile(join(WWW, 'version.json'), 'utf8')).version || '0'; } catch { /* нет файла */ }
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return Math.sign(d); } return 0; };
+const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
+const TOKEN_TTL = 180 * 864e5;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
 const db = await openStore();
@@ -179,10 +185,11 @@ wss.on('connection', (ws, req) => {
 });
 
 async function auth(ws, m, ip, tries) {
-  const fail = (error) => { ws.send(JSON.stringify({ t: 'authfail', error })); if (tries > 5) ws.close(); return null; };
+  const fail = (error, extra = {}) => { ws.send(JSON.stringify({ t: 'authfail', error, ...extra })); if (tries > 5) ws.close(); return null; };
+  if (cmpVer(m.v || '0', GAME_VER) < 0) return fail(`Вышло обновление Vexorium v${GAME_VER}. Обновите игру, чтобы играть по сети.`, { update: GAME_VER });
   const name = clip(m.name, 32);
   if (!NAME_RE.test(name)) return fail('Ник должен быть в формате Имя_Фамилия латиницей');
-  if (String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
+  if (m.mode !== 'token' && String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
   if (players.size >= MAX) return fail('Сервер заполнен');
   const k = key(name);
   let acc = await db.getAccount(k);
@@ -193,8 +200,18 @@ async function auth(ws, m, ip, tries) {
     console.log(`[рег] ${name} (${ip})`);
   } else {
     if (!acc) return fail('Аккаунт не найден. Зарегистрируйтесь.');
-    if (!checkPass(acc, m.pass)) return fail('Неверный пароль');
+    if (m.mode === 'token') {
+      const h = sha(m.token || '');
+      acc.tokens = (acc.tokens || []).filter((x) => Date.now() - x.at < TOKEN_TTL);
+      if (!m.token || !acc.tokens.some((x) => x.h === h)) return fail('Сохранённый вход устарел — введите пароль', { relogin: 1 });
+    } else if (!checkPass(acc, m.pass)) return fail('Неверный пароль');
   }
+  // «Запомнить меня»: выдаём токен устройства (на сервере хранится только его хеш)
+  let token = null;
+  if (m.remember && m.mode !== 'token') {
+    token = randomBytes(24).toString('hex');
+    acc.tokens = [...(acc.tokens || []).filter((x) => Date.now() - x.at < TOKEN_TTL), { h: sha(token), at: Date.now() }].slice(-5);
+  } else if (m.mode === 'token') token = m.token;
   if (acc.ban && acc.ban.until > Date.now()) {
     const left = acc.ban.until > 9e12 ? 'навсегда' : `до ${new Date(acc.ban.until).toLocaleString('ru-RU')}`;
     return fail(`Аккаунт заблокирован ${left}. Причина: ${acc.ban.reason} (админ ${acc.ban.by})`);
@@ -208,7 +225,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(k, acc);
-  send(p, { t: 'welcome', id, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
   console.log(`+ ${acc.name} [${id}] (${players.size})`);

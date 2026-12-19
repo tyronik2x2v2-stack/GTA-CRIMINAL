@@ -13,20 +13,24 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
-<script>
-// перенос данных из установленного приложения при переходе на обновлённую версию
-(function () {
-  var m = location.hash.match(/^#mig=(.*)$/);
-  if (!m) return;
-  try {
-    var d = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
-    for (var k in d) if (localStorage.getItem(k) === null) localStorage.setItem(k, d[k]);
-  } catch (e) {}
-  history.replaceState(null, '', location.pathname + location.search);
-})();
-</script>
 </head>
 <body>
+
+<!-- ===== Обязательное обновление приложения ===== -->
+<div id="upd" class="hidden">
+  <div class="upd-card">
+    <img class="upd-logo" src="img/logo.jpg" alt="">
+    <h2>Вышло обновление!</h2>
+    <p id="upd-ver"></p>
+    <ul id="upd-notes"></ul>
+    <p class="upd-warn">Пока вы не обновите игру, игра по сети недоступна (можно играть только оффлайн).</p>
+    <div id="upd-bar" class="upd-bar hidden"><i id="upd-fill"></i></div>
+    <p id="upd-status"></p>
+    <button class="btn primary" id="upd-go">Обновить игру</button>
+    <p id="upd-hint" class="upd-hint"></p>
+    <button class="btn ghost" id="upd-later">Позже</button>
+  </div>
+</div>
 
 <!-- ===== Загрузчик / проверка обновлений ===== -->
 <section id="boot" class="screen active">
@@ -75,6 +79,7 @@
       <div class="tab-body" id="tab-login">
         <label>Никнейм<input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></label>
         <label>Пароль<input id="login-pass" type="password" autocomplete="current-password" maxlength="32"></label>
+        <label class="chk"><input type="checkbox" id="login-remember"><i></i>Запомнить меня</label>
         <button class="btn primary" id="btn-login">Войти</button>
       </div>
       <div class="tab-body hidden" id="tab-reg">
@@ -84,6 +89,7 @@
           <label>Пол<select id="reg-gender"><option value="m">Мужской</option><option value="f">Женский</option></select></label>
           <label>Возраст<input id="reg-age" type="number" min="18" max="70" value="21"></label>
         </div>
+        <label class="chk"><input type="checkbox" id="reg-remember"><i></i>Запомнить меня</label>
         <button class="btn primary" id="btn-reg">Создать персонажа</button>
       </div>
       <div class="auth-err" id="auth-err"></div>

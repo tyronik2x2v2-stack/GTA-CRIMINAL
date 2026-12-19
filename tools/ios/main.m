@@ -54,8 +54,19 @@
 - (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task {}
 @end
 
-@interface GameViewController : UIViewController <WKUIDelegate, WKNavigationDelegate>
+// Слабая обёртка, чтобы WKUserContentController не удерживал контроллер навсегда
+@interface WeakMsg : NSObject <WKScriptMessageHandler>
+@property (nonatomic, weak) id<WKScriptMessageHandler> target;
+@end
+@implementation WeakMsg
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m { [self.target userContentController:c didReceiveScriptMessage:m]; }
+@end
+
+@interface GameViewController : UIViewController <WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSURLSessionDownloadDelegate, UIDocumentPickerDelegate>
 @property (nonatomic, strong) WKWebView *web;
+@property (nonatomic, strong) NSURLSession *session;
+@property (nonatomic, copy) NSString *fileName;
+@property (nonatomic, assign) CFAbsoluteTime lastProgress;
 @property (nonatomic, strong) UILabel *overlay;
 - (void)showOverlay:(NSString *)text;
 - (void)hideOverlay;
@@ -68,6 +79,9 @@
   cfg.allowsInlineMediaPlayback = YES;
   cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
   cfg.preferences.javaScriptCanOpenWindowsAutomatically = NO;
+  WeakMsg *wm = [WeakMsg new];
+  wm.target = self;
+  [cfg.userContentController addScriptMessageHandler:wm name:@"vx"];
   self.web = [[WKWebView alloc] initWithFrame:CGRectZero configuration:cfg];
   self.web.UIDelegate = self;
   self.web.navigationDelegate = self;
@@ -118,6 +132,54 @@
 }
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)nav {
   [self hideOverlay];
+}
+
+// ===== Обновление: скачать .ipa и сохранить в «Файлы» =====
+- (void)js:(NSString *)code {
+  dispatch_async(dispatch_get_main_queue(), ^{ [self.web evaluateJavaScript:code completionHandler:nil]; });
+}
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)msg {
+  if (![msg.body isKindOfClass:[NSDictionary class]]) return;
+  NSDictionary *b = msg.body;
+  NSURL *url = [NSURL URLWithString:b[@"url"] ?: @""];
+  if (!url || ![url.scheme isEqualToString:@"https"]) return;
+  if ([b[@"a"] isEqualToString:@"open"]) { [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil]; return; }
+  if (![b[@"a"] isEqualToString:@"download"]) return;
+  self.fileName = [b[@"name"] isKindOfClass:[NSString class]] ? [b[@"name"] lastPathComponent] : @"Vexorium.ipa";
+  if (!self.session) self.session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration] delegate:self delegateQueue:nil];
+  [[self.session downloadTaskWithURL:url] resume];
+}
+- (void)URLSession:(NSURLSession *)s downloadTask:(NSURLSessionDownloadTask *)t didWriteData:(int64_t)w totalBytesWritten:(int64_t)done totalBytesExpectedToWrite:(int64_t)total {
+  CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (total <= 0 || now - self.lastProgress < 0.2) return;
+  self.lastProgress = now;
+  [self js:[NSString stringWithFormat:@"window.vxUpdateProgress&&vxUpdateProgress(%f)", (double)done / total]];
+}
+- (void)URLSession:(NSURLSession *)s downloadTask:(NSURLSessionDownloadTask *)t didFinishDownloadingToURL:(NSURL *)loc {
+  NSInteger code = [t.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)t.response).statusCode : 200;
+  if (code != 200) { [self js:[NSString stringWithFormat:@"window.vxUpdateError&&vxUpdateError('HTTP %ld')", (long)code]]; return; }
+  NSURL *dst = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:self.fileName];
+  [[NSFileManager defaultManager] removeItemAtURL:dst error:nil];
+  NSError *err = nil;
+  if (![[NSFileManager defaultManager] moveItemAtURL:loc toURL:dst error:&err]) {
+    [self js:@"window.vxUpdateError&&vxUpdateError('не удалось сохранить файл')"];
+    return;
+  }
+  [self js:@"window.vxUpdateProgress&&vxUpdateProgress(1);document.getElementById('upd-status').textContent='Выберите папку в «Файлах» для сохранения...'"];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[dst] asCopy:YES];
+    p.delegate = self;
+    [self presentViewController:p animated:YES completion:nil];
+  });
+}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(NSError *)e {
+  if (e) [self js:@"window.vxUpdateError&&vxUpdateError('нет сети')"];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+  [self js:@"window.vxUpdateDone&&vxUpdateDone('Готово! Файл сохранён в «Файлы». Подпишите его своим сертификатом и установите поверх — прогресс сохранится.')"];
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c {
+  [self js:@"window.vxUpdateError&&vxUpdateError('сохранение отменено')"];
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }

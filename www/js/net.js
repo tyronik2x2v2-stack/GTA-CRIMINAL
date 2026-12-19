@@ -1,5 +1,5 @@
 // Сетевой мультиплеер через WebSocket (сервер в папке /server).
-import { G, angleLerp } from './state.js';
+import { G, angleLerp, VERSION } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
 import { notify, msgBox, confirmBox } from './ui.js';
@@ -19,7 +19,7 @@ export class Net {
   }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
-  auth(mode, name, pass, profile) {
+  auth(mode, name, pass, profile, extra = {}) {
     this.isServer = true;
     this.queue = [];
     return new Promise((resolve) => {
@@ -27,18 +27,18 @@ export class Net {
       const finish = (r) => { if (!done) { done = true; clearTimeout(to); resolve(r); } };
       try { this.ws = new WebSocket(this.url); } catch { finish({ ok: false, error: 'Не удалось подключиться к серверу' }); return; }
       const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, 60000);
-      this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile }));
+      this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
       this.ws.onmessage = (e) => {
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
-        if (m.t === 'authfail') { finish({ ok: false, error: m.error }); return; }
+        if (m.t === 'authfail') { finish({ ok: false, error: m.error, update: m.update, relogin: m.relogin }); return; }
         if (m.t === 'welcome') {
           this.connected = true;
           this.welcome = m;
           G.playerId = m.id;
           G.admin = m.admin || 0;
           G.leader = m.leader || null;
-          finish({ ok: true, profile: m.profile });
+          finish({ ok: true, profile: m.profile, token: m.token });
           return;
         }
         if (this.queue) this.queue.push(m); else this.handle(m);

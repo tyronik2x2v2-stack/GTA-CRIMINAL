@@ -82,6 +82,25 @@ export async function loginAccount(server, name, password) {
   return { ok: true, profile: migrateProfile(rec.profile) };
 }
 
+// вход по «Запомнить меня» для оффлайн-аккаунтов (пароль уже проверялся на этом устройстве)
+export function loginLocal(server, name) {
+  const rec = loadAccounts()[server + ':' + name.toLowerCase()];
+  if (!rec) return { ok: false, error: 'Аккаунт не найден. Зарегистрируйтесь.' };
+  localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
+  return { ok: true, profile: migrateProfile(rec.profile) };
+}
+
+// «Запомнить меня»: { [сервер]: { name, token? } } — для сетевых серверов хранится токен устройства, не пароль
+const REM_KEY = 'crp_remember';
+const loadRem = () => { try { return JSON.parse(localStorage.getItem(REM_KEY)) || {}; } catch { return {}; } };
+export const getRemember = (server) => loadRem()[server] || null;
+export const hasRemember = () => Object.keys(loadRem()).length > 0;
+export function setRemember(server, v) { const r = loadRem(); r[server] = v; localStorage.setItem(REM_KEY, JSON.stringify(r)); }
+export function forgetRemember(server) {
+  if (server === undefined) { localStorage.removeItem(REM_KEY); return; }
+  const r = loadRem(); delete r[server]; localStorage.setItem(REM_KEY, JSON.stringify(r));
+}
+
 // Старые аккаунты (до 2.1): все начинают бездомными, как в RP-проектах
 export function migrateProfile(p) {
   if (p && !p.bumStart) {

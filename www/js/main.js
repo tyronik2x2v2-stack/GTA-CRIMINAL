@@ -1,7 +1,7 @@
 // Лаунчер: проверка и загрузка обновлений, выбор сервера, вход/регистрация, запуск игры.
 import * as THREE from '../lib/three.module.min.js';
 import { VERSION, G } from './state.js';
-import { loadSettings, saveSettings, registerAccount, loginAccount, newProfile, saveProfile, lastAccount } from './storage.js';
+import { loadSettings, saveSettings, registerAccount, loginAccount, loginLocal, newProfile, saveProfile, lastAccount, getRemember, setRemember, forgetRemember, hasRemember } from './storage.js';
 import { $, toast } from './ui.js';
 import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
@@ -10,6 +10,7 @@ import { startGame } from './game.js';
 import { loadAssets } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
+import { checkLatest, needsUpdate, showUpdate, isNative } from './updater.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -86,47 +87,6 @@ async function checkUpdates(manual = false) {
   }
   status.textContent = 'Готово';
   return remote.version;
-}
-
-// ================= АВТООБНОВЛЕНИЕ ПРИЛОЖЕНИЯ =================
-// Приложение (iPhone/Android) содержит игру внутри себя. При запуске оно сверяет версию с GitHub;
-// если вышла новее — открывает свежую игру с официального сервера (там она обновляется сама при каждом выпуске).
-// Локальные данные (настройки, оффлайн-аккаунты) переносятся вместе с переходом.
-const UPDATE_HOST = 'https://vexorium.onrender.com/';
-const UPDATE_CHECK = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/version.json';
-const isNativeApp = () => location.protocol === 'app:' || !!window.Capacitor?.isNativePlatform?.();
-const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
-async function fetchJson(url, ms) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try { const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); }
-}
-async function nativeAutoUpdate() {
-  if (!isNativeApp() || location.origin === new URL(UPDATE_HOST).origin) return;
-  const status = $('boot-status'), bar = $('boot-bar'), sub = $('boot-sub');
-  $('boot-ver').textContent = `Клиент v${VERSION}`;
-  status.textContent = 'Проверка обновлений...';
-  bar.style.width = '8%';
-  const remote = await fetchJson(UPDATE_CHECK + '?t=' + Date.now(), 7000);
-  if (!remote?.version || cmpVer(remote.version, VERSION) <= 0) return;
-  status.textContent = `Найдено обновление v${VERSION} → v${remote.version}`;
-  sub.textContent = 'Подключение к серверу обновлений...';
-  // бесплатный сервер может «просыпаться» до минуты — показываем прогресс ожидания
-  let k = 8;
-  const tick = setInterval(() => { k = Math.min(92, k + (95 - k) * 0.04); bar.style.width = k.toFixed(1) + '%'; }, 300);
-  const live = await fetchJson(UPDATE_HOST + 'version.json?t=' + Date.now(), 75000);
-  clearInterval(tick);
-  if (!live?.version || cmpVer(live.version, VERSION) <= 0) { sub.textContent = 'Сервер обновлений ещё не готов — запуск установленной версии'; await sleep(1200); sub.textContent = ''; return; }
-  bar.style.width = '100%';
-  status.textContent = `Запуск Vexorium v${live.version}...`;
-  sub.textContent = '';
-  // перенос локальных данных на страницу обновлённой игры
-  const data = {};
-  for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key.startsWith('crp_') && key !== INSTALLED_KEY) data[key] = localStorage.getItem(key); }
-  let mig = '';
-  try { mig = btoa(unescape(encodeURIComponent(JSON.stringify(data)))); } catch {}
-  location.href = UPDATE_HOST + 'index.html?app=1#mig=' + mig;
-  await sleep(60000);
 }
 
 async function registerSW() {
@@ -279,7 +239,15 @@ function renderAcc() {
   const ini = last ? last.name.split('_').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() : '?';
   el.querySelector('.av').textContent = ini;
   el.querySelector('b').textContent = last ? last.name : 'Новый игрок';
-  el.querySelector('span').textContent = last ? 'Последний вход' : 'Нажмите «Играть» и зарегистрируйтесь';
+  el.querySelector('span').textContent = last ? (hasRemember() ? 'Вход сохранён ✓' : 'Последний вход') : 'Нажмите «Играть» и зарегистрируйтесь';
+  if (hasRemember()) {
+    const b = document.createElement('button');
+    b.className = 'acc-out';
+    b.textContent = 'Выйти';
+    b.title = 'Выйти из аккаунта на этом устройстве';
+    b.onclick = (e) => { e.stopPropagation(); sfx.click(); forgetRemember(); renderAcc(); toast('Вы вышли из аккаунта на этом устройстве'); };
+    el.appendChild(b);
+  }
 }
 
 // ================= ВХОД / РЕГИСТРАЦИЯ =================
@@ -323,9 +291,16 @@ function startPreview() {
   preview = { setSkin, stop: () => { alive = false; renderer.dispose(); renderer.forceContextLoss(); } };
 }
 
-function openAuth() {
+// сетевой сервер (не оффлайн-режим): в него не пускаем устаревшее приложение
+const isOnlineServer = (s) => !!s.url;
+
+async function openAuth() {
   const s = servers[selected];
   if (!s.ok) { toast('Сервер недоступен'); return; }
+  if (isOnlineServer(s) && isNative()) {
+    await checkLatest();
+    if (needsUpdate()) { sfx.error(); showUpdate(); return; }
+  }
   localStorage.setItem('crp_last_server', s.id);
   show('auth');
   $('auth-server').textContent = 'Сервер: ' + s.name;
@@ -334,7 +309,21 @@ function openAuth() {
   if (last && last.server === s.id) { $('login-name').value = last.name; switchTab('login'); }
   else switchTab(last ? 'login' : 'reg');
   if (!preview) startPreview();
+  // «Запомнить меня»: входим сразу, без пароля
+  const rem = getRemember(s.id);
+  if (rem) {
+    switchTab('login');
+    $('login-name').value = rem.name;
+    if (isAccountServer(s)) {
+      if (rem.token) serverAuth(s, 'token', rem.name, '', null, { token: rem.token });
+    } else {
+      const r = loginLocal(s.id, rem.name);
+      if (r.ok) launch(r.profile, s); else { forgetRemember(s.id); err(r.error); }
+    }
+  }
 }
+
+const rememberOn = (mode) => $(mode === 'reg' ? 'reg-remember' : 'login-remember').checked;
 
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
@@ -358,31 +347,43 @@ async function doRegister() {
   if (isAccountServer(s)) { serverAuth(s, 'reg', name, pass, { gender, skin: skinIdx, age }); return; }
   const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
   if (!r.ok) { err(r.error); return; }
+  if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
   launch(r.profile, s);
 }
 
 // сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
 const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
 
-async function serverAuth(s, mode, name, pass, data) {
+async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
   btn.disabled = true;
   $('auth-err').style.color = '#ccc';
-  $('auth-err').textContent = 'Подключение к серверу...';
+  $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключение к серверу...';
   const net = new Net(s.url);
-  const r = await net.auth(mode, name, pass, data);
+  const remember = mode !== 'token' && rememberOn(mode);
+  const r = await net.auth(mode, name, pass, data, { ...extra, remember });
   btn.disabled = false;
   $('auth-err').style.color = '';
-  if (!r.ok) { err(r.error); net.close(); return; }
-  localStorage.setItem('crp_last_acc', JSON.stringify({ server: s.id, name }));
+  if (!r.ok) {
+    net.close();
+    if (r.update) showUpdate(r.update, []);
+    if (r.relogin) { forgetRemember(s.id); $('login-pass').value = ''; $('login-pass').focus(); }
+    err(r.error);
+    return;
+  }
+  if (r.token) setRemember(s.id, { name, token: r.token });
+  else if (mode !== 'token') forgetRemember(s.id);
+  localStorage.setItem('crp_last_account', JSON.stringify({ server: s.id, name }));
   launch(r.profile, s, net);
 }
 
 async function doLogin() {
   const s = servers[selected];
   if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
-  const r = await loginAccount(s.id, $('login-name').value.trim(), $('login-pass').value);
+  const name = $('login-name').value.trim();
+  const r = await loginAccount(s.id, name, $('login-pass').value);
   if (!r.ok) { err(r.error); return; }
+  if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
   launch(r.profile, s);
 }
 
@@ -410,7 +411,6 @@ async function boot() {
   document.addEventListener('touchstart', initAudio, { once: true });
   document.addEventListener('mousedown', initAudio, { once: true });
   document.addEventListener('keydown', initAudio, { once: true });
-  await nativeAutoUpdate();
   registerSW();
   const ver = await checkUpdates();
   $('boot-status').textContent = 'Загрузка 3D-моделей и текстур...';
@@ -425,6 +425,10 @@ async function boot() {
   menuMusic(true);
   renderAcc();
   buildServers();
+  // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
+  const updCheck = async (force) => { await checkLatest(force); if (needsUpdate() && $('menu').classList.contains('active')) showUpdate(); };
+  updCheck(true);
+  setInterval(() => updCheck(true), 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
   $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
@@ -439,6 +443,11 @@ async function boot() {
   };
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { sfx.click(); switchTab(t.dataset.tab); }));
   $('btn-login').onclick = doLogin;
+  const remPref = localStorage.getItem('crp_remember_pref') === '1';
+  for (const id of ['login-remember', 'reg-remember']) {
+    $(id).checked = remPref;
+    $(id).onchange = (e) => { localStorage.setItem('crp_remember_pref', e.target.checked ? '1' : '0'); $('login-remember').checked = $('reg-remember').checked = e.target.checked; sfx.click(); };
+  }
   $('btn-reg').onclick = doRegister;
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };

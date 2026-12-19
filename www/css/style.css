@@ -399,3 +399,30 @@ input:focus, select:focus { border-color: #ff9f1c; }
 .hud-name { font-size: 13px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
 .hud-id { font-size: 11px; font-weight: 900; color: #fff; background: rgba(255,48,69,0.85); padding: 1px 6px; border-radius: 6px; }
 .hud-top { border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 3px; }
+
+/* ===== «Запомнить меня» ===== */
+.chk { display: flex !important; align-items: center; gap: 9px; cursor: pointer; user-select: none; -webkit-user-select: none; font-size: 13px; color: #d6d8e2; margin: 2px 0 8px; }
+.chk input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+.chk i { width: 20px; height: 20px; border-radius: 6px; border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.3); display: grid; place-items: center; transition: .15s; flex: none; }
+.chk input:checked + i { background: var(--vx, #ff3045); border-color: var(--vx, #ff3045); }
+.chk input:checked + i::after { content: ''; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
+.menu-acc .acc-out { margin-left: 6px; background: rgba(255,48,69,0.15); color: #ff8a96; border: 1px solid rgba(255,48,69,0.35); border-radius: 9px; padding: 5px 9px; font: 700 11px inherit; cursor: pointer; }
+
+/* ===== Обязательное обновление ===== */
+#upd { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(4,5,9,0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 14px; }
+#upd.hidden { display: none; }
+.upd-card { width: min(440px, 100%); max-height: 100%; overflow-y: auto; text-align: center; background: linear-gradient(180deg, #1a0d12, #0d0f16); border: 1px solid rgba(255,48,69,0.4); border-radius: 18px; padding: 16px 18px; box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(255,48,69,0.15); color: #e8e9ef; }
+.upd-logo { width: 40px; height: 40px; border-radius: 14px; object-fit: cover; box-shadow: 0 4px 18px rgba(255,48,69,0.4); }
+.upd-card h2 { margin: 4px 0 2px; font-size: 19px; color: #fff; }
+#upd-ver { margin: 0 0 6px; color: #ff8a96; font-weight: 700; font-size: 13px; }
+#upd-notes { text-align: left; margin: 6px 0; padding-left: 18px; font-size: 12.5px; color: #b9bccb; line-height: 1.45; }
+#upd-notes:empty { display: none; }
+.upd-warn { font-size: 12px; color: #ffd43b; background: rgba(255,212,59,0.08); border: 1px solid rgba(255,212,59,0.25); border-radius: 10px; padding: 7px 9px; margin: 8px 0; }
+.upd-bar { height: 8px; border-radius: 6px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 8px 0 4px; }
+.upd-bar.hidden { display: none; }
+.upd-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b3121c, #ff3045); transition: width .2s; }
+#upd-status { font-size: 12.5px; color: #cfd1db; min-height: 1em; margin: 4px 0 8px; }
+.upd-card .btn.primary { width: 100%; }
+.upd-hint { font-size: 11.5px; color: #8b8fa3; margin: 8px 0 2px; }
+.upd-hint:empty { display: none; }
+.upd-card { padding: 12px 18px; } .upd-card .btn.ghost { padding: 6px; margin-top: 2px; } .upd-warn { margin: 6px 0; }
