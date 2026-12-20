@@ -316,25 +316,48 @@ export class Gameplay {
       notify('У вас нет водительских прав! Получите их в автошколе', 'err');
       return;
     }
-    pl.vehicle = v;
-    v.driver = pl;
+    // Персонаж подходит к водительской двери и садится с плавной анимацией.
+    if (v.entering && v.entering !== pl) { notify('Кто-то уже садится в эту машину', 'err'); return; }
+    const [doorX, doorZ] = v.exitPoint();
+    v.entering = pl;
+    pl.x = doorX; pl.z = doorZ;
+    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
+    pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.15, duration: 1.15, stolen };
+    pl.anim = 'enterCar';
+    pl.busy = 1.15;
+    pl.h.actionP = 0;
     sfx.door();
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
-    pl.applyCamView?.();
   }
 
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
     if (!v) return;
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
+    // Принудительный выход (смерть/служебный сценарий) остаётся мгновенным.
     const [x, z] = v.exitPoint();
     const r = G.world.collide(x, z, 0.4);
+    v.speed = 0;
+    if (!force) {
+      v.driver = null;
+      pl.vehicle = null;
+      pl.x = r.x; pl.z = r.z;
+      pl.ry = v.ry;
+      pl.vehicleAction = { type: 'exit', vehicle: v, time: 0.95, duration: 0.95 };
+      pl.anim = 'exitCar';
+      pl.busy = 0.95;
+      pl.h.actionP = 0;
+      engineSound(false);
+      sfx.door();
+      return;
+    }
+    v.driver = null;
+    pl.vehicle = null;
     pl.x = r.x; pl.z = r.z;
     pl.ry = v.ry;
-    v.driver = null;
-    v.speed = 0;
-    pl.vehicle = null;
+    pl.anim = 'walk';
+    pl.busy = 0;
     engineSound(false);
     sfx.door();
   }
