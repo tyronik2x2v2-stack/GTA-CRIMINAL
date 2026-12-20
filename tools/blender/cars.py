@@ -1159,11 +1159,11 @@ def m5f90_extra(B, M, root):
     for sx in (-1, 1):
         for dx in (-0.067, 0.067):
             x = sx * 0.51 + dx
-            P.append(prim('cylinder', 'm5_quad_exhaust_outer', M['M5Exhaust'],
+            P.append(prim('cyl', 'm5_quad_exhaust_outer', M['M5Exhaust'],
                           loc=(x, yR - 0.112, rear['zb'] + 0.075),
                           rot=(math.pi / 2, 0, 0), vertices=24,
                           radius=0.052, depth=0.080))
-            P.append(prim('cylinder', 'm5_quad_exhaust_inner', M['M5Black'],
+            P.append(prim('cyl', 'm5_quad_exhaust_inner', M['M5Black'],
                           loc=(x, yR - 0.158, rear['zb'] + 0.075),
                           rot=(math.pi / 2, 0, 0), vertices=20,
                           radius=0.037, depth=0.012))
