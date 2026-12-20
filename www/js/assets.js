@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
+import { facade as buildFacadeTexture } from './textures.js';
 
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
 
@@ -57,6 +58,23 @@ export async function loadAssets(onProgress, renderer) {
   // параллельно по 4
   const queue = [...jobs];
   await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await step(queue.shift()); }));
+  const facadeSet = [
+    ['facade0', '#78828d', '#263f55', '#c2cbd1', 1],
+    ['facade1', '#9b8068', '#1c3445', '#d2c2ad', 0],
+    ['facade2', '#b4a58f', '#263a4a', '#d9d0c2', 2],
+    ['facade3', '#5d6874', '#162c3e', '#9caab4', 4],
+    ['facade4', '#b5b9b8', '#243b4d', '#e0ded7', 3],
+    ['facade5', '#777b82', '#1d3447', '#c5c9c8', 0],
+    ['house0', '#b49a7b', '#273a4a', '#e0d1b9', 3],
+    ['house1', '#8e9a9e', '#233b4b', '#d2d6d2', 2],
+    ['house2', '#a77e68', '#1d3444', '#ddc8b0', 0],
+    ['store', '#687783', '#10283a', '#c8d1d6', 1],
+  ];
+  for (const [name, wall, glass, frame, style] of facadeSet) {
+    const pair = buildFacadeTexture(wall, glass, frame, style);
+    A.tex[name]?.dispose?.(); A.tex[name] = pair.map;
+    A.tex[name + '_e']?.dispose?.(); A.tex[name + '_e'] = pair.emissive;
+  }
   prepareCharacters();
   prepareCars();
 }
