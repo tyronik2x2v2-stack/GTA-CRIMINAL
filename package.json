@@ -1,8 +1,8 @@
 {
-  "name": "criminal-rp",
+  "name": "vexorium",
   "version": "1.0.0",
   "private": true,
-  "description": "Criminal RP — мобильная ролевая игра в открытом городе (iPhone / Android / браузер)",
+  "description": "Vexorium — мобильная ролевая игра в открытом городе (iPhone / Android / браузер)",
   "scripts": {
     "start": "node server/server.js",
     "version:build": "node tools/build-version.mjs",

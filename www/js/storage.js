@@ -5,7 +5,7 @@ const LAST_KEY = 'crp_last_account';
 
 export const DEFAULT_SETTINGS = {
   graphics: 'medium',     // low | medium | high
-  drawDistance: 260,
+  drawDistance: 200,
   shadows: false,
   showFps: false,
   volume: 0.7,
@@ -14,9 +14,13 @@ export const DEFAULT_SETTINGS = {
   buttonsOpacity: 0.8,
   chatLines: 7,
   chatSize: 1.0,
+  chatFade: 15,           // через сколько секунд гаснут старые строки чата (0 — никогда)
+  chatTime: false,        // время у сообщений в ленте чата
+  layout: null,           // своё расположение кнопок: { id: { x, y, s, o } } (см. layout.js)
   nametags: true,
   serverUrl: '',
   vibration: true,
+  camView: 'close',       // fp (от первого лица) | close | normal | far
 };
 
 export function loadSettings() {
@@ -47,16 +51,19 @@ async function hash(text) {
 export function newProfile(name, gender, skin, age) {
   return {
     name, gender, skin, age,
-    cash: 500, bank: 1500,
+    cash: 50, bank: 0,
     level: 1, exp: 0, playedMin: 0,
     health: 100, armor: 0, hunger: 100,
     licenses: { car: false },
     cars: [],            // {model, color, fuel}
     house: null,         // id дома
-    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0 },
+    inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
+    faction: null, frank: 1, fexp: 0, civSkin: skin, wardrobe: [],
+    wanted: 0, jailT: 0,
     pos: null,
     jobStats: {},
-    created: Date.now(),
+    created: Date.now(), bumStart: true,
+    weapons: {}, wsel: '',  // оружие: { pistol: патронов } и что в руках
   };
 }
 
@@ -76,7 +83,36 @@ export async function loginAccount(server, name, password) {
   if (!rec) return { ok: false, error: 'Аккаунт не найден. Зарегистрируйтесь.' };
   if (rec.pass !== (await hash(name + ':' + password))) return { ok: false, error: 'Неверный пароль' };
   localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
-  return { ok: true, profile: rec.profile };
+  return { ok: true, profile: migrateProfile(rec.profile) };
+}
+
+// вход по «Запомнить меня» для оффлайн-аккаунтов (пароль уже проверялся на этом устройстве)
+export function loginLocal(server, name) {
+  const rec = loadAccounts()[server + ':' + name.toLowerCase()];
+  if (!rec) return { ok: false, error: 'Аккаунт не найден. Зарегистрируйтесь.' };
+  localStorage.setItem(LAST_KEY, JSON.stringify({ server, name }));
+  return { ok: true, profile: migrateProfile(rec.profile) };
+}
+
+// «Запомнить меня»: { [сервер]: { name, token? } } — для сетевых серверов хранится токен устройства, не пароль
+const REM_KEY = 'crp_remember';
+const loadRem = () => { try { return JSON.parse(localStorage.getItem(REM_KEY)) || {}; } catch { return {}; } };
+export const getRemember = (server) => loadRem()[server] || null;
+export const hasRemember = () => Object.keys(loadRem()).length > 0;
+export function setRemember(server, v) { const r = loadRem(); r[server] = v; localStorage.setItem(REM_KEY, JSON.stringify(r)); }
+export function forgetRemember(server) {
+  if (server === undefined) { localStorage.removeItem(REM_KEY); return; }
+  const r = loadRem(); delete r[server]; localStorage.setItem(REM_KEY, JSON.stringify(r));
+}
+
+// Старые аккаунты (до 2.1): все начинают бездомными, как в RP-проектах
+export function migrateProfile(p) {
+  if (p && !p.bumStart) {
+    p.bumStart = true;
+    if (!p.faction) { p.skin = p.gender === 'f' ? 16 : 0; p.civSkin = p.skin; }
+    p.wardrobe = p.wardrobe || [];
+  }
+  return p;
 }
 
 export function accountExists(server, name) {

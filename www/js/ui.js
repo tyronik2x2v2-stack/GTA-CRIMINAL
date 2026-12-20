@@ -85,20 +85,32 @@ export const confirmBox = (title, text, ok = 'Да', cancel = 'Нет') => dialo
 
 // ---------- HUD ----------
 let lastHud = '';
+let lastCash = null;
 export function updateHud() {
   const p = G.profile, pl = G.player;
   const hh = Math.floor(G.time / 60), mm = Math.floor(G.time % 60);
   const time = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  const key = [time, p.cash, Math.round(p.health), Math.round(p.hunger), Math.round(pl.stamina), p.level, p.exp].join('|');
+  const key = [time, p.cash, Math.round(p.health), Math.round(p.armor || 0), Math.round(p.hunger), Math.round(pl.stamina), p.level, p.exp].join('|');
   if (key !== lastHud) {
     lastHud = key;
     $('hud-time').textContent = time;
+    $('hud-name').textContent = p.name;
+    $('hud-id').textContent = 'ID ' + (G.playerId ?? '—');
     $('ph-time').textContent = time;
-    $('hud-money').textContent = fmtMoney(p.cash);
+    const m = $('hud-money');
+    if (lastCash != null && p.cash !== lastCash) { m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(p.cash > lastCash ? 'up' : 'down'); }
+    lastCash = p.cash;
+    m.innerHTML = '<span class="cur">$</span>';
+    m.append(fmtMoney(p.cash).slice(1));
     $('hb-health').style.width = p.health + '%';
+    $('hb-health').classList.toggle('low', p.health < 25);
+    $('hbar-armor').classList.toggle('hidden', !(p.armor > 0));
+    $('hb-armor').style.width = (p.armor || 0) + '%';
     $('hb-hunger').style.width = p.hunger + '%';
+    $('hb-hunger').classList.toggle('low', p.hunger < 20);
     $('hb-stam').style.width = pl.stamina + '%';
-    $('hud-lvl').textContent = 'LVL ' + p.level;
+    $('hud-lvl').textContent = p.level;
+    $('hud-exp').textContent = `${p.exp}/${expNeed(p.level)}`;
     $('hb-exp').style.width = clamp((p.exp / expNeed(p.level)) * 100, 0, 100) + '%';
   }
   const v = pl.vehicle;
@@ -106,8 +118,13 @@ export function updateHud() {
   document.querySelector('.car-ctrl').classList.toggle('hidden', !v);
   document.querySelector('.foot-ctrl').classList.toggle('hidden', !!v);
   if (v) {
-    $('sp-speed').textContent = Math.round(Math.abs(v.speed) * 3.6);
-    $('sp-fuel').textContent = '⛽ ' + Math.round(v.fuel) + 'л';
+    const kmh = Math.round(Math.abs(v.speed) * 3.6);
+    $('sp-speed').textContent = kmh;
+    const top = (v.spec?.maxSpeed || 30) * 3.6 * 1.1;
+    $('sp-arc').style.strokeDasharray = `${(clamp(kmh / top, 0, 1) * 235.6).toFixed(1)} 314.2`;
+    $('sp-gear').textContent = !v.engine ? 'P' : v.speed < -0.3 ? 'R' : kmh < 2 ? 'N' : String(Math.min(6, 1 + Math.floor(kmh / (top / 6))));
+    $('sp-fuel').textContent = '⛽ ' + Math.round(v.fuel) + ' л';
+    $('sp-fuelbar').style.width = clamp(v.fuel / (v.spec?.tank || 60) * 100, 0, 100) + '%';
     $('sp-eng').className = v.engine ? 'on' : 'off';
     $('sp-eng').textContent = v.engine ? 'ДВС ВКЛ' : 'ДВС ВЫКЛ';
     $('sp-lock').textContent = v.locked ? '🔒' : '🔓';
@@ -116,118 +133,5 @@ export function updateHud() {
 }
 export const expNeed = (lvl) => 4 + lvl * 2;
 
-// ---------- Миникарта ----------
-let mmCtx = null;
-export function drawMinimap() {
-  const c = $('minimap');
-  if (!mmCtx) {
-    c.width = c.height = 200;
-    mmCtx = c.getContext('2d');
-  }
-  const g = mmCtx, W = 200;
-  const w = G.world, pl = G.player;
-  const zoom = pl.vehicle ? 1.0 : 1.6; // пикселей минимапы на пиксель карты
-  const sc = w.mapScale * zoom;      // пиксели на метр
-  g.save();
-  g.fillStyle = '#4a6b3a'; g.fillRect(0, 0, W, W);
-  g.translate(W / 2, W / 2);
-  // карта вращается вместе с камерой
-  const rot = G.player.camYaw;
-  g.rotate(rot);
-  g.scale(zoom, zoom);
-  g.drawImage(w.mapCanvas, -w.toMap(pl.x), -w.toMap(pl.z));
-  g.restore();
-  const toScreen = (x, z) => {
-    const dx = (x - pl.x) * sc, dz = (z - pl.z) * sc;
-    const cs = Math.cos(rot), sn = Math.sin(rot);
-    return [W / 2 + dx * cs - dz * sn, W / 2 + dx * sn + dz * cs];
-  };
-  // иконки
-  g.font = 'bold 13px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const p of w.pois) {
-    if (p.type === 'atm') continue;
-    let [sx, sy] = toScreen(p.x, p.z);
-    const dx = sx - W / 2, dy = sy - W / 2, d = Math.hypot(dx, dy);
-    if (d > W / 2 - 10) continue;
-    blip(g, sx, sy, p.color, p.icon);
-  }
-  // другие игроки (сеть)
-  for (const r of G.remotes.values()) {
-    const [sx, sy] = toScreen(r.x, r.z);
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 3, 0, 7); g.fill();
-  }
-  // метка GPS / работы
-  const target = G.job?.target || G.waypoint;
-  if (target) {
-    let [sx, sy] = toScreen(target.x, target.z);
-    const dx = sx - W / 2, dy = sy - W / 2, d = Math.hypot(dx, dy);
-    if (d > W / 2 - 10) { sx = W / 2 + (dx / d) * (W / 2 - 10); sy = W / 2 + (dy / d) * (W / 2 - 10); }
-    g.fillStyle = G.job?.target ? '#ff3b3b' : '#ffd43b';
-    g.strokeStyle = '#000'; g.lineWidth = 2;
-    g.beginPath(); g.arc(sx, sy, 6, 0, 7); g.fill(); g.stroke();
-  }
-  // игрок — стрелка
-  g.save();
-  g.translate(W / 2, W / 2);
-  const heading = (pl.vehicle ? pl.vehicle.ry : pl.ry);
-  g.rotate(rot - heading + Math.PI);
-  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2;
-  g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath();
-  g.fill(); g.stroke();
-  g.restore();
-}
-
-function blip(g, x, y, color, icon, k = 1) {
-  g.fillStyle = 'rgba(0,0,0,0.75)';
-  g.beginPath(); g.arc(x, y, 9 * k, 0, 7); g.fill();
-  g.strokeStyle = color; g.lineWidth = 2 * k; g.stroke();
-  g.fillStyle = color;
-  g.font = `bold ${Math.round(11 * k)}px Arial`;
-  g.fillText(icon, x, y + 1);
-}
-
-// ---------- Большая карта ----------
-export function openBigMap() {
-  const wrap = $('bigmap');
-  wrap.classList.remove('hidden');
-  input.enabled = false;
-  const c = $('bigmap-canvas');
-  const w = G.world;
-  const S = w.mapSize;
-  c.width = S; c.height = S;
-  const g = c.getContext('2d');
-  const draw = () => {
-    g.drawImage(w.mapCanvas, 0, 0);
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const p of w.pois) {
-      if (p.type === 'atm') continue;
-      blip(g, w.toMap(p.x), w.toMap(p.z), p.color, p.icon, 2);
-      g.font = 'bold 22px Arial';
-      g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 5;
-      g.strokeText(p.name, w.toMap(p.x), w.toMap(p.z) + 34);
-      g.fillText(p.name, w.toMap(p.x), w.toMap(p.z) + 34);
-    }
-    if (G.profile.house != null) {
-      const h = w.houses[G.profile.house];
-      blip(g, w.toMap(h.x), w.toMap(h.z), '#51cf66', '⌂', 2);
-    }
-    const t = G.job?.target || G.waypoint;
-    if (t) { g.fillStyle = '#ffd43b'; g.beginPath(); g.arc(w.toMap(t.x), w.toMap(t.z), 14, 0, 7); g.fill(); }
-    g.fillStyle = '#fff'; g.strokeStyle = '#e03131'; g.lineWidth = 4;
-    g.beginPath(); g.arc(w.toMap(G.player.x), w.toMap(G.player.z), 14, 0, 7); g.fill(); g.stroke();
-  };
-  draw();
-  c.onclick = (e) => {
-    const r = c.getBoundingClientRect();
-    // object-fit: contain — вычисляем реальную область
-    const s = Math.min(r.width, r.height);
-    const ox = r.left + (r.width - s) / 2, oy = r.top + (r.height - s) / 2;
-    const mx = ((e.clientX - ox) / s) * S, my = ((e.clientY - oy) / s) * S;
-    if (mx < 0 || my < 0 || mx > S || my > S) return;
-    const x = mx / w.mapScale - (w.toMap(0) / w.mapScale), z = my / w.mapScale - (w.toMap(0) / w.mapScale);
-    G.waypoint = { x, z };
-    notify('Метка GPS установлена', 'info');
-    draw();
-  };
-  $('bigmap-close').onclick = () => { wrap.classList.add('hidden'); input.enabled = true; };
-}
+// ---------- Миникарта и большая карта — в map.js ----------
+export { drawMinimap, openBigMap, closeBigMap } from './map.js';

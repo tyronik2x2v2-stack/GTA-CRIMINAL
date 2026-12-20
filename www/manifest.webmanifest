@@ -1,6 +1,6 @@
 {
-  "name": "Criminal RP",
-  "short_name": "Criminal RP",
+  "name": "Vexorium",
+  "short_name": "Vexorium",
   "description": "Мобильная ролевая игра в открытом городе",
   "start_url": "./index.html",
   "scope": "./",

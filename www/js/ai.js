@@ -3,6 +3,12 @@ import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
+import { isLaw } from './factions.js';
+
+// скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
+export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
+const bumSkins = () => SKINS.filter((s) => s.start).map((s) => s.id);
+const CRIMES = ['Ограбление', 'Угон транспорта', 'Нападение', 'Хулиганство', 'Кража', 'Мошенничество', 'Неуплата штрафа'];
 
 const FIRST = ['Artem', 'Ivan', 'Dmitry', 'Alexey', 'Nikita', 'Maxim', 'Egor', 'Kirill', 'Denis', 'Roman', 'Anna', 'Maria', 'Sofia', 'Alina', 'Daria', 'Polina', 'Viktor', 'Timur', 'Ruslan', 'Oleg', 'Kristina', 'Vlad', 'Mark', 'Arseny'];
 const LAST = ['Volkov', 'Petrov', 'Sokolov', 'Morozov', 'Lebedev', 'Kozlov', 'Novikov', 'Orlov', 'Belov', 'Frost', 'Miller', 'Carter', 'Romanov', 'Karpov', 'Zaitsev', 'Gromov', 'Black', 'White', 'Stone', 'Smirnov'];
@@ -50,6 +56,8 @@ export class AI {
 
   placeCar(v, anywhere) {
     const p = G.player;
+    v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null;
+    if (v.hp < 400) v.hp = 1000;
     for (let tries = 0; tries < 30; tries++) {
       const i = randi(0, N), j = randi(0, N);
       const [x, z] = [roadLine(i), roadLine(j)];
@@ -62,8 +70,8 @@ export class AI {
       v.ai = { fi: i, fj: j, ti: i + di, tj: j + dj, wait: 0 };
       const dx = di, dz = dj;
       v.ry = Math.atan2(dx, dz);
-      v.x = x + (-dz) * 3.4 + dx * 8;
-      v.z = z + dx * 3.4 + dz * 8;
+      v.x = x + (-dz) * 4.2 + dx * 8;
+      v.z = z + dx * 4.2 + dz * 8;
       v.speed = 6;
       v.sync();
       return;
@@ -82,12 +90,12 @@ export class AI {
   }
 
   updateCar(v, dt) {
-    if (v.driver === G.player || !v.ai) return;
+    if (v.driver === G.player || !v.ai || v.pursuit) return;
     const a = v.ai;
     const di = Math.sign(a.ti - a.fi), dj = Math.sign(a.tj - a.fj);
     // полоса: правая сторона дороги
-    const tx = roadLine(a.ti) + (-dj) * 3.4;
-    const tz = roadLine(a.tj) + di * 3.4;
+    const tx = roadLine(a.ti) + (-dj) * 4.2;
+    const tz = roadLine(a.tj) + di * 4.2;
     const dx = tx - v.x, dz = tz - v.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 5.5) {
@@ -114,6 +122,8 @@ export class AI {
       if (o !== v && check(o.x, o.z, 9 + o.spec.len / 2)) { blocked = true; break; }
     }
     if (!blocked) for (const r of G.remotes.values()) if (check(r.x, r.z, 8)) { blocked = true; break; }
+    // лежащие на дороге и другие пешеходы прямо перед машиной
+    if (!blocked) for (const q of G.peds) if (q.down > 0 && check(q.x, q.z, 7)) { blocked = true; break; }
     const target = Math.abs(diff) > 0.5 ? 6 : v.spec.maxSpeed * 0.42;
     let throttle = v.speed < target ? 1 : 0;
     const brake = blocked || v.speed > target + 3;
@@ -133,8 +143,10 @@ export class AI {
   spawnPed(isBot) {
     const bx = randi(0, N - 1), bz = randi(0, N - 1);
     const k = randi(0, 3);
-    const skin = randi(0, SKINS.length - 1);
+    const beggar = !isBot && Math.random() < 0.08 && bumSkins().length;
+    const skin = beggar ? pick(bumSkins()) : pick(civilSkins());
     const opts = { kind: isBot ? 'bot' : 'npc' };
+    if (beggar) opts.look = { random: false };
     if (isBot) {
       opts.name = randomRpName();
       opts.id = randi(2, 999);
@@ -147,6 +159,9 @@ export class AI {
     p.x = x; p.z = z;
     p.ai = { bx, bz, k, dir: Math.random() < 0.5 ? 1 : -1, idle: 0, walkSpeed: rand(1.2, 1.7), tx: x, tz: z };
     p.level = opts.level || 1;
+    if (beggar) { p.beggar = true; p.anim = 'beg'; }
+    // часть «игроков» в розыске — работа для полиции
+    if (isBot && Math.random() < 0.15) { p.wanted = randi(1, 3); p.crime = pick(CRIMES); }
     this.nextTarget(p);
     (isBot ? this.bots : this.peds).push(p);
     G.peds.push(p);
@@ -179,8 +194,151 @@ export class AI {
     a.tx += rand(-0.6, 0.6); a.tz += rand(-0.6, 0.6);
   }
 
+  // Взять свободного горожанина и поставить в точку (водитель угнанной машины и т.п.)
+  civilian(x, z) {
+    const pl = G.player;
+    let best = null, bd = -1;
+    for (const p of this.peds) {
+      if (p.beggar || p.cuffed || p.down > 0) continue;
+      const d = Math.hypot(p.x - pl.x, p.z - pl.z);
+      if (d > bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    best.x = x; best.z = z; best.fight = 0; best.flee = 0; best.health = 100;
+    best.group.visible = true;
+    return best;
+  }
+
+  // Сбить с ног (удар, наезд машиной)
+  knockDown(p, time = 12) {
+    p.down = time;
+    p.fight = 0; p.flee = 0;
+    p.anim = 'lie'; p.onceT = 0;
+    p.speed = 0;
+  }
+
+  // Удар по NPC: урон, реакция (убежать / дать сдачи), паника вокруг
+  hitPed(p, dmg, from) {
+    if (p.down > 0) return false;
+    p.health -= dmg;
+    const fx = from.x, fz = from.z;
+    const dx = p.x - fx, dz = p.z - fz, d = Math.hypot(dx, dz) || 1;
+    p.move((dx / d) * 0.5, (dz / d) * 0.5);
+    G.sfx?.punch?.();
+    if (p.health <= 0) {
+      p.health = 0;
+      this.knockDown(p, rand(12, 20));
+    } else if (p.kind === 'cop' || p.kind === 'gang' || p.angry || Math.random() < (p.kind === 'bot' ? 0.5 : 0.3)) {
+      p.fight = 20; p.flee = 0; p.target = from;
+    } else {
+      p.flee = rand(8, 14); p.fleeFrom = from;
+    }
+    if (p.kind === 'bot' && Math.random() < 0.7) G.chat?.shout(p.name, p.id, pick(['Ты чё творишь', 'Помогите', 'Ай! Полиция', 'Сейчас получишь']), p);
+    // окружающие разбегаются
+    for (const q of G.peds) {
+      if (q === p || q.kind === 'cop' || q.kind === 'gang' || q.down > 0 || q.cuffed) continue;
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 16 && !(q.fight > 0)) { q.flee = rand(6, 10); q.fleeFrom = from; if (q.beggar) q.anim = 'walk'; }
+    }
+    return true;
+  }
+
+  // Общие состояния персонажа: без сознания, в наручниках, бегство, драка.
+  // Возвращает true, если состояние обработано (обычная ходьба не нужна).
+  updateState(p, dt) {
+    if (p.down > 0) {
+      p.down -= dt;
+      p.speed = 0;
+      p.anim = 'lie';
+      if (p.down <= 0) {
+        p.down = 0; p.health = 100; p.anim = 'walk';
+        if (!p.cuffed && p.kind !== 'cop' && p.kind !== 'gang') { p.flee = rand(8, 12); p.fleeFrom = G.player; }
+      }
+      return true;
+    }
+    if (p.cuffed) {
+      const e = p.escort;
+      p.anim = 'cuffed';
+      if (e && !e.vehicle) {
+        const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
+        if (d > 1.6) {
+          const sp = Math.min(d > 4 ? 6 : 2.6, (d - 1.4) * 4);
+          p.move((dx / d) * sp * dt, (dz / d) * sp * dt);
+          p.ry = angleLerp(p.ry, Math.atan2(dx, dz), Math.min(1, dt * 8));
+          p.speed = sp;
+          if (d > 25) { p.x = e.x - Math.sin(e.ry) * 1.5; p.z = e.z - Math.cos(e.ry) * 1.5; }
+        } else p.speed = 0;
+      } else if (e && e.vehicle) {
+        p.vehicle = e.vehicle; p.x = e.x; p.z = e.z;
+      } else p.speed = 0;
+      if (e && !e.vehicle && p.vehicle) p.vehicle = null;
+      return true;
+    }
+    if (p.fight > 0) {
+      const t = p.target || G.player;
+      p.fight -= dt;
+      const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+      const tDown = t === G.player ? G.gp?.dead || G.gp?.arrested : t.down > 0;
+      if (d > 30 || tDown || t.vehicle) { p.fight = 0; p.anim = 'walk'; return false; }
+      p.ry = angleLerp(p.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
+      p.hitCd = (p.hitCd || 0) - dt;
+      if (d > 1.25) {
+        const sp = d > 4 ? 5.2 : 2.5;
+        p.move((dx / d) * sp * dt, (dz / d) * sp * dt);
+        p.speed = sp;
+      } else {
+        p.speed = 0;
+        if (p.hitCd <= 0) {
+          p.hitCd = rand(0.9, 1.4);
+          p.playOnce('punch', 0.45);
+          const dmg = p.kind === 'gang' ? randi(5, 10) : randi(3, 8);
+          if (t === G.player) G.player.hurt(dmg, 'Вас ударили');
+          else this.hitPed(t, dmg * 3, p);
+          G.sfx?.punch?.();
+        }
+      }
+      return true;
+    }
+    if (p.flee > 0) {
+      p.flee -= dt;
+      const f = p.fleeFrom || G.player;
+      let dx = p.x - f.x, dz = p.z - f.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const sp = 4.8;
+      const hit = p.move((dx / d) * sp * dt, (dz / d) * sp * dt);
+      if (hit) { p.move((-dz / d) * sp * dt, (dx / d) * sp * dt); }
+      p.ry = angleLerp(p.ry, Math.atan2(dx, dz), Math.min(1, dt * 8));
+      p.speed = sp;
+      p.anim = 'walk';
+      if (p.flee <= 0 && p.ai) { p.flee = 0; this.reroute(p); }
+      return true;
+    }
+    return false;
+  }
+
+  // Найти ближайший угол квартала и продолжить прогулку
+  reroute(p) {
+    const C = LOT + 14;
+    const a = p.ai;
+    a.bx = clamp(Math.floor((p.x + (N * C) / 2) / C), 0, N - 1);
+    a.bz = clamp(Math.floor((p.z + (N * C) / 2) / C), 0, N - 1);
+    let best = 0, bd = 1e9;
+    for (let k = 0; k < 4; k++) { const [x, z] = this.corner(a.bx, a.bz, k); const d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = k; } }
+    a.k = best;
+    [a.tx, a.tz] = this.corner(a.bx, a.bz, a.k);
+  }
+
   updatePed(p, dt, near) {
     const a = p.ai;
+    if (this.updateState(p, dt)) {
+      this.carHit(p);
+      if (near) p.sync(dt);
+      return;
+    }
+    if (p.beggar) {
+      p.speed = 0; p.anim = 'beg';
+      if (near) p.sync(dt);
+      return;
+    }
     if (a.idle > 0) {
       a.idle -= dt;
       p.speed = 0;
@@ -203,13 +361,31 @@ export class AI {
     const pl = G.player;
     const ddx = p.x - pl.x, ddz = p.z - pl.z, dd = Math.hypot(ddx, ddz);
     if (dd < 0.9 && dd > 0.01) { p.x += (ddx / dd) * (0.9 - dd); p.z += (ddz / dd) * (0.9 - dd); }
-    // сбивание машиной: отталкивание
+    // полицейский-игрок рядом — разыскиваемые убегают
+    if (p.wanted && isLaw(G.profile?.faction) && !p.fight && dd < 14 && Math.random() < dt * 0.5) {
+      p.flee = rand(10, 16); p.fleeFrom = pl;
+      G.chat?.shout(p.name, p.id, pick(['Атас, мусора', 'Валим', 'Я ничего не делал']), p);
+    }
+    this.carHit(p);
+    if (near) p.sync(dt);
+  }
+
+  // сбивание машиной: отталкивание, на скорости — падение (и преступление, если за рулём игрок)
+  carHit(p) {
+    if (p.vehicle) return;
     for (const v of G.vehicles) {
       if (Math.abs(v.speed) < 2) continue;
       const vx = p.x - v.x, vz = p.z - v.z, vd = Math.hypot(vx, vz);
-      if (vd < v.spec.len / 2) { p.x += (vx / vd) * 2; p.z += (vz / vd) * 2; a.idle = 2; p.speed = 0; }
+      if (vd < v.spec.len / 2 && vd > 0.01) {
+        p.x += (vx / vd) * 2; p.z += (vz / vd) * 2; p.speed = 0;
+        if (p.ai) p.ai.idle = 2;
+        if (Math.abs(v.speed) > 6 && !(p.down > 0)) {
+          this.knockDown(p, rand(10, 18));
+          G.sfx?.hit?.();
+          if (v.driver === G.player) G.crime?.onCarHit(p, v);
+        }
+      }
     }
-    if (near) p.sync(dt);
   }
 
   update(dt) {
@@ -217,13 +393,14 @@ export class AI {
     const far = G.settings.drawDistance;
     for (const v of this.traffic) {
       const d = Math.hypot(v.x - pl.x, v.z - pl.z);
-      if (d > 260 && v.driver !== pl) { this.placeCar(v, false); continue; }
+      if (d > 260 && v.driver !== pl && !v.pursuit) { this.placeCar(v, false); continue; }
       this.updateCar(v, dt);
       v.group.visible = d < far;
     }
     for (const p of [...this.peds, ...this.bots]) {
       const d = Math.hypot(p.x - pl.x, p.z - pl.z);
-      if (d > 170 && p.kind === 'npc') {
+      if (d > 170 && p.kind === 'npc' && !p.cuffed) {
+        p.down = 0; p.flee = 0; p.fight = 0; p.health = 100; if (!p.beggar) p.anim = 'walk';
         // перенести ближе к игроку
         const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
         const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
@@ -240,7 +417,7 @@ export class AI {
   }
 
   updateChat(dt) {
-    if (!G.chat) return;
+    if (!G.chat || !this.bots.length) return;
     this.chatTimer -= dt;
     this.adTimer -= dt;
     const pl = G.player;
@@ -254,7 +431,7 @@ export class AI {
         if (t < 0.55) G.chat.say(b.name, b.id, pick(LOCAL_LINES), b);
         else if (t < 0.8) G.chat.me(b.name, pick(ME_LINES));
         else G.chat.doo(b.name, pick(DO_LINES));
-      } else if (r < 0.75 && !G.online) {
+      } else if (r < 0.75 && !G.online && !G.mp) {
         const b = pick(this.bots);
         G.chat.ooc(b.name, b.id, pick(OOC_LINES));
       }
@@ -262,7 +439,7 @@ export class AI {
     if (this.adTimer <= 0) {
       this.adTimer = rand(50, 110);
       const b = pick(this.bots);
-      if (b && !G.online) G.chat.ad(b.name, b.id, pick(ADS) + randi(100000, 999999));
+      if (b && !G.online && !G.mp) G.chat.ad(b.name, b.id, pick(ADS) + randi(100000, 999999));
     }
   }
 

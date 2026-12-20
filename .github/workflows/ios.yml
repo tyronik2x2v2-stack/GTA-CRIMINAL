@@ -1,0 +1,34 @@
+# Сборка iOS-приложения (.ipa без подписи) на Linux: clang + ld64.lld + iOS SDK.
+# Подпишите своим сертификатом (Sideloadly / ESign / zsign / AltStore) и установите.
+# При пуше тега v* файл прикрепляется к релизу.
+name: iOS IPA
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Инструменты
+        run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
+      - name: Сборка IPA
+        run: |
+          node tools/build-version.mjs
+          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vexorium-ios
+          path: dist/*.ipa
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.ipa

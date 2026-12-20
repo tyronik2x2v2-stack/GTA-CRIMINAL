@@ -1,5 +1,6 @@
 // Чат в стиле RP-серверов: локальный чат, /me, /do, /try, /s, /b, объявления, команды.
 import { G, pick, fmtMoney } from './state.js';
+import { track } from './daily.js';
 import { $, notify } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
@@ -12,26 +13,137 @@ const COLORS = {
 const history = [];
 const sent = [];
 let sentIdx = -1;
+let seq = 0;
 
+// Категории сообщений: подпись-плашка и цвет полоски слева
+const CATS = {
+  say: { tag: '', name: 'Чат' }, shout: { tag: '', name: 'Чат' },
+  rp: { tag: 'RP', name: 'RP' }, ooc: { tag: 'OOC', name: 'OOC' }, ad: { tag: 'AD', name: 'Объявления' },
+  sys: { tag: '', name: 'Система' }, info: { tag: '', name: 'Система' }, err: { tag: '', name: 'Система' },
+  admin: { tag: 'A', name: 'Админ' }, news: { tag: 'NEWS', name: 'Новости' }, money: { tag: '$', name: 'Деньги' },
+  radio: { tag: '', name: 'Рация' }, misc: { tag: '', name: 'Прочее' },
+};
+// Фильтры окна истории
+const FILTERS = [
+  ['all', 'Все', null],
+  ['chat', 'Чат', ['say', 'shout', 'rp']],
+  ['ooc', 'OOC', ['ooc', 'ad']],
+  ['radio', 'Рация', ['radio']],
+  ['sys', 'Система', ['sys', 'info', 'err', 'admin', 'news', 'money', 'misc']],
+];
+let histFilter = 'all';
+
+// Угадываем категорию строки, добавленной через addLine(text, color) из других модулей
+function guessCat(text, color) {
+  const c = (color || '').toLowerCase();
+  if (/^\[(r|f|102)\]/i.test(text)) return 'radio';
+  if (/^\[a\]/i.test(text) || c === '#ff6347' || c === '#ffa8a8') return 'admin';
+  if (c === COLORS.me) return 'rp';
+  if (c === COLORS.money || c === COLORS.pay || c === '#8ce99a') return 'money';
+  if (c === COLORS.err || c === '#ff8787') return 'err';
+  if (c === COLORS.sys || c === '#ffd43b') return 'sys';
+  if (c === COLORS.info || c === '#8da2fb') return 'info';
+  if (c === '#ffffff' || c === '#fff') return 'say';
+  return 'misc';
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const hhmm = (t) => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+// Строка чата: [время] [плашка] Имя_Фамилия[id] текст — без innerHTML (безопасно для чужих сообщений)
+function lineEl(m, withTime) {
+  const d = document.createElement('div');
+  d.className = 'cl cat-' + m.cat;
+  d.style.setProperty('--lc', m.color);
+  if (withTime) {
+    const t = document.createElement('i');
+    t.className = 'cl-time';
+    t.textContent = hhmm(m.t);
+    d.appendChild(t);
+  }
+  let text = m.text;
+  const br = /^\[([^\]]{1,12})\]\s*/.exec(text);
+  let tag = CATS[m.cat]?.tag || '';
+  if (br) { tag = br[1]; text = text.slice(br[0].length); }
+  if (tag) {
+    const b = document.createElement('b');
+    b.className = 'cl-tag';
+    b.textContent = tag;
+    d.appendChild(b);
+  }
+  const span = document.createElement('span');
+  span.className = 'cl-txt';
+  const nm = /^((?:\(\( )?)([A-Za-zА-Яа-яЁё]+_[A-Za-zА-Яа-яЁё]+(?:\[\d+\])?)/.exec(text);
+  if (nm && m.cat !== 'sys') {
+    if (nm[1]) span.append(nm[1]);
+    const n = document.createElement('em');
+    n.textContent = nm[2];
+    span.append(n, text.slice(nm[0].length));
+  } else span.textContent = text;
+  d.appendChild(span);
+  return d;
+}
+
+const fadeMs = () => {
+  const v = G.settings?.chatFade;
+  return v === 0 ? 0 : (v ?? 15) * 1000;
+};
+const chatActive = () => !$('chat-input-wrap')?.classList.contains('hidden') || !$('chat-hist')?.classList.contains('hidden');
+
+function updateH() {
+  const lines = $('chat-lines');
+  if (lines) document.documentElement.style.setProperty('--chat-h', lines.offsetHeight + 'px');
+}
+
+// Полная перерисовка ленты (смена настроек, /clear)
 function render() {
   const lines = $('chat-lines');
+  if (!lines) return;
   const n = G.settings?.chatLines ?? 7;
+  const now = Date.now(), fm = fadeMs();
   lines.innerHTML = '';
   for (const m of history.slice(-n)) {
-    const d = document.createElement('div');
-    d.className = 'cl';
-    d.style.color = m.color;
-    d.textContent = m.text;
-    lines.appendChild(d);
+    const el = lineEl(m, !!G.settings?.chatTime);
+    el.dataset.seq = m.seq;
+    if (fm && now - m.t > fm) el.classList.add('faded');
+    lines.appendChild(el);
   }
-  document.documentElement.style.setProperty('--chat-h', lines.offsetHeight + 'px');
+  updateH();
 }
 
-export function addLine(text, color = '#fff') {
-  history.push({ text, color });
-  if (history.length > 80) history.shift();
-  render();
+export function addLine(text, color = '#fff', cat) {
+  if (!text) { render(); return; } // addLine('') — просто перерисовать
+  const m = { text: String(text), color, cat: cat || guessCat(String(text), color), t: Date.now(), seq: ++seq };
+  history.push(m);
+  if (history.length > 200) history.shift();
+  const lines = $('chat-lines');
+  if (!lines) return;
+  const el = lineEl(m, !!G.settings?.chatTime);
+  el.dataset.seq = m.seq;
+  el.classList.add('new');
+  lines.appendChild(el);
+  const n = G.settings?.chatLines ?? 7;
+  while (lines.children.length > n) lines.firstElementChild.remove();
+  updateH();
+  if (!$('chat-hist').classList.contains('hidden') && passFilter(m)) {
+    const list = $('chat-hist-list');
+    const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    list.appendChild(lineEl(m, true));
+    if (stick) list.scrollTop = list.scrollHeight;
+  }
 }
+
+// Плавное скрытие старых строк, пока чат не открыт
+setInterval(() => {
+  const lines = $('chat-lines');
+  if (!lines || !lines.children.length) return;
+  const fm = fadeMs(), now = Date.now(), active = chatActive();
+  const bySeq = new Map(history.slice(-30).map((m) => [String(m.seq), m]));
+  for (const el of lines.children) {
+    const m = bySeq.get(el.dataset.seq);
+    el.classList.toggle('faded', !!(fm && !active && m && now - m.t > fm));
+  }
+}, 1000);
 
 // Дистанционное затухание цвета для локального чата
 function fadeColor(base, d, range) {
@@ -47,33 +159,74 @@ function distTo(ped) {
 
 export const chat = {
   addLine,
-  sys: (t) => addLine(t, COLORS.sys),
-  info: (t) => addLine(t, COLORS.info),
-  err: (t) => addLine(t, COLORS.err),
+  sys: (t) => addLine(t, COLORS.sys, 'sys'),
+  info: (t) => addLine(t, COLORS.info, 'info'),
+  err: (t) => addLine(t, COLORS.err, 'err'),
   say(name, id, text, ped) {
     const d = distTo(ped);
     if (d > 25) return;
-    addLine(`${name}[${id}] говорит: ${text}`, fadeColor(COLORS.say, d, 25));
+    addLine(`${name}[${id}] говорит: ${text}`, fadeColor(COLORS.say, d, 25), 'say');
     if (ped && ped !== G.player) sfx.msg();
   },
   shout(name, id, text, ped) {
     if (distTo(ped) > 50) return;
-    addLine(`${name}[${id}] кричит: ${text}!!`, COLORS.shout);
+    addLine(`${name}[${id}] кричит: ${text}!!`, COLORS.shout, 'shout');
   },
-  me: (name, text) => addLine(`${name} ${text}`, COLORS.me),
-  doo: (name, text) => addLine(`${text} (( ${name} ))`, COLORS.do),
-  tryy: (name, text, ok) => addLine(`${name} ${text} | ${ok ? 'Удачно' : 'Неудачно'}`, COLORS.me),
-  ooc: (name, id, text) => addLine(`(( ${name}[${id}]: ${text} ))`, COLORS.ooc),
-  ad: (name, id, text) => addLine(`Объявление: ${text}. Отправил: ${name}[${id}]`, COLORS.ad),
-  admin: (text) => addLine(`[A] Администратор: ${text}`, COLORS.admin),
-  news: (text) => addLine(`[Новости] ${text}`, COLORS.news),
-  money: (text) => addLine(text, COLORS.money),
+  me: (name, text) => addLine(`${name} ${text}`, COLORS.me, 'rp'),
+  doo: (name, text) => addLine(`${text} (( ${name} ))`, COLORS.do, 'rp'),
+  tryy: (name, text, ok) => addLine(`${name} ${text} | ${ok ? 'Удачно' : 'Неудачно'}`, COLORS.me, 'rp'),
+  ooc: (name, id, text) => addLine(`(( ${name}[${id}]: ${text} ))`, COLORS.ooc, 'ooc'),
+  ad: (name, id, text) => addLine(`Объявление: ${text}. Отправил: ${name}[${id}]`, COLORS.ad, 'ad'),
+  admin: (text) => addLine(`[A] Администратор: ${text}`, COLORS.admin, 'admin'),
+  news: (text) => addLine(`[Новости] ${text}`, COLORS.news, 'news'),
+  money: (text) => addLine(text, COLORS.money, 'money'),
 };
+G.chat = chat;
+
+// ---------- История ----------
+function passFilter(m) {
+  const f = FILTERS.find((x) => x[0] === histFilter);
+  return !f?.[2] || f[2].includes(m.cat);
+}
+
+function fillHistory() {
+  const list = $('chat-hist-list');
+  list.innerHTML = '';
+  const items = history.filter(passFilter);
+  if (!items.length) {
+    const e = document.createElement('div');
+    e.className = 'ch-empty';
+    e.textContent = 'Сообщений пока нет';
+    list.appendChild(e);
+  }
+  for (const m of items) list.appendChild(lineEl(m, true));
+  $('chat-hist-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === histFilter));
+  list.scrollTop = list.scrollHeight;
+}
+
+export function openHistory() {
+  closeChat();
+  $('chat-hist').classList.remove('hidden');
+  input.enabled = false;
+  input.keys.clear();
+  fillHistory();
+  sfx.click?.();
+}
+
+export function closeHistory() {
+  if ($('chat-hist').classList.contains('hidden')) return;
+  $('chat-hist').classList.add('hidden');
+  input.enabled = true;
+}
 
 // ---------- Ввод ----------
 export function openChat(prefix = '') {
+  $('chat-hist').classList.add('hidden');
   const w = $('chat-input-wrap');
   w.classList.remove('hidden');
+  $('chat').classList.add('active');
+  for (const el of $('chat-lines').children) el.classList.remove('faded');
+  updateH();
   const inp = $('chat-input');
   inp.value = prefix;
   input.enabled = false;
@@ -83,11 +236,25 @@ export function openChat(prefix = '') {
 
 export function closeChat() {
   $('chat-input-wrap').classList.add('hidden');
+  $('chat').classList.remove('active');
   $('chat-input').blur();
   input.enabled = true;
 }
 
+// Быстрые команды под строкой ввода
+const CHIPS = [
+  ['/me ', '/me', 'действие', 'rp'],
+  ['/do ', '/do', 'описание', 'rp'],
+  ['/try ', '/try', 'попытка', 'rp'],
+  ['/b ', '/b', 'OOC', 'ooc'],
+  ['/s ', '/s', 'крик', 'say'],
+  ['/report ', '/report', 'админам', 'admin'],
+];
+
+let cmdsRef = null;
+export function runCommand(text) { if (cmdsRef) handle(text, cmdsRef); }
 export function initChat(commands) {
+  cmdsRef = commands;
   const inp = $('chat-input');
   const send = () => {
     const t = inp.value.trim();
@@ -98,12 +265,51 @@ export function initChat(commands) {
   };
   $('chat-send').onclick = send;
   $('chat-close').onclick = closeChat;
+  $('chat-hist-btn').onclick = openHistory;
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); send(); }
     else if (e.key === 'Escape') closeChat();
     else if (e.key === 'ArrowUp' && sent.length) { sentIdx = Math.max(0, sentIdx - 1); inp.value = sent[sentIdx]; }
     else if (e.key === 'ArrowDown' && sent.length) { sentIdx = Math.min(sent.length, sentIdx + 1); inp.value = sent[sentIdx] || ''; }
   });
+
+  // чипы: pointerdown не отнимает фокус у поля (клавиатура на телефоне не прячется)
+  const chips = $('chat-chips');
+  chips.innerHTML = '';
+  for (const [pre, label, hint, cat] of CHIPS) {
+    const b = document.createElement('button');
+    b.className = 'ci-chip cat-' + cat;
+    b.type = 'button';
+    const l = document.createElement('b'); l.textContent = label;
+    const h = document.createElement('small'); h.textContent = hint;
+    b.append(l, h);
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.onclick = () => {
+      const rest = inp.value.replace(/^\/\S*\s*/, '');
+      inp.value = pre + rest;
+      inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {}
+    };
+    chips.appendChild(b);
+  }
+
+  // лента: тап — открыть историю
+  $('chat-lines').addEventListener('click', openHistory);
+  $('chat-lines').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+
+  // окно истории
+  const tabs = $('chat-hist-tabs');
+  tabs.innerHTML = '';
+  for (const [id, name] of FILTERS) {
+    const b = document.createElement('button');
+    b.dataset.f = id; b.textContent = name;
+    b.onclick = () => { histFilter = id; fillHistory(); };
+    tabs.appendChild(b);
+  }
+  $('chat-hist-close').onclick = closeHistory;
+  $('chat-hist-write').onclick = () => { closeHistory(); openChat(); };
+  $('chat-hist').addEventListener('click', (e) => { if (e.target.id === 'chat-hist') closeHistory(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHistory(); });
   render();
 }
 
@@ -132,12 +338,12 @@ export function rpCommands() {
   const p = () => G.profile;
   const need = (arg, usage) => { if (!arg) { chat.info('Используйте: ' + usage); return false; } return true; };
   return {
-    me: (a) => { if (need(a, '/me [действие]')) { chat.me(p().name, a); G.net?.chat('me', a); } },
-    do: (a) => { if (need(a, '/do [описание]')) { chat.doo(p().name, a); G.net?.chat('do', a); } },
+    me: (a) => { if (need(a, '/me [действие]')) { chat.me(p().name, a); G.net?.chat('me', a); track('rp'); } },
+    do: (a) => { if (need(a, '/do [описание]')) { chat.doo(p().name, a); G.net?.chat('do', a); track('rp'); } },
     try: (a) => {
       if (!need(a, '/try [действие]')) return;
       const ok = Math.random() < 0.5;
-      chat.tryy(p().name, a, ok); G.net?.chat('try', a, ok);
+      chat.tryy(p().name, a, ok); G.net?.chat('try', a, ok); track('rp');
     },
     s: (a) => { if (need(a, '/s [текст]')) { chat.shout(p().name, G.playerId, a, G.player); G.net?.chat('shout', a); } },
     b: (a) => { if (need(a, '/b [текст]')) { chat.ooc(p().name, G.playerId, a); G.net?.chat('ooc', a); } },
@@ -159,10 +365,17 @@ export function rpCommands() {
     },
     help: () => {
       chat.sys('————— Помощь —————');
-      chat.info('Чат: /me /do /try /s (крик) /b (OOC) /ad (объявление $50) /report');
-      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /sit /wave /stand /id [ник]');
+      chat.info('Чат: /me /do /try /todo фраза*действие /s (крик) /w (шёпот) /b или /n (НонРП) /ad (объявление $50) /report');
+      chat.info('Арена: /duel [id] — вызвать игрока на дуэль 1 на 1 на пистолетах (стрелять — кнопка-прицел или X)');
+      chat.info('Новичку: /tutorial — пройти обучение заново, /daily — задания дня');
+      chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /lic [id] /dice /id [ник] /time');
+      chat.info('Оружие: /gun (выбор, кнопка 🔫 или C) /reload /holster /seeweapons /givegun [id]. Лицензия — полиция или мэрия, склад оружия — в штабе организации');
+      chat.info('Анимации: /anim (меню, кнопка 🎭) /beg /handsup /sit /lie /wave /stand');
+      chat.info('Улица: /beg (милостыня) /search (мусорка) /rob (ограбить 24/7) /lockpick /wanted /surrender');
       chat.info('Транспорт: /car (вызвать свой) /engine /lock /fill (на АЗС) /repair');
-      chat.info('Прочее: /gps /time /quitjob /home /online /clear');
+      chat.info('Фракции: /r рация /f чат банды /d волна департаментов /duty /armory /quitfaction /capture /heal [id] /revive');
+      chat.info('Полиция: /su /cuff /uncuff /arrest /m (мегафон) /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /wanted');
+      chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
     },
     online: () => {
       const list = [`${p().name}[${G.playerId}]`, ...[...G.remotes.values()].map((r) => `${r.name}[${r.id}]`), ...G.ai.bots.map((b) => `${b.name}[${b.id}]`)];

@@ -41,16 +41,18 @@ jobs:
               [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
             done
           done
+          # адаптивная иконка обрезала бы круглый логотип — используем обычные png
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
       - name: Сборка APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Переименование
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk CriminalRP.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Vexorium.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CriminalRP-android
-          path: CriminalRP.apk
+          name: Vexorium-android
+          path: Vexorium.apk
       - name: Релиз
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: CriminalRP.apk
+          files: Vexorium.apk

@@ -1,12 +1,16 @@
 // Лаунчер: проверка и загрузка обновлений, выбор сервера, вход/регистрация, запуск игры.
 import * as THREE from '../lib/three.module.min.js';
 import { VERSION, G } from './state.js';
-import { loadSettings, saveSettings, registerAccount, loginAccount, newProfile, saveProfile, lastAccount } from './storage.js';
+import { loadSettings, saveSettings, registerAccount, loginAccount, loginLocal, newProfile, saveProfile, lastAccount, getRemember, setRemember, forgetRemember, hasRemember } from './storage.js';
 import { $, toast } from './ui.js';
-import { initAudio, sfx } from './audio.js';
+import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
+import { loadAssets } from './assets.js';
+import { relayProbe } from './relay.js';
+import { Net } from './net.js';
+import { checkLatest, needsUpdate, showUpdate, isNative } from './updater.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -17,6 +21,57 @@ function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
 }
+// ================= ОФОРМЛЕНИЕ ЛАУНЧЕРА =================
+// вырез экрана (Android передаёт размеры из MainActivity) — на случай, если WebView не отдаёт env(safe-area-inset-*)
+function applyCutout() {
+  try {
+    const c = JSON.parse(localStorage.getItem('vx_cut') || 'null');
+    if (c) for (const k of ['l', 'r', 't', 'b']) document.documentElement.style.setProperty('--cut-' + k, (c[k] || 0) + 'px');
+  } catch {}
+}
+window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
+applyCutout();
+
+// летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
+function initEmbers() {
+  document.querySelectorAll('.vx-embers').forEach((box) => {
+    if (box.childElementCount) return;
+    for (let i = 0; i < 16; i++) {
+      const e = document.createElement('i');
+      const st = e.style;
+      st.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
+      st.setProperty('--s', (1.5 + Math.random() * 2.5).toFixed(1) + 'px');
+      st.setProperty('--d', (9 + Math.random() * 10).toFixed(1) + 's');
+      st.setProperty('--dl', (-Math.random() * 18).toFixed(1) + 's');
+      st.setProperty('--dx', ((Math.random() - 0.5) * 160).toFixed(0) + 'px');
+      st.setProperty('--o', (0.35 + Math.random() * 0.55).toFixed(2));
+      box.appendChild(e);
+    }
+  });
+}
+initEmbers();
+
+// проценты загрузки рядом с полосой + советы на экране загрузки
+const BOOT_TIPS = [
+  'Начните с мэрии — там пособие и первые работы.',
+  'Сдайте на права в автошколе, прежде чем покупать машину.',
+  'Красная кнопка ☰ в игре — меню: настройки, задания дня, выход.',
+  'Отыгрывайте роль: /me — действие, /do — описание, /try — попытка.',
+  'Вызовите игрока на дуэль у арены или командой /duel [id].',
+  'Ежедневные задания и бонус за вход приносят деньги и опыт.',
+  'Вопрос администрации — команда /report.',
+];
+function initBootUi() {
+  const bar = $('boot-bar'), pct = $('boot-pct');
+  new MutationObserver(() => { pct.textContent = Math.round(parseFloat(bar.style.width) || 0) + '%'; }).observe(bar, { attributes: true, attributeFilter: ['style'] });
+  const tip = $('boot-tip');
+  let k = Math.floor(Math.random() * BOOT_TIPS.length);
+  const next = () => { tip.innerHTML = '<b>Совет</b>'; tip.append(BOOT_TIPS[k++ % BOOT_TIPS.length]); };
+  next();
+  setInterval(() => { if ($('boot').classList.contains('active')) next(); }, 5000);
+}
+initBootUi();
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.round(b / 1024) + ' КБ');
 
@@ -38,7 +93,9 @@ async function checkUpdates(manual = false) {
     await sleep(700);
     return installed || VERSION;
   }
-  const hasCache = 'caches' in window;
+  if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
+  // в нативной оболочке (app://) Cache API недоступен — файлы и так внутри приложения
+  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !window.vxPC;
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
@@ -84,7 +141,7 @@ async function checkUpdates(manual = false) {
 }
 
 async function registerSW() {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:' || window.vxPC) return;
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
 }
 
@@ -94,6 +151,7 @@ let selected = 0;
 let userPicked = false;
 
 async function probe(url) {
+  if (url.startsWith('relay:')) return relayProbe(url.slice(6));
   // url вида ws(s)://host:port → http(s)://host:port/status
   const http = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + '/status';
   const t0 = performance.now();
@@ -108,47 +166,130 @@ async function probe(url) {
 
 async function buildServers() {
   servers.length = 0;
-  servers.push({ id: 'offline', name: 'Criminal RP · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
+  servers.push({ id: 'offline', name: 'Vexorium · Оффлайн', desc: 'Одиночная игра · город с ботами-жителями', color: '#ffd43b', url: null, online: null, ping: 0, ok: true });
   // если игра открыта с нашего же сервера (node server) — он появится автоматически
   if (location.protocol.startsWith('http')) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-    servers.push({ id: 'host', name: 'Criminal RP · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
+    servers.push({ id: 'host', name: 'Vexorium · Онлайн', desc: location.host, color: '#ff6b6b', url, pending: true });
   }
-  if (settings.serverUrl) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
+  // публичные серверы из servers.json (приходит вместе с обновлениями)
+  // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
+  const lists = await Promise.all([
+    'servers.json?t=' + Date.now(),
+    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now(),
+  ].map(async (u) => {
+    try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000); const r = await fetch(u, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; } catch { return []; }
+  }));
+  let pi = 0;
+  for (const x of lists.flat()) {
+    if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Vexorium · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
+  }
+  if (settings.serverUrl && !servers.some((s) => s.url === settings.serverUrl)) servers.push({ id: 'custom', name: 'Мой сервер', desc: settings.serverUrl, color: '#4dabf7', url: settings.serverUrl, pending: true });
   renderServers();
   await Promise.all(servers.filter((s) => s.pending).map(async (s) => {
     const r = await probe(s.url);
     s.pending = false;
     s.ok = r.ok;
     if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    else if (isAccountServer(s) && s.id !== 'host') wakeServer(s); // бесплатный сервер спит — будим и даём зайти
+    prune();
+    renderServers();
   }));
-  // убрать недоступный «хост», если это просто статический хостинг
-  const host = servers.find((s) => s.id === 'host');
-  if (host && !host.ok) servers.splice(servers.indexOf(host), 1);
-  if (userPicked) { selected = Math.min(selected, servers.length - 1); renderServers(); return; }
+  prune();
+  if (userPicked) { renderServers(); return; }
   const lastSrv = localStorage.getItem('crp_last_server');
   const idx = servers.findIndex((s) => s.id === lastSrv && s.ok);
-  selected = idx >= 0 ? idx : servers.findIndex((s) => s.id === 'host') >= 0 ? servers.findIndex((s) => s.id === 'host') : 0;
+  const def = ['pub0', 'host', 'shared', 'offline'].map((id) => servers.findIndex((s) => s.id === id && s.ok)).find((i) => i >= 0);
+  selected = idx >= 0 ? idx : def ?? 0;
   renderServers();
+}
+
+// убрать лишнее из списка, не сбивая выбранный сервер
+// бесплатный хостинг засыпает без игроков: первый запрос будит его (до минуты)
+function wakeServer(s) {
+  s.ok = true; s.waking = true;
+  const t0 = Date.now();
+  const retry = async () => {
+    if (!servers.includes(s) || !s.waking) return;
+    const r = await probe(s.url);
+    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); return; }
+    if (Date.now() - t0 < 120000) setTimeout(retry, 4000);
+  };
+  setTimeout(retry, 3000);
+}
+
+function prune() {
+  const selId = servers[selected]?.id;
+  const drop = (s) => s && servers.splice(servers.indexOf(s), 1);
+  // недоступный «хост» — это просто статический хостинг
+  const host = servers.find((s) => s.id === 'host');
+  if (host && !host.pending && !host.ok) drop(host);
+  // есть сервер с аккаунтами — резервный «общий без аккаунтов» не нужен: всё хранится на сервере
+  if (servers.some((s) => s.ok && isAccountServer(s))) drop(servers.find((s) => s.id === 'shared'));
+  const i = servers.findIndex((s) => s.id === selId);
+  selected = i >= 0 ? i : 0;
+}
+
+function srvTags(s) {
+  if (s.id === 'offline') return ['Одиночная', 'Боты'];
+  if (s.id === 'shared') return ['Без аккаунта', 'Общий город'];
+  if (isAccountServer(s)) return ['Аккаунты', 'Админка', 'Фракции'];
+  return [];
 }
 
 function renderServers() {
   const list = $('server-list');
+  const first = !list.childElementCount;
   list.innerHTML = '';
+  let total = 0, any = false;
   servers.forEach((s, i) => {
+    if (s.add) return;
+    if (s.ok && !s.waking && s.online != null) { total += s.online; any = true; }
     const d = document.createElement('div');
-    d.className = 'srv' + (i === selected ? ' sel' : '');
-    const info = s.pending ? 'проверка...' : !s.ok ? '<span class="off">недоступен</span>' :
-      s.online == null ? 'боты' : `${s.online}/${s.max} · ${s.ping} мс`;
-    const load = s.online != null && s.max ? Math.round((s.online / s.max) * 100) : 30;
-    d.innerHTML = `<div class="srv-dot" style="color:${s.color};background:${s.color}"></div>
-      <div><div class="srv-name"></div><div class="srv-desc"></div></div>
-      <div class="srv-info">${info}<div class="srv-load"><div style="width:${load}%"></div></div></div>`;
+    d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
+    d.style.setProperty('--c', s.color);
+    let info;
+    if (s.pending) info = '<span class="st-wait">проверка</span>';
+    else if (s.waking) info = '<span class="st-wait">запускается…</span>';
+    else if (!s.ok) info = '<span class="st-off">недоступен</span>';
+    else if (s.online == null) info = '<div class="srv-online">∞</div><span class="st-bots">боты-жители</span>';
+    else {
+      const bars = s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1;
+      const load = s.max ? Math.min(100, Math.max(3, (s.online / s.max) * 100)) : 0;
+      info = `<div class="srv-online"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>${s.online}<small>/${s.max}</small></div>`
+        + `<div class="srv-load"><i style="width:${load.toFixed(0)}%"></i></div>`
+        + `<div class="srv-ping ${bars >= 3 ? '' : bars === 2 ? 'mid' : 'bad'}"><em>${s.ping} мс</em>${[4, 6, 8, 10].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
+    }
+    const tags = srvTags(s);
+    d.innerHTML = `<div class="srv-ico"><i class="srv-chk"></i></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;
+    d.querySelector('.srv-ico').prepend(s.id === 'offline' ? '1P' : s.id === 'shared' ? 'ALL' : String(servers.filter((x) => isAccountServer(x)).indexOf(s) + 1 || '#'));
     d.querySelector('.srv-name').textContent = s.name;
     d.querySelector('.srv-desc').textContent = s.desc;
-    d.onclick = () => { selected = i; userPicked = true; sfx.click(); renderServers(); };
+    d.onclick = () => { sfx.click(); selected = i; userPicked = true; renderServers(); };
+    if (!first) d.style.animation = 'none';
     list.appendChild(d);
   });
+  $('online-total').textContent = any ? total : '—';
+  const sel = servers[selected];
+  $('play-sub').textContent = sel && !sel.add ? sel.name : '';
+}
+
+// Ввод адреса онлайн-сервера: host[:port] или ws(s)://host/ws
+function addServer() {
+  let v = prompt('Адрес онлайн-сервера (например: my-server.onrender.com или 192.168.1.5:3000)', settings.serverUrl || '');
+  if (v == null) return;
+  v = v.trim();
+  if (!v) { settings.serverUrl = ''; saveSettings(settings); buildServers(); return; }
+  if (!/^wss?:\/\//.test(v)) {
+    const local = /^(localhost|\d+\.\d+\.\d+\.\d+)(:|$)/.test(v);
+    v = (local ? 'ws://' : 'wss://') + v.replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/ws';
+  }
+  settings.serverUrl = v;
+  saveSettings(settings);
+  userPicked = false;
+  localStorage.setItem('crp_last_server', 'custom');
+  toast('Сервер добавлен: ' + v);
+  buildServers();
 }
 
 function renderNews() {
@@ -156,9 +297,34 @@ function renderNews() {
   try { notes = JSON.parse(localStorage.getItem('crp_notes') || '[]'); } catch {}
   if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
-  $('news-card').innerHTML = `<h3>Новости штата</h3><div class="ver">Версия ${ver}</div><ul style="padding-left:18px;margin:6px 0">${notes.map((n) => `<li></li>`).join('')}</ul>
-    <div style="color:#ccc">Начните с мэрии: получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину!</div>`;
+  $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span><button class="news-x" aria-label="Закрыть">✕</button></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
+    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
   $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
+  $('news-card').querySelector('.news-x').onclick = () => { sfx.click(); toggleNews(false); };
+}
+
+function toggleNews(on) {
+  $('menu').classList.toggle('news-open', on);
+  $('news-card').scrollTop = 0;
+}
+
+function renderAcc() {
+  const last = lastAccount();
+  const el = $('menu-acc');
+  el.innerHTML = '<div class="av"></div><div><b></b><span></span></div>';
+  const ini = last ? last.name.split('_').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() : '?';
+  el.querySelector('.av').textContent = ini;
+  el.querySelector('b').textContent = last ? last.name : 'Новый игрок';
+  el.querySelector('span').textContent = last ? (hasRemember() ? 'Вход сохранён ✓' : 'Последний вход') : 'Нажмите «Играть» и создайте персонажа';
+  el.querySelector('span').classList.toggle('ok', !!last && hasRemember());
+  if (hasRemember()) {
+    const b = document.createElement('button');
+    b.className = 'acc-out';
+    b.textContent = 'Выйти';
+    b.title = 'Выйти из аккаунта на этом устройстве';
+    b.onclick = (e) => { e.stopPropagation(); sfx.click(); forgetRemember(); renderAcc(); toast('Вы вышли из аккаунта на этом устройстве'); };
+    el.appendChild(b);
+  }
 }
 
 // ================= ВХОД / РЕГИСТРАЦИЯ =================
@@ -170,12 +336,14 @@ function startPreview() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.5));
-  const d = new THREE.DirectionalLight('#ffe0c0', 1.5); d.position.set(2, 3, 4); scene.add(d);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.6));
+  const d = new THREE.DirectionalLight('#ffe0c0', 2.2); d.position.set(2, 3, 4); scene.add(d);
+  const rim = new THREE.DirectionalLight('#ff3045', 1.6); rim.position.set(-3, 2, -3); scene.add(rim);
   const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-  cam.position.set(0, 1.3, 5.2); cam.lookAt(0, 1, 0);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff9f1c', transparent: true, opacity: 0.25 }));
+  cam.position.set(0, 1.25, 5.4); cam.lookAt(0, 0.95, 0);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff3045', transparent: true, opacity: 0.22 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   let human = null;
   const setSkin = (i) => {
@@ -192,17 +360,24 @@ function startPreview() {
     t += 0.016;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    human.group.rotation.y = t * 0.7;
-    animateHuman(human, t, 0, 'walk');
+    human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
+    animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
     renderer.render(scene, cam);
   };
   loop();
   preview = { setSkin, stop: () => { alive = false; renderer.dispose(); renderer.forceContextLoss(); } };
 }
 
-function openAuth() {
+// сетевой сервер (не оффлайн-режим): в него не пускаем устаревшее приложение
+const isOnlineServer = (s) => !!s.url;
+
+async function openAuth() {
   const s = servers[selected];
   if (!s.ok) { toast('Сервер недоступен'); return; }
+  if (isOnlineServer(s) && isNative()) {
+    await checkLatest();
+    if (needsUpdate()) { sfx.error(); showUpdate(); return; }
+  }
   localStorage.setItem('crp_last_server', s.id);
   show('auth');
   $('auth-server').textContent = 'Сервер: ' + s.name;
@@ -211,13 +386,28 @@ function openAuth() {
   if (last && last.server === s.id) { $('login-name').value = last.name; switchTab('login'); }
   else switchTab(last ? 'login' : 'reg');
   if (!preview) startPreview();
+  // «Запомнить меня»: входим сразу, без пароля
+  const rem = getRemember(s.id);
+  if (rem) {
+    switchTab('login');
+    $('login-name').value = rem.name;
+    if (isAccountServer(s)) {
+      if (rem.token) serverAuth(s, 'token', rem.name, '', null, { token: rem.token });
+    } else {
+      const r = loginLocal(s.id, rem.name);
+      if (r.ok) launch(r.profile, s); else { forgetRemember(s.id); err(r.error); }
+    }
+  }
 }
+
+const rememberOn = (mode) => $(mode === 'reg' ? 'reg-remember' : 'login-remember').checked;
 
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
   $('tab-login').classList.toggle('hidden', tab !== 'login');
   $('tab-reg').classList.toggle('hidden', tab !== 'reg');
   $('skin-panel').classList.toggle('hidden', tab !== 'reg');
+  $('auth-hero').classList.toggle('hidden', tab === 'reg');
   $('auth-err').textContent = '';
 }
 
@@ -232,30 +422,62 @@ async function doRegister() {
   if (pass.length < 4) { err('Пароль должен быть не короче 4 символов'); return; }
   const gender = $('reg-gender').value;
   if (SKINS[skinIdx].gender !== gender) { err('Выберите скин, подходящий по полу'); return; }
+  if (isAccountServer(s)) { serverAuth(s, 'reg', name, pass, { gender, skin: skinIdx, age }); return; }
   const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
   if (!r.ok) { err(r.error); return; }
+  if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
   launch(r.profile, s);
+}
+
+// сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
+const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
+
+async function serverAuth(s, mode, name, pass, data, extra = {}) {
+  const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
+  btn.disabled = true;
+  $('auth-err').style.color = '#ccc';
+  $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключение к серверу...';
+  const net = new Net(s.url);
+  const remember = mode !== 'token' && rememberOn(mode);
+  const r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  btn.disabled = false;
+  $('auth-err').style.color = '';
+  if (!r.ok) {
+    net.close();
+    if (r.update) showUpdate(r.update, []);
+    if (r.relogin) { forgetRemember(s.id); $('login-pass').value = ''; $('login-pass').focus(); }
+    err(r.error);
+    return;
+  }
+  if (r.token) setRemember(s.id, { name, token: r.token });
+  else if (mode !== 'token') forgetRemember(s.id);
+  localStorage.setItem('crp_last_account', JSON.stringify({ server: s.id, name }));
+  launch(r.profile, s, net);
 }
 
 async function doLogin() {
   const s = servers[selected];
-  const r = await loginAccount(s.id, $('login-name').value.trim(), $('login-pass').value);
+  if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
+  const name = $('login-name').value.trim();
+  const r = await loginAccount(s.id, name, $('login-pass').value);
   if (!r.ok) { err(r.error); return; }
+  if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
   launch(r.profile, s);
 }
 
 function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
-async function launch(profile, server) {
+async function launch(profile, server, net = null) {
   preview?.stop(); preview = null;
+  menuMusic(false);
   show('boot');
   const status = $('boot-status'), bar = $('boot-bar');
   $('boot-sub').textContent = server.name;
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
   await startGame({
-    profile, server, settings,
-    saveProfile: (p) => saveProfile(server.id, p),
+    profile, server, settings, net,
+    saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
     openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
     onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
   });
@@ -269,16 +491,28 @@ async function boot() {
   document.addEventListener('keydown', initAudio, { once: true });
   registerSW();
   const ver = await checkUpdates();
+  $('boot-status').textContent = 'Загрузка 3D-моделей и текстур...';
+  await loadAssets((k, url) => {
+    $('boot-bar').style.width = (k * 100).toFixed(1) + '%';
+    $('boot-sub').textContent = url.replace(/^assets\//, '');
+  });
+  $('boot-sub').textContent = '';
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
-  const last = lastAccount();
-  $('menu-acc').textContent = last ? `Последний вход: ${last.name}` : 'Новый игрок? Нажмите «Играть» и зарегистрируйтесь';
+  menuMusic(true);
+  renderAcc();
   buildServers();
+  // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
+  const updCheck = async (force) => { await checkLatest(force); if (needsUpdate() && $('menu').classList.contains('active')) showUpdate(); };
+  updCheck(true);
+  setInterval(() => updCheck(true), 300000);
+  $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
-  $('btn-play').onclick = () => { initAudio(); sfx.click(); openAuth(); };
+  $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
-  $('btn-news').onclick = () => { sfx.click(); $('news-card').scrollIntoView({ behavior: 'smooth' }); toast('Список изменений — в блоке новостей'); };
+  $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
+  $('news-backdrop').onclick = () => toggleNews(false);
   $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
@@ -288,16 +522,31 @@ async function boot() {
   };
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { sfx.click(); switchTab(t.dataset.tab); }));
   $('btn-login').onclick = doLogin;
+  const remPref = localStorage.getItem('crp_remember_pref') === '1';
+  for (const id of ['login-remember', 'reg-remember']) {
+    $(id).checked = remPref;
+    $(id).onchange = (e) => { localStorage.setItem('crp_remember_pref', e.target.checked ? '1' : '0'); $('login-remember').checked = $('reg-remember').checked = e.target.checked; sfx.click(); };
+  }
   $('btn-reg').onclick = doRegister;
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
-  const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; };
-  $('skin-prev').onclick = () => { skinIdx = (skinIdx + SKINS.length - 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
-  $('skin-next').onclick = () => { skinIdx = (skinIdx + 1) % SKINS.length; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  const genderSeg = () => document.querySelectorAll('#gender-seg button').forEach((b) => b.classList.toggle('on', b.dataset.g === $('reg-gender').value));
+  const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; genderSeg(); };
+  document.querySelectorAll('#gender-seg button').forEach((b) => (b.onclick = () => { sfx.click(); $('reg-gender').value = b.dataset.g; $('reg-gender').onchange(); }));
+  document.querySelectorAll('#auth .eye').forEach((b) => (b.onclick = () => { const i = $(b.dataset.for); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
+  document.querySelectorAll('#auth [data-goto]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); sfx.click(); switchTab(a.dataset.goto); }));
+  $('reg-pass').onkeydown = (e) => { if (e.key === 'Enter') doRegister(); };
+  // как на RP-серверах: все начинают «с нуля» — стартовые скины бездомных
+  const START = SKINS.filter((x) => x.start).map((x) => x.id);
+  const step = (d) => { skinIdx = START[(START.indexOf(skinIdx) + d + START.length) % START.length]; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('skin-prev').onclick = () => step(-1);
+  $('skin-next').onclick = () => step(1);
   $('reg-gender').onchange = () => {
     const g = $('reg-gender').value;
-    if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.findIndex((s) => s.gender === g); preview?.setSkin(skinIdx); }
+    if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.find((s) => s.start && s.gender === g).id; preview?.setSkin(skinIdx); }
+    genderSeg();
   };
+  syncGender();
 }
 
 let deferredInstall = null;
