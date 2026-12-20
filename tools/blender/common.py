@@ -69,7 +69,13 @@ def smooth(ob, angle=40):
     try:
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(angle))
     except Exception:
-        bpy.ops.object.shade_auto_smooth(angle=math.radians(angle))
+        try:
+            bpy.ops.object.shade_auto_smooth(angle=math.radians(angle))
+        except Exception:
+            # Blender 4.0 does not ship either operator by default.
+            # All polygons were already marked smooth above, so keep that
+            # valid fallback instead of aborting the entire GLB build.
+            pass
 
 
 def prim(kind, name, mat, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), parent=None, bevel=0.0, **kw):
