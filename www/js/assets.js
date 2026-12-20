@@ -19,7 +19,10 @@ export async function loadAssets(onProgress, renderer) {
   const jobs = [];
   jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
   for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
-  for (const c of MANIFEST.cars) jobs.push(['car', `assets/cars/${c}.glb`, (g) => (A.cars[c] = g)]);
+  for (const c of MANIFEST.cars) {
+    const file = c === 'm5f90' ? 'bmw_f90_m5_mobile_24mb.glb' : `${c}.glb`;
+    jobs.push(['car', `assets/cars/${file}`, (g) => (A.cars[c] = g)]);
+  }
   for (const c of MANIFEST.city) jobs.push(['city', `assets/city/${c}.glb`, (g) => (A.city[c] = g)]);
   const texList = ['asphalt', 'asphalt_n', 'asphalt_plain', 'crosswalk', 'sidewalk', 'sidewalk_n', 'grass', 'dirt', 'concrete', 'roof'];
   for (const t of texList) jobs.push(['tex', `assets/tex/${t}.jpg`, (x) => (A.tex[t] = x)]);
