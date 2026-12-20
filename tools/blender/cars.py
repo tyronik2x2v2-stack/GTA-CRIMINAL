@@ -265,7 +265,7 @@ class Body:
 
     def samples(self):
         """Точки t: равномерно + сгущение у арок и торцов"""
-        ts = set(round(i / 56, 5) for i in range(57))
+        ts = set(round(i / 88, 5) for i in range(89))
         for wy in self.wheels_y:
             for k in range(-6, 7):
                 y = wy + k / 6 * (self.Ra + 0.04)
@@ -1037,6 +1037,15 @@ def car(name, base, extra=None):
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     body, rings, ts, meta = build_body('body', B, M)
+    if name == 'm5f90':
+        # Дополнительная Catmull-Clark-сглаженность именно для F90: убирает ломаные переходы кузова.
+        bpy.context.view_layer.objects.active = body
+        sub = body.modifiers.new('F90 smooth body', 'SUBSURF')
+        sub.subdivision_type = 'CATMULL_CLARK'
+        sub.levels = 1
+        sub.render_levels = 1
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+        smooth(body, 50)
     body.parent = root
     details(B, M, base if name not in ('taxi', 'police') else name, root)
     interior(B, M, root)

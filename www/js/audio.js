@@ -472,7 +472,15 @@ export const sfx = {
   // авария: удар металла (k — сила 0..1), при сильном — бьётся стекло
   crash: (k = 1) => {
     k = Math.max(0.15, Math.min(1, k));
-    if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) { stats.synth.crash = (stats.synth.crash || 0) + 1; return synth.hit(); }
+    if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) {
+      stats.synth.crash = (stats.synth.crash || 0) + 1;
+      synth.hit();
+      if (k > 0.6) {
+        noise({ dur: 0.42, gain: 0.2 * k, type: 'highpass', freq: 3600, freq2: 900, wet: 0.22 });
+        bell(2100 + Math.random() * 500, { gain: 0.055 * k, d: 0.32, wet: 0.2, ratios: [1, 2.7, 4.2] });
+      }
+      return;
+    }
     if (k > 0.6) play('glass', { gain: 0.45 * k, wet: 0.2, delay: 0.03 });
   },
   // визг шин (синтез: узкополосный шум с плавающей частотой)
