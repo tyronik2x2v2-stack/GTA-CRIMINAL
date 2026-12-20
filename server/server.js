@@ -179,7 +179,7 @@ async function pollPublishedVersion() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const metadata = await response.json();
     const latest = String(metadata?.version || '');
-    if (!/^\\d+\\.\\d+\\.\\d+$/.test(latest)) throw new Error('некорректная версия в version.json');
+    if (!/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('некорректная версия в version.json');
 
     if (cmpVer(latest, GAME_VER) > 0) scheduleClientUpdate(latest);
     else if (pendingUpdate) cancelPendingUpdate();
