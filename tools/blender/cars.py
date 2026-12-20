@@ -1049,44 +1049,68 @@ def car(name, base, extra=None):
 
 
 def m5f90_extra(B, M, root):
-    """BMW M5 F90 cues: twin kidney grille, M-style bumper, fender vents and rear diffuser."""
+    """BMW M5 F90 Competition details: sculpted kidney grille, M bumper, side skirts, quad exhaust."""
     P = []
-    M['M5Frame'] = material('M5Frame', hexcol('#555a60'), metal=0.85, rough=0.24)
-    M['M5Black'] = material('M5Black', hexcol('#090b0f'), metal=0.35, rough=0.34)
-    M['M5Slat'] = material('M5Slat', hexcol('#252a30'), metal=0.7, rough=0.28)
+    M['M5Frame'] = material('M5Frame', hexcol('#737b84'), metal=0.9, rough=0.2)
+    M['M5Black'] = material('M5Black', hexcol('#080a0d'), metal=0.3, rough=0.3)
+    M['M5Slat'] = material('M5Slat', hexcol('#252a30'), metal=0.8, rough=0.22)
     M['M5AccentBlue'] = material('M5AccentBlue', hexcol('#2775c9'), metal=0.35, rough=0.36)
     M['M5AccentRed'] = material('M5AccentRed', hexcol('#d52e3a'), metal=0.25, rough=0.38)
+    M['M5Carbon'] = material('M5Carbon', hexcol('#111419'), metal=0.25, rough=0.42)
+    M['M5Exhaust'] = material('M5Exhaust', hexcol('#8e969f'), metal=0.95, rough=0.18)
     L, W = B.L, B.W
     yF, yR = L / 2, -L / 2
     _, _, front = B.ring(0.985)
     _, _, rear = B.ring(0.015)
     grille_z = front['belt'] - 0.12
+
+    # Twin kidney grilles: bright surround, deep black inset and six vertical slats each.
     for cx in (-0.132, 0.132):
-        P.append(prim('cube', 'm5_kidney_frame', M['M5Frame'], loc=(cx, yF + 0.047, grille_z), scale=(0.112, 0.025, 0.122), bevel=0.025))
-        P.append(prim('cube', 'm5_kidney_inner', M['M5Black'], loc=(cx, yF + 0.075, grille_z), scale=(0.097, 0.012, 0.106), bevel=0.018))
-        for k in range(5):
-            x = cx + (k - 2) * 0.034
-            P.append(prim('cube', 'm5_kidney_slat', M['M5Slat'], loc=(x, yF + 0.091, grille_z), scale=(0.006, 0.006, 0.089), bevel=0.003))
-    P.append(prim('cube', 'm5_grille_badge', M['Chrome'], loc=(0, yF + 0.056, grille_z), scale=(0.022, 0.012, 0.032), bevel=0.006))
+        P.append(prim('cube', 'm5_kidney_frame', M['M5Frame'], loc=(cx, yF + 0.047, grille_z), scale=(0.112, 0.025, 0.122), bevel=0.028))
+        P.append(prim('cube', 'm5_kidney_inner', M['M5Black'], loc=(cx, yF + 0.075, grille_z), scale=(0.096, 0.012, 0.106), bevel=0.021))
+        for k in range(6):
+            x = cx + (k - 2.5) * 0.029
+            P.append(prim('cube', 'm5_kidney_slat', M['M5Slat'], loc=(x, yF + 0.091, grille_z), scale=(0.0055, 0.006, 0.091), bevel=0.003))
+    P.append(prim('cube', 'm5_grille_badge', M['Chrome'], loc=(0, yF + 0.056, grille_z + 0.006), scale=(0.018, 0.012, 0.026), bevel=0.006))
+
+    # Wider lower air intakes and a continuous carbon-look front splitter.
     for sx in (-1, 1):
-        P.append(prim('cube', 'm5_side_intake', M['M5Black'], loc=(sx * 0.59, yF + 0.018, front['zb'] + 0.155), scale=(0.115, 0.028, 0.065), bevel=0.026))
-        P.append(prim('cube', 'm5_intake_fin', M['M5Frame'], loc=(sx * 0.59, yF + 0.049, front['zb'] + 0.155), scale=(0.006, 0.007, 0.047), bevel=0.003))
+        P.append(prim('cube', 'm5_side_intake', M['M5Black'], loc=(sx * 0.59, yF + 0.018, front['zb'] + 0.155), scale=(0.125, 0.03, 0.069), bevel=0.026))
+        for k in range(3):
+            P.append(prim('cube', 'm5_intake_fin', M['M5Frame'], loc=(sx * (0.59 + (k - 1) * 0.027), yF + 0.052, front['zb'] + 0.155), scale=(0.004, 0.006, 0.052), bevel=0.002))
+    P.append(prim('cube', 'm5_front_splitter', M['M5Carbon'], loc=(0, yF + 0.018, front['zb'] + 0.045), scale=(0.77, 0.095, 0.018), bevel=0.012))
+
+    # Hood creases and M side gills.
     hood_y, _, hood_meta = B.ring(0.875)
     hood_z = hood_meta['belt'] + 0.035
     for sx in (-1, 1):
         P.append(prim('cube', 'm5_hood_crease', M['M5Frame'], loc=(sx * 0.34, hood_y, hood_z), rot=(0, 0, 0.015 * sx), scale=(0.009, 0.47, 0.006), bevel=0.004))
-    for sx in (-1, 1):
         (gx, gy, gz), _ = surf(B, 0.80, 5.35)
-        P.append(prim('cube', 'm5_fender_vent', M['M5Black'], loc=(sx * (gx + 0.012), gy, gz + 0.018), scale=(0.012, 0.105, 0.036), bevel=0.008))
-        P.append(prim('cube', 'm5_vent_blue', M['M5AccentBlue'], loc=(sx * (gx + 0.027), gy - 0.018, gz + 0.015), scale=(0.004, 0.018, 0.009)))
-        P.append(prim('cube', 'm5_vent_red', M['M5AccentRed'], loc=(sx * (gx + 0.027), gy + 0.008, gz + 0.015), scale=(0.004, 0.018, 0.009)))
+        P.append(prim('cube', 'm5_fender_vent', M['M5Black'], loc=(sx * (gx + 0.012), gy, gz + 0.018), scale=(0.014, 0.11, 0.038), bevel=0.009))
+        P.append(prim('cube', 'm5_vent_blue', M['M5AccentBlue'], loc=(sx * (gx + 0.028), gy - 0.018, gz + 0.015), scale=(0.004, 0.018, 0.009)))
+        P.append(prim('cube', 'm5_vent_red', M['M5AccentRed'], loc=(sx * (gx + 0.028), gy + 0.008, gz + 0.015), scale=(0.004, 0.018, 0.009)))
+
+    # Subtle side skirts make the lowered Competition stance more readable.
+    for sx in (-1, 1):
+        P.append(prim('cube', 'm5_side_skirt', M['M5Carbon'], loc=(sx * (W * 0.485), 0.0, 0.285), scale=(0.035, 1.42, 0.045), bevel=0.012))
+
+    # Rear lip, diffuser fins and four metal exhaust tips (two per side).
     P.append(prim('cube', 'm5_trunk_lip', M['M5Black'], loc=(0, B.y(0.045), rear['belt'] + 0.025), rot=(-0.10, 0, 0), scale=(0.58, 0.065, 0.018), bevel=0.012))
-    P.append(prim('cube', 'm5_rear_diffuser', M['M5Black'], loc=(0, yR - 0.025, rear['zb'] + 0.085), scale=(0.66, 0.045, 0.052), bevel=0.018))
+    P.append(prim('cube', 'm5_rear_diffuser', M['M5Black'], loc=(0, yR - 0.025, rear['zb'] + 0.085), scale=(0.69, 0.05, 0.055), bevel=0.018))
     for x in (-0.42, -0.21, 0.0, 0.21, 0.42):
         P.append(prim('cube', 'm5_diffuser_fin', M['M5Frame'], loc=(x, yR - 0.065, rear['zb'] + 0.085), scale=(0.008, 0.035, 0.043), bevel=0.003))
+    for sx in (-1, 1):
+        for dx in (-0.065, 0.065):
+            tip = prim('cylinder', 'm5_quad_exhaust', M['M5Exhaust'],
+                       loc=(sx * 0.53 + dx, yR - 0.075, rear['zb'] + 0.075),
+                       rot=(math.pi / 2, 0, 0), scale=(0.052, 0.075, 0.052))
+            P.append(tip)
+            inner = prim('cylinder', 'm5_exhaust_inner', M['M5Black'],
+                         loc=(sx * 0.53 + dx, yR - 0.12, rear['zb'] + 0.075),
+                         rot=(math.pi / 2, 0, 0), scale=(0.032, 0.012, 0.032))
+            P.append(inner)
     for ob in P:
         ob.parent = root
-
 
 def taxi_extra(B, M, root):
     s = B.s
