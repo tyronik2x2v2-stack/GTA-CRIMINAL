@@ -475,13 +475,28 @@ async function launch(profile, server, net = null) {
   $('boot-sub').textContent = server.name;
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
-  await startGame({
-    profile, server, settings, net,
-    saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
-    openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
-    onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
-  });
-  show('game');
+  try {
+    await startGame({
+      profile, server, settings, net,
+      saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
+      openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
+      onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
+    });
+    show('game');
+  } catch (e) {
+    console.error('[VEXORIUM] Ошибка запуска игрового мира:', e);
+    try { net?.close?.(); } catch {}
+    try { G.net?.close?.(); } catch {}
+    try { G.renderer?.dispose?.(); } catch {}
+    try { G.renderer?.forceContextLoss?.(); } catch {}
+    try { G.scene?.clear?.(); } catch {}
+    const canvas = G.renderer?.domElement;
+    try { canvas?.remove?.(); } catch {}
+    $('canvas-wrap').innerHTML = '';
+    Object.assign(G, { scene: null, camera: null, renderer: null, world: null, player: null, online: false, peds: [], vehicles: [], remotes: new Map(), interactables: [] });
+    show('menu');
+    toast('Игра не запустилась: ' + (e?.message || 'ошибка графики'), 7000);
+  }
 }
 
 // ================= СТАРТ =================
