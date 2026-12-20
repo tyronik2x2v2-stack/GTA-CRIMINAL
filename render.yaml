@@ -1,0 +1,20 @@
+# Онлайн-сервер Vexorium на Render.com (бесплатно): Dashboard → New → Blueprint → этот репозиторий.
+# Аккаунты хранятся в Postgres: вставьте строку подключения бесплатной базы Neon (neon.tech) в DATABASE_URL.
+# ADMIN_NAMES — ваш игровой ник (Имя_Фамилия): при входе он получит админку 5 уровня.
+services:
+  - type: web
+    name: vexorium
+    runtime: node
+    plan: free
+    branch: claude/happy-euler-evrbgb
+    autoDeploy: true
+    buildCommand: cd server && npm install
+    startCommand: node server/server.js
+    healthCheckPath: /status
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_NAMES
+        value: Stanislav_Belkin
+      - key: SERVER_NAME
+        value: Vexorium · Официальный сервер

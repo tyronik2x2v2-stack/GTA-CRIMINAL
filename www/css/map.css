@@ -1,0 +1,71 @@
+/* ===== Миникарта, большая карта, территории банд (map.js / territory.js) ===== */
+/* кольцо, север и рамку рисует canvas — у обёртки убираем старую рамку */
+#minimap-wrap { overflow: visible !important; border: none !important; border-radius: 50%; box-shadow: 0 4px 16px rgba(0,0,0,0.45) !important; background: transparent; }
+#minimap-wrap .mm-n { display: none; }
+#minimap { display: block; width: 100%; height: 100%; border-radius: 50%; }
+
+/* подпись территории под миникартой */
+#zone-label { position: absolute; left: 0; top: calc(100% + 5px); max-width: calc(100% + 24px); overflow: hidden; display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  background: rgba(10,12,18,0.78); border: 1px solid rgba(255,255,255,0.1); border-left: 3px solid var(--zc, #adb5bd); border-radius: 8px; padding: 3px 9px 3px 7px; pointer-events: none; }
+#zone-label i { width: 9px; height: 9px; border-radius: 3px; flex: none; box-shadow: 0 0 6px var(--zc, transparent); }
+#zone-label div { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+#zone-label b, #zone-label span { overflow: hidden; text-overflow: ellipsis; }
+#zone-label b { font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+#zone-label span { font-size: 9.5px; color: #aab2bd; }
+#zone-label.war b { color: #ff6b6b; }
+#zone-label.war { animation: zlWar 0.9s ease-in-out infinite; }
+#zone-label.pulse { animation: zlIn 0.6s ease-out; }
+@keyframes zlIn { 0% { transform: translateY(-4px) scale(0.9); opacity: 0; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: none; } }
+@keyframes zlWar { 50% { border-color: rgba(255,80,80,0.8); box-shadow: 0 0 12px rgba(255,60,60,0.45); } }
+
+/* полоса войны за территорию */
+#war-bar { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 6; pointer-events: none; min-width: 260px;
+  background: linear-gradient(180deg, rgba(30,8,12,0.9), rgba(12,10,16,0.88)); border: 1px solid rgba(255,80,90,0.55); border-radius: 12px; padding: 6px 12px 7px; box-shadow: 0 6px 22px rgba(0,0,0,0.45); text-align: center; }
+#war-bar .wb-title { font-size: 11px; font-weight: 900; letter-spacing: 1.5px; text-transform: uppercase; color: #ff8787; }
+#war-bar .wb-row { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+#war-bar .wb-a, #war-bar .wb-d { font-size: 13px; font-weight: 900; min-width: 74px; text-shadow: 0 1px 2px #000; }
+#war-bar .wb-a { text-align: right; } #war-bar .wb-d { text-align: left; }
+#war-bar .wb-mid { flex: 1; min-width: 90px; }
+#war-bar .wb-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+#war-bar .wb-fill { height: 100%; width: 0; border-radius: 3px; transition: width 0.2s linear; }
+#war-bar .wb-time { font-size: 11px; color: #dee2e6; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* большая карта */
+#bigmap.vx-map { display: block; padding: 0; background: #0d1216; }
+#bigmap.vx-map.hidden { display: none !important; }
+#bigmap-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#bigmap .bm-top { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none;
+  padding: 8px max(10px, env(safe-area-inset-right)) 18px max(10px, env(safe-area-inset-left)); background: linear-gradient(180deg, rgba(8,10,14,0.85), rgba(8,10,14,0)); }
+#bigmap .bm-title { display: flex; flex-direction: column; gap: 1px; }
+#bigmap .bm-title b { font-size: 16px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
+#bigmap .bm-title b::before { content: ''; display: inline-block; width: 4px; height: 14px; background: var(--vx, #ff3045); border-radius: 2px; margin-right: 7px; vertical-align: -1px; }
+#bigmap .bm-title span { font-size: 11px; color: #aab2bd; }
+#bigmap .bm-btns { display: flex; gap: 6px; pointer-events: auto; }
+.bm-btn { min-width: 38px; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(16,19,26,0.85); color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.35); }
+.bm-btn:active { transform: scale(0.94); }
+.bm-btn.close { background: var(--vx, #ff3045); border-color: transparent; }
+#bm-clear { font-size: 12px; }
+#bigmap .bm-legend { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 58px; bottom: 10px; width: 186px; overflow-y: auto; pointer-events: auto;
+  background: rgba(12,15,21,0.86); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#bigmap .bm-legend.collapsed { display: none; }
+.bm-legend-toggle { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 10px; display: none; font-size: 12px !important; }
+.lg-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: #8d96a3; margin: 4px 0 5px; }
+.lg-head:not(:first-child) { margin-top: 10px; }
+.lg-row { display: flex; align-items: center; gap: 7px; padding: 3px 4px; border-radius: 6px; }
+.lg-row.me { background: rgba(255,255,255,0.07); }
+.lg-row i { width: 12px; height: 12px; border-radius: 3px; flex: none; opacity: 0.9; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35); }
+.lg-row i.neutral { background: transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3); }
+.lg-row span { flex: 1; font-weight: 700; }
+.lg-row b { font-variant-numeric: tabular-nums; color: #dee2e6; }
+.lg-war { font-size: 11px; color: #ff8787; padding: 2px 4px; font-weight: 700; animation: zlWar 0.9s infinite; border-radius: 6px; }
+.lg-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.lg-chip { border: 1px solid rgba(255,255,255,0.16); background: transparent; color: #8d96a3; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.lg-chip.on { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.3); }
+@media (max-height: 420px) {
+  #bigmap .bm-legend { width: 168px; top: 54px; font-size: 11px; }
+  #zone-label b { font-size: 10px; } #zone-label span { font-size: 9px; }
+}
+@media (max-width: 620px) {
+  #bigmap .bm-legend { bottom: 56px; }
+  #bigmap .bm-legend:not(.collapsed) + .bm-legend-toggle, .bm-legend-toggle { display: block; }
+}
