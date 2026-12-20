@@ -30,6 +30,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Go for Windows build
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: tools/pc/go.sum
+
       - name: iOS build tools
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
 
@@ -74,12 +80,18 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/Vexorium.apk
 
+      - name: Build Windows PC version
+        run: |
+          WORK=$RUNNER_TEMP/pc tools/pc/build-pc.sh
+          mkdir -p dist
+          cp download/Vexorium-PC.zip dist/Vexorium-PC.zip
+
       - name: Build unsigned iOS IPA
         run: |
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
           cp "dist/Vexorium-${{ steps.version.outputs.value }}-unsigned.ipa" dist/Vexorium.ipa
 
-      - name: Publish release with both mobile builds
+      - name: Publish release with Windows and mobile builds
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.value }}
@@ -89,10 +101,11 @@ jobs:
             VEXORIUM v${{ steps.version.outputs.value }}
 
             Исправлена проверка обновлений и заменены ссылки скачивания.
-            Вложения: Android APK и iOS IPA (unsigned).
+            Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned).
           files: |
             dist/Vexorium.apk
             dist/Vexorium.ipa
+            dist/Vexorium-PC.zip
           overwrite_files: true
           fail_on_unmatched_files: true
           make_latest: true
