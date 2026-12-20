@@ -304,6 +304,7 @@ function prepareCars() {
     bmw.scene.updateMatrixWorld(true);
     prepareBMWDriverDoor(bmw.scene);
     prepareBMWWheels(bmw.scene);
+    prepareBMWDamage(bmw.scene);
     bmw.scene.userData.vxBMWRigged = true;
   }
 }
@@ -356,6 +357,23 @@ function extractDoorSurface(root, mesh, pivot, predicate) {
   pivot.add(makeRigMesh(mesh,splitTriangles(source,door,pivot.position),'_door'));
   return true;
 }
+function prepareBMWDamage(root) {
+  const candidates=[];
+  root.traverse(o=>{
+    if(!o.isMesh || !/^Carpaint$/i.test(o.material?.name||'')) return;
+    let p=o.parent, insideRig=false;
+    while(p && p!==root){if(p.userData?.vxWheelPivot || p.userData?.vxDriverDoor) insideRig=true;p=p.parent;}
+    if(!insideRig)candidates.push(o);
+  });
+  for(const mesh of candidates){
+    const source=geometryInRoot(mesh,root);
+    source.computeBoundingBox();
+    const replacement=makeRigMesh(mesh,source,'_damageable');
+    replacement.userData.vxDamageable=true;
+    mesh.parent?.remove(mesh);
+    root.add(replacement);
+  }
+}
 function prepareBMWDriverDoor(root) {
   const pivot=new THREE.Group();
   pivot.name='VX_BMW_F90_DRIVER_DOOR';
@@ -397,7 +415,7 @@ function prepareBMWWheels(root) {
     centers=sums.map(s=>s.n?{x:s.x/s.n,y:s.y/s.n,z:s.z/s.n,n:s.n}:{x:0,y:0,z:0,n:0});
   }
   if(centers.some(c=>c.n<20))return;
-  const pivots=centers.map((c,k)=>{const g=new THREE.Group();g.name='VX_BMW_WHEEL_'+k;g.position.set(c.x,c.y,c.z);g.userData.vxWheelPivot=true;g.userData.vxFrontWheel=c.z>0;return g;});
+  const pivots=centers.map((c,k)=>{const g=new THREE.Group();g.name='VX_BMW_WHEEL_STEER_'+k;g.position.set(c.x,c.y,c.z);g.userData.vxWheelPivot=true;g.userData.vxFrontWheel=c.z>0;const spin=new THREE.Group();spin.name='VX_BMW_WHEEL_SPIN_'+k;spin.userData.vxWheelSpin=true;g.add(spin);g.userData.vxSpinGroup=spin;return g;});
   for(const mesh of candidates){
     const source=geometryInRoot(mesh,root),v=source.getAttribute('position'),buckets=pivots.map(()=>[]);
     for(let i=0;i+2<v.count;i+=3){
@@ -407,7 +425,7 @@ function prepareBMWWheels(root) {
       buckets[nearest].push(i,i+1,i+2);
     }
     mesh.parent?.remove(mesh);
-    buckets.forEach((ids,k)=>{if(ids.length)pivots[k].add(makeRigMesh(mesh,splitTriangles(source,ids,centers[k]),'_part'));});
+    buckets.forEach((ids,k)=>{if(ids.length)pivots[k].userData.vxSpinGroup.add(makeRigMesh(mesh,splitTriangles(source,ids,centers[k]),'_part'));});
   }
   pivots.forEach(g=>root.add(g));root.updateMatrixWorld(true);
 }
@@ -470,8 +488,14 @@ export function createCarModel(model, color) {
       o.material = plateMat;
     }
     if (o.isMesh && /HeadLight|TailLight|Siren|TaxiSign/.test(o.material?.name)) A.lightMats.add(o.material);
-    if (model === 'm5f90' && o.userData?.vxWheelPivot) {
-      wheels.push(o); if (o.userData.vxFrontWheel) front.push(o);
+    if (model === 'm5f90' && o.userData?.vxWheelSpin) {
+      wheels.push(o);
+    } else if (model === 'm5f90' && o.userData?.vxWheelPivot) {
+      if (o.userData.vxFrontWheel) front.push(o);
+    } else if (model === 'm5f90' && o.userData?.vxDamageable) {
+      o.geometry=o.geometry.clone();
+      o.geometry.computeBoundingBox();
+      o.userData.vxOriginalPositions=new Float32Array(o.geometry.attributes.position.array);
     } else if (model !== 'm5f90' && /^wheel_[A-Z]+$/.test(o.name)) {
       const spin = o.children.find((c) => /_spin$/.test(c.name)) || o;
       wheels.push(spin); if (/^wheel_F/.test(o.name)) front.push(o);
@@ -490,5 +514,7 @@ export function createCarModel(model, color) {
   const body = new THREE.Group();
   body.add(root);
   group.add(body);
-  return { group, body, root, wheels, front, paint, doorPivot };
+  const damageMeshes=[];
+  if(model==='m5f90') root.traverse(o=>{if(o.isMesh&&o.userData?.vxDamageable)damageMeshes.push(o);});
+  return { group, body, root, wheels, front, paint, doorPivot, damageMeshes };
 }

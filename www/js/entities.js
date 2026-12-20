@@ -166,7 +166,9 @@ export class Vehicle {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
     }
     this.speed = clamp(this.speed, -max * 0.35, max);
-    this.steer = angleLerp(this.steer, steerIn * 0.6, Math.min(1, dt * 6));
+    const steerAbs=Math.abs(steerIn);
+    const steerFiltered=steerAbs<0.10?0:Math.sign(steerIn)*((steerAbs-0.10)/0.90);
+    this.steer = angleLerp(this.steer, steerFiltered * 0.48, 1-Math.exp(-dt*9));
     const turn = this.steer * clamp(this.speed / 6, -1, 1) * (1.6 - Math.min(1, Math.abs(this.speed) / 40) * 0.6);
     this.ry -= turn * dt * 1.3;
     if (this.engine) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
@@ -198,14 +200,14 @@ export class Vehicle {
         nx += (dx / d) * push; nz += (dz / d) * push;
         if (o.kind !== 'parked') { o.x -= (dx / d) * push; o.z -= (dz / d) * push; }
         const impact = Math.abs(this.speed);
-        if (impact > 8) this.damage(impact * 4);
+        if (impact > 8) this.damage(impact * 4, fx, fz);
         this.speed *= 0.5;
         o.speed *= 0.5;
         hit = true;
       }
     }
     if (hit && Math.abs(this.speed) > 3) {
-      if (Math.abs(this.speed) > 10) this.damage(Math.abs(this.speed) * 3);
+      if (Math.abs(this.speed) > 10) this.damage(Math.abs(this.speed) * 3, fx, fz);
       this.speed *= -0.25;
     }
     this.x = nx; this.z = nz;
@@ -216,8 +218,35 @@ export class Vehicle {
     return hit;
   }
 
-  damage(v) {
+  damage(v, worldDx = 0, worldDz = 0) {
     this.hp = Math.max(50, this.hp - v);
+    if (this.m.damageMeshes?.length) {
+      const c=Math.cos(this.ry), s=Math.sin(this.ry);
+      const localX=c*worldDx-s*worldDz, localZ=s*worldDx+c*worldDz;
+      const useZ=Math.abs(localZ)>=Math.abs(localX), sign=Math.sign(useZ?localZ:localX)||1;
+      const total=Math.min(0.30, (this.damageTotal=(this.damageTotal||0)+v)*0.00042);
+      for(const mesh of this.m.damageMeshes){
+        const pos=mesh.geometry.attributes.position, orig=mesh.userData.vxOriginalPositions;
+        const box=mesh.geometry.boundingBox;
+        if(!orig||!box)continue;
+        const min=useZ?box.min.z:box.min.x, max=useZ?box.max.z:box.max.x;
+        const span=Math.max(0.01,max-min);
+        for(let i=0;i<pos.count;i++){
+          const k=i*3, edge=sign>0?max-orig[k+(useZ?2:0)]:orig[k+(useZ?2:0)]-min;
+          if(edge<0.02||edge>Math.min(0.95,span*0.34))continue;
+          const y=orig[k+1];
+          if(y<box.min.y+0.22||y>box.max.y-0.06)continue;
+          const falloff=1-edge/Math.min(0.95,span*0.34);
+          const dent=total*falloff;
+          if(useZ)pos.setZ(i,orig[k+2]-sign*dent);
+          else pos.setX(i,orig[k]-sign*dent);
+          pos.setY(i,orig[k+1]-dent*0.28);
+        }
+        pos.needsUpdate=true;
+        mesh.geometry.computeVertexNormals();
+        mesh.geometry.computeBoundingSphere();
+      }
+    }
     if (this.driver === G.player && this.onDamage) this.onDamage(v);
   }
 
