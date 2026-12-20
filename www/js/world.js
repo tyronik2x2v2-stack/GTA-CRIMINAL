@@ -456,6 +456,60 @@ export class World {
     if (collide) this.addCollider(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
   }
 
+  // Импортированная архитектура GLB: единый масштаб по высоте, основание на уровне тротуара.
+  addBuildingModel(key, x, z, targetHeight, rotation = 0) {
+    const source = A.city[key]?.scene;
+    if (!source) return null;
+    const model = source.clone(true);
+    model.rotation.y = rotation;
+    model.updateMatrixWorld(true);
+    let bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    if (!Number.isFinite(size.y) || size.y < 0.001) return null;
+    model.scale.setScalar(targetHeight / size.y);
+    model.updateMatrixWorld(true);
+    bounds.setFromObject(model);
+    const center = bounds.getCenter(new THREE.Vector3());
+    model.position.set(x - center.x, SIDEWALK_H - bounds.min.y, z - center.z);
+    model.updateMatrixWorld(true);
+    bounds.setFromObject(model);
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = this.quality !== 'low';
+      o.receiveShadow = true;
+      o.frustumCulled = true;
+    });
+    this.props.add(model);
+    this.addCollider(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z, 'bld');
+    return model;
+  }
+
+  // Статичная выставочная машина: декоративная модель, не заменяет управляемый транспорт.
+  addShowroomCar(x, z, targetLength = 4.4, rotation = 0.5) {
+    const source = A.city.car_black?.scene;
+    if (!source) return null;
+    const model = source.clone(true);
+    model.rotation.y = rotation;
+    model.updateMatrixWorld(true);
+    let bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const longSide = Math.max(size.x, size.z);
+    if (!Number.isFinite(longSide) || longSide < 0.001) return null;
+    model.scale.setScalar(targetLength / longSide);
+    model.updateMatrixWorld(true);
+    bounds.setFromObject(model);
+    const center = bounds.getCenter(new THREE.Vector3());
+    model.position.set(x - center.x, SIDEWALK_H - bounds.min.y, z - center.z);
+    model.updateMatrixWorld(true);
+    bounds.setFromObject(model);
+    model.traverse((o) => {
+      if (o.isMesh) { o.castShadow = this.quality !== 'low'; o.receiveShadow = true; }
+    });
+    this.props.add(model);
+    this.addCollider(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z, 'prop');
+    return model;
+  }
+
   // Уличные объекты вдоль тротуара квартала: фонари, урны, гидранты, скамейки
   streetProps(cx, cz) {
     const o = LOT / 2 - 0.75;
@@ -497,18 +551,24 @@ export class World {
     switch (d) {
       case 'downtown': {
         this.lotBase(cx, cz, 'concrete');
-        const n = randi(1, 2);
-        if (n === 1) {
-          const w = rand(34, 48), d = rand(34, 48), h = rand(40, 90), m = pal(randi(0, 5));
-          this.building(cx, cz, w, d, h, m);
-          // ступенчатая башня
-          if (h > 55) {
-            const h2 = rand(15, 35);
-            this.building(cx, cz, w * 0.66, d * 0.66, h2, Math.random() < 0.5 ? m : pal(randi(0, 5)), SIDEWALK_H + h + 0.46, false, { store: false });
-            this.antenna(cx + rand(-3, 3), SIDEWALK_H + h + h2 + 0.9, cz + rand(-3, 3), rand(8, 18));
-          }
+        if (bx === 9 && bz === 9 && A.city.building_nyc?.scene && A.city.building_japanese?.scene) {
+          // Два разных фасада в центре города; масштаб подогнан под квартал без искажения пропорций.
+          this.addBuildingModel('building_nyc', cx - 12.5, cz - 2, 42, 0);
+          this.addBuildingModel('building_japanese', cx + 12.5, cz - 2, 36, 0.08);
         } else {
-          for (const s of [-1, 1]) this.building(cx + s * 14, cz + rand(-4, 4), 24, rand(30, 46), rand(30, 75), pal(randi(0, 5)));
+          const n = randi(1, 2);
+          if (n === 1) {
+            const w = rand(34, 48), d = rand(34, 48), h = rand(40, 90), m = pal(randi(0, 5));
+            this.building(cx, cz, w, d, h, m);
+            // ступенчатая башня
+            if (h > 55) {
+              const h2 = rand(15, 35);
+              this.building(cx, cz, w * 0.66, d * 0.66, h2, Math.random() < 0.5 ? m : pal(randi(0, 5)), SIDEWALK_H + h + 0.46, false, { store: false });
+              this.antenna(cx + rand(-3, 3), SIDEWALK_H + h + h2 + 0.9, cz + rand(-3, 3), rand(8, 18));
+            }
+          } else {
+            for (const s of [-1, 1]) this.building(cx + s * 14, cz + rand(-4, 4), 24, rand(30, 46), rand(30, 75), pal(randi(0, 5)));
+          }
         }
         break;
       }
@@ -613,6 +673,7 @@ export class World {
           this.props.add(car.group);
           this.addCollider(cx - 24 + i * 11, cz + 1.5, cx - 20 + i * 11, cz + 6.5, 'prop');
         });
+        this.addShowroomCar(cx + 1, cz + 18, 4.4, 0.18);
         this.poi('dealer', 'Автосалон', cx, cz + 16, '#4dabf7', '🚗');
         break;
       }

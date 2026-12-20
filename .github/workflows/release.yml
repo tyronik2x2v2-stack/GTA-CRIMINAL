@@ -39,6 +39,31 @@ jobs:
       - name: iOS build tools
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
 
+      - name: Download verified CC0 city models
+        run: |
+          set -euo pipefail
+          mkdir -p www/assets/city
+          curl -fL --retry 3 --retry-all-errors --connect-timeout 20 \
+            "https://cdn.mint.gg/owned-artifacts/d3bd550b20db24b164ee55b184ad4f99bcd696eb2b3b4254844e94b5ccbd6201" \
+            -o www/assets/city/building_nyc.glb
+          curl -fL --retry 3 --retry-all-errors --connect-timeout 20 \
+            "https://cdn.mint.gg/owned-artifacts/d865e07f5e3ca4d0049e53082bbd862984a9072150fcb149b8962ce82f5d2265" \
+            -o www/assets/city/building_japanese.glb
+          curl -fL --retry 3 --retry-all-errors --connect-timeout 20 \
+            "https://cdn.mint.gg/owned-artifacts/42a0f99062bfefa9120f20c6cc3c3697fb1585c9099beef04576a3668bbfea78" \
+            -o www/assets/city/car_black.glb
+          check_glb() {
+            local file="$1" min="$2" max="$3"
+            local bytes
+            bytes=$(stat -c%s "$file")
+            test "$bytes" -ge "$min" && test "$bytes" -le "$max"
+            head -c 4 "$file" | grep -q 'glTF'
+            sha256sum "$file"
+          }
+          check_glb www/assets/city/building_nyc.glb 3000000 4500000
+          check_glb www/assets/city/building_japanese.glb 2500000 3800000
+          check_glb www/assets/city/car_black.glb 900000 1600000
+
       - name: Проверка синтаксиса игровых модулей
         run: |
           for f in www/js/assets.js www/js/entities.js www/js/models.js www/js/player.js www/js/gameplay.js www/js/game.js; do
