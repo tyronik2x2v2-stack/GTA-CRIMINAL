@@ -68,6 +68,18 @@ export function makeHuman(skinId = 0, overrides = {}) {
   let model = s.model;
   let look = s.look ? { ...s.look } : null;
   if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
+  // Случайные прохожие используют готовые детализированные варианты одежды, а не только цветовые множители базовой модели.
+  if (overrides.random && (model === 'man' || model === 'woman')) {
+    const maleLooks = ['civ_street', 'civ_biz', 'civ_track', 'civ_plaid', 'civ_leather', 'civ_flannel',
+      'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy',
+      'civ_brownleather', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker'];
+    const femaleLooks = ['w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless'];
+    const variants = (model === 'man' ? maleLooks : femaleLooks).filter((name) => A.chars[name]);
+    if (variants.length) {
+      model = variants[randi(0, variants.length - 1)];
+      look = null;
+    }
+  }
   if (overrides.random && model === 'man') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)], bottom: NPC_BOTTOMS[randi(0, NPC_BOTTOMS.length - 1)], skin: randi(0, 3) };
   } else if (overrides.random && model === 'woman') {
