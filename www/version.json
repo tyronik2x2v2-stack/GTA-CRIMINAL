@@ -1,10 +1,9 @@
 {
- "version": "3.1.2",
- "date": "2026-12-19",
+ "version": "3.1.3",
+ "date": "2026-12-20",
  "notes": [
-  "На сервере больше нет NPC-полиции и ботов — только игроки",
-  "При обрыве связи — окно переподключения вместо оффлайн-режима",
-  "Сервер не засыпает во время игры"
+  "Обновлены 3D-модели всех автомобилей",
+  "Добавлены детали салона, стеклоочистители, антенны, повторители поворота и тормозные диски"
  ],
  "files": [
   {
@@ -13,51 +12,51 @@
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 341712
+   "size": 376144
   },
   {
    "path": "assets/cars/lux.glb",
-   "size": 338412
+   "size": 374996
   },
   {
    "path": "assets/cars/moto.glb",
-   "size": 221420
+   "size": 225336
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 358276
+   "size": 395236
   },
   {
    "path": "assets/cars/pickup.glb",
-   "size": 328504
+   "size": 376884
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 361496
+   "size": 408412
   },
   {
    "path": "assets/cars/scooter.glb",
-   "size": 206392
+   "size": 228076
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 321188
+   "size": 360960
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 323468
+   "size": 359992
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 346240
+   "size": 397620
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 338824
+   "size": 381604
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 299732
+   "size": 336172
   },
   {
    "path": "assets/chars/anims.glb",
