@@ -4,7 +4,7 @@
 name: iOS IPA
 
 concurrency:
-  group: vexorium-updater-downloads
+  group: vexorium-updater-ios
   cancel-in-progress: false
 
 on:
@@ -25,7 +25,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
       - name: Сборка IPA
         run: |
-          node tools/build-version.mjs
+          node tools/build-version.mjs 3.1.7 "Обновлён BMW M5 F90 Competition; Повышена детализация всего автопарка; Улучшены фасады зданий; Обновлены варианты одежды прохожих; Доработана деформация кузова"
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - name: Обновить файл для встроенного автообновления
         if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
@@ -36,8 +36,19 @@ jobs:
           git add download/Vexorium.ipa
           if ! git diff --cached --quiet; then
             git commit -m "chore: publish iOS updater binary [skip ci]"
-            git pull --rebase origin "${GITHUB_REF_NAME}"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            pushed=false
+            for attempt in 1 2 3; do
+              git pull --rebase origin "${GITHUB_REF_NAME}" || { git rebase --abort || true; sleep 2; continue; }
+              if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                pushed=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$pushed" != "true" ]; then
+              echo "Could not publish the iOS updater binary after 3 attempts." >&2
+              exit 1
+            fi
           fi
       - uses: actions/upload-artifact@v4
         with:

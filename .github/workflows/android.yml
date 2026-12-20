@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[skip android]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +32,7 @@ jobs:
         run: npm install
       - name: Создание Android-проекта
         run: |
-          node tools/build-version.mjs
+          node tools/build-version.mjs 3.1.7 "Обновлён BMW M5 F90 Competition; Повышена детализация всего автопарка; Улучшены фасады зданий; Обновлены варианты одежды прохожих; Доработана деформация кузова"
           npx cap add android
           npx cap sync android
       - name: Ландшафтная ориентация и полноэкранный режим
