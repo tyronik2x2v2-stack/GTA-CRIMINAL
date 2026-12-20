@@ -209,7 +209,9 @@ export class Vehicle {
       this.speed *= -0.25;
     }
     this.x = nx; this.z = nz;
-    this.wheelRot += this.speed * dt / 0.36;
+    // Визуальная скорость вращения снижена, чтобы колёса не мерцали и не дёргались на высокой скорости.
+    // Ограничиваем dt после просадки FPS и держим угол в пределах одного оборота.
+    this.wheelRot = (this.wheelRot + this.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
     this.sync();
     return hit;
   }
