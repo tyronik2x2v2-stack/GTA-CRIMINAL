@@ -1,0 +1,88 @@
+name: Build Vexorium 3.1.7 vehicle and city quality pass
+
+on:
+  push:
+    branches:
+      - vexorium-3.1.7-vehicle-quality
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vexorium-3.1.7-vehicle-quality
+  cancel-in-progress: false
+
+jobs:
+  build-vehicle-fleet:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy python3-pil
+      - name: Rebuild complete vehicle fleet
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tools/blender
+        run: |
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- sedan hatch suv muscle sport van pickup lux m5f90 taxi police scooter moto
+      - name: Update Vexorium version manifest
+        run: node tools/build-version.mjs 3.1.7 "Обновлён BMW M5 F90 Competition; Повышена детализация всего автопарка; Улучшены фасады зданий; Обновлены варианты одежды прохожих; Доработана деформация кузова"
+      - name: Validate GLB and game contract
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          names = ["sedan", "hatch", "suv", "muscle", "sport", "van", "pickup", "lux", "m5f90", "taxi", "police", "scooter", "moto"]
+          for name in names:
+              p = Path(f"www/assets/cars/{name}.glb")
+              b = p.read_bytes()
+              magic, version, length = struct.unpack("<4sII", b[:12])
+              chunk_len, chunk_type = struct.unpack("<II", b[12:20])
+              assert magic == b"glTF" and version == 2 and length == len(b) and chunk_type == 0x4E4F534A, name
+              g = json.loads(b[20:20+chunk_len].decode("utf-8"))
+              nodes = {n.get("name", "") for n in g.get("nodes", [])}
+              mats = {m.get("name", "") for m in g.get("materials", [])}
+              wheels = {"wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR",
+                        "wheel_FL_spin", "wheel_FR_spin", "wheel_RL_spin", "wheel_RR_spin"}
+              if name not in ("moto", "scooter"):
+                  assert wheels <= nodes, name
+              assert "Paint" in mats, name
+              if name != "scooter":
+                  assert "Glass" in mats, name
+              print(f"Validated {name}: {len(b):,} bytes; {len(g.get('meshes', []))} meshes")
+          PY
+      - name: Commit rebuilt models and version
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/assets/cars/*.glb www/version.json www/js/state.js
+          if git diff --cached --quiet; then
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            echo "Generated assets already match."
+          else
+            git commit -m "release: Vexorium 3.1.7 vehicle, city and character update"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Vexorium 3.1.7 tag
+        if: steps.commit.outputs.created == 'true'
+        run: |
+          git tag -a v3.1.7 -m "Vexorium 3.1.7 — vehicle, city and character update"
+          git push origin v3.1.7
+
+      - name: Publish Vexorium 3.1.7 release
+        if: steps.commit.outputs.created == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.1.7
+          name: Vexorium 3.1.7 — vehicle, city and character update
+          body: |
+            Обновлён BMW M5 F90 Competition и повышена детализация всего автопарка.
+            Улучшены фасады зданий, варианты одежды прохожих и деформация кузова.
+          files: www/assets/cars/*.glb

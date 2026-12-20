@@ -183,7 +183,7 @@ SPECS = {
                 width=[(0, 0.87), (0.05, 0.97), (0.16, 1), (0.84, 1), (0.95, 0.97), (1, 0.88)],
                 win=(0.27, 0.70), pillars=[0.49], doors=[0.28, 0.49, 0.685], hood=0.765, trunk=0.19,
                 grille='lux', hl='slim', tl='wide', interior='#6a5340', rimcol='#d6dade'),
-    'm5f90': dict(L=4.96, W=1.94, R=0.355, tw=0.265, wr=0.195, wf=0.805, rim='m14', trim='black',
+    'm5f90': dict(L=4.96, W=1.94, R=0.355, tw=0.265, wr=0.195, wf=0.805, rim='m14', trim='black', high_detail=True,
                   bottom=[(0, 0.44), (0.05, 0.31), (0.95, 0.31), (1, 0.40)],
                   belt=[(0, 0.81), (0.04, 0.87), (0.2, 0.90), (0.72, 0.88), (0.91, 0.82), (0.97, 0.74), (1, 0.66)],
                   cab=[(0, 0), (0.15, 0), (0.31, 0.49), (0.39, 0.54), (0.59, 0.54), (0.68, 0.47), (0.80, 0), (1, 0)],
@@ -264,8 +264,9 @@ class Body:
         return y, pts, dict(w=w, zb=zb, belt=belt, zs=zs, c=c, roof=roofZ)
 
     def samples(self):
-        """Точки t: равномерно + сгущение у арок и торцов"""
-        ts = set(round(i / 88, 5) for i in range(89))
+        """Точки t: повышенная плотность для кузова F90 + сгущение у арок и торцов."""
+        segments = 128 if self.s.get('high_detail', True) else 88
+        ts = set(round(i / segments, 5) for i in range(segments + 1))
         for wy in self.wheels_y:
             for k in range(-6, 7):
                 y = wy + k / 6 * (self.Ra + 0.04)
@@ -1186,6 +1187,24 @@ def m5f90_extra(B, M, root):
         P.append(prim('cube', 'm5_tail_led_lower', M['TailLight'],
                       loc=(sx * 0.66, yR - 0.058, tail_z - 0.018),
                       scale=(0.205, 0.012, 0.009), bevel=0.007))
+
+    # F90 quality pass: roof shark-fin antenna, mirror indicators and splitter stays.
+    roof_y, _, roof_meta = B.ring(0.50)
+    P.append(prim('cube', 'm5_shark_fin_base', M['M5Black'],
+                  loc=(0, roof_y - 0.02, roof_meta['roof'] + 0.018),
+                  rot=(0.12, 0, 0), scale=(0.055, 0.075, 0.012), bevel=0.012))
+    P.append(prim('cube', 'm5_shark_fin', M['M5Black'],
+                  loc=(0, roof_y - 0.055, roof_meta['roof'] + 0.052),
+                  rot=(0.18, 0, 0), scale=(0.028, 0.045, 0.038), bevel=0.014))
+    for sx in (-1, 1):
+        (mx, my, mz), _ = surf(B, 0.70, 8.0)
+        P.append(prim('cube', 'm5_mirror_indicator', M['M5Light'],
+                      loc=(sx * (mx + 0.166), my - 0.018, mz + 0.058),
+                      rot=(0, 0, 0.08 * sx), scale=(0.008, 0.042, 0.008), bevel=0.005))
+        for dx in (-0.46, 0.46):
+            P.append(prim('cube', 'm5_splitter_stay', M['M5Frame'],
+                          loc=(sx * 0.42, yF + 0.075, front['zb'] + 0.065),
+                          rot=(0.18, 0, 0), scale=(0.012, 0.075, 0.035), bevel=0.004))
 
     for ob in P:
         ob.parent = root

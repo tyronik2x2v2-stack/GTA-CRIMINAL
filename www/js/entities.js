@@ -271,7 +271,15 @@ export class Vehicle {
           const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
           if (d < radius) {
             const falloff = 1 - d / radius;
-            attr.setY(i, attr.getY(i) - depth * falloff * falloff);
+            // Вмятина уходит внутрь кузова к точке удара, а не просто сдвигает вершины вниз.
+            const inv = depth * falloff * falloff;
+            const len = Math.max(0.001, d);
+            attr.setXYZ(
+              i,
+              attr.getX(i) + (p.x - attr.getX(i)) / len * inv,
+              attr.getY(i) + (p.y - attr.getY(i)) / len * inv,
+              attr.getZ(i) + (p.z - attr.getZ(i)) / len * inv
+            );
             changed = true;
           }
         }

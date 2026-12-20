@@ -68,6 +68,18 @@ export function makeHuman(skinId = 0, overrides = {}) {
   let model = s.model;
   let look = s.look ? { ...s.look } : null;
   if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
+  // Случайные прохожие используют готовые детализированные варианты одежды, а не только цветовые множители базовой модели.
+  if (overrides.random && (model === 'man' || model === 'woman')) {
+    const maleLooks = ['civ_street', 'civ_biz', 'civ_track', 'civ_plaid', 'civ_leather', 'civ_flannel',
+      'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy',
+      'civ_brownleather', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker'];
+    const femaleLooks = ['w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless'];
+    const variants = (model === 'man' ? maleLooks : femaleLooks).filter((name) => A.chars[name]);
+    if (variants.length) {
+      model = variants[randi(0, variants.length - 1)];
+      look = null;
+    }
+  }
   if (overrides.random && model === 'man') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)], bottom: NPC_BOTTOMS[randi(0, NPC_BOTTOMS.length - 1)], skin: randi(0, 3) };
   } else if (overrides.random && model === 'woman') {
@@ -499,7 +511,7 @@ export const CAR_MODELS = {
   moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
-  m5f90:   { name: 'BMW M5 F90 Competition', price: 320000, maxSpeed: 85, accel: 10, kind: 'car', len: 4.96, wid: 1.94, h: 1.47, seats: 5, tank: 68 },
+  m5f90:   { name: 'BMW M5 F90 Competition', price: 320000, maxSpeed: 85, accel: 15.5, kind: 'car', len: 4.96, wid: 1.94, h: 1.47, seats: 5, tank: 68 },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];

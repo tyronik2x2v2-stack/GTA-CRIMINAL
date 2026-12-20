@@ -1,10 +1,12 @@
 {
- "version": "3.1.6",
+ "version": "3.1.7",
  "date": "2026-12-20",
  "notes": [
-  "Обновлены 13 моделей транспорта",
-  "добавлены видимые повреждения кузова и звуки аварий",
-  "Новая улучшенная 3D-модель BMW M5 F90 Competition с двойными решётками, спортивными бамперами и четырьмя выхлопами"
+  "Обновлён BMW M5 F90 Competition",
+  "Повышена детализация всего автопарка",
+  "Улучшены фасады зданий",
+  "Обновлены варианты одежды прохожих",
+  "Доработана деформация кузова"
  ],
  "files": [
   {
@@ -13,15 +15,15 @@
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 409756
+   "size": 451744
   },
   {
    "path": "assets/cars/lux.glb",
-   "size": 408232
+   "size": 449580
   },
   {
    "path": "assets/cars/m5f90.glb",
-   "size": 1057584
+   "size": 1241784
   },
   {
    "path": "assets/cars/moto.glb",
@@ -29,15 +31,15 @@
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 427448
+   "size": 467704
   },
   {
    "path": "assets/cars/pickup.glb",
-   "size": 409744
+   "size": 450820
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 441456
+   "size": 482672
   },
   {
    "path": "assets/cars/scooter.glb",
@@ -45,23 +47,23 @@
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 394004
+   "size": 435224
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 392136
+   "size": 432280
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 431740
+   "size": 474308
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 414656
+   "size": 455872
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 367676
+   "size": 407168
   },
   {
    "path": "assets/chars/anims.glb",
@@ -661,7 +663,7 @@
   },
   {
    "path": "js/entities.js",
-   "size": 13532
+   "size": 13962
   },
   {
    "path": "js/factions.js",
@@ -701,7 +703,7 @@
   },
   {
    "path": "js/models.js",
-   "size": 33824
+   "size": 34694
   },
   {
    "path": "js/net.js",
@@ -773,7 +775,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 77880
+   "size": 79338
   },
   {
    "path": "js/zones.js",
