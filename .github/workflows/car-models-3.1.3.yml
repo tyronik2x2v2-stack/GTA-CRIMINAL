@@ -89,9 +89,9 @@ jobs:
           print(f"Validated {len(names)} vehicles; total {total:,} bytes")
           PY
 
-      - name: Update launcher manifest to 3.1.5
+      - name: Update launcher manifest to 3.1.6
         run: |
-          node tools/build-version.mjs 3.1.5 "Добавлен BMW M5 F90 Competition в автосалон; Новая улучшенная 3D-модель BMW M5 F90 Competition с двойными решётками, спортивными бамперами и четырьмя выхлопами"
+          node tools/build-version.mjs 3.1.6 "Обновлены 13 моделей транспорта; добавлены видимые повреждения кузова и звуки аварий; Новая улучшенная 3D-модель BMW M5 F90 Competition с двойными решётками, спортивными бамперами и четырьмя выхлопами"
 
       - name: Commit refreshed GLB assets and version manifest
         id: commit
@@ -103,23 +103,23 @@ jobs:
             echo "No generated changes to commit."
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "release: Vexorium 3.1.5 BMW M5 F90 Competition"
+            git commit -m "release: Vexorium 3.1.6 BMW M5 F90 Competition"
             git push origin "HEAD:${GITHUB_REF_NAME}"
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create Vexorium 3.1.5 release tag
+      - name: Create Vexorium 3.1.6 release tag
         if: steps.commit.outputs.created == 'true'
         run: |
-          git tag -a v3.1.5 -m "Vexorium 3.1.5 — BMW M5 F90 Competition"
-          git push origin v3.1.5
+          git tag -a v3.1.6 -m "Vexorium 3.1.6 — BMW M5 F90 Competition"
+          git push origin v3.1.6
 
-      - name: Publish Vexorium 3.1.5 release
+      - name: Publish Vexorium 3.1.6 release
         if: steps.commit.outputs.created == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.1.5
-          name: Vexorium 3.1.5 — BMW M5 F90 Competition
+          tag_name: v3.1.6
+          name: Vexorium 3.1.6 — BMW M5 F90 Competition
           body: |
             Добавлен BMW M5 F90 Competition в автосалон Vexorium.
             В комплекте: 3D-модель GLB, двойные решётки радиатора, спортивные бамперы,
@@ -139,5 +139,5 @@ jobs:
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
               "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
-              -d "{\"ref\":\"v3.1.5\"}"
+              -d "{\"ref\":\"v3.1.6\"}"
           done
