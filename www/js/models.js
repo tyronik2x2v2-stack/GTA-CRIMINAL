@@ -33,7 +33,7 @@ export const SKINS = [
   { id: 15, name: 'Горожанин', gender: 'm', model: 'civ_flannel', price: 400, fallback: { model: 'man', look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } } },
   { id: 16, name: 'Бездомная', gender: 'f', model: 'w_homeless', start: true, fallback: { model: 'woman', look: { top: '#7a6a50' } } },
   // организации
-  { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi', hidden: true, faction: 'fbi', fallback: { model: 'man', look: { top: '#14182a', bottom: '#14161c', shoes: '#0a0a0a', skin: 1 } } },
+  { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi_csgo', hidden: true, faction: 'fbi', fallback: { model: 'fbi', look: null } },
   { id: 18, name: 'Военный', gender: 'm', model: 'army', hidden: true, faction: 'army', fallback: { model: 'man', look: { top: '#4b5a32', bottom: '#4b5a32', shoes: '#2a2418', skin: 2 } } },
   { id: 19, name: 'Мафиози', gender: 'm', model: 'mafia', hidden: true, faction: 'mafia', fallback: { model: 'man', look: { top: '#111111', bottom: '#111111', shoes: '#0a0a0a', skin: 1 } } },
   { id: 20, name: 'Репортёр', gender: 'm', model: 'reporter', hidden: true, faction: 'news', fallback: { model: 'man', look: { top: '#c8b48a', bottom: '#3a4a6a', skin: 0 } } },
@@ -511,12 +511,17 @@ export const CAR_MODELS = {
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
   m5f90:   { name: 'BMW M5 F90', price: 320000, maxSpeed: 58, accel: 18.5, kind: 'car', len: 4.96, wid: 1.94, h: 1.47, seats: 5, tank: 68 },
+  humvee:  { name: 'Служебный внедорожник ФБР', price: 0, maxSpeed: 32, accel: 9, kind: 'car', len: 4.8, wid: 2.69, h: 1.825, seats: 4, tank: 80, police: true },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];
 
 export function makeCar(model = 'sedan', color = '#c0392b') {
-  const m = createCarModel(model, color);
-  m.spec = CAR_MODELS[model];
+  // До загрузки нового FBI-ассета используем обычный SUV; после появления GLB автоматически включится Humvee.
+  const assetModel = A.cars[model] ? model : model === 'humvee' ? 'suv' : model;
+  const m = createCarModel(assetModel, color);
+  if (!m) throw new Error(`Не удалось создать транспорт: ${model} (ассет ${assetModel} не загружен)`);
+  m.spec = CAR_MODELS[assetModel] || CAR_MODELS[model];
+  m.assetModel = assetModel;
   return m;
 }

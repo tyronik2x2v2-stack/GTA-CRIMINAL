@@ -125,7 +125,7 @@ export class Vehicle {
     this.model = model;
     this.color = color;
     this.m = makeCar(model, color);
-    this.spec = CAR_MODELS[model];
+    this.spec = this.m.spec || CAR_MODELS[model];
     this.group = this.m.group;
     this.braking = false;
     this.x = x; this.z = z; this.ry = ry; this.y = 0;

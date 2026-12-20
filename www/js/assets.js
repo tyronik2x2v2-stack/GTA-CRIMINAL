@@ -8,8 +8,8 @@ import { facade as buildFacadeTexture } from './textures.js';
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
 
 const MANIFEST = {
-  chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'],
-  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90'],
+  chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather', 'fbi_csgo'],
+  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'],
   city: ['props', 'handprops', 'building_nyc', 'building_japanese', 'car_black'],
 };
 
@@ -19,10 +19,15 @@ const texLoader = new THREE.TextureLoader();
 export async function loadAssets(onProgress, renderer) {
   const jobs = [];
   jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
-  for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
+  for (const c of MANIFEST.chars) {
+    const path = c === 'fbi_csgo' ? 'assets/csgo_blue_fbi_skinned.glb' : `assets/chars/${c}.glb`;
+    jobs.push(['char', path, (g) => (A.chars[c] = g)]);
+  }
   for (const c of MANIFEST.cars) {
-    const file = c === 'm5f90' ? 'bmw_f90_m5_mobile_24mb.glb' : `${c}.glb`;
-    jobs.push(['car', `assets/cars/${file}`, (g) => (A.cars[c] = g)]);
+    const path = c === 'humvee'
+      ? 'assets/fbi_humvee_mobile.glb'
+      : `assets/cars/${c === 'm5f90' ? 'bmw_f90_m5_mobile_24mb.glb' : `${c}.glb`}`;
+    jobs.push(['car', path, (g) => (A.cars[c] = g)]);
   }
   for (const c of MANIFEST.city) jobs.push(['city', `assets/city/${c}.glb`, (g) => (A.city[c] = g)]);
   const texList = ['asphalt', 'asphalt_n', 'asphalt_plain', 'crosswalk', 'sidewalk', 'sidewalk_n', 'grass', 'dirt', 'concrete', 'roof'];
