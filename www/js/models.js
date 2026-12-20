@@ -294,7 +294,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
   const moving = speed > 0.2;
-  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
+  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'enterCar' || state === 'exitCar' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
   else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
@@ -433,6 +433,28 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
         aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, _b.set(0, -1, 0).addScaledVector(_fwd, 0.1).normalize());
       }
       break;
+    case 'enterCar':
+    case 'exitCar': {
+      // Короткая GTA-подобная посадка: корпус наклоняется в салон, руки тянутся к двери/рулю.
+      const p = clamp(h.actionP ?? 0, 0, 1);
+      const ease = (x) => x * x * (3 - 2 * x);
+      const enter = state === 'enterCar';
+      const lean = enter ? ease(p) : 1 - ease(p);
+      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.25 + 0.7 * lean, 1, 0), 0.9);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.5 + 0.45 * lean, 1, 0), 0.9);
+      aimBone(b.Neck, b.Head, V(_a, 0.2, 1, 0), 0.6);
+      // Ближняя к машине рука тянется к ручке двери, затем обе руки уходят вперёд.
+      arm(b, false, V(_a, 0.35 + 0.35 * lean, -0.5, -0.25), V(_b, 0.85, 0.35, -0.1));
+      arm(b, true, V(_a, 0.25 + 0.5 * lean, -0.65, 0.35), V(_b, 0.9, 0.25, 0.15));
+      for (const s of [1, -1]) {
+        const L = s > 0;
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.85 * lean, -0.25, s * 0.08), 0.75);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.7);
+      }
+      h.root.position.y = -0.08 * lean;
+      h.root.position.z = 0.08 * lean;
+      break;
+    }
     case 'lie':
       // лежит на спине
       h.root.rotation.x = -Math.PI / 2;
