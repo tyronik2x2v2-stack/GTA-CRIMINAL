@@ -33,6 +33,12 @@ jobs:
       - name: iOS build tools
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
 
+      - name: Проверка синтаксиса игровых модулей
+        run: |
+          for f in www/js/assets.js www/js/entities.js www/js/models.js www/js/player.js www/js/gameplay.js www/js/game.js; do
+            node --input-type=module --check < "$f"
+          done
+
       - name: Read version and build manifest
         id: version
         run: |

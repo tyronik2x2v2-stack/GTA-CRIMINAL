@@ -316,27 +316,23 @@ export class Gameplay {
       notify('У вас нет водительских прав! Получите их в автошколе', 'err');
       return;
     }
-    pl.vehicle = v;
-    v.driver = pl;
-    sfx.door();
+    if (v.spec.kind === 'bike') { pl.vehicle=v; v.driver=pl; }
+    else pl.beginVehicleEnter(v);
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
-    pl.applyCamView?.();
   }
 
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
     if (!v) return;
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
+    if (!force && v.spec.kind !== 'bike') { pl.beginVehicleExit(v); return; }
     const [x, z] = v.exitPoint();
     const r = G.world.collide(x, z, 0.4);
-    pl.x = r.x; pl.z = r.z;
-    pl.ry = v.ry;
-    v.driver = null;
-    v.speed = 0;
-    pl.vehicle = null;
-    engineSound(false);
-    sfx.door();
+    pl.vehicleTransition = null; v.setDoor?.(false);
+    pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
+    v.driver = null; v.speed = 0; pl.vehicle = null;
+    engineSound(false); if (v.spec.kind === 'bike') sfx.door();
   }
 
   toggleEngine() {

@@ -71,6 +71,9 @@ export class Player extends Ped {
     this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : -0.2, this.fp ? 1.1 : 1.2);
     if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
+    if (this.vehicleTransition) {
+      this.updateVehicleTransition(dt); this.updateCamera(dt); return;
+    }
     const mv = readMove();
     if (this.vehicle) this.updateDriving(dt, mv);
     else this.updateWalking(dt, mv);
@@ -171,6 +174,52 @@ export class Player extends Ped {
     if (G.onHurt) G.onHurt(reason);
   }
 
+  vehiclePoint(v,o) {
+    const c=Math.cos(v.ry),s=Math.sin(v.ry);
+    return new THREE.Vector3(v.x+c*o.x+s*o.z,v.y+(o.y||0),v.z-s*o.x+c*o.z);
+  }
+  beginVehicleEnter(v) {
+    if(this.vehicle||this.vehicleTransition)return;
+    const wasFp=this.fp;this.fp=false;
+    const start=this.group.position.clone();
+    const outside=this.vehiclePoint(v,v.spec.driverDoor||{x:v.spec.wid/2+0.22,y:0,z:0});
+    const seat=this.vehiclePoint(v,v.spec.driverSeat||{x:0.32,y:-0.04,z:-0.18});
+    this.vehicle=v;v.driver=this;v.setDoor?.(true);sfx.door('open');
+    this.vehicleTransition={mode:'enter',elapsed:0,duration:0.78,start,outside,end:seat,wasFp};
+  }
+  beginVehicleExit(v) {
+    if(this.vehicleTransition||this.vehicle!==v)return;
+    const wasFp=this.fp;this.fp=false;
+    const [x,z]=v.exitPoint();
+    const outside=new THREE.Vector3(x,G.world.groundY(x,z),z);
+    const seat=this.vehiclePoint(v,v.spec.driverSeat||{x:0.32,y:-0.04,z:-0.18});
+    const start=this.group.position.clone();
+    v.setDoor?.(true);sfx.door('open');
+    this.vehicleTransition={mode:'exit',elapsed:0,duration:0.72,start,outside,end:outside,seat,wasFp,yaw:v.ry};
+  }
+  updateVehicleTransition(dt) {
+    const tr=this.vehicleTransition;if(!tr)return;
+    const v=this.vehicle;tr.elapsed+=dt;
+    const t=clamp(tr.elapsed/tr.duration,0,1),ease=x=>x*x*(3-2*x);
+    const pos=new THREE.Vector3();
+    if(t<0.52)pos.lerpVectors(tr.start,tr.outside,ease(t/0.52));
+    else pos.lerpVectors(tr.outside,tr.end,ease((t-0.52)/0.48));
+    this.group.visible=true;this.group.position.copy(pos);this.group.rotation.set(0,v.ry,0);
+    this.x=pos.x;this.y=pos.y;this.z=pos.z;this.t+=dt;
+    animateHuman(this.h,dt,this.t,0,tr.mode);
+    if(t<1)return;
+    this.vehicleTransition=null;v.setDoor?.(false);sfx.door('close');
+    if(tr.mode==='enter'){
+      const s=v.spec.driverSeat||{x:0.32,y:-0.04,z:-0.18};
+      this.x=v.x;this.y=v.y;this.z=v.z;this.ry=v.ry;
+    } else {
+      this.vehicle=null;v.driver=null;v.speed=0;
+      this.x=tr.end.x;this.y=tr.end.y;this.z=tr.end.z;this.ry=tr.yaw;
+      engineSound(false);
+    }
+    this.fp=tr.wasFp;
+    this.anim='walk';
+  }
   updateDriving(dt, mv) {
     const v = this.vehicle;
     const throttle = mv.my;
@@ -204,8 +253,9 @@ export class Player extends Ped {
       const v = this.vehicle;
       const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
       const rx = fz, rz = -fx; // вправо от машины
-      const side = v.spec?.kind === 'bike' ? 0 : -0.32;
-      cam.position.set(v.x + rx * side + fx * 0.05, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * 0.05);
+      // Руль BMW F90 расположен со стороны локальной +X — камера тоже должна быть справа.
+      const o=v.spec.driverCamera||{x:v.spec?.kind==='bike'?0:0.32,y:v.spec?.kind==='bike'?v.spec.h*1.35:v.spec.h*0.82,z:0.18};
+      cam.position.set(v.x+rx*o.x+fx*o.z,v.y+o.y,v.z+rz*o.x+fz*o.z);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));
       cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
       return;

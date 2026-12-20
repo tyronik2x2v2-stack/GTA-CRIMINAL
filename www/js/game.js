@@ -307,8 +307,11 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
-    // невостребованные машины без водителя (свои/рабочие) стоят на месте
-    for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
+    // Двери анимируются у всех машин, даже если автомобиль стоит.
+    for (const v of G.vehicles) {
+      v.updateDoor?.(dt);
+      if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
+    }
     updateSky();
     G.interiors.frame(dt);
     updateHud();

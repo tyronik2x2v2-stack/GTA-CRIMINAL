@@ -282,7 +282,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
   const moving = speed > 0.2;
-  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
+  const still = state === 'sit' || state === 'ride' || state === 'enter' || state === 'exit' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
   else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
@@ -305,6 +305,17 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   switch (state) {
     case 'carry':
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.8, -0.55, s * 0.15), V(_b, 1, 0.15, -s * 0.45));
+      break;
+    case 'ride':
+      arm(b,true,V(_a,0.78,-0.28,0.34),V(_b,0.88,-0.12,-0.10));
+      arm(b,false,V(_a,0.78,-0.28,-0.34),V(_b,0.88,-0.12,0.10));
+      h.root.rotation.x=-0.08; h.root.position.y=-0.22+Math.sin(t*1.3)*0.006;
+      break;
+    case 'enter':
+    case 'exit':
+      arm(b,true,V(_a,0.65,-0.45,0.42),V(_b,0.9,-0.15,0.22));
+      arm(b,false,V(_a,0.55,-0.5,-0.34),V(_b,0.8,-0.25,-0.12));
+      h.root.rotation.x=-0.18;
       break;
     case 'mine': {
       const a = Math.sin(t * 7);

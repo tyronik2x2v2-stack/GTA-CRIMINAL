@@ -299,6 +299,117 @@ function prepareCars() {
       if (/^(tub|interior)/.test(o.name) || /^(tub|interior)/.test(o.parent?.name || '')) o.castShadow = false;
     });
   }
+  const bmw = A.cars.m5f90;
+  if (bmw && !bmw.scene.userData.vxBMWRigged) {
+    bmw.scene.updateMatrixWorld(true);
+    prepareBMWDriverDoor(bmw.scene);
+    prepareBMWWheels(bmw.scene);
+    bmw.scene.userData.vxBMWRigged = true;
+  }
+}
+
+
+function geometryInRoot(mesh, root) {
+  const g = mesh.geometry.clone();
+  root.updateMatrixWorld(true);
+  const matrix = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld);
+  g.applyMatrix4(matrix);
+  return g.index ? g.toNonIndexed() : g;
+}
+function splitTriangles(source, groups, pivot = null) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(source.attributes)) {
+    const values = new attr.array.constructor(groups.length * attr.itemSize);
+    let k = 0;
+    for (const id of groups) for (let c = 0; c < attr.itemSize; c++) {
+      let v = attr.array[id * attr.itemSize + c];
+      if (name === 'position' && pivot) v -= c === 0 ? pivot.x : c === 1 ? pivot.y : pivot.z;
+      values[k++] = v;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(values, attr.itemSize, attr.normalized));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+function makeRigMesh(source, geometry, suffix) {
+  const m = new THREE.Mesh(geometry, source.material);
+  m.name = source.name + suffix;
+  m.castShadow = source.castShadow; m.receiveShadow = source.receiveShadow;
+  m.frustumCulled = false; return m;
+}
+function extractDoorSurface(root, mesh, pivot, predicate) {
+  const source = geometryInRoot(mesh, root), p = source.getAttribute('position');
+  const body = [], door = [];
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    const ax=p.getX(i), ay=p.getY(i), az=p.getZ(i);
+    const bx=p.getX(i+1), by=p.getY(i+1), bz=p.getZ(i+1);
+    const cx=p.getX(i+2), cy=p.getY(i+2), cz=p.getZ(i+2);
+    const abx=bx-ax, aby=by-ay, abz=bz-az, acx=cx-ax, acy=cy-ay, acz=cz-az;
+    const nx=aby*acz-abz*acy, ny=abz*acx-abx*acz, nz=abx*acy-aby*acx;
+    const nl=Math.hypot(nx,ny,nz)||1;
+    const c={x:(ax+bx+cx)/3,y:(ay+by+cy)/3,z:(az+bz+cz)/3};
+    (predicate(c,nx/nl) ? door : body).push(i,i+1,i+2);
+  }
+  if (door.length < 60) return false;
+  mesh.parent?.remove(mesh);
+  if (body.length) root.add(makeRigMesh(mesh,splitTriangles(source,body),'_body'));
+  pivot.add(makeRigMesh(mesh,splitTriangles(source,door,pivot.position),'_door'));
+  return true;
+}
+function prepareBMWDriverDoor(root) {
+  const pivot=new THREE.Group();
+  pivot.name='VX_BMW_F90_DRIVER_DOOR';
+  pivot.position.set(0.78,0.62,0.68);
+  pivot.userData.vxDriverDoor=true;
+  const candidates=[];
+  root.traverse(o=>{if(o.isMesh && /^(Carpaint|EXt_GLASS)$/i.test(o.material?.name||''))candidates.push(o);});
+  let parts=0;
+  for(const mesh of candidates){
+    if(/^Carpaint$/i.test(mesh.material?.name||'')) {
+      parts+=extractDoorSurface(root,mesh,pivot,(c,n)=>c.x>0.78&&n>0.78&&c.y>0.36&&c.y<0.99&&c.z>-.55&&c.z<.72);
+    } else {
+      parts+=extractDoorSurface(root,mesh,pivot,(c,n)=>c.x>0.78&&n>0.35&&c.y>0.83&&c.y<1.30&&c.z>-.55&&c.z<.72);
+    }
+  }
+  if(parts){root.add(pivot);root.updateMatrixWorld(true);}
+}
+function prepareBMWWheels(root) {
+  const candidates=[];
+  root.traverse(o=>{if(o.isMesh&&/(Rim_Blurred|rimsiulver|M_Rim_|EXT_Tyre|Brake_Disk)/i.test(o.name))candidates.push(o);});
+  const tire=candidates.find(o=>/EXT_Tyre/i.test(o.name));
+  if(!tire)return;
+  const tg=geometryInRoot(tire,root),p=tg.getAttribute('position'),points=[];
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(let i=0;i+2<p.count;i+=3){
+    const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3;
+    const y=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
+    const z=(p.getZ(i)+p.getZ(i+1)+p.getZ(i+2))/3;
+    points.push({x,y,z});minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+  }
+  let centers=[{x:minX,z:minZ},{x:maxX,z:minZ},{x:minX,z:maxZ},{x:maxX,z:maxZ}];
+  for(let it=0;it<24;it++){
+    const sums=centers.map(()=>({x:0,y:0,z:0,n:0}));
+    for(const pt of points){
+      let nearest=0,best=Infinity;
+      centers.forEach((c,k)=>{const d=(pt.x-c.x)**2+(pt.z-c.z)**2;if(d<best){best=d;nearest=k;}});
+      const s=sums[nearest];s.x+=pt.x;s.y+=pt.y;s.z+=pt.z;s.n++;
+    }
+    centers=sums.map(s=>s.n?{x:s.x/s.n,y:s.y/s.n,z:s.z/s.n,n:s.n}:{x:0,y:0,z:0,n:0});
+  }
+  if(centers.some(c=>c.n<20))return;
+  const pivots=centers.map((c,k)=>{const g=new THREE.Group();g.name='VX_BMW_WHEEL_'+k;g.position.set(c.x,c.y,c.z);g.userData.vxWheelPivot=true;g.userData.vxFrontWheel=c.z>0;return g;});
+  for(const mesh of candidates){
+    const source=geometryInRoot(mesh,root),v=source.getAttribute('position'),buckets=pivots.map(()=>[]);
+    for(let i=0;i+2<v.count;i+=3){
+      const x=(v.getX(i)+v.getX(i+1)+v.getX(i+2))/3,z=(v.getZ(i)+v.getZ(i+1)+v.getZ(i+2))/3;
+      let nearest=0,best=Infinity;
+      centers.forEach((c,k)=>{const d=(x-c.x)**2+(z-c.z)**2;if(d<best){best=d;nearest=k;}});
+      buckets[nearest].push(i,i+1,i+2);
+    }
+    mesh.parent?.remove(mesh);
+    buckets.forEach((ids,k)=>{if(ids.length)pivots[k].add(makeRigMesh(mesh,splitTriangles(source,ids,centers[k]),'_part'));});
+  }
+  pivots.forEach(g=>root.add(g));root.updateMatrixWorld(true);
 }
 
 // Номерные знаки: оригинальный формат Vexorium (буква, 3 цифры, 2 буквы, регион)
@@ -348,6 +459,7 @@ export function createCarModel(model, color) {
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
   const wheels = [], front = [];
+  let doorPivot = null;
   root.traverse((o) => {
     if (o.isMesh && o.material?.name === 'Paint') {
       if (!paintSet) { paint.copy(o.material); paintSet = true; }
@@ -358,11 +470,13 @@ export function createCarModel(model, color) {
       o.material = plateMat;
     }
     if (o.isMesh && /HeadLight|TailLight|Siren|TaxiSign/.test(o.material?.name)) A.lightMats.add(o.material);
-    if (/^wheel_[A-Z]+$/.test(o.name)) {
+    if (model === 'm5f90' && o.userData?.vxWheelPivot) {
+      wheels.push(o); if (o.userData.vxFrontWheel) front.push(o);
+    } else if (model !== 'm5f90' && /^wheel_[A-Z]+$/.test(o.name)) {
       const spin = o.children.find((c) => /_spin$/.test(c.name)) || o;
-      wheels.push(spin);
-      if (/^wheel_F/.test(o.name)) front.push(o);
+      wheels.push(spin); if (/^wheel_F/.test(o.name)) front.push(o);
     }
+    if (model === 'm5f90' && o.userData?.vxDriverDoor) doorPivot = o;
   });
   // автомобильная эмаль: металлик под лаком (clearcoat) с отражениями окружения
   paint.clearcoat = 1;
@@ -376,5 +490,5 @@ export function createCarModel(model, color) {
   const body = new THREE.Group();
   body.add(root);
   group.add(body);
-  return { group, body, root, wheels, front, paint };
+  return { group, body, root, wheels, front, paint, doorPivot };
 }

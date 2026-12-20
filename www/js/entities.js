@@ -70,18 +70,21 @@ export class Ped {
     }
     if (this.vehicle) {
       const v = this.vehicle;
-      // на скутере водителя видно: сидит на седле
-      if (v.spec?.kind === 'bike' && v.driver === this) {
+      if (v.driver === this) {
         this.group.visible = true;
-        const lean = v.m.body ? v.m.body.rotation.z : 0;
-        this.group.position.set(v.x - Math.sin(v.ry) * 0.12, v.y + 0.32, v.z - Math.cos(v.ry) * 0.12);
-        this.group.rotation.set(0, v.ry, 0);
-        this.group.rotation.z = lean;
-        animateHuman(this.h, dt, this.t, 0, 'ride');
-        return;
+        if (v.spec?.kind === 'bike') {
+          const lean = v.m.body ? v.m.body.rotation.z : 0;
+          this.group.position.set(v.x - Math.sin(v.ry) * 0.12, v.y + 0.32, v.z - Math.cos(v.ry) * 0.12);
+          this.group.rotation.set(0, v.ry, 0); this.group.rotation.z = lean;
+        } else {
+          const seat = v.spec.driverSeat || { x: 0.32, y: -0.04, z: -0.18 };
+          const c=Math.cos(v.ry),s=Math.sin(v.ry);
+          this.group.position.set(v.x+c*seat.x+s*seat.z,v.y+seat.y,v.z-s*seat.x+c*seat.z);
+          this.group.rotation.set(0,v.ry,0);
+        }
+        animateHuman(this.h,dt,this.t,0,'ride'); return;
       }
-      this.group.visible = false;
-      return;
+      this.group.visible=false; return;
     }
     // крен в поворотах: чем быстрее разворот на скорости, тем сильнее наклон внутрь
     let dr = this.ry - (this.prevRy ?? this.ry);
@@ -139,6 +142,7 @@ export class Vehicle {
     this.id = allocId();
     this.ai = null;
     this.lights = false;
+    this.doorAmount = 0; this.doorTarget = 0;
     G.scene.add(this.group);
     G.vehicles.push(this);
     this.sync();
@@ -213,6 +217,13 @@ export class Vehicle {
   damage(v) {
     this.hp = Math.max(50, this.hp - v);
     if (this.driver === G.player && this.onDamage) this.onDamage(v);
+  }
+
+  setDoor(open) { this.doorTarget = open ? 1 : 0; }
+  updateDoor(dt) {
+    if (!this.m.doorPivot) return;
+    this.doorAmount += (this.doorTarget-this.doorAmount)*Math.min(1,dt*10);
+    this.m.doorPivot.rotation.y = -0.92*this.doorAmount;
   }
 
   sync() {
