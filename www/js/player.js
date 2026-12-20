@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { track } from './daily.js';
 import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
+import { animateHuman } from './models.js';
 import { readMove, consumeCam, input } from './input.js';
 import { engineSound, sfx } from './audio.js';
 
