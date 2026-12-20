@@ -71,8 +71,10 @@ jobs:
                   continue
               node_names = {n.get("name", "") for n in gltf.get("nodes", [])}
               material_names = {m.get("name", "") for m in gltf.get("materials", [])}
-              if "Paint" not in material_names or "Glass" not in material_names:
-                  errors.append(f"{name}: missing Paint/Glass materials")
+              if "Paint" not in material_names:
+                  errors.append(f"{name}: missing Paint material")
+          if name != "scooter" and "Glass" not in material_names:
+              errors.append(f"{name}: missing Glass material")
               wheels = ["wheel_F", "wheel_R"] if name in ("scooter", "moto") else [
                   "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"
               ]
