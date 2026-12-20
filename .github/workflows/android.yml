@@ -2,6 +2,10 @@
 # При пуше тега v* (например v1.0.1) APK прикрепляется к релизу.
 name: Android APK
 
+concurrency:
+  group: vexorium-updater-downloads
+  cancel-in-progress: false
+
 on:
   push:
     branches: ['**']
@@ -47,6 +51,18 @@ jobs:
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Переименование
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Vexorium.apk
+      - name: Обновить файл для встроенного автообновления
+        if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
+        run: |
+          cp Vexorium.apk download/Vexorium.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add download/Vexorium.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish Android updater binary [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Vexorium-android
