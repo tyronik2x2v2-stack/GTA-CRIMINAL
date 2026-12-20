@@ -65,6 +65,30 @@ export class Player extends Ped {
   update(dt) {
     const [cdx, cdy, zoom] = consumeCam();
     const sens = 0.005 * (G.settings.sensitivity || 1);
+    // Во время посадки/выхода блокируем управление и проигрываем переходную позу.
+    if (this.vehicleAction) {
+      const a = this.vehicleAction;
+      a.time = Math.max(0, a.time - dt);
+      this.busy = a.time;
+      this.h.actionP = 1 - a.time / a.duration;
+      this.speed = 0; this.cur = 0;
+      this.sync(dt);
+      if (a.time <= 0) {
+        if (a.type === 'enter') {
+          this.vehicle = a.vehicle;
+          a.vehicle.driver = this;
+          if (a.vehicle.entering === this) a.vehicle.entering = null;
+          this.applyCamView?.();
+        }
+        this.vehicleAction = null;
+        this.busy = 0;
+        this.h.actionP = undefined;
+        this.anim = 'walk';
+        this.sync(0);
+      }
+      this.updateCamera(dt);
+      return;
+    }
     if (cdx || cdy) this.lastCamInput = 0;
     this.lastCamInput += dt;
     this.camYaw -= cdx * sens;
