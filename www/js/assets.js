@@ -15,6 +15,7 @@ const MANIFEST = {
 
 const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
+const IS_IOS_NATIVE = typeof window !== 'undefined' && (window.location?.protocol === 'app:' || !!window.webkit?.messageHandlers?.vx);
 
 export async function loadAssets(onProgress, renderer) {
   const jobs = [];
@@ -47,7 +48,7 @@ export async function loadAssets(onProgress, renderer) {
         const t = await texLoader.loadAsync(url);
         t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = renderer ? Math.min(16, renderer.capabilities.getMaxAnisotropy()) : 8;
+        t.anisotropy = renderer ? Math.min(IS_IOS_NATIVE ? 2 : 16, renderer.capabilities.getMaxAnisotropy()) : (IS_IOS_NATIVE ? 2 : 8);
         set(t);
       } else if (kind === 'hdr') {
         set(await new RGBELoader().loadAsync(url));
@@ -60,9 +61,11 @@ export async function loadAssets(onProgress, renderer) {
     done++;
     onProgress?.(done / jobs.length, url);
   };
-  // параллельно по 4
+  // На iOS декодирование GLB/HDR/текстур в нескольких потоках одновременно
+  // создаёт высокий пик памяти; два загрузчика уменьшают риск завершения WKWebView.
   const queue = [...jobs];
-  await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await step(queue.shift()); }));
+  const workers = IS_IOS_NATIVE ? 2 : 4;
+  await Promise.all(Array.from({ length: workers }, async () => { while (queue.length) await step(queue.shift()); }));
   const facadeSet = [
     ['facade0', '#78828d', '#263f55', '#c2cbd1', 1],
     ['facade1', '#9b8068', '#1c3445', '#d2c2ad', 0],

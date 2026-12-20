@@ -43,6 +43,8 @@ let composer = null, bloom = null;
 let sun, hemi, stars, sky, envDay, envNight, curEnv = null;
 
 export async function startGame({ profile, server, settings, net: authNet, saveProfile, openSettings, onLoad }) {
+  const isIOSNative = location.protocol === 'app:' || !!window.webkit?.messageHandlers?.vx;
+  const renderQuality = isIOSNative && settings.graphics === 'high' ? 'medium' : settings.graphics;
   G.profile = profile;
   G.settings = settings;
   G.saveSettings = saveSettings;
@@ -52,7 +54,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   onLoad?.('Подготовка графики...', 0.1);
 
   // ---------- Рендер ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: settings.graphics === 'high', powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: renderQuality === 'high' && !isIOSNative, powerPreference: isIOSNative ? 'default' : 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   $('canvas-wrap').appendChild(renderer.domElement);
   G.renderer = renderer;
@@ -74,7 +76,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   hemi = new THREE.HemisphereLight('#dbe9ff', '#5a5548', 0.6);
   scene.add(hemi);
   sun = new THREE.DirectionalLight('#fff1dc', 2.6);
-  const shadowRes = settings.graphics === 'high' ? 2048 : settings.graphics === 'low' ? 512 : 1024;
+  const shadowRes = isIOSNative ? 512 : renderQuality === 'high' ? 2048 : renderQuality === 'low' ? 512 : 1024;
   sun.shadow.mapSize.set(shadowRes, shadowRes);
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
@@ -104,7 +106,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   await tick();
   onLoad?.('Генерация города...', 0.3);
   await tick();
-  G.world = new World(scene, settings.graphics);
+  G.world = new World(scene, renderQuality);
   G.world.drawDistance = settings.drawDistance;
   G.world.spawnParked(Vehicle);
 
@@ -140,7 +142,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   onLoad?.('Жители выходят на улицы...', 0.85);
   await tick();
   // на онлайн-сервере в городе только живые игроки — без NPC
-  G.ai = new AI(G.online ? { traffic: 0, peds: 0, bots: 0 } : COUNTS[settings.graphics] || COUNTS.medium);
+  G.ai = new AI(G.online ? { traffic: 0, peds: 0, bots: 0 } : COUNTS[renderQuality] || COUNTS.medium);
   const gp = new Gameplay();
   G.gp = gp;
   G.duel = new Duel(gp, net);
@@ -213,18 +215,18 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     const s = G.settings;
     pl.applyCamView?.();
     const dpr = window.devicePixelRatio || 1;
-    // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
-    // Ограничение DPR особенно важно на Retina/OLED: 2x пикселей = 4x нагрузка.
-    prMax = s.graphics === 'low'
-      ? Math.min(dpr, 1) * 0.7
-      : s.graphics === 'medium'
-        ? Math.min(dpr, 1)
-        : Math.min(dpr, 1.45);
+    // iOS WKWebView: более низкий DPR и средний профиль уменьшают нагрузку GPU,
+    // не давая системе выгрузить игровой web-процесс на тяжёлых сценах.
+    const quality = isIOSNative && s.graphics === 'high' ? 'medium' : s.graphics;
+    prMax = isIOSNative ? Math.min(dpr, 0.85)
+      : quality === 'low' ? Math.min(dpr, 1) * 0.7
+      : quality === 'medium' ? Math.min(dpr, 1)
+      : Math.min(dpr, 1.45);
     prCur = prMax;
     const pr = prCur;
     renderer.setPixelRatio(pr);
     // свечение (bloom) — на высоком качестве
-    if (s.graphics === 'high' && !composer) {
+    if (quality === 'high' && !isIOSNative && !composer) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
       bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 0.85);
@@ -232,14 +234,15 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
       composer.addPass(new OutputPass());
     } else if (s.graphics !== 'high' && composer) { composer.dispose(); composer = null; bloom = null; }
     composer?.setPixelRatio(Math.min(pr, 1.25));
-    renderer.shadowMap.enabled = !!s.shadows;
-    sun.castShadow = !!s.shadows;
+    renderer.shadowMap.enabled = !isIOSNative && !!s.shadows;
+    sun.castShadow = !isIOSNative && !!s.shadows;
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
-    camera.far = Math.max(4500, s.drawDistance + 400);
+    const drawDistance = isIOSNative ? Math.min(s.drawDistance, 180) : s.drawDistance;
+    camera.far = Math.max(4500, drawDistance + 400);
     camera.updateProjectionMatrix();
-    scene.fog.far = s.drawDistance;
-    if (G.world) G.world.drawDistance = s.drawDistance;
-    scene.fog.near = s.drawDistance * 0.25;
+    scene.fog.far = drawDistance;
+    if (G.world) G.world.drawDistance = drawDistance;
+    scene.fog.near = drawDistance * 0.25;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);
     document.documentElement.style.setProperty('--joy', s.joystickSize);
@@ -303,7 +306,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   let fpsT = 0, fpsN = 0, mmT = 0;
   // Фоновые подсистемы работают с подходящей частотой, а не повторяют
   // одинаковые расчёты на каждом кадре рендера.
-  const aiStep = G.settings.graphics === 'low' ? 1 / 20 : 1 / 30;
+  const aiStep = renderQuality === 'low' ? 1 / 20 : 1 / 30;
   let aiAcc = 0, worldAcc = 0, skyAcc = 0, hudAcc = 0, mapAcc = 0, interiorAcc = 0;
   function frame() {
     requestAnimationFrame(frame);
