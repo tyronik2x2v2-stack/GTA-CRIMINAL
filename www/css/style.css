@@ -756,7 +756,8 @@ body.in-duel #chat { opacity: 0.45; }
 /* ===== Нативный режим Windows PC ===== */
 html.vx-pc, html.vx-pc body { width: 100%; height: 100%; overflow: hidden; }
 html.vx-pc #game #joystick,
-html.vx-pc #game #controls { display: none !important; }
+html.vx-pc #game #controls,
+html.vx-pc #game #top-buttons { display: none !important; }
 html.vx-pc #game #rotate { display: none !important; }
 html.vx-pc #game #touch-area { cursor: default; }
 html.vx-pc.vx-mouse-locked,
