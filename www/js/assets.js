@@ -41,7 +41,7 @@ export async function loadAssets(onProgress, renderer) {
         const t = await texLoader.loadAsync(url);
         t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+        t.anisotropy = renderer ? Math.min(16, renderer.capabilities.getMaxAnisotropy()) : 8;
         set(t);
       } else if (kind === 'hdr') {
         set(await new RGBELoader().loadAsync(url));

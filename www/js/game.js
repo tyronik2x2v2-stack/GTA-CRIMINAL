@@ -61,7 +61,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.camera = camera;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // окружение из HDR-панорам (отражения на машинах, мягкий свет)
   const pm = new THREE.PMREMGenerator(renderer);
@@ -213,7 +213,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     pl.applyCamView?.();
     const dpr = window.devicePixelRatio || 1;
     // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
-    prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.6);
+    prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1.15) : Math.min(dpr, 1.75);
     prCur = prMax;
     const pr = prCur;
     renderer.setPixelRatio(pr);

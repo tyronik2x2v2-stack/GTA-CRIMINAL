@@ -1078,7 +1078,12 @@ export class World {
     this.addCollider(cx - 18, cz + LOT / 2 - 3, cx - 14, cz + LOT / 2 - 1.4, 'prop');
     this.poi('station', 'Вокзал (спавн)', cx, cz + 3, '#fff', 'S');
     this.spawn = { x: cx, z: cz + 18.5 };
-    this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
+    // Отдельная стойка аренды: её хорошо видно с площади и легко найти по маркеру.
+    B('stStone', boxGeo(cx + 22, Y + 0.78, cz + 14, 4.2, 1.55, 3.2));
+    B('stGlass', boxGeo(cx + 22, Y + 1.55, cz + 12.38, 3.7, 0.85, 0.12));
+    B('cornice', boxGeo(cx + 22, Y + 2.45, cz + 14, 4.8, 0.22, 3.8));
+    this.sign('АРЕНДА СКУТЕРОВ', cx + 22, Y + 2.05, cz + 12.29, 0, 4.2, 0.72, '#8a6d1a');
+    this.poi('rent', 'Аренда скутеров', cx + 22, cz + 18, '#ffd43b', '🛵');
   }
 
   parkingLot(x, z) {

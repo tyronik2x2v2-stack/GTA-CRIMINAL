@@ -280,17 +280,44 @@ export class Vehicle {
   }
 }
 
-// Маркер (кольцо-цилиндр как в RP-серверах)
-const markerGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.2, 24, 1, true);
-export function makeMarker(color = '#ffcc00', size = 1) {
-  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
-  m.scale.set(size, 1, size);
-  m.renderOrder = 5;
-  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshBasicMaterial({ color }));
-  arrow.rotation.x = Math.PI;
-  arrow.position.y = 2.4;
-  m.add(arrow);
-  m.userData.arrow = arrow;
-  G.scene.add(m);
-  return m;
+// Объёмный маркер POI: световой столб, вращающееся кольцо, стрелка и подпись.
+const markerGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.2, 32, 1, true);
+const markerRingGeo = new THREE.TorusGeometry(1.08, 0.075, 8, 32);
+const markerLabelCache = new Map();
+function markerLabelTexture(label, icon, color) {
+  const key = label + '|' + icon + '|' + color;
+  if (markerLabelCache.has(key)) return markerLabelCache.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 112;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(9,13,20,0.92)';
+  g.beginPath(); g.roundRect(5, 5, 502, 102, 24); g.fill();
+  g.strokeStyle = color; g.lineWidth = 7; g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  if (icon) { g.font = 'bold 54px Arial'; g.fillStyle = color; g.fillText(icon, 28, 58); }
+  g.font = 'bold 35px Arial'; g.fillStyle = '#fff';
+  g.fillText(label || 'ВЗАИМОДЕЙСТВИЕ', icon ? 104 : 28, 58, icon ? 380 : 450);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  markerLabelCache.set(key, t); return t;
+}
+export function makeMarker(color = '#ffcc00', size = 1, label = '', icon = '') {
+  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  m.scale.set(size, 1, size); m.renderOrder = 5;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.48, 2.15, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 0.65; m.add(beam);
+  const ring = new THREE.Mesh(markerRingGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = -0.48; m.add(ring);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.72, 6), new THREE.MeshBasicMaterial({ color }));
+  arrow.rotation.x = Math.PI; arrow.position.y = 2.25; m.add(arrow);
+  let labelSprite = null;
+  if (label) {
+    const tex = markerLabelTexture(label, icon, color);
+    labelSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false }));
+    labelSprite.scale.set(5.2, 1.14, 1); labelSprite.position.y = 3.35; labelSprite.renderOrder = 7; m.add(labelSprite);
+  }
+  m.userData.arrow = arrow; m.userData.ring = ring; m.userData.beam = beam; m.userData.label = labelSprite;
+  m.userData.setColor = (c) => {
+    m.material.color.set(c); arrow.material.color.set(c); ring.material.color.set(c); beam.material.color.set(c);
+    if (labelSprite) { labelSprite.material.map = markerLabelTexture(label, icon, c); labelSprite.material.needsUpdate = true; }
+  };
+  G.scene.add(m); return m;
 }

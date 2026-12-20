@@ -84,10 +84,10 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : poi.type === 'rent' ? 4.5 : 2.8, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
+        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1, poi.name, poi.icon);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
       }
@@ -95,15 +95,15 @@ export class Gameplay {
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
       if (!G.online && !G.mp && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
-      const m = makeMarker('#51cf66', 0.6);
+      const m = makeMarker('#51cf66', 0.6, `Дом №${h.id}`, '⌂');
       m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
       m.visible = false;
       h.marker = m;
       this.points.push({ x: h.x, z: h.z, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
     }
-    this.jobMarker = makeMarker('#ff3b3b', 1.4);
+    this.jobMarker = makeMarker('#ff3b3b', 1.4, 'ЗАДАНИЕ', '◆');
     this.jobMarker.visible = false;
-    this.gpsMarker = makeMarker('#ffd43b', 1.6);
+    this.gpsMarker = makeMarker('#ffd43b', 1.6, 'GPS', '➤');
     this.gpsMarker.visible = false;
   }
 
@@ -118,8 +118,11 @@ export class Gameplay {
     // маркеры
     const t = performance.now() / 1000;
     for (const m of [...this.markers, this.jobMarker, this.gpsMarker]) {
-      m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
-      m.userData.arrow.rotation.y = t * 2;
+      m.userData.arrow.position.y = 2.25 + Math.sin(t * 3) * 0.22;
+      m.userData.arrow.rotation.y = t * 1.6;
+      if (m.userData.ring) m.userData.ring.rotation.z = t * 0.8;
+      if (m.userData.beam) m.userData.beam.material.opacity = 0.11 + (Math.sin(t * 2.4) + 1) * 0.045;
+      if (m.userData.label) m.userData.label.position.y = 3.35 + Math.sin(t * 2.2) * 0.08;
     }
     for (const h of G.world.houses) h.marker.visible = Math.hypot(h.x - pl.x, h.z - pl.z) < 45;
     // GPS
