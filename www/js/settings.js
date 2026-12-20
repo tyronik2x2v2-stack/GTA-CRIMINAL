@@ -7,7 +7,7 @@ import { openLayoutEditor } from './layout.js';
 
 const FIELDS = [
   ['g', 'Графика'],
-  ['graphics', 'Качество графики', 'select', [['low', 'Низкое (слабые телефоны)'], ['medium', 'Среднее'], ['high', 'Высокое']]],
+  ['graphics', 'Качество графики', 'select', [['low', 'Низкое — максимум FPS'], ['medium', 'Среднее — баланс'], ['high', 'Высокое — красивее, тяжелее']]],
   ['drawDistance', 'Дальность прорисовки', 'range', [120, 500, 10], (v) => v + ' м'],
   ['shadows', 'Тени', 'switch'],
   ['showFps', 'Показывать FPS', 'switch'],

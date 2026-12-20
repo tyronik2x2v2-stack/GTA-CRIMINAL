@@ -33,9 +33,10 @@ import { UnrealBloomPass } from '../lib/addons/postprocessing/UnrealBloomPass.js
 import { OutputPass } from '../lib/addons/postprocessing/OutputPass.js';
 
 const COUNTS = {
-  low: { traffic: 6, peds: 7, bots: 6 },
-  medium: { traffic: 10, peds: 13, bots: 9 },
-  high: { traffic: 20, peds: 28, bots: 16 },
+  // Меньше фоновых сущностей — заметно ниже нагрузка на CPU и GPU.
+  low: { traffic: 3, peds: 4, bots: 2 },
+  medium: { traffic: 6, peds: 8, bots: 4 },
+  high: { traffic: 12, peds: 16, bots: 8 },
 };
 
 let composer = null, bloom = null;
@@ -73,7 +74,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   hemi = new THREE.HemisphereLight('#dbe9ff', '#5a5548', 0.6);
   scene.add(hemi);
   sun = new THREE.DirectionalLight('#fff1dc', 2.6);
-  const shadowRes = settings.graphics === 'high' ? 2048 : 1024;
+  const shadowRes = settings.graphics === 'high' ? 2048 : settings.graphics === 'low' ? 512 : 1024;
   sun.shadow.mapSize.set(shadowRes, shadowRes);
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -70; sc.right = sc.top = 70; sc.near = 1; sc.far = 400;
@@ -213,7 +214,12 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     pl.applyCamView?.();
     const dpr = window.devicePixelRatio || 1;
     // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
-    prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1.15) : Math.min(dpr, 1.75);
+    // Ограничение DPR особенно важно на Retina/OLED: 2x пикселей = 4x нагрузка.
+    prMax = s.graphics === 'low'
+      ? Math.min(dpr, 1) * 0.7
+      : s.graphics === 'medium'
+        ? Math.min(dpr, 1)
+        : Math.min(dpr, 1.45);
     prCur = prMax;
     const pr = prCur;
     renderer.setPixelRatio(pr);
@@ -225,7 +231,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
     } else if (s.graphics !== 'high' && composer) { composer.dispose(); composer = null; bloom = null; }
-    composer?.setPixelRatio(Math.min(pr, 1.5));
+    composer?.setPixelRatio(Math.min(pr, 1.25));
     renderer.shadowMap.enabled = !!s.shadows;
     sun.castShadow = !!s.shadows;
     scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -260,9 +266,14 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (dynT < 2) return;
     const fps = dynN / dynT; dynT = 0; dynN = 0;
     let next = prCur;
-    if (fps < 38) next = Math.max(0.55, prCur - 0.12);
-    else if (fps > 55) next = Math.min(prMax, prCur + 0.06);
-    if (Math.abs(next - prCur) > 0.01) { prCur = next; renderer.setPixelRatio(prCur); composer?.setPixelRatio(Math.min(prCur, 1.5)); resize(); }
+    if (fps < 42) next = Math.max(0.5, prCur - 0.1);
+    else if (fps > 56) next = Math.min(prMax, prCur + 0.04);
+    if (Math.abs(next - prCur) > 0.01) {
+      prCur = next;
+      renderer.setPixelRatio(prCur);
+      composer?.setPixelRatio(Math.min(prCur, 1.25));
+      resize();
+    }
   };
   applySettings();
 
@@ -290,13 +301,22 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   // ---------- Главный цикл ----------
   const clock = new THREE.Clock();
   let fpsT = 0, fpsN = 0, mmT = 0;
+  // Фоновые подсистемы работают с подходящей частотой, а не повторяют
+  // одинаковые расчёты на каждом кадре рендера.
+  const aiStep = G.settings.graphics === 'low' ? 1 / 20 : 1 / 30;
+  let aiAcc = 0, worldAcc = 0, skyAcc = 0, hudAcc = 0, mapAcc = 0, interiorAcc = 0;
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05);
     G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
     if (!gp.dead) pl.update(dt);
     else pl.updateCamera(dt);
-    G.ai.update(dt);
+    aiAcc += dt;
+    if (aiAcc >= aiStep) {
+      const simDt = Math.min(aiAcc, 0.1);
+      aiAcc = 0;
+      G.ai.update(simDt);
+    }
     net?.update(dt);
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
@@ -306,17 +326,33 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.weapons.update(dt);
     G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
-    G.world.update(dt, pl.x, pl.z);
+    worldAcc += dt;
+    if (worldAcc >= 0.05) {
+      const worldDt = Math.min(worldAcc, 0.15);
+      worldAcc = 0;
+      G.world.update(worldDt, pl.x, pl.z);
+    }
     // Двери анимируются у всех машин, даже если автомобиль стоит.
     for (const v of G.vehicles) {
       v.updateDoor?.(dt);
       if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
     }
-    updateSky();
-    G.interiors.frame(dt);
-    updateHud();
-    mmT += dt;
-    if (mmT > 0.08) { mmT = 0; drawMinimap(); }
+    skyAcc += dt;
+    if (skyAcc >= 0.1) {
+      const skyDt = Math.min(skyAcc, 0.25);
+      skyAcc = 0;
+      updateSky(skyDt);
+    }
+    interiorAcc += dt;
+    if (interiorAcc >= 1 / 15) {
+      const interiorDt = Math.min(interiorAcc, 0.12);
+      interiorAcc = 0;
+      G.interiors.frame(interiorDt);
+    }
+    hudAcc += dt;
+    if (hudAcc >= 0.1) { hudAcc = 0; updateHud(); }
+    mapAcc += dt;
+    if (mapAcc >= 0.12) { mapAcc = 0; drawMinimap(); }
     G.dynRes(dt);
     if (composer) composer.render(); else renderer.render(scene, camera);
     fpsT += dt; fpsN++;
@@ -350,7 +386,7 @@ const C = (c) => new THREE.Color(c);
 const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#d9a080');
 let lightT = 0;
 
-function updateSky() {
+function updateSky(elapsed = 1 / 60) {
   const h = G.time / 60;
   // 0 = день, 1 = ночь
   let night;
@@ -387,7 +423,7 @@ function updateSky() {
   stars.position.set(pl.x, 0, pl.z);
   G.world.setNight(night);
   // фары, стоп-сигналы и мигалки
-  lightT += 1 / 60;
+  lightT += elapsed;
   for (const m of A.lightMats) {
     const n = m.name;
     if (m.userData.base == null) m.userData.base = m.emissiveIntensity;

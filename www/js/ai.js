@@ -119,11 +119,21 @@ export class AI {
     const p = G.player;
     if (check(p.x, p.z, 9)) blocked = true;
     if (!blocked) for (const o of G.vehicles) {
-      if (o !== v && check(o.x, o.z, 9 + o.spec.len / 2)) { blocked = true; break; }
+      if (o === v) continue;
+      const rx = o.x - v.x, rz = o.z - v.z;
+      const range = 9 + o.spec.len / 2;
+      if (rx * rx + rz * rz < range * range && check(o.x, o.z, range)) { blocked = true; break; }
     }
-    if (!blocked) for (const r of G.remotes.values()) if (check(r.x, r.z, 8)) { blocked = true; break; }
-    // лежащие на дороге и другие пешеходы прямо перед машиной
-    if (!blocked) for (const q of G.peds) if (q.down > 0 && check(q.x, q.z, 7)) { blocked = true; break; }
+    if (!blocked) for (const r of G.remotes.values()) {
+      const rx = r.x - v.x, rz = r.z - v.z;
+      if (rx * rx + rz * rz < 64 && check(r.x, r.z, 8)) { blocked = true; break; }
+    }
+    // Не вычисляем направление и проекции для пешеходов, которые далеко от машины.
+    if (!blocked) for (const q of G.peds) {
+      if (q.down <= 0) continue;
+      const rx = q.x - v.x, rz = q.z - v.z;
+      if (rx * rx + rz * rz < 49 && check(q.x, q.z, 7)) { blocked = true; break; }
+    }
     const target = Math.abs(diff) > 0.5 ? 6 : v.spec.maxSpeed * 0.42;
     let throttle = v.speed < target ? 1 : 0;
     const brake = blocked || v.speed > target + 3;
@@ -375,8 +385,11 @@ export class AI {
     if (p.vehicle) return;
     for (const v of G.vehicles) {
       if (Math.abs(v.speed) < 2) continue;
-      const vx = p.x - v.x, vz = p.z - v.z, vd = Math.hypot(vx, vz);
-      if (vd < v.spec.len / 2 && vd > 0.01) {
+      const vx = p.x - v.x, vz = p.z - v.z;
+      const limit = v.spec.len / 2;
+      const distSq = vx * vx + vz * vz;
+      if (distSq < limit * limit && distSq > 0.0001) {
+        const vd = Math.sqrt(distSq);
         p.x += (vx / vd) * 2; p.z += (vz / vd) * 2; p.speed = 0;
         if (p.ai) p.ai.idle = 2;
         if (Math.abs(v.speed) > 6 && !(p.down > 0)) {
@@ -391,28 +404,39 @@ export class AI {
   update(dt) {
     const pl = G.player;
     const far = G.settings.drawDistance;
+    const farSq = far * far;
+    const activeRadius = Math.min(far, 120);
+    const activeSq = activeRadius * activeRadius;
     for (const v of this.traffic) {
-      const d = Math.hypot(v.x - pl.x, v.z - pl.z);
-      if (d > 260 && v.driver !== pl && !v.pursuit) { this.placeCar(v, false); continue; }
+      const dx = v.x - pl.x, dz = v.z - pl.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq > 260 * 260 && v.driver !== pl && !v.pursuit) { this.placeCar(v, false); continue; }
       this.updateCar(v, dt);
-      v.group.visible = d < far;
+      v.group.visible = distSq < farSq;
     }
-    for (const p of [...this.peds, ...this.bots]) {
-      const d = Math.hypot(p.x - pl.x, p.z - pl.z);
-      if (d > 170 && p.kind === 'npc' && !p.cuffed) {
-        p.down = 0; p.flee = 0; p.fight = 0; p.health = 100; if (!p.beggar) p.anim = 'walk';
-        // перенести ближе к игроку
-        const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-        const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-        p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);
-        [p.x, p.z] = this.corner(bx, bz, p.ai.k);
-        this.nextTarget(p);
-        continue;
+    const updatePeds = (list) => {
+      for (const p of list) {
+        const dx = p.x - pl.x, dz = p.z - pl.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq > 170 * 170 && p.kind === 'npc' && !p.cuffed) {
+          p.down = 0; p.flee = 0; p.fight = 0; p.health = 100;
+          if (!p.beggar) p.anim = 'walk';
+          // Далёкого NPC переносим к кварталам рядом с игроком.
+          const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
+          const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
+          p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);
+          [p.x, p.z] = this.corner(bx, bz, p.ai.k);
+          this.nextTarget(p);
+          continue;
+        }
+        const near = distSq < activeSq;
+        p.group.visible = near;
+        // Невидимые дальние пешеходы не тратят CPU на навигацию и проверки столкновений.
+        if (near) this.updatePed(p, dt, true);
       }
-      const near = d < Math.min(far, 120);
-      p.group.visible = near;
-      this.updatePed(p, dt, near);
-    }
+    };
+    updatePeds(this.peds);
+    updatePeds(this.bots);
     this.updateChat(dt);
   }
 

@@ -105,6 +105,8 @@ export class Gameplay {
     this.jobMarker.visible = false;
     this.gpsMarker = makeMarker('#ffd43b', 1.6, 'GPS', '➤');
     this.gpsMarker.visible = false;
+    this.animatedMarkers = [...this.markers, this.jobMarker, this.gpsMarker];
+    this.visualMarkerT = 0;
   }
 
   // ---------- Главный цикл ----------
@@ -115,16 +117,24 @@ export class Gameplay {
     G.factions.update(dt);
     G.street.update(dt);
     if (this.dead) return;
-    // маркеры
-    const t = performance.now() / 1000;
-    for (const m of [...this.markers, this.jobMarker, this.gpsMarker]) {
-      m.userData.arrow.position.y = 2.25 + Math.sin(t * 3) * 0.22;
-      m.userData.arrow.rotation.y = t * 1.6;
-      if (m.userData.ring) m.userData.ring.rotation.z = t * 0.8;
-      if (m.userData.beam) m.userData.beam.material.opacity = 0.11 + (Math.sin(t * 2.4) + 1) * 0.045;
-      if (m.userData.label) m.userData.label.position.y = 3.35 + Math.sin(t * 2.2) * 0.08;
+    // Декоративные анимации и видимость домашних маркеров обновляются 12 раз/с.
+    this.visualMarkerT -= dt;
+    if (this.visualMarkerT <= 0) {
+      this.visualMarkerT = 1 / 12;
+      const t = performance.now() / 1000;
+      for (const m of this.animatedMarkers) {
+        m.userData.arrow.position.y = 2.25 + Math.sin(t * 3) * 0.22;
+        m.userData.arrow.rotation.y = t * 1.6;
+        if (m.userData.ring) m.userData.ring.rotation.z = t * 0.8;
+        if (m.userData.beam) m.userData.beam.material.opacity = 0.11 + (Math.sin(t * 2.4) + 1) * 0.045;
+        if (m.userData.label) m.userData.label.position.y = 3.35 + Math.sin(t * 2.2) * 0.08;
+      }
+      const houseRangeSq = 45 * 45;
+      for (const h of G.world.houses) {
+        const dx = h.x - pl.x, dz = h.z - pl.z;
+        h.marker.visible = dx * dx + dz * dz < houseRangeSq;
+      }
     }
-    for (const h of G.world.houses) h.marker.visible = Math.hypot(h.x - pl.x, h.z - pl.z) < 45;
     // GPS
     if (G.waypoint) {
       this.gpsMarker.visible = true;
