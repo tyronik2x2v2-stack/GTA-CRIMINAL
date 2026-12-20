@@ -25,10 +25,9 @@ const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 let GAME_VER = '0';
 try { GAME_VER = JSON.parse(await readFile(join(WWW, 'version.json'), 'utf8')).version || '0'; } catch { /* нет файла */ }
 const versionParts = (v) => {
-  const text = String(v ?? '0').trim();
-  if (!/^\\d+(?:\\.\\d+){0,2}$/.test(text)) return [0, 0, 0];
-  const parts = text.split('.').map(Number);
-  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+  const parts = String(v ?? '0').trim().split('.');
+  if (parts.length > 3 || parts.some((part) => part === '' || !Number.isSafeInteger(Number(part)) || Number(part) < 0)) return [0, 0, 0];
+  return [Number(parts[0]) || 0, Number(parts[1]) || 0, Number(parts[2]) || 0];
 };
 const cmpVer = (a, b) => {
   const x = versionParts(a), y = versionParts(b);
