@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - vexorium-3.1.3-cars
+      - claude/happy-euler-evrbgb
   workflow_dispatch:
 
 permissions:
@@ -28,11 +29,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy python3-pil
 
-      - name: Rebuild all 12 vehicle GLB models
+      - name: Rebuild all 13 vehicle GLB models
         run: |
           blender --background --factory-startup --python-exit-code 1 \
             --python tools/blender/cars.py -- \
-            sedan hatch suv muscle sport van pickup lux taxi police scooter moto
+            sedan hatch suv muscle sport van pickup lux taxi police scooter moto m5f90
 
       - name: Validate GLB files and game node contract
         run: |
@@ -43,7 +44,7 @@ jobs:
 
           names = [
               "sedan", "hatch", "suv", "muscle", "sport", "van",
-              "pickup", "lux", "taxi", "police", "scooter", "moto",
+              "pickup", "lux", "taxi", "police", "scooter", "moto", "m5f90",
           ]
           root = Path("www/assets/cars")
           errors = []
@@ -73,8 +74,8 @@ jobs:
               material_names = {m.get("name", "") for m in gltf.get("materials", [])}
               if "Paint" not in material_names:
                   errors.append(f"{name}: missing Paint material")
-          if name != "scooter" and "Glass" not in material_names:
-              errors.append(f"{name}: missing Glass material")
+              if name != "scooter" and "Glass" not in material_names:
+                  errors.append(f"{name}: missing Glass material")
               wheels = ["wheel_F", "wheel_R"] if name in ("scooter", "moto") else [
                   "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"
               ]
@@ -86,12 +87,11 @@ jobs:
           if errors:
               raise SystemExit("\n".join(errors))
           print(f"Validated {len(names)} vehicles; total {total:,} bytes")
-
           PY
 
-      - name: Update launcher manifest to 3.1.3
+      - name: Update launcher manifest to 3.1.4
         run: |
-          node tools/build-version.mjs 3.1.3 "Обновлены 3D-модели всех автомобилей; Добавлены детали салона, стеклоочистители, антенны, повторители поворота и тормозные диски"
+          node tools/build-version.mjs 3.1.4 "Добавлен BMW M5 F90 в автосалон; Новая детализированная 3D-модель с двойными решётками, спортивными бамперами и четырьмя выхлопами"
 
       - name: Commit refreshed GLB assets and version manifest
         id: commit
@@ -103,12 +103,31 @@ jobs:
             echo "No generated changes to commit."
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "release: Vexorium 3.1.3 refreshed vehicle models"
+            git commit -m "release: Vexorium 3.1.4 BMW M5 F90"
             git push origin "HEAD:${GITHUB_REF_NAME}"
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Start Android and iOS builds from the updated assets
+      - name: Create Vexorium 3.1.4 release tag
+        if: steps.commit.outputs.created == 'true'
+        run: |
+          git tag -a v3.1.4 -m "Vexorium 3.1.4 — BMW M5 F90"
+          git push origin v3.1.4
+
+      - name: Publish Vexorium 3.1.4 release
+        if: steps.commit.outputs.created == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.1.4
+          name: Vexorium 3.1.4 — BMW M5 F90
+          body: |
+            Добавлен BMW M5 F90 в автосалон Vexorium.
+            В комплекте: 3D-модель GLB, двойные решётки радиатора, спортивные бамперы,
+            боковые вентиляционные элементы, задний диффузор и четыре выхлопные трубы.
+            Сборки Android и iOS будут добавлены после завершения GitHub Actions.
+          files: www/assets/cars/m5f90.glb
+
+      - name: Start Android and iOS builds from release tag
         if: steps.commit.outputs.created == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -120,5 +139,5 @@ jobs:
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
               "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
-              -d "{\"ref\":\"${GITHUB_REF_NAME}\"}"
+              -d "{\"ref\":\"v3.1.4\"}"
           done
