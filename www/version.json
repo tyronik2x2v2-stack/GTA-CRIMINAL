@@ -12,15 +12,15 @@
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 376144
+   "size": 409756
   },
   {
    "path": "assets/cars/lux.glb",
-   "size": 374996
+   "size": 408232
   },
   {
    "path": "assets/cars/m5f90.glb",
-   "size": 684316
+   "size": 1057584
   },
   {
    "path": "assets/cars/moto.glb",
@@ -28,15 +28,15 @@
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 395236
+   "size": 427448
   },
   {
    "path": "assets/cars/pickup.glb",
-   "size": 376884
+   "size": 409744
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 408412
+   "size": 441456
   },
   {
    "path": "assets/cars/scooter.glb",
@@ -44,23 +44,23 @@
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 360960
+   "size": 394004
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 359992
+   "size": 392136
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 397620
+   "size": 431740
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 381604
+   "size": 414656
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 336172
+   "size": 367676
   },
   {
    "path": "assets/chars/anims.glb",
@@ -636,11 +636,11 @@
   },
   {
    "path": "js/assets.js",
-   "size": 18122
+   "size": 18279
   },
   {
    "path": "js/audio.js",
-   "size": 33637
+   "size": 33892
   },
   {
    "path": "js/chat.js",
@@ -660,7 +660,7 @@
   },
   {
    "path": "js/entities.js",
-   "size": 10094
+   "size": 13065
   },
   {
    "path": "js/factions.js",
