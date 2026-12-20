@@ -1,6 +1,7 @@
 // Персонажи (игрок, NPC, боты, сетевые игроки) и транспорт с аркадной физикой.
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
+import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
 
 let nextId = 1;
@@ -134,6 +135,8 @@ export class Vehicle {
     this.locked = !!opts.locked;
     this.fuel = opts.fuel ?? this.spec.tank;
     this.hp = 1000;
+    this.damageLevel = 0;
+    this.lastCrashSound = -1;
     this.kind = opts.kind || 'traffic'; // traffic | owned | job | rent | parked
     this.owner = opts.owner || null;
     this.id = allocId();
@@ -193,15 +196,28 @@ export class Vehicle {
         const push = (min - d) * 0.5;
         nx += (dx / d) * push; nz += (dz / d) * push;
         if (o.kind !== 'parked') { o.x -= (dx / d) * push; o.z -= (dz / d) * push; }
-        const impact = Math.abs(this.speed);
-        if (impact > 8) this.damage(impact * 4);
+        const impact = Math.abs(this.speed - o.speed);
+        if (impact > 8) {
+          const point = new THREE.Vector3((this.x + o.x) * 0.5, this.y + 0.55, (this.z + o.z) * 0.5);
+          const severity = clamp((impact - 5) / 32, 0.15, 1);
+          this.damage(impact * 5.5, point, severity);
+          o.damage(impact * 4.2, point, severity * 0.85);
+          this.playCrashSound(severity);
+          o.playCrashSound(severity * 0.85);
+        }
         this.speed *= 0.5;
         o.speed *= 0.5;
         hit = true;
       }
     }
     if (hit && Math.abs(this.speed) > 3) {
-      if (Math.abs(this.speed) > 10) this.damage(Math.abs(this.speed) * 3);
+      if (Math.abs(this.speed) > 10) {
+        const impact = Math.abs(this.speed);
+        const point = new THREE.Vector3(nx, this.y + 0.55, nz);
+        const severity = clamp((impact - 5) / 34, 0.15, 1);
+        this.damage(impact * 3.5, point, severity);
+        this.playCrashSound(severity);
+      }
       this.speed *= -0.25;
     }
     this.x = nx; this.z = nz;
@@ -210,9 +226,60 @@ export class Vehicle {
     return hit;
   }
 
-  damage(v) {
-    this.hp = Math.max(50, this.hp - v);
-    if (this.driver === G.player && this.onDamage) this.onDamage(v);
+  playCrashSound(severity = 0.5) {
+    const t = G.time ?? (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
+    if (t - this.lastCrashSound < 0.22) return;
+    this.lastCrashSound = t;
+    sfx.crash(severity);
+  }
+
+  damage(v, worldPoint = null, severity = 0.35) {
+    const amount = Math.max(0, Number(v) || 0);
+    if (!amount) return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.damageLevel = 1 - this.hp / 1000;
+    const point = worldPoint || new THREE.Vector3(this.x, this.y + 0.55, this.z);
+    this.group.updateMatrixWorld(true);
+    const localPoint = this.group.worldToLocal(point.clone());
+    const radius = 0.24 + severity * 0.30;
+    const depth = 0.025 + severity * 0.085;
+    // Деформируем только копию геометрии этой машины: соседние экземпляры не повреждаются.
+    this.m.root?.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+      const isPaint = /Paint/i.test(mesh.material?.name || '') || /body|hood|bumper|fender|door/i.test(mesh.name);
+      if (isPaint) {
+        mesh.updateWorldMatrix(true, false);
+        const p = mesh.worldToLocal(point.clone());
+        const attr = mesh.geometry.attributes.position;
+        let changed = false;
+        for (let i = 0; i < attr.count; i++) {
+          const dx = attr.getX(i) - p.x, dy = attr.getY(i) - p.y, dz = attr.getZ(i) - p.z;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d < radius) {
+            const falloff = 1 - d / radius;
+            attr.setY(i, attr.getY(i) - depth * falloff * falloff);
+            changed = true;
+          }
+        }
+        if (changed) {
+          attr.needsUpdate = true;
+          mesh.geometry.computeVertexNormals();
+          mesh.geometry.computeBoundingSphere();
+        }
+      }
+      if (severity > 0.68 && /Glass/i.test(mesh.material?.name || '')) {
+        const mat = mesh.material;
+        if (mat && !mat.userData?.cracked) {
+          mat.userData = mat.userData || {};
+          mat.userData.cracked = true;
+          mat.opacity = Math.max(0.18, (mat.opacity ?? 0.58) * 0.48);
+          mat.color?.set('#68737d');
+          mat.needsUpdate = true;
+        }
+      }
+    });
+    if (this.hp < 300) this.engine = this.engine && this.hp > 0;
+    if (this.driver === G.player && this.onDamage) this.onDamage(amount);
   }
 
   sync() {

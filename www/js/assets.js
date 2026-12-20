@@ -346,6 +346,8 @@ export function createCarModel(model, color) {
   let paintSet = false, plateMat = null;
   const wheels = [], front = [];
   root.traverse((o) => {
+    if (o.isMesh && o.geometry) o.geometry = o.geometry.clone();
+    if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
     if (o.isMesh && o.material?.name === 'Paint') {
       if (!paintSet) { paint.copy(o.material); paintSet = true; }
       o.material = paint;
