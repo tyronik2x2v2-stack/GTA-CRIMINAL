@@ -7,7 +7,7 @@ services:
     runtime: node
     plan: free
     branch: claude/happy-euler-evrbgb
-    autoDeploy: true
+    autoDeploy: false # Не перезапускать игровой сервер при публикации клиентского обновления
     buildCommand: cd server && npm install
     startCommand: node server/server.js
     healthCheckPath: /status
