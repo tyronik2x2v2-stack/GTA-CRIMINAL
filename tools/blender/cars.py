@@ -265,7 +265,7 @@ class Body:
 
     def samples(self):
         """Точки t: повышенная плотность для кузова F90 + сгущение у арок и торцов."""
-        segments = 128 if self.s.get('high_detail') else 88
+        segments = 128 if self.s.get('high_detail', True) else 88
         ts = set(round(i / segments, 5) for i in range(segments + 1))
         for wy in self.wheels_y:
             for k in range(-6, 7):
