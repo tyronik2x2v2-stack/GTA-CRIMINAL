@@ -1,4 +1,4 @@
-name: Build Vexorium 3.1.7 vehicle quality pass
+name: Build Vexorium 3.1.7 vehicle and city quality pass
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-m5f90:
+  build-vehicle-fleet:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -24,28 +24,32 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy python3-pil
-      - name: Rebuild BMW M5 F90 GLB
+      - name: Rebuild complete vehicle fleet
         env:
           PYTHONPATH: ${{ github.workspace }}/tools/blender
         run: |
-          blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- m5f90
+          blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- sedan hatch suv muscle sport van pickup lux m5f90 taxi police scooter moto
       - name: Validate GLB and game contract
         run: |
           python3 - <<'PY'
           import json, struct
           from pathlib import Path
-          p = Path("www/assets/cars/m5f90.glb")
-          b = p.read_bytes()
-          magic, version, length = struct.unpack("<4sII", b[:12])
-          chunk_len, chunk_type = struct.unpack("<II", b[12:20])
-          assert magic == b"glTF" and version == 2 and length == len(b) and chunk_type == 0x4E4F534A
-          g = json.loads(b[20:20+chunk_len].decode("utf-8"))
-          nodes = {n.get("name", "") for n in g.get("nodes", [])}
-          mats = {m.get("name", "") for m in g.get("materials", [])}
-          assert {"wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR",
-                  "wheel_FL_spin", "wheel_FR_spin", "wheel_RL_spin", "wheel_RR_spin"} <= nodes
-          assert {"Paint", "Glass"} <= mats
-          print(f"Validated BMW M5 F90: {len(b):,} bytes; {len(g.get('meshes', []))} meshes")
+          names = ["sedan", "hatch", "suv", "muscle", "sport", "van", "pickup", "lux", "m5f90", "taxi", "police", "scooter", "moto"]
+          for name in names:
+              p = Path(f"www/assets/cars/{name}.glb")
+              b = p.read_bytes()
+              magic, version, length = struct.unpack("<4sII", b[:12])
+              chunk_len, chunk_type = struct.unpack("<II", b[12:20])
+              assert magic == b"glTF" and version == 2 and length == len(b) and chunk_type == 0x4E4F534A, name
+              g = json.loads(b[20:20+chunk_len].decode("utf-8"))
+              nodes = {n.get("name", "") for n in g.get("nodes", [])}
+              mats = {m.get("name", "") for m in g.get("materials", [])}
+              wheels = {"wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR",
+                        "wheel_FL_spin", "wheel_FR_spin", "wheel_RL_spin", "wheel_RR_spin"}
+              if name not in ("moto", "scooter"):
+                  assert wheels <= nodes, name
+              assert {"Paint", "Glass"} <= mats, name
+              print(f"Validated {name}: {len(b):,} bytes; {len(g.get('meshes', []))} meshes")
           PY
       - name: Commit rebuilt model
         run: |
