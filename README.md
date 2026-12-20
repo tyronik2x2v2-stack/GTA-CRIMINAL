@@ -1,6 +1,6 @@
 # Vexorium
 
-**Скачать для Android (прямая ссылка, всегда последняя версия):** https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/raw/claude/happy-euler-evrbgb/download/Vexorium.apk
+**Скачать для Android (прямая ссылка, всегда последняя версия):** https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium.apk
 
 Мобильная ролевая игра в открытом городе, в стиле RP-серверов: ник в формате `Имя_Фамилия`, RP-чат с `/me`, `/do`, `/try`, работы, PayDay, автосалон, дома, права, банк. Работает на **iPhone, Android** и в браузере ПК. Есть **лаунчер** с проверкой и загрузкой обновлений, выбором сервера и настройками, а также **онлайн-сервер** для игры с друзьями.
 
