@@ -113,6 +113,8 @@ def mats(spec):
         'Plate': tex_mat('Plate', cartex.plate_tex(os.path.join(TEX, 'plate.png')), rough=0.45),
         'Interior': material('Interior', hexcol(spec.get('interior', '#2b2b2e')), rough=0.85),
         'Dash': material('Dash', hexcol('#18191b'), rough=0.6),
+        'Screen': material('Screen', hexcol('#071b27'), metal=0.25, rough=0.16, emit=hexcol('#159ed0'), emit_strength=0.32),
+        'SeatAccent': material('SeatAccent', hexcol('#8c1826'), rough=0.72),
     }
     M['WinTrim'] = M['Chrome'] if trim == 'chrome' else M['Trim']
     return M
@@ -556,8 +558,14 @@ def wheel_mesh(s, M, name, both=False):
             c.data.flip_normals()
             parts.append(c)
     # тормозной диск
-    disc = prim('cyl', 'disc', M['Brake'], loc=(-h * 0.1, 0, 0), rot=(0, math.pi / 2, 0), vertices=16, radius=rr * 0.82, depth=0.025)
+    disc = prim('cyl', 'disc', M['Brake'], loc=(-h * 0.1, 0, 0), rot=(0, math.pi / 2, 0), vertices=24, radius=rr * 0.82, depth=0.025)
     parts.append(disc)
+    # Просверленные отверстия на тормозном роторе: заметны сквозь спицы диска.
+    for k in range(12):
+        a = k / 12 * math.pi * 2
+        parts.append(prim('cyl', 'rotor_drill', M['Plastic'],
+                          loc=(-h * 0.1 + 0.014, math.cos(a) * rr * 0.68, math.sin(a) * rr * 0.68),
+                          rot=(0, math.pi / 2, 0), vertices=8, radius=0.012, depth=0.003))
     w = join(parts, name)
     smooth(w, 45)
     return w
@@ -809,6 +817,8 @@ def details(B, M, kind, root):
         flat_uv(mh)
         P.append(mh)
         P.append(prim('cube', 'mirglass', M['Chrome'], loc=(sx * (xm + 0.135), ym - 0.06, zm + 0.07), scale=(0.08, 0.005, 0.048), bevel=0.01))
+        # Тонкий повторитель поворота на корпусе зеркала.
+        P.append(prim('cube', 'mirror_signal', M['Indicator'], loc=(sx * (xm + 0.19), ym + 0.018, zm + 0.075), scale=(0.014, 0.038, 0.012), bevel=0.005))
     doors = sorted(s['doors'])
     hdoors = doors[:-1] if kind != 'van' else [0.75]
     for d0 in hdoors:
@@ -819,6 +829,33 @@ def details(B, M, kind, root):
         (xh, yh, zh), _ = surf(B, th + 0.02, 4.0)
         for sx in (-1, 1):
             P.append(prim('cube', 'handle', M['Chrome'] if s.get('trim') == 'chrome' else M['Trim'], loc=(sx * (xh + 0.006), yh, zh - 0.035), scale=(0.012, 0.075, 0.014), bevel=0.006))
+    # Боковые юбки и защитная накладка порога — общий силуэт остаётся прежним.
+    if kind not in ('van',):
+        P.append(shell('side_skirt', B, M['Plastic'], max(0.04, doors[0] + 0.015), min(0.96, doors[-1] - 0.015),
+                       2.22, 2.48, off=0.014, nt=24, nk=2))
+    # Стеклоочистители и антенна на крыше.
+    cab_samples = [i / 200 for i in range(201) if B.c(i / 200) > 0.35]
+    if cab_samples:
+        front_base = min(0.97, max(cab_samples) + 0.055)
+        _, _, fm = B.ring(front_base)
+        fy, fz = B.y(front_base), fm['belt'] + 0.024
+        for sx in (-1, 1):
+            P.append(prim('cube', 'wiper_arm', M['Trim'], loc=(sx * 0.18, fy, fz),
+                          rot=(0, 0, sx * 0.18), scale=(0.17, 0.008, 0.006), bevel=0.003))
+            P.append(prim('cube', 'wiper_blade', M['Plastic'], loc=(sx * 0.29, fy + 0.045, fz + 0.004),
+                          rot=(0, 0, sx * 0.18), scale=(0.12, 0.009, 0.005), bevel=0.003))
+        rear_t = max(0.035, min(cab_samples) - 0.045)
+        _, _, rm = B.ring(rear_t)
+        if kind in ('hatch', 'suv', 'pickup', 'van'):
+            P.append(prim('cube', 'rear_wiper', M['Trim'],
+                          loc=(0, B.y(rear_t), rm['belt'] + B.f['cab'](rear_t) * 0.58),
+                          rot=(0, 0, 0.12), scale=(0.19, 0.008, 0.006), bevel=0.003))
+        roof_t = sum(cab_samples) / len(cab_samples)
+        _, _, am = B.ring(roof_t)
+        P.append(prim('cube', 'antenna_base', M['Trim'], loc=(0, B.y(roof_t), am['roof'] + 0.009),
+                      scale=(0.045, 0.07, 0.012), bevel=0.006))
+        P.append(prim('cube', 'shark_fin_antenna', M['Paint'], loc=(0, B.y(roof_t) + 0.018, am['roof'] + 0.038),
+                      rot=(-0.16, 0, 0), scale=(0.014, 0.065, 0.035), bevel=0.009))
     # молдинг по нижней части дверей
     if s.get('trim') == 'chrome' and kind not in ('pickup',):
         P.append(shell('molding', B, M['Chrome'], doors[0] + 0.005, doors[-1] - 0.005, 2.55, 2.75, off=0.004, nt=12, nk=1))
@@ -947,11 +984,34 @@ def interior(B, M, root):
             P.append(prim('cube', 'back', M['Interior'], loc=(x, yy - 0.2, seat_h + back_h + 0.05), rot=(-0.18, 0, 0), scale=(sw, 0.06, back_h), bevel=0.035))
             if kind == 'front':
                 P.append(prim('cube', 'headrest', M['Interior'], loc=(x, yy - 0.26, seat_h + back_h * 2 + 0.12), rot=(-0.18, 0, 0), scale=(0.11, 0.045, 0.07), bevel=0.03))
+                P.append(prim('cube', 'seat_accent', M['SeatAccent'], loc=(x, yy - 0.263, seat_h + back_h * 0.95),
+                              rot=(-0.18, 0, 0), scale=(0.012, 0.008, max(0.08, back_h * 0.62)), bevel=0.006))
     # руль (водитель слева: -X)
     sx = -wi * 0.48
     P.append(prim('torus', 'wheel', M['Dash'], loc=(sx, yf - 0.36, dz + 0.0), rot=(math.pi / 2 - 0.45, 0, 0), major_radius=0.17, minor_radius=0.018, major_segments=20, minor_segments=6))
     P.append(prim('cube', 'spokes', M['Dash'], loc=(sx, yf - 0.36, dz), rot=(-0.45, 0, 0), scale=(0.16, 0.012, 0.025)))
     P.append(prim('cyl', 'column', M['Dash'], loc=(sx, yf - 0.25, dz - 0.05), rot=(math.pi / 2 - 0.45, 0, 0), vertices=8, radius=0.03, depth=0.2))
+    # Обновлённая приборная панель: цифровая приборка, мультимедиа и центральная консоль.
+    P.append(prim('cube', 'instrument_cluster', M['Dash'], loc=(sx, yf - 0.13, dz + 0.025),
+                  scale=(0.16, 0.025, 0.06), bevel=0.018))
+    P.append(prim('cube', 'instrument_screen', M['Screen'], loc=(sx, yf - 0.103, dz + 0.025),
+                  scale=(0.13, 0.006, 0.038), bevel=0.006))
+    P.append(prim('cube', 'infotainment_frame', M['Trim'], loc=(0, yf - 0.27, dz - 0.005),
+                  scale=(0.14, 0.026, 0.065), bevel=0.018))
+    P.append(prim('cube', 'infotainment_screen', M['Screen'], loc=(0, yf - 0.241, dz - 0.005),
+                  scale=(0.11, 0.006, 0.043), bevel=0.005))
+    for k in (-1, 0, 1):
+        P.append(prim('cube', 'dash_vent', M['Chrome'], loc=(k * 0.07, yf - 0.18, dz - 0.078),
+                      scale=(0.024, 0.006, 0.008), bevel=0.003))
+    y_console = yfs + 0.25
+    P.append(prim('cube', 'center_console', M['Dash'], loc=(0, y_console, floor + 0.13),
+                  scale=(0.13, 0.30, 0.07), bevel=0.035))
+    P.append(prim('cyl', 'gear_stick', M['Chrome'], loc=(0, y_console + 0.04, floor + 0.24),
+                  rot=(0.16, 0, 0), vertices=10, radius=0.014, depth=0.14))
+    P.append(prim('sphere', 'gear_knob', M['Trim'], loc=(0, y_console + 0.04, floor + 0.31),
+                  scale=(0.034, 0.034, 0.026), segments=12, ring_count=8))
+    P.append(prim('cube', 'rear_view_mirror', M['Chrome'], loc=(0, yf - 0.02, dz + 0.12),
+                  scale=(0.10, 0.018, 0.025), bevel=0.01))
     ob = join(P, 'interior')
     ob.parent = root
     smooth(ob, 40)
@@ -1137,6 +1197,12 @@ ALL = {
 }
 
 if __name__ == '__main__':
-    names = sys.argv[1:] or list(ALL)
+    # Blender passes command-line arguments after `--`; allow direct and CI invocation.
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    names = [n for n in args if n in ALL] or list(ALL)
+    unknown = [n for n in args if n not in ALL]
+    if unknown:
+        raise SystemExit('Unknown car model(s): ' + ', '.join(unknown))
     for n in names:
+        print('Building Vexorium vehicle:', n, flush=True)
         ALL[n]()
