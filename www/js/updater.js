@@ -4,11 +4,11 @@
 // iPhone — IPA скачивается и сохраняется в «Файлы» (дальше подпись своим сертификатом).
 import { VERSION } from './state.js';
 
-const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/';
+const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/';
 export const UPDATE_CHECK = RAW + 'www/version.json';
-export const APK_URL = RAW + 'download/Vexorium.apk';
-export const IPA_URL = RAW + 'download/Vexorium.ipa';
-export const PC_URL = RAW + 'download/Vexorium-PC.zip';
+export const APK_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium.apk';
+export const IPA_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium.ipa';
+export const PC_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium-PC.zip';
 
 export const cmpVer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
