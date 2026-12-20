@@ -16,6 +16,8 @@ export function on(action, fn) { input.handlers[action] = fn; }
 function fire(action) { if (!input.enabled) return; input.onAny?.(action); if (input.handlers[action]) input.handlers[action](); }
 
 export function initInput(root) {
+  const isPC = !!window.vxPC;
+  if (isPC) document.documentElement.classList.add('vx-pc');
   const joy = root.querySelector('#joystick');
   const knob = root.querySelector('#joy-knob');
   let joyId = null, joyCx = 0, joyCy = 0, joyR = 60;
@@ -32,6 +34,18 @@ export function initInput(root) {
 
   const area = root.querySelector('#touch-area');
   let joyPrev = null;
+  const lockMouse = () => {
+    if (!isPC || document.pointerLockElement === area || !area?.requestPointerLock) return;
+    try {
+      const result = area.requestPointerLock();
+      result?.catch?.(() => {});
+    } catch {}
+  };
+  if (isPC) {
+    document.addEventListener('pointerlockchange', () => {
+      document.documentElement.classList.toggle('vx-mouse-locked', document.pointerLockElement === area);
+    });
+  }
   // Зона джойстика: по умолчанию — левые 42% экрана; если игрок передвинул джойстик
   // в «Расположении кнопок» — область вокруг его нового места.
   const joyZone = (rect) => {
@@ -106,7 +120,14 @@ export function initInput(root) {
 
   // Мышь (ПК): перетаскивание камеры
   let mouseDown = false;
-  area.addEventListener('mousedown', (e) => { mouseDown = true; camX = e.clientX; camY = e.clientY; });
+  area.addEventListener('mousedown', (e) => {
+    if (isPC) {
+      // Одного щелчка по игровому полю достаточно: дальше камера следует за движением мыши без зажатия кнопки.
+      if (e.button === 0 && !e.target.closest?.('button,input,textarea,select,a,[role="button"]')) lockMouse();
+      return;
+    }
+    mouseDown = true; camX = e.clientX; camY = e.clientY;
+  });
   window.addEventListener('mouseup', () => { mouseDown = false; });
   window.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement) { input.camDX += e.movementX; input.camDY += e.movementY; return; }
@@ -159,6 +180,7 @@ export function initInput(root) {
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const k = e.code;
     input.keys.add(k);
+    if (isPC && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(k)) e.preventDefault();
     const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'interact', KeyV: 'camera', KeyX: 'fire', KeyR: 'reload' };
     if (k === 'Slash') { fire('chatSlash'); e.preventDefault(); return; }
     if (map[k]) { fire(map[k]); e.preventDefault(); }

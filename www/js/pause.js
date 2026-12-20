@@ -48,7 +48,12 @@ export function closePause() {
 
 async function act(a) {
   switch (a) {
-    case 'resume': closePause(); break;
+    case 'resume':
+      closePause();
+      if (window.vxPC) {
+        try { $('touch-area')?.requestPointerLock?.(); } catch {}
+      }
+      break;
     case 'phone': closePause(); api.phone.open(); break;
     case 'map': closePause(); openBigMap(); break;
     case 'daily': closePause(); openDaily(); break;
