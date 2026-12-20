@@ -176,7 +176,7 @@ async function buildServers() {
   // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
   const lists = await Promise.all([
     'servers.json?t=' + Date.now(),
-    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now(),
+    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/www/servers.json?t=' + Date.now(),
   ].map(async (u) => {
     try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000); const r = await fetch(u, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; } catch { return []; }
   }));
