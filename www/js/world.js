@@ -440,6 +440,30 @@ export class World {
       this.bucket(matName, wallsGeo(x, z, w, d, h, y0));
     }
     if (!isHouse) {
+      // Дополнительная архитектурная геометрия фасадов, объединяемая в общие батчи.
+      const floors = Math.max(2, Math.floor(h / 4.2));
+      const facadeY = y0 + (store ? 4.5 : 0);
+      const facadeH = h - (store ? 4.5 : 0);
+      const pilasterCount = Math.max(2, Math.floor(w / 9));
+      for (let i = 0; i <= pilasterCount; i++) {
+        const px = x - w / 2 + (w * i / pilasterCount);
+        this.bucket('cornice', boxGeo(px, facadeY + facadeH / 2, z + d / 2 + 0.045, 0.16, facadeH, 0.10));
+        this.bucket('cornice', boxGeo(px, facadeY + facadeH / 2, z - d / 2 - 0.045, 0.16, facadeH, 0.10));
+      }
+      for (let floor = 1; floor < floors; floor++) {
+        const yy = facadeY + facadeH * floor / floors;
+        this.bucket('cornice', boxGeo(x, yy, z + d / 2 + 0.06, w + 0.12, 0.10, 0.12));
+        this.bucket('cornice', boxGeo(x, yy, z - d / 2 - 0.06, w + 0.12, 0.10, 0.12));
+      }
+      if (h >= 12 && h <= 34 && w >= 18 && Math.random() < 0.42) {
+        const count = Math.max(2, Math.floor(w / 8));
+        const yy = facadeY + facadeH * 0.58;
+        for (let i = 0; i < count; i++) {
+          const bx = x - w / 2 + (i + 0.5) * w / count;
+          this.bucket('cornice', boxGeo(bx, yy, z + d / 2 + 0.48, w / count * 0.72, 0.12, 0.95));
+          this.bucket('metal', boxGeo(bx, yy + 0.48, z + d / 2 + 0.88, w / count * 0.72, 0.72, 0.045));
+        }
+      }
       // верхний карниз/парапет
       this.bucket('cornice', boxGeo(x, y0 + h + 0.2, z, w + 0.5, 0.5, d + 0.5));
       this.bucket('roof', roofGeo(x, z, w - 0.2, d - 0.2, y0 + h + 0.46));
