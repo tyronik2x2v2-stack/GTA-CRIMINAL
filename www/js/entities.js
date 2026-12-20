@@ -198,10 +198,19 @@ export class Vehicle {
         if (o.kind !== 'parked') { o.x -= (dx / d) * push; o.z -= (dz / d) * push; }
         const impact = Math.abs(this.speed - o.speed);
         if (impact > 8) {
-          const point = new THREE.Vector3((this.x + o.x) * 0.5, this.y + 0.55, (this.z + o.z) * 0.5);
           const severity = clamp((impact - 5) / 32, 0.15, 1);
-          this.damage(impact * 5.5, point, severity);
-          o.damage(impact * 4.2, point, severity * 0.85);
+          const thisPoint = new THREE.Vector3(
+            this.x + Math.sin(this.ry) * this.spec.len * 0.39,
+            this.y + 0.55,
+            this.z + Math.cos(this.ry) * this.spec.len * 0.39
+          );
+          const otherPoint = new THREE.Vector3(
+            o.x + Math.sin(o.ry) * o.spec.len * 0.39,
+            o.y + 0.55,
+            o.z + Math.cos(o.ry) * o.spec.len * 0.39
+          );
+          this.damage(impact * 5.5, thisPoint, severity);
+          o.damage(impact * 4.2, otherPoint, severity * 0.85);
           this.playCrashSound(severity);
           o.playCrashSound(severity * 0.85);
         }
@@ -213,7 +222,12 @@ export class Vehicle {
     if (hit && Math.abs(this.speed) > 3) {
       if (Math.abs(this.speed) > 10) {
         const impact = Math.abs(this.speed);
-        const point = new THREE.Vector3(nx, this.y + 0.55, nz);
+        const dir = Math.sign(this.speed) || 1;
+        const point = new THREE.Vector3(
+          nx + fx * this.spec.len * 0.38 * dir,
+          this.y + 0.55,
+          nz + fz * this.spec.len * 0.38 * dir
+        );
         const severity = clamp((impact - 5) / 34, 0.15, 1);
         this.damage(impact * 3.5, point, severity);
         this.playCrashSound(severity);
