@@ -24,7 +24,20 @@ const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 // Версия игры на сервере: клиенты старее не пускаются в сетевую игру (нужно обновить приложение)
 let GAME_VER = '0';
 try { GAME_VER = JSON.parse(await readFile(join(WWW, 'version.json'), 'utf8')).version || '0'; } catch { /* нет файла */ }
-const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return Math.sign(d); } return 0; };
+const versionParts = (v) => {
+  const text = String(v ?? '0').trim();
+  if (!/^\\d+(?:\\.\\d+){0,2}$/.test(text)) return [0, 0, 0];
+  const parts = text.split('.').map(Number);
+  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+};
+const cmpVer = (a, b) => {
+  const x = versionParts(a), y = versionParts(b);
+  for (let i = 0; i < 3; i++) {
+    const d = x[i] - y[i];
+    if (d) return Math.sign(d);
+  }
+  return 0;
+};
 const UPDATE_FEED_URL = process.env.UPDATE_FEED_URL || 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/version.json';
 const UPDATE_POLL_MS = Math.max(15000, Number(process.env.UPDATE_POLL_MS) || 30000);
 const UPDATE_GRACE_MS = 5 * 60 * 1000;
