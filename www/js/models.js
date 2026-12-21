@@ -1,5 +1,6 @@
 // Процедурные 3D-модели: люди и транспорт.
 import * as THREE from '../lib/three.module.min.js';
+import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { nameTexture } from './textures.js';
 import { A, createCharacter, createCarModel, aimBone } from './assets.js';
 import { randi, clamp } from './state.js';
@@ -56,6 +57,10 @@ export const SKINS = [
   { id: 36, name: 'Олимпийка', gender: 'm', model: 'civ_trackjkt', price: 1900, fallback: { model: 'man', look: { top: '#f2f2ee', bottom: '#1f2533', skin: 2 } } },
   { id: 37, name: 'Джинсовка', gender: 'm', model: 'civ_denim', price: 2400, fallback: { model: 'man', look: { top: '#5274a6', bottom: '#1d1d20', skin: 0 } } },
   { id: 38, name: 'Поло и шорты', gender: 'm', model: 'civ_polo', price: 1300, fallback: { model: 'man', look: { top: '#1f6e6a', bottom: '#d8c8a0', skin: 3 } } },
+  { id: 39, name: 'Райдер', gender: 'm', model: 'civ_trackjkt', price: 2100, pack: '#ee592b', look: { top: '#79d5cd', bottom: '#9795be', cap: '#ffb060', skin: 2 } },
+  { id: 40, name: 'Фотограф', gender: 'f', model: 'w_student', price: 1800, pack: '#e39e32', look: { top: '#96cedb' } },
+  { id: 41, name: 'Уличный художник', gender: 'm', model: 'civ_hoodie', price: 2400, pack: '#15ac98', look: { top: '#efadbf', bottom: '#b7b8df', cap: '#93dfce', skin: 1 } },
+  { id: 42, name: 'Путешественница', gender: 'f', model: 'w_surfer', price: 1500, pack: '#ad3758', look: { top: '#ffce96' } },
 ];
 export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 
@@ -73,7 +78,16 @@ export function makeHuman(skinId = 0, overrides = {}) {
   } else if (overrides.random && model === 'woman') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)] };
   }
+  if (overrides.random && model.startsWith('civ_')) {
+    const tints = ['#fff4df', '#ebad95', '#8bd5be', '#b4c2f7', '#eab0d8'];
+    look = { ...look, top: tints[randi(0, tints.length - 1)], bottom: tints[randi(0, tints.length - 1)], cap: NPC_TOPS[randi(0, NPC_TOPS.length - 1)], skin: randi(0, 3) };
+  }
   const ch = createCharacter(model, look);
+  if (s.pack) wearPack(ch, s.pack, s.gender === 'f');
+  if (overrides.random) {
+    ch.group.scale.setScalar(0.94 + Math.random() * 0.12);
+    ch.mixer.setTime(Math.random() * 2);
+  }
   ch.skin = s;
   ch.prop = null;
   ch.setProp = (name) => setHandProp(ch, name);
@@ -81,6 +95,61 @@ export function makeHuman(skinId = 0, overrides = {}) {
   ch.group.traverse((o) => { if (o.isMesh && /Teeth|Beard/.test(o.name)) o.visible = false; });
   if (model === 'bomzh') dressBum(ch);
   return ch;
+}
+
+// Мягкий рюкзак с карманом и лямками. Вся фурнитура — один меш на персонажа.
+const packModels = new Map();
+function wearPack(ch, color, compact) {
+  const spine = ch.bones.Spine2 || ch.bones.Spine1;
+  if (!spine) return;
+  if (!packModels.has(color)) {
+    const parts = [];
+    const add = (geo, tint) => {
+      const c = new THREE.Color(tint);
+      const colors = new Float32Array(geo.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      parts.push(geo);
+    };
+    const pocket = (w, h, d, y, z, tint) => {
+      const geo = new THREE.BoxGeometry(w, h, d, 6, 6, 4);
+      const pos = geo.attributes.position;
+      const point = new THREE.Vector3(), center = new THREE.Vector3();
+      const r = Math.min(0.045, d / 2);
+      const bounds = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r);
+      const min = bounds.clone().negate();
+      for (let i = 0; i < pos.count; i++) {
+        point.fromBufferAttribute(pos, i);
+        center.copy(point).clamp(min, bounds);
+        point.sub(center).setLength(r).add(center);
+        pos.setXYZ(i, point.x, point.y + y, point.z + z);
+      }
+      geo.computeVertexNormals();
+      add(geo, tint);
+    };
+    pocket(0.31, 0.42, 0.17, -0.04, -0.17, color);
+    pocket(0.27, 0.17, 0.09, -0.14, -0.25, '#202433');
+    add(new THREE.BoxGeometry(0.24, 0.012, 0.008).translate(0, -0.1, -0.296), '#eab959');
+    for (const side of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        [0.1, 0.09, -0.17], [0.12, 0.18, -0.035], [0.13, 0.1, 0.11],
+        [0.15, -0.06, 0.13], [0.17, -0.18, 0], [0.12, -0.21, -0.17],
+      ].map(([x, y, z]) => new THREE.Vector3(x * side, y, z)));
+      add(new THREE.TubeGeometry(curve, 16, 0.018, 6), '#252635');
+      add(new THREE.BoxGeometry(0.094, 0.027, 0.01).rotateZ(side * 0.78).translate(side * 0.029, 0.055, -0.256), '#fff0bf');
+    }
+    const pack = new THREE.Mesh(mergeGeometries(parts), mat('#ffffff', { vertexColors: true }));
+    pack.castShadow = true;
+    packModels.set(color, pack);
+  }
+  ch.group.updateMatrixWorld(true);
+  const pack = packModels.get(color).clone();
+  if (compact) pack.scale.set(0.74, 0.86, 0.74);
+  spine.getWorldPosition(pack.position);
+  pack.position.y -= compact ? 0.035 : 0.045;
+  pack.updateMatrixWorld(true);
+  spine.attach(pack);
+  ch.pack = pack;
 }
 
 // ---------- Бездомный: капюшон и табличка на шее ----------
@@ -281,6 +350,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
+  if (h.pack) h.pack.visible = !['ride', 'enter', 'exit', 'sit', 'lie'].includes(state);
   const moving = speed > 0.2;
   const still = state === 'sit' || state === 'ride' || state === 'enter' || state === 'exit' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);

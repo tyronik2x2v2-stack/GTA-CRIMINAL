@@ -111,6 +111,109 @@ function boxGeo(x, y, z, w, h, d) {
 // --- текстуры вокзала ---
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function ctex(c, rep = false) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+// Изогнутые перистые листья на общем стволе из props.glb.
+// Одна текстура с вырезами вместо отдельной геометрии для каждой доли.
+function palmCrown() {
+  const [c, ctx] = cvs(128, 256);
+  ctx.fillStyle = '#99ad47';
+  ctx.fillRect(62, 0, 4, 256);
+  for (let i = 0; i < 30; i++) {
+    const y = i * 8;
+    const w = 58 * Math.sin((i + 1) / 32 * Math.PI) ** 0.6;
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = ['#4e842f', '#739b39', '#528831', '#759638'][i % 4];
+      ctx.beginPath();
+      ctx.moveTo(64, y + 12);
+      ctx.quadraticCurveTo(64 + w * side, y - 2, 64 + w * side, y - 32);
+      ctx.lineTo(64, y - 2);
+      ctx.fill();
+    }
+  }
+  const blades = [];
+  for (let i = 0; i < 18; i++) {
+    const tier = i % 3, length = 3.4 - tier * 0.5;
+    const leaf = new THREE.PlaneGeometry(1, 1, 2, 5);
+    const p = leaf.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const t = p.getY(j) + 0.5, x = p.getX(j);
+      p.setXYZ(j, x * 1.22, t * (2 + tier * 1.55 - 3.7 * t) - Math.abs(x) * 0.54, t * length);
+    }
+    leaf.computeVertexNormals();
+    blades.push(leaf.rotateY(i * 2.4).translate(0.4, 7.48, 0));
+  }
+  const material = new THREE.MeshLambertMaterial({ map: ctex(c), emissive: '#1b290c', side: THREE.DoubleSide, alphaTest: 0.42 });
+  return { geometry: mergeGeos(blades), material, matrix: new THREE.Matrix4() };
+}
+
+const SHOP_NAMES = ['КИНО   ★   О Р Б И Т А   ★   КИНО', 'КАССЕТА', 'ВИНИЛ  45', 'СЁРФ-КЛУБ', 'МОТОРС', 'РАДИО  98.2', 'ПАЛЬМА', 'СТУДИЯ  7'];
+function shopAtlas() {
+  const [canvas, ctx] = cvs(768, 128 * SHOP_NAMES.length);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  SHOP_NAMES.forEach((name, i) => {
+    const y = i * 128;
+    ctx.fillStyle = i % 2 ? '#083739' : '#381d35';
+    ctx.fillRect(0, y, 768, 128);
+    ctx.strokeStyle = i % 2 ? '#62f4dc' : '#ff725f';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(9, y + 9, 750, 110);
+    ctx.font = 'italic 900 88px sans-serif';
+    ctx.fillStyle = '#f15e47';
+    ctx.fillText(name, 388, y + 72, 684);
+    ctx.fillStyle = '#fff0ba';
+    ctx.fillText(name, 384, y + 66, 684);
+  });
+  return ctex(canvas);
+}
+
+// Два вида витрин. Интерьер и отражения на стекле запечены в один атлас.
+function windowAtlas() {
+  const [c, g] = cvs(1024, 512);
+  const rect = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  const glass = g.createLinearGradient(0, 0, 0, 256);
+  glass.addColorStop(0, '#132331');
+  glass.addColorStop(0.65, '#476075');
+  glass.addColorStop(1, '#17232e');
+  for (const diner of [false, true]) {
+    g.save();
+    if (diner) g.translate(0, 256);
+    rect(glass, 0, 0, 1024, 256);
+    const bays = diner ? 8 : 6;
+    const w = 1024 / bays;
+    for (let i = 0; i < bays; i++) {
+      const x = (i + 0.5) * w;
+      rect('#141722', x - 2, 0, 4, 44);
+      rect('#ffba65', x - 23, 40, 46, 11);
+      rect('#fff6cd', x - 33, 51, 66, 6);
+      if (diner) {
+        rect('#812d37', x - 56, 148, 112, 62);
+        rect('#dd654f', x - 56, 143, 112, 8);
+        rect('#262b34', x - 5, 178, 10, 65);
+        rect('#ffe5bc', x - 48, 174, 96, 8);
+        rect('#c93228', x + 13, 155, 8, 19);
+      } else if (i === 2 || i === 3) {
+        rect('#15212a', x - 80, 68, 160, 188);
+        rect('#56717a', x - 73, 75, 146, 174);
+        rect('#ffe1ae', x + (i === 2 ? 48 : -55), 140, 7, 40);
+      } else {
+        rect('#ffdb98', x - 45, 78, 90, 123);
+        rect('#172038', x - 41, 82, 82, 115);
+        g.fillStyle = i % 2 ? '#ff5a43' : '#26cabc';
+        g.beginPath(); g.arc(x, 126, 31, 0, Math.PI * 2); g.fill();
+        rect('#fde7af', x - 34, 167, 68, 6);
+        rect('#fde7af', x - 22, 181, 44, 3);
+      }
+    }
+    g.transform(1, 0, -0.5, 1, 0, 0);
+    for (let x = 0; x < 1200; x += 265) {
+      rect('#bdeaff24', x, 0, 40, 256);
+      rect('#bdeaff24', x + 52, 0, 9, 256);
+    }
+    g.restore();
+  }
+  return ctex(c);
+}
+
 function trainTexture(emissive = false) {
   const [c, g] = cvs(512, 128);
   g.fillStyle = emissive ? '#000' : '#e9ecef'; g.fillRect(0, 0, 512, 128);
@@ -370,6 +473,14 @@ export class World {
     this.mats.train = std({ map: trainTexture(), roughness: 0.35, metalness: 0.3, emissive: '#ffe2a8', emissiveMap: trainTexture(true), emissiveIntensity: 0 });
     this.nightMats.push(this.mats.train);
     this.mats.trainRoof = std({ color: '#9aa0a6', roughness: 0.4, metalness: 0.6 });
+    this.mats.lagoon = std({ color: '#287878' });
+    this.mats.coral = std({ color: '#d95943' });
+    this.mats.neon = std({ color: '#ff8554', emissive: '#ff4519' });
+    const windows = windowAtlas();
+    this.mats.display = std({ map: windows, emissiveMap: windows, emissive: '#fff2dd', roughness: 0.36 });
+    this.nightMats.push(this.mats.display);
+    const signs = shopAtlas();
+    this.mats.retro = std({ map: signs, emissiveMap: signs, emissive: '#ffffff' });
     this.mats.water = std({ color: '#3d8fc4', roughness: 0.08, metalness: 0.2, emissive: '#0b3550', emissiveIntensity: 0.4 });
     this.mats.flowers = std({ map: flowerTexture(), roughness: 0.9 });
     this.propInst = {};
@@ -432,8 +543,8 @@ export class World {
     const store = opts.store ?? (!isHouse && matName !== 'brick' && h > 9 && Math.random() < 0.7);
     if (store) {
       const sh = 4.5;
-      this.bucket('store', wallsGeo(x, z, w, d, sh, y0, 3.5, 0, 16, sh));
-      this.bucket(matName, wallsGeo(x, z, w, d, h - sh, y0 + sh, 3.5, sh));
+      this.bucket('store', wallsGeo(x, z, w, d, sh, y0, 3.5, 0, 16, sh * 4));
+      this.bucket(matName, wallsGeo(x, z, w, d, h - sh, y0 + sh));
       // карниз над витринами
       this.bucket('cornice', boxGeo(x, y0 + sh, z, w + 0.5, 0.35, d + 0.5));
     } else {
@@ -573,10 +684,19 @@ export class World {
         break;
       }
       case 'midrise': {
+        if (bx === 7 && bz === 10) {
+          this.cinemaBlock(cx, cz);
+          break;
+        }
         this.lotBase(cx, cz, 'concrete');
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
           if (Math.random() < 0.2) { this.parkingLot(cx + sx * 14, cz + sz * 14); continue; }
-          this.building(cx + sx * 14, cz + sz * 14, rand(20, 25), rand(20, 25), rand(10, 28), pal(randi(0, 5)));
+          const x = cx + sx * 14, z = cz + sz * 14, w = rand(20, 25), depth = rand(20, 25);
+          this.building(x, z, w, depth, rand(10, 28), pal(randi(0, 5)), SIDEWALK_H, true, { store: true });
+          const face = z + sz * depth / 2;
+          const row = 2 + (bx * 3 + bz * 5 + sx + 2 * sz) % (SHOP_NAMES.length - 2);
+          this.bucket(row % 2 ? 'lagoon' : 'coral', boxGeo(x, 3.55, face + sz, w - 1, 0.4, 2.2));
+          this.retroSign(row, x, 4.05, face + sz * 2.12, sz, 8);
         }
         break;
       }
@@ -596,11 +716,7 @@ export class World {
           roof.translate(hx, SIDEWALK_H + h + 1.75, hz);
           this.bucket('houseRoof', roof);
           const ex = hx, ez = hz + sz * (dd / 2 + 2);
-          // дверь
-          const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.4), mat('#5a3a22'));
-          door.position.set(hx, SIDEWALK_H + 1.2, hz + sz * (dd / 2 + 0.02));
-          door.rotation.y = sz > 0 ? 0 : Math.PI;
-          this.props.add(door);
+          this.porch(hx, hz, sz, dd, (bx + bz + sx * sz) % 3 ? 'lagoon' : 'coral');
           this.houses.push({ id, x: ex, z: ez, price, cls: bx >= 7 ? 'Премиум' : 'Эконом' });
           this.trees.push([cx + sx * 27, cz + sz * 27 * 0.2]);
         }
@@ -1054,6 +1170,80 @@ export class World {
   }
 
   // Центральный вокзал: здание с часовой башней, колоннада, пути с поездом, площадь с фонтаном
+  // Квартал напротив вокзала. Фасады обращены на север, к площади.
+  cinemaBlock(cx, cz) {
+    this.lotBase(cx, cz, 'plaza');
+    const Y = SIDEWALK_H;
+    const box = (name, x, y, z, w, h, d) => this.bucket(name, boxGeo(cx + x, Y + y, cz + z, w, h, d));
+    const windowFront = (x, y, z, w, h, diner, angle = Math.PI) => {
+      const plane = new THREE.PlaneGeometry(w, h);
+      const uv = plane.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) + (diner ? 0 : 1)) / 2);
+      this.bucket('display', plane.rotateY(angle).translate(cx + x, Y + y, cz + z));
+    };
+    // Зал и ступенчатые пилоны по сторонам входа
+    this.building(cx + 12, cz + 1, 27, 38, 12, 'stStone', Y, true, { store: false, bare: true });
+    for (const s of [-1, 1]) {
+      box('lagoon', 12 + s * 10, 7, -18.3, 4, 14, 0.8);
+      for (let i = -1; i <= 1; i++) {
+        const h = 16 - Math.abs(i) * 1.5;
+        box('cornice', 12 + s * 10 + i, h / 2, -18.8, 0.5, h, 0.45);
+        box('neon', 12 + s * 10 + i, h / 2 + 2, -19.06, 0.1, h - 4, 0.09);
+      }
+    }
+    windowFront(12, 2, -18.18, 14.4, 4, false);
+    for (let i = -3; i <= 3; i++) box('metal', 12 + i * 2.4, 2, -18.23, 0.14, 4, 0.18);
+    box('lagoon', 12, 4.7, -20.6, 17, 1.6, 5.5);
+    for (const y of [4, 5.4]) box('neon', 12, y, -20.6, 17.2, 0.14, 5.7);
+    this.retroSign(0, cx + 12, Y + 4.7, cz - 23.38, -1, 15);
+    // Полосатый закат над козырьком
+    for (let i = -4; i <= 4; i++) {
+      const width = 2 * Math.sqrt(9 - (i * 0.64) ** 2);
+      box('neon', 12, 8.9 + i * 0.64, -18.15, width, 0.42 + i * 0.04, 0.2);
+    }
+    // Закусочная с панорамным остеклением, навесом и парковкой
+    this.building(cx - 14, cz - 7, 21, 16, 4.8, 'store', Y, true, { store: false });
+    box('lagoon', -14, 1.9, -7, 21.2, 3.8, 16.2);
+    windowFront(-14, 2, -15.23, 20, 2.6, true);
+    for (let i = -4; i <= 4; i++) box('cornice', -14 + i * 2.5, 2, -15.27, 0.12, 2.8, 0.12);
+    windowFront(-24.73, 2, -7, 15.6, 2.6, true, -Math.PI / 2);
+    box('coral', -14, 4.1, -7, 24, 0.85, 20);
+    for (const y of [3.8, 4.4]) box('neon', -14, y, -7, 24.1, 0.12, 20.1);
+    box('lagoon', -14, 5.7, -16, 13, 2.5, 0.35);
+    this.retroSign(1, cx - 14, Y + 5.7, cz - 16.19, -1, 12);
+    this.parkingLot(cx - 14, cz - 23);
+    this.parkingLot(cx - 14, cz + 10);
+    for (const x of [-26, -3, 23, 27]) this.prop('palm', cx + x, Y, cz - 27, x, 1.25 + 0.2 * Math.sin(x), 0.32);
+    for (const z of [-12, 0, 12, 23]) this.prop('palm', cx - 27, Y, cz + z, z, 1.3, 0.32);
+    for (const x of [-21, -13, -5]) this.bench(cx + x, cz + 21, Math.PI);
+  }
+
+  // Одна текстура для всех вывесок, одна строка атласа на заведение.
+  retroSign(row, x, y, z, direction, width) {
+    const g = new THREE.PlaneGeometry(width, width / (row === 0 ? 14 : 6));
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / SHOP_NAMES.length);
+    if (direction < 0) g.rotateY(Math.PI);
+    this.bucket('retro', g.translate(x, y, z));
+  }
+
+  porch(x, z, side, depth, trim) {
+    const front = z + side * depth / 2;
+    const Y = SIDEWALK_H;
+    const box = (name, dx, y, offset, w, h, d) =>
+      this.bucket(name, boxGeo(x + dx, Y + y, front + side * offset, w, h, d));
+    box('sleeper', 0, 1.2, 0.03, 1.45, 2.4, 0.08);
+    box('cornice', 0, 2.85, 1.45, 5.8, 0.22, 3);
+    box(trim, 0, 3.02, 1.45, 6, 0.2, 3.2);
+    for (const k of [-1, 1]) {
+      box('cornice', k * 2.45, 1.4, 2.5, 0.22, 2.8, 0.22);
+      const px = x + k * 2.45, pz = front + side * 2.5;
+      this.addCollider(px - 0.12, pz - 0.12, px + 0.12, pz + 0.12, 'prop');
+    }
+    const path = LOT / 2 - 3 - 13 - depth / 2;
+    this.bucket('concrete', groundPlane(x, front + side * path / 2, 2.4, path, Y + 0.025, 1, 3));
+  }
+
   stationBlock(cx, cz) {
     const Y = SIDEWALK_H, B = (n, g) => this.bucket(n, g);
     this.lotBase(cx, cz, 'plaza');
@@ -1112,10 +1302,17 @@ export class World {
     // --- площадь ---
     const fz = cz + 11;
     const basin = new THREE.CylinderGeometry(4.4, 4.6, 0.75, 28); basin.translate(cx, Y + 0.37, fz); B('stStone', basin);
-    const water = new THREE.CylinderGeometry(4.0, 4.0, 0.06, 28); water.translate(cx, Y + 0.68, fz); B('water', water);
+    const water = new THREE.CylinderGeometry(4.0, 4.0, 0.06, 28); water.translate(cx, Y + 0.76, fz); B('water', water);
     const ped = new THREE.CylinderGeometry(0.55, 0.8, 2.4, 12); ped.translate(cx, Y + 1.5, fz); B('stStone', ped);
     const bowl = new THREE.CylinderGeometry(1.7, 0.6, 0.5, 20); bowl.translate(cx, Y + 2.9, fz); B('stStone', bowl);
-    const w2 = new THREE.CylinderGeometry(1.5, 1.5, 0.05, 20); w2.translate(cx, Y + 3.12, fz); B('water', w2);
+    const w2 = new THREE.CylinderGeometry(1.5, 1.5, 0.05, 20); w2.translate(cx, Y + 3.23, fz); B('water', w2);
+    // Струи из верхней чаши по баллистической дуге, без отдельных вызовов отрисовки.
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      const at = (r, y) => new THREE.Vector3(cx + Math.cos(a) * r, Y + y, fz + Math.sin(a) * r);
+      const arc = new THREE.QuadraticBezierCurve3(at(1.32, 3.21), at(2.28, 5.7), at(3.24, 0.76));
+      B('water', new THREE.TubeGeometry(arc, 14, 0.035, 5));
+    }
     this.addCollider(cx - 4.4, fz - 4.4, cx + 4.4, fz + 4.4, 'prop');
     // клумбы
     for (const [dx, dz] of [[-12, 4], [12, 4], [-12, 18], [12, 18]]) {
@@ -1124,7 +1321,9 @@ export class World {
       this.addCollider(cx + dx - 3, cz + dz - 1.5, cx + dx + 3, cz + dz + 1.5, 'prop');
     }
     for (const [dx, dz, ry] of [[0, 6, 0], [0, 16, Math.PI], [-7, 11, Math.PI / 2], [7, 11, -Math.PI / 2]]) this.bench(cx + dx, cz + dz, ry);
-    for (const k of [-1, 1]) this.prop('palm', cx + k * 21, Y, cz + 3, rand(0, 6), 1, 0.3);
+    for (const k of [-1, 1]) {
+      for (const z of [3, 11, 19]) this.prop('palm', cx + k * 17, Y, cz + z, z + k, 1.4 + k * 0.1, 0.3);
+    }
     for (const k of [-1, 1]) this.prop('planter', cx + k * 5.5, Y, cz + 1.5, 0, 1, 0.5);
     for (let i = 0; i < 4; i++) this.trees.push([cx - 25 + i * 16.6, cz + 26]);
     // стоянка такси
@@ -1286,7 +1485,12 @@ export class World {
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const d = this.district(i, j);
       const cx = blockCenter(i), cz = blockCenter(j);
-      if (d === 'residential' || d === 'midrise') {
+      if (i === 7 && j === 10) continue;
+      if (d === 'midrise' || (d === 'residential' && j % 3 === 0)) {
+        for (const side of [-1, 1]) for (const k of [-1, 1]) {
+          this.prop('palm', cx + k * 8, SIDEWALK_H, cz + side * 28.5, i + k, 1.25 + side * k * 0.18, 0.3);
+        }
+      } else if (d === 'residential') {
         for (let k = -1; k <= 1; k++) this.trees.push([cx + k * 12 - 4, cz + LOT / 2 - 1.5]);
       } else if (d === 'downtown') {
         for (const k of [-1, 1]) this.prop('palm', cx + k * 10, SIDEWALK_H, cz + LOT / 2 - 1.5, rand(0, 6), rand(0.9, 1.1), 0.3);
@@ -1308,6 +1512,10 @@ export class World {
     const shadowProps = /tree|palm|streetlight|trafficlight|busstop|fuelpump|watertank/;
     const make = (name, list, matOverride) => {
       const parts = propParts(name);
+      if (name === 'palm') {
+        const index = parts.findIndex(p => p.material.name === 'Leaves2');
+        if (index >= 0) parts[index] = palmCrown();
+      }
       // разбивка по чанкам 6x6: работает отсечение по камере и по дальности
       const CN = 6, CH = (2 * HALF + 520) / CN, groups = new Map();
       for (const it of list) {
@@ -1525,6 +1733,8 @@ export class World {
   setNight(k) {
     this.night = k;
     for (const m of this.nightMats) m.emissiveIntensity = k * 1.4;
+    this.mats.neon.emissiveIntensity = 0.45 + k * 3;
+    this.mats.retro.emissiveIntensity = 0.28 + k * 1.8;
     for (const m of this.lampMats || []) if (!/Fire/.test(m.name)) m.emissiveIntensity = 0.2 + k * 8;
     // ориентир без тумана: ночью холм темнеет, буквы — в подсветке прожекторов
     if (this.landmark) {

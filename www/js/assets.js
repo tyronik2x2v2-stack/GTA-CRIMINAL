@@ -237,8 +237,9 @@ export function createCharacter(type = 'man', look = null) {
       if (!o.isMesh) return;
       const n = o.material.name || '';
       let c = null;
-      if (/Outfit_Top/.test(n)) c = look.top;
-      else if (/Outfit_Bottom/.test(n)) c = look.bottom;
+      if (/Outfit_Top|^Civ\w+_Top$/.test(n)) c = look.top;
+      else if (/Outfit_Bottom|^Civ\w+_Bottom$/.test(n)) c = look.bottom;
+      else if (n === 'CapGrey') c = look.cap;
       else if (/Outfit_Footwear/.test(n)) c = look.shoes;
       else if (/Wolf3D_(Skin|Body)/.test(n)) c = look.skin != null ? SKIN_TONES[look.skin % SKIN_TONES.length] : null;
       else if (/Ch03_Body/.test(n)) c = look.top ? new THREE.Color(look.top).lerp(new THREE.Color('#ffffff'), 0.6) : null;

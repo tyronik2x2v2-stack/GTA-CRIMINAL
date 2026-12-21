@@ -1,7 +1,7 @@
 // ИИ: трафик, пешеходы и «игроки»-боты, которые общаются в чате.
 import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
 import { Ped, Vehicle } from './entities.js';
-import { N, LOT, roadLine, blockCenter } from './world.js';
+import { N, LOT, CELL, HALF, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
 
@@ -151,8 +151,6 @@ export class AI {
 
   // ---------- Пешеходы и боты ----------
   spawnPed(isBot) {
-    const bx = randi(0, N - 1), bz = randi(0, N - 1);
-    const k = randi(0, 3);
     const beggar = !isBot && Math.random() < 0.08 && bumSkins().length;
     const skin = beggar ? pick(bumSkins()) : pick(civilSkins());
     const opts = { kind: isBot ? 'bot' : 'npc' };
@@ -165,17 +163,38 @@ export class AI {
       opts.level = lvl;
     }
     const p = new Ped(skin, opts);
-    const [x, z] = this.corner(bx, bz, k);
-    p.x = x; p.z = z;
-    p.ai = { bx, bz, k, dir: Math.random() < 0.5 ? 1 : -1, idle: 0, walkSpeed: rand(1.2, 1.7), tx: x, tz: z };
+    p.ai = { dir: Math.random() < 0.5 ? 1 : -1, idle: 0, walkSpeed: rand(1.2, 1.7) };
+    this.placePed(p, true);
     p.level = opts.level || 1;
     if (beggar) { p.beggar = true; p.anim = 'beg'; }
     // часть «игроков» в розыске — работа для полиции
     if (isBot && Math.random() < 0.15) { p.wanted = randi(1, 3); p.crime = pick(CRIMES); }
-    this.nextTarget(p);
     (isBot ? this.bots : this.peds).push(p);
     G.peds.push(p);
     return p;
+  }
+
+  // Ставим пешехода на отрезке тротуара, сразу направляя его к углу.
+  // При повторном размещении оставляем ближний план свободным.
+  placePed(p, initial) {
+    const pl = G.player, a = p.ai;
+    const ix = Math.floor((pl.x + HALF) / CELL), iz = Math.floor((pl.z + HALF) / CELL);
+    const local = initial && p.kind === 'npc' && this.peds.length < 3;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      a.bx = clamp(ix + (local ? 0 : randi(-1, 1)), 0, N - 1);
+      a.bz = clamp(iz + (local ? 0 : randi(-1, 1)), 0, N - 1);
+      a.k = randi(0, 3);
+      [a.tx, a.tz] = this.corner(a.bx, a.bz, a.k);
+      const [x, z] = this.corner(a.bx, a.bz, (a.k - a.dir + 4) % 4);
+      const t = rand(0.08, 0.92);
+      p.x = x + (a.tx - x) * t;
+      p.z = z + (a.tz - z) * t;
+      const d = Math.hypot(p.x - pl.x, p.z - pl.z);
+      if (d >= (initial ? 5 : 60) && d < 110 && !G.peds.some(q => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 2)) break;
+    }
+    a.idle = 0;
+    p.ry = Math.atan2(a.tx - p.x, a.tz - p.z);
+    p.group.visible = false;
   }
 
   corner(bx, bz, k) {
@@ -358,7 +377,10 @@ export class AI {
       const d = Math.hypot(dx, dz);
       if (d < 0.6) {
         this.nextTarget(p);
-        if (Math.random() < 0.15) { a.idle = rand(2, 8); if (p.kind === 'bot' && Math.random() < 0.3) p.anim = 'wave'; }
+        if (Math.random() < 0.24) {
+          a.idle = rand(2, 6);
+          p.anim = pick(['phone', 'watch', 'walk', 'wave']);
+        }
       } else {
         const sp = a.walkSpeed;
         p.x += (dx / d) * sp * dt;
@@ -418,15 +440,10 @@ export class AI {
       for (const p of list) {
         const dx = p.x - pl.x, dz = p.z - pl.z;
         const distSq = dx * dx + dz * dz;
-        if (distSq > 170 * 170 && p.kind === 'npc' && !p.cuffed) {
+        if (distSq > activeSq && p.kind === 'npc' && !p.cuffed) {
           p.down = 0; p.flee = 0; p.fight = 0; p.health = 100;
           if (!p.beggar) p.anim = 'walk';
-          // Далёкого NPC переносим к кварталам рядом с игроком.
-          const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-          const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-          p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);
-          [p.x, p.z] = this.corner(bx, bz, p.ai.k);
-          this.nextTarget(p);
+          this.placePed(p, false);
           continue;
         }
         const near = distSq < activeSq;

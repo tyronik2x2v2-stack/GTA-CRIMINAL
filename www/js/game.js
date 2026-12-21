@@ -389,7 +389,8 @@ async function chooseSpawn(profile, pl, w) {
 
 const _sunDir = new THREE.Vector3();
 const C = (c) => new THREE.Color(c);
-const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#d9a080');
+const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#ffad79');
+const SUN_DAY = C('#fff0da'), SUN_DUSK = C('#ff9856'), MOON = C('#8fa8ff');
 let lightT = 0;
 
 function updateSky(elapsed = 1 / 60) {
@@ -400,7 +401,7 @@ function updateSky(elapsed = 1 / 60) {
   else if (h > 19 && h < 21) night = (h - 19) / 2;
   else if (h > 5 && h < 7) night = 1 - (h - 5) / 2;
   else night = 1;
-  const dusk = clamp(Math.max(0, 1 - Math.abs(h - 19.5) / 1.5) + Math.max(0, 1 - Math.abs(h - 6) / 1.2), 0, 1);
+  const dusk = clamp(Math.max(0, 1 - Math.abs(h - 19.5) / 3.5) + Math.max(0, 1 - Math.abs(h - 6) / 2.5), 0, 1);
   // солнце: восход 6:00, закат 20:00
   const ang = ((h - 6) / 14) * Math.PI;
   const elev = Math.sin(ang);
@@ -408,7 +409,7 @@ function updateSky(elapsed = 1 / 60) {
   sky.material.uniforms.sunPosition.value.copy(_sunDir);
   sky.visible = night < 0.97;
   renderer().toneMappingExposure = lerp(0.85, 0.55, night);
-  const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.35 * (1 - night));
+  const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.83 * (1 - night));
   G.scene.fog.color.copy(fogC);
   G.scene.background = fogC;
   const env = night > 0.6 && envNight ? envNight : envDay;
@@ -417,7 +418,8 @@ function updateSky(elapsed = 1 / 60) {
   hemi.intensity = lerp(0.6, 0.25, night);
   hemi.color.set(night > 0.5 ? '#6a7cb0' : '#dbe9ff');
   sun.intensity = lerp(2.8, 0.25, night) * (elev > 0.05 || night > 0.5 ? 1 : 0.4);
-  sun.color.set(night > 0.5 ? '#8fa8ff' : dusk > 0.3 ? '#ffb27a' : '#fff1dc');
+  sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk).lerp(MOON, night);
+  sky.material.uniforms.turbidity.value = 4 + dusk * 5;
   // ночью «солнце» — это луна сверху
   const pl = G.player;
   const L = night > 0.5 ? _sunDir.set(-0.3, 1, 0.4).normalize() : _sunDir;
