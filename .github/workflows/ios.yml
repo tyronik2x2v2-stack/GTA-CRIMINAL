@@ -4,7 +4,7 @@
 name: iOS IPA
 
 concurrency:
-  group: vexorium-updater-downloads
+  group: vexorium-updater-ios
   cancel-in-progress: false
 
 on:
