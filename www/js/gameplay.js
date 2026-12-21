@@ -1126,3 +1126,4 @@ export class Gameplay {
     if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
     else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
   }
+}
