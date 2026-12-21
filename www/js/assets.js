@@ -8,7 +8,7 @@ export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, l
 
 const MANIFEST = {
   chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'],
-  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90'],
+  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'],
   city: ['props', 'handprops'],
 };
 
@@ -344,7 +344,7 @@ export function createCarModel(model, color) {
   const root = g.scene.clone(true);
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
-  const wheels = [], front = [];
+  const wheels = [], front = [], sirenMats = [];
   root.traverse((o) => {
     if (o.isMesh && o.geometry) o.geometry = o.geometry.clone();
     if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
@@ -356,7 +356,16 @@ export function createCarModel(model, color) {
       if (!plateMat) { plateMat = o.material.clone(); plateMat.map = plateTexture(); }
       o.material = plateMat;
     }
-    if (o.isMesh && /HeadLight|TailLight|Siren|TaxiSign/.test(o.material?.name)) A.lightMats.add(o.material);
+    if (o.isMesh && o.material) {
+      const sourceMats = Array.isArray(o.material) ? o.material : [o.material];
+      const ownMats = sourceMats.map((m) => {
+        const humveeBeacon = model === 'humvee' && m?.name === 'MediumBlue';
+        if (/Siren/i.test(m?.name || '') || humveeBeacon) { const own = m.clone(); if (humveeBeacon) { own.name = 'SirenBlue'; own.emissive?.set(0x185bff); own.emissiveIntensity = 0; } sirenMats.push(own); return own; }
+        if (/HeadLight|TailLight|TaxiSign/i.test(m?.name || '')) A.lightMats.add(m);
+        return m;
+      });
+      if (Array.isArray(o.material)) o.material = ownMats; else if (ownMats[0] !== o.material) o.material = ownMats[0];
+    }
     if (/^wheel_[A-Z]+$/.test(o.name)) {
       const spin = o.children.find((c) => /_spin$/.test(c.name)) || o;
       wheels.push(spin);
@@ -375,5 +384,5 @@ export function createCarModel(model, color) {
   const body = new THREE.Group();
   body.add(root);
   group.add(body);
-  return { group, body, root, wheels, front, paint };
+  return { group, body, root, wheels, front, sirenMats, paint };
 }
