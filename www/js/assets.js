@@ -32,28 +32,48 @@ export async function loadAssets(onProgress, renderer) {
   jobs.push(['hdr', 'assets/hdr/night.hdr', (x) => (A.hdr.night = x)]);
 
   let done = 0;
+  let failed = 0;
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const loadRetry = async (load, url) => {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const target = attempt ? url + (url.includes('?') ? '&' : '?') + 'retry=' + attempt : url;
+        return await load(target);
+      } catch (e) {
+        lastError = e;
+        if (attempt < 2) await wait(500 * (attempt + 1));
+      }
+    }
+    throw lastError;
+  };
   const step = async ([kind, url, set]) => {
     try {
       if (kind === 'tex') {
-        const t = await texLoader.loadAsync(url);
+        const t = await loadRetry((u) => texLoader.loadAsync(u), url);
         t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
         set(t);
       } else if (kind === 'hdr') {
-        set(await new RGBELoader().loadAsync(url));
+        set(await loadRetry((u) => new RGBELoader().loadAsync(u), url));
       } else {
-        set(await loader.loadAsync(url));
+        set(await loadRetry((u) => loader.loadAsync(u), url));
       }
     } catch (e) {
-      console.warn('Не загружен ресурс', url, e);
+      failed++;
+      console.warn('Не загружен ресурс после 3 попыток', url, e);
     }
     done++;
     onProgress?.(done / jobs.length, url);
   };
-  // параллельно по 4
+  // Ограниченная параллельность + повторные попытки защищают загрузку на нестабильной сети.
   const queue = [...jobs];
   await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await step(queue.shift()); }));
+  if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length);
+  prepareCharacters();
+  prepareCars();
+  return { failed, total: jobs.length };
   prepareCharacters();
   prepareCars();
 }
