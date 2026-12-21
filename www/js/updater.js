@@ -5,7 +5,7 @@
 import { VERSION } from './state.js';
 
 const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/';
-export const UPDATE_CHECK = RAW + 'www/version.json';
+export const UPDATE_CHECK = 'version.json';
 export const APK_URL = RAW + 'download/Vexorium.apk';
 export const IPA_URL = RAW + 'download/Vexorium.ipa';
 export const PC_URL = RAW + 'download/Vexorium-PC.zip';
@@ -27,13 +27,19 @@ export const isNative = () => platform() !== 'web';
 let latest = null, checkedAt = 0;
 export async function checkLatest(force = false) {
   if (!force && latest && Date.now() - checkedAt < 60000) return latest;
-  try {
+  // Сначала проверяем манифест рядом с игрой: он доступен без обращения к GitHub.
+  // Raw GitHub остаётся резервным источником для старых нативных оболочек.
+  for (const url of [UPDATE_CHECK, RAW + 'www/version.json']) {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 7000);
-    const r = await fetch(UPDATE_CHECK + '?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
-    clearTimeout(t);
-    if (r.ok) { latest = await r.json(); checkedAt = Date.now(); }
-  } catch { /* нет сети — решит сервер */ }
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+      if (!r.ok) continue;
+      const data = await r.json();
+      if (data?.version) { latest = data; checkedAt = Date.now(); return latest; }
+    } catch { /* пробуем резервный адрес */ }
+    finally { clearTimeout(timer); }
+  }
   return latest;
 }
 
