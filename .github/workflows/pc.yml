@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[custom v3.4.5]') && github.ref != 'refs/tags/v3.4.5' }}
+    if: ${{ !contains(github.event.head_commit.message, '[custom v3.4.5]') && !contains(github.event.head_commit.message, '[custom v3.6.6]') && github.ref != 'refs/tags/v3.4.5' && github.ref != 'refs/tags/v3.6.6' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

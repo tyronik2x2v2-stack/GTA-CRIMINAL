@@ -46,8 +46,7 @@ function moveVehicleInGrid(v, x = v.x, z = v.z) {
 }
 
 export function beginVehicleFrame() {
-  vehicleGridDirty = true;
-  rebuildVehicleGrid();
+  if (vehicleGridDirty) rebuildVehicleGrid();
 }
 
 export function nearbyVehicles(x, z, radius = 18) {

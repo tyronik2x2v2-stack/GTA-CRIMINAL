@@ -1,0 +1,171 @@
+name: VEXORIUM v3.6.6 — skins and performance
+
+on:
+  push:
+    branches:
+      - claude/happy-euler-evrbgb
+    paths:
+      - 'www/js/models.js'
+      - 'www/js/entities.js'
+      - 'www/js/state.js'
+      - '.github/workflows/vexorium-v366.yml'
+      - '.github/workflows/vexorium-v345.yml'
+      - '.github/workflows/pc.yml'
+      - '.github/workflows/android.yml'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vexorium-v366
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/happy-euler-evrbgb
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install platform build dependencies
+        run: |
+          python -m pip install --upgrade pip Pillow
+          sudo apt-get update
+          sudo apt-get install -y clang lld zip
+
+      - name: Refresh v3.6.6 update manifest
+        run: |
+          node tools/build-version.mjs 3.6.6 "Добавлено 7 новых комплектов одежды в магазин;Оптимизирована пространственная сетка транспорта — перестраивается только при изменениях;Сохранены адаптивная загрузка ресурсов и снижение нагрузки на слабых устройствах;Единая версия для Windows, Android и iOS"
+
+      - name: Verify version, skins and update manifest
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const state = fs.readFileSync('www/js/state.js', 'utf8');
+          const manifest = JSON.parse(fs.readFileSync('www/version.json', 'utf8'));
+          const source = fs.readFileSync('www/js/models.js', 'utf8');
+          const start = source.indexOf('export const SKINS = [');
+          const end = source.indexOf('export const skinBy', start);
+          assert(start >= 0 && end > start, 'SKINS table not found');
+          const skinSource = source.slice(start, end);
+          const ids = [...skinSource.matchAll(/\bid:\s*(\d+)/g)].map(m => Number(m[1]));
+          assert.equal(new Set(ids).size, ids.length, 'duplicate skin ids');
+          for (let id = 39; id <= 45; id++) assert(ids.includes(id), 'missing new skin ' + id);
+          assert.match(state, /VERSION = '3\.6\.6'/);
+          assert.equal(manifest.version, '3.6.6');
+          const paths = new Map(manifest.files.map(x => [x.path, x.size]));
+          assert(paths.has('js/models.js') && paths.has('js/entities.js'), 'updated JS files absent from manifest');
+          assert(paths.has('assets/chars/man.glb') && paths.has('assets/chars/woman.glb'), 'base character models missing');
+          const server = fs.readFileSync('server/server.js', 'utf8');
+          assert.match(server, /const skinNum = \(v\) => int\(v, 0, 63\)/, 'server skin id range is too small');
+          console.log('v3.6.6 verified: version, 7 unique new skins, server ID range and manifest.');
+          NODE
+
+      - name: JavaScript syntax checks
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Checking $f"
+            node --input-type=module --check < "$f"
+          done
+
+      - name: Verify spatial grid is incremental
+        run: |
+          grep -F "export function beginVehicleFrame() {" www/js/entities.js
+          grep -F "if (vehicleGridDirty) rebuildVehicleGrid();" www/js/entities.js
+          ! grep -A3 -F "export function beginVehicleFrame() {" www/js/entities.js | grep -F "vehicleGridDirty = true;"
+
+      - name: Build Windows package
+        run: bash tools/pc/build-pc.sh
+
+      - name: Build Android APK
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
+            done
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk Vexorium.apk
+
+      - name: Build iOS IPA
+        run: |
+          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
+          cp dist/Vexorium-3.6.6-unsigned.ipa Vexorium.ipa
+
+      - name: Verify all platform packages
+        run: |
+          set -euo pipefail
+          test -s download/Vexorium-PC.zip
+          test -s Vexorium.apk
+          test -s Vexorium.ipa
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path('www/version.json').read_text())
+          assert manifest['version'] == '3.6.6'
+          for name in ('download/Vexorium-PC.zip', 'Vexorium.apk', 'Vexorium.ipa'):
+              assert Path(name).is_file() and Path(name).stat().st_size > 1_000_000, name
+          for path in ('js/models.js', 'js/entities.js', 'js/state.js'):
+              size = Path('www', path).stat().st_size
+              entry = next(x for x in manifest['files'] if x['path'] == path)
+              assert entry['size'] == size, (path, entry['size'], size)
+          print('Windows, Android, iOS packages and manifest verified.')
+          PY
+
+      - name: Commit generated version manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/version.json www/js/state.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Set VEXORIUM version 3.6.6 [custom v3.6.6]"
+            git push origin HEAD:claude/happy-euler-evrbgb
+          fi
+
+      - name: Publish VEXORIUM v3.6.6 for all platforms
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.6.6
+          target_commitish: claude/happy-euler-evrbgb
+          name: VEXORIUM v3.6.6 — новые скины и оптимизация
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            download/Vexorium-PC.zip
+            Vexorium.apk
+            Vexorium.ipa
+          body: |
+            VEXORIUM 3.6.6
+
+            - Добавлено 7 новых комплектов одежды в магазин.
+            - Оптимизирована пространственная сетка транспорта: полная перестройка выполняется только после изменения состава или структуры машин, а не каждый кадр.
+            - Сохранены существующие оптимизации: локальный поиск ближайших машин для столкновений и ИИ, адаптивная загрузка моделей по памяти устройства и числу ядер.
+            - Единая версия и обновление для Windows, Android и iOS.
+
+            Windows ZIP, Android APK и iOS IPA (без подписи).

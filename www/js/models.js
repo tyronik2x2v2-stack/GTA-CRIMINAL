@@ -56,6 +56,14 @@ export const SKINS = [
   { id: 36, name: 'Олимпийка', gender: 'm', model: 'civ_trackjkt', price: 1900, fallback: { model: 'man', look: { top: '#f2f2ee', bottom: '#1f2533', skin: 2 } } },
   { id: 37, name: 'Джинсовка', gender: 'm', model: 'civ_denim', price: 2400, fallback: { model: 'man', look: { top: '#5274a6', bottom: '#1d1d20', skin: 0 } } },
   { id: 38, name: 'Поло и шорты', gender: 'm', model: 'civ_polo', price: 1300, fallback: { model: 'man', look: { top: '#1f6e6a', bottom: '#d8c8a0', skin: 3 } } },
+  // Новые комплекты 3.6.6: отдельные сочетания цветов верхней одежды, брюк и обуви.
+  { id: 39, name: 'Тактический город', gender: 'm', model: 'man', price: 4200, look: { top: '#37483c', bottom: '#2b3238', shoes: '#15181b', skin: 2 } },
+  { id: 40, name: 'Красный Street', gender: 'm', model: 'man', price: 3600, look: { top: '#8a2435', bottom: '#20232a', shoes: '#101114', skin: 1 } },
+  { id: 41, name: 'Городской бизнес', gender: 'm', model: 'man', price: 5800, look: { top: '#263b57', bottom: '#4a515c', shoes: '#24262a', skin: 0 } },
+  { id: 42, name: 'Серый минимализм', gender: 'm', model: 'man', price: 3000, look: { top: '#969da5', bottom: '#323a45', shoes: '#191d22', skin: 3 } },
+  { id: 43, name: 'Изумрудный спорт', gender: 'm', model: 'man', price: 3900, look: { top: '#1b7256', bottom: '#1e2c2d', shoes: '#e0e0d8', skin: 2 } },
+  { id: 44, name: 'Бордовый шик', gender: 'f', model: 'woman', price: 4700, look: { top: '#823c5e' } },
+  { id: 45, name: 'Синяя ночь', gender: 'f', model: 'woman', price: 4000, look: { top: '#42699a' } },
 ];
 export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 
