@@ -11,6 +11,7 @@ import { loadAssets } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
 import { checkLatest, needsUpdate, showUpdate, isNative } from './updater.js';
+import { offerNotificationPermission } from './notifications.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -533,6 +534,7 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
+  offerNotificationPermission();
   menuMusic(true);
   try {
     const notice = sessionStorage.getItem('vx_lobby_notice');
