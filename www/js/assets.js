@@ -516,7 +516,12 @@ export function createCarModel(model, color) {
     if (o.isMesh && o.material) {
       const sourceMats = Array.isArray(o.material) ? o.material : [o.material];
       const ownMats = sourceMats.map((m) => {
-        if (/Siren/i.test(m?.name || '')) { const own = m.clone(); sirenMats.push(own); return own; }
+        const humveeBeacon = model === 'humvee' && m?.name === 'MediumBlue';
+        if (/Siren/i.test(m?.name || '') || humveeBeacon) {
+          const own = m.clone();
+          if (humveeBeacon) { own.name = 'SirenBlue'; own.emissive?.set(0x185bff); own.emissiveIntensity = 0; }
+          sirenMats.push(own); return own;
+        }
         if (/HeadLight|TailLight|TaxiSign/i.test(m?.name || '')) A.lightMats.add(m);
         return m;
       });

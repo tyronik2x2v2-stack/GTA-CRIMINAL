@@ -325,8 +325,10 @@ export class Interact {
     this.hintT -= dt;
     if (this.hintT > 0) return;
     this.hintT = 0.5;
-    const show = !this.blocked() && !!this.nearest(4) && !document.getElementById('dialog-layer')?.offsetParent;
-    if (show) this.hint.textContent = window.vxPC || !('ontouchstart' in window) ? 'G — взаимодействие с человеком' : 'Зажмите на человеке или машине — действия';
+    const nearPerson = !!this.nearest(4);
+    const nearVehicle = !this.blocked() && (G.vehicles || []).some((v) => v !== this.pl?.vehicle && Math.hypot(v.x - this.pl.x, v.z - this.pl.z) < 7);
+    const show = !this.blocked() && (nearPerson || nearVehicle) && !document.getElementById('dialog-layer')?.offsetParent;
+    if (show) this.hint.textContent = window.vxPC || !('ontouchstart' in window) ? (nearVehicle ? 'ПКМ по машине — действия' : 'G — взаимодействие с человеком') : 'Зажмите на машине или человеке — действия';
     this.hint.classList.toggle('hidden', !show);
   }
 }
