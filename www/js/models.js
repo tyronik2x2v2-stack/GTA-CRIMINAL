@@ -385,7 +385,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
         h.root.position.y = -0.22 + Math.sin(t * 1.3) * 0.006;
         break;
       }
-      const { reach = 1, sit = 1, duck = 0, left = 1, right = 1, wheel = 1 } = entry || {};
+      const { reach = 1, sit = 1, duck = 0, left = 1, right = 1, wheel = 1, pedals = false } = entry || {};
       h.root.rotation.x = 0.36 * duck - 0.08 * sit;
       h.root.position.y = -0.13 * duck + sit * (-0.22 + Math.sin(t * 1.3) * 0.006);
       for (const side of [1, -1]) {
@@ -400,9 +400,9 @@ export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
         aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand,
           V(_b, mix(0.65, 0.88, grip), -0.12, mix(lateral, -side * 0.1, grip)), extend);
         aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg,
-          V(_a, 1, -0.18 + 0.4 * Math.sin(Math.PI * lift), side * 0.13), lift);
+          V(_a, 1, (pedals ? 0.24 : -0.18) + 0.4 * Math.sin(Math.PI * lift), side * 0.13), lift);
         aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot,
-          V(_b, 0.65 * sit, -1, side * 0.06), lift);
+          V(_b, (pedals ? 1.28 : 0.65) * sit, -1, side * 0.06), lift);
       }
       break;
     }
@@ -604,6 +604,22 @@ export const CAR_MODELS = {
   moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
+  roadster: {
+    name: 'Родстер «Бриз»', price: 64000, maxSpeed: 39, accel: 13.5, kind: 'car',
+    len: 4.3, wid: 1.87, h: 1.34, seats: 2, tank: 48, wheelRadius: 0.315, pedals: true,
+    driverSeat: { x: 0.35, y: -0.18, z: -0.47 }, driverCamera: { x: 0.35, y: 1.14, z: -0.22 },
+  },
+  rally: {
+    name: 'Ралли «Импульс»', price: 47500, maxSpeed: 36, accel: 14, kind: 'car',
+    len: 4.28, wid: 1.95, h: 1.66, seats: 4, tank: 50, wheelRadius: 0.33, pedals: true,
+    driverSeat: { x: 0.37, y: -0.15, z: -0.46 }, driverCamera: { x: 0.37, y: 1.21, z: -0.2 },
+  },
+  safari: {
+    name: 'Внедорожник «Бархан»', price: 79000, maxSpeed: 32, accel: 10, kind: 'car',
+    len: 4.94, wid: 2.18, h: 2.22, seats: 4, tank: 90, wheelRadius: 0.424, pedals: true,
+    driverSeat: { x: 0.4, y: 0.1, z: -0.23 }, driverCamera: { x: 0.4, y: 1.54, z: 0.01 },
+    driverDoor: { x: 1.58, z: -0.18 },
+  },
   m5f90:   { name: 'BMW M5 F90', price: 320000, maxSpeed: 58, accel: 18.5, kind: 'car', len: 4.96, wid: 1.94, h: 1.47, seats: 5, tank: 68 },
   humvee:  { name: 'Служебный внедорожник ФБР', price: 0, maxSpeed: 32, accel: 9, kind: 'car', len: 4.8, wid: 2.69, h: 1.825, seats: 4, tank: 80, police: true },
 };

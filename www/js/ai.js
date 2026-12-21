@@ -44,7 +44,7 @@ export class AI {
 
   // ---------- Трафик ----------
   spawnCar(anywhere) {
-    const models = ['hatch', 'hatch', 'sedan', 'sedan', 'suv', 'muscle', 'sport', 'taxi', 'van', 'police'];
+    const models = ['hatch', 'hatch', 'sedan', 'sedan', 'suv', 'muscle', 'sport', 'taxi', 'van', 'police', 'rally', 'roadster', 'safari'];
     const model = pick(models);
     const color = model === 'taxi' ? '#f5c518' : model === 'police' ? '#1b1b1b' : model === 'van' ? '#ffffff' : pick(CAR_COLORS);
     const v = new Vehicle(model, color, 0, 0, 0, { kind: 'traffic' });

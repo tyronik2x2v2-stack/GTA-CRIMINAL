@@ -257,7 +257,7 @@ export class Net {
         const c = r.car;
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
         c.ry = angleLerp(c.ry, c.tr, k);
-        c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
+        c.rollWheels(dt);
         c.sync();
       }
       r.sync(dt);

@@ -783,7 +783,7 @@ export class World {
         this.lotBase(cx, cz, 'plaza');
         this.building(cx, cz - 18, 44, 18, 9, 'f5');
         this.sign('АВТОСАЛОН', cx, SIDEWALK_H + 7.5, cz - 8.9, 0, 18, 2.6, '#222');
-        const models = ['hatch', 'sedan', 'suv', 'muscle', 'sport'];
+        const models = ['rally', 'sedan', 'roadster', 'safari', 'sport'];
         models.forEach((m, i) => {
           const car = makeCar(m, CAR_COLORS[i * 2 % CAR_COLORS.length]);
           car.group.position.set(cx - 22 + i * 11, SIDEWALK_H, cz + 4);
@@ -1407,7 +1407,7 @@ export class World {
 
   // Припаркованные машины (вызывается после создания мира)
   spawnParked(Vehicle) {
-    const models = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport'];
+    const models = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport', 'rally', 'roadster', 'safari'];
     this.parked = [];
     for (const s of this.parkSlots) {
       if (Math.random() < 0.3) continue;

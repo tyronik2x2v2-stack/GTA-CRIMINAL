@@ -240,7 +240,7 @@ export class Player extends Ped {
     this.t += dt;
     if (time < 0) animateHuman(this.h, dt, this.t, 3.6, 'walk');
     else animateHuman(this.h, dt, this.t, 0, 'enter', {
-      reach: phase(0, 0.22), sit, duck: phase(0.26, 0.64) * (1 - phase(0.7, 1.12)),
+      pedals: v.spec.pedals, reach: phase(0, 0.22), sit, duck: phase(0.26, 0.64) * (1 - phase(0.7, 1.12)),
       right: phase(0.32, 0.76), left: phase(0.65, 1.09), wheel: phase(1.02, 1.34)
     });
   }
@@ -271,7 +271,7 @@ export class Player extends Ped {
     if (!tr.closing) v.setDoor?.(false);
     sfx.door('close');
     if(tr.mode==='enter'){
-      animateHuman(this.h, 0, this.t, 0, 'ride');
+      animateHuman(this.h, 0, this.t, 0, 'ride', { pedals: v.spec.pedals });
       this.x=v.x;this.y=v.y;this.z=v.z;this.ry=v.ry;
     } else {
       this.vehicle=null;v.driver=null;v.speed=0;

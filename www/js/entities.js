@@ -82,7 +82,8 @@ export class Ped {
           this.group.position.set(v.x+c*seat.x+s*seat.z,v.y+seat.y,v.z-s*seat.x+c*seat.z);
           this.group.rotation.set(0,v.ry,0);
         }
-        animateHuman(this.h,dt,this.t,0,'ride',v.spec.kind === 'bike' ? { bike: true } : null); return;
+        animateHuman(this.h, dt, this.t, 0, 'ride', { bike: v.spec.kind === 'bike', pedals: v.spec.pedals });
+        return;
       }
       this.group.visible=false; return;
     }
@@ -215,7 +216,7 @@ export class Vehicle {
     this.x = nx; this.z = nz;
     // Визуальная скорость вращения снижена, чтобы колёса не мерцали и не дёргались на высокой скорости.
     // Ограничиваем dt после просадки FPS и держим угол в пределах одного оборота.
-    this.wheelRot = (this.wheelRot + this.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
+    this.rollWheels(dt);
     this.sync();
     return hit;
   }
@@ -250,6 +251,10 @@ export class Vehicle {
       }
     }
     if (this.driver === G.player && this.onDamage) this.onDamage(v);
+  }
+
+  rollWheels(dt) {
+    this.wheelRot = (this.wheelRot + this.speed * Math.min(dt, 1 / 30) / (this.spec.wheelRadius ?? 0.72)) % (Math.PI * 2);
   }
 
   setDoor(open) { this.doorTarget = open ? 1 : 0; }
