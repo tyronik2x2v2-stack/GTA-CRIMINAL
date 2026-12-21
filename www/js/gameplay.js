@@ -426,19 +426,42 @@ export class Gameplay {
   }
 
   spawnOwnedCar(index = 0) {
-    const rec = this.p.cars[index];
+    const rec = this.p.cars?.[index];
     if (!rec) { notify('У вас нет личного транспорта', 'err'); return; }
+    const spec = CAR_MODELS[rec.model];
+    if (!spec) { notify('Не удалось вызвать транспорт: модель не найдена. Обратитесь в поддержку.', 'err'); return; }
+    if (this.ownedVeh && G.player.vehicle === this.ownedVeh) {
+      notify('Вы уже в своём транспорте', 'err'); return;
+    }
+
+    // Сначала ищем место: roadSpotNear может вернуть null, если все точки заняты.
+    const s = this.roadSpotNear(G.player.x, G.player.z);
+    if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.ry)) {
+      notify('Рядом нет свободного места для транспорта. Отойдите от дороги и попробуйте ещё раз.', 'err');
+      return;
+    }
+
+    const savedFuel = rec.fuel == null ? NaN : Number(rec.fuel);
+    const fuel = Number.isFinite(savedFuel) ? clamp(savedFuel, 0, spec.tank) : spec.tank;
+    let v;
+    try {
+      v = new Vehicle(rec.model, rec.color || '#c0392b', s.x, s.z, s.ry, {
+        kind: 'owned', owner: this.p.name, fuel,
+      });
+    } catch (err) {
+      console.error('[Vexorium] Не удалось создать личный транспорт:', err);
+      notify('Не удалось создать транспорт. Попробуйте ещё раз.', 'err');
+      return;
+    }
+
     if (this.ownedVeh) {
-      if (G.player.vehicle === this.ownedVeh) { notify('Вы уже в своём транспорте', 'err'); return; }
       this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
       this.ownedVeh.dispose();
     }
-    const s = this.roadSpotNear(G.player.x, G.player.z);
-    const v = new Vehicle(rec.model, rec.color, s.x, s.z, s.ry, { kind: 'owned', owner: this.p.name, fuel: rec.fuel ?? CAR_MODELS[rec.model].tank });
     v.rec = rec;
     this.ownedVeh = v;
     G.waypoint = { x: s.x, z: s.z };
-    notify(`${CAR_MODELS[rec.model].name} доставлен. Метка на карте`, 'ok');
+    notify(`${spec.name} доставлен. Метка на карте`, 'ok');
   }
 
   carMenu() {
