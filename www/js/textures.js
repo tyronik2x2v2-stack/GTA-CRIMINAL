@@ -23,7 +23,7 @@ function speckle(g, w, h, n, colors) {
 }
 
 // Фасад с окнами. Возвращает {map, emissive}. Одна ячейка = 1 этаж x 1 окно (4x3.5 м).
-export function facade(wall, glass, frame, style = 0) {
+export function facade(wall, glass, frame, style = 0, residential = false) {
   const W = 512, H = 512, cell = 128;
   const [c, g] = canvas(W, H);
   const [e, ge] = canvas(W, H);
@@ -31,11 +31,19 @@ export function facade(wall, glass, frame, style = 0) {
   wallGrad.addColorStop(0, wall); wallGrad.addColorStop(0.55, wall); wallGrad.addColorStop(1, '#555a60');
   g.fillStyle = wallGrad; g.fillRect(0, 0, W, H);
   speckle(g, W, H, 5200, ['rgba(0,0,0,0.035)', 'rgba(255,255,255,0.045)', 'rgba(255,255,255,0.02)']);
+  if (residential) {
+    // Горизонтальная обшивка и тень под каждой доской.
+    for (let y = 0; y < H; y += 8) {
+      g.fillStyle = '#ffffff22'; g.fillRect(0, y, W, 1);
+      g.fillStyle = '#30241b33'; g.fillRect(0, y + 7, W, 1);
+    }
+  }
   ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
     const px = x * cell, py = y * cell;
     const office = style === 1 || style === 4;
-    const marginX = office ? 5 : 15, marginY = office ? 5 : 13;
+    const marginX = residential ? 34 : office ? 5 : 15;
+    const marginY = residential ? 32 : office ? 5 : 13;
     const ww = cell - marginX * 2, wh = cell - marginY * 2 - (style === 3 ? 12 : 0);
     g.fillStyle = frame; g.fillRect(px + marginX - 4, py + marginY - 4, ww + 8, wh + 8);
     const glassGrad = g.createLinearGradient(px + marginX, py + marginY, px + marginX + ww, py + marginY + wh);
@@ -58,7 +66,14 @@ export function facade(wall, glass, frame, style = 0) {
       g.fillRect(px + marginX + 5, py + marginY + 6, ww * 0.22, wh - 12);
       g.fillRect(px + marginX + ww * 0.72, py + marginY + 6, ww * 0.22, wh - 12);
     }
-    if (style === 3) {
+    if (residential) {
+      for (const dx of [marginX - 18, marginX + ww + 5]) {
+        g.fillStyle = style === 2 ? '#853e32' : '#235355';
+        g.fillRect(px + dx, py + marginY - 3, 13, wh + 6);
+        g.fillStyle = '#ffffff33';
+        for (let k = 0; k < wh; k += 5) g.fillRect(px + dx + 1, py + marginY + k, 11, 1);
+      }
+    } else if (style === 3) {
       const by = py + marginY + wh + 12;
       g.fillStyle = '#6f7479'; g.fillRect(px + 8, by, cell - 16, 5);
       g.strokeStyle = 'rgba(35,42,48,0.9)'; g.lineWidth = 3;

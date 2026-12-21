@@ -672,7 +672,7 @@
   },
   {
    "path": "js/assets.js",
-   "size": 27168
+   "size": 27194
   },
   {
    "path": "js/audio.js",
@@ -788,7 +788,7 @@
   },
   {
    "path": "js/textures.js",
-   "size": 7530
+   "size": 8222
   },
   {
    "path": "js/tutorial.js",
@@ -808,7 +808,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 91209
+   "size": 91494
   },
   {
    "path": "js/zones.js",

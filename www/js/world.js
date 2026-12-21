@@ -80,8 +80,10 @@ function wallsGeo(x, z, w, d, h, y0 = 0, floorH = 3.5, vOff = 0, uScale = 16, vS
   ];
   for (const [len, ox, oz, ry] of faces) {
     const g = new THREE.PlaneGeometry(len, h);
+    // Целое число окон по ширине, чтобы рамы не обрывались на углах.
+    const columns = Math.max(1, Math.round(len * 4 / uScale));
     const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * len) / uScale, (uv.getY(i) * h + vOff) / vScale);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * columns / 4, (uv.getY(i) * h + vOff) / vScale);
     g.rotateY(ry);
     g.translate(x + ox, y0 + h / 2, z + oz);
     parts.push(g);
@@ -1232,7 +1234,9 @@ export class World {
     const Y = SIDEWALK_H;
     const box = (name, dx, y, offset, w, h, d) =>
       this.bucket(name, boxGeo(x + dx, Y + y, front + side * offset, w, h, d));
-    box('sleeper', 0, 1.2, 0.03, 1.45, 2.4, 0.08);
+    box('cornice', 0, 1.4, 0.025, 3.6, 2.8, 0.09);
+    box('sleeper', 0, 1.2, 0.095, 1.45, 2.4, 0.08);
+    box('stGlass', 0, 1.76, 0.15, 0.95, 0.72, 0.04);
     box('cornice', 0, 2.85, 1.45, 5.8, 0.22, 3);
     box(trim, 0, 3.02, 1.45, 6, 0.2, 3.2);
     for (const k of [-1, 1]) {

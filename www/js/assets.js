@@ -79,7 +79,7 @@ export async function loadAssets(onProgress, renderer) {
     ['store', '#687783', '#10283a', '#c8d1d6', 1],
   ];
   for (const [name, wall, glass, frame, style] of facadeSet) {
-    const pair = buildFacadeTexture(wall, glass, frame, style);
+    const pair = buildFacadeTexture(wall, glass, frame, style, name.startsWith('house'));
     A.tex[name]?.dispose?.(); A.tex[name] = pair.map;
     A.tex[name + '_e']?.dispose?.(); A.tex[name + '_e'] = pair.emissive;
   }
