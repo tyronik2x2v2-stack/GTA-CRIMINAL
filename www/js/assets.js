@@ -502,7 +502,7 @@ export function createCarModel(model, color) {
   const root = g.scene.clone(true);
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
-  const wheels = [], front = [];
+  const wheels = [], front = [], sirenMats = [];
   let doorPivot = null;
   root.traverse((o) => {
     if (o.isMesh && o.material?.name === 'Paint') {
@@ -513,7 +513,21 @@ export function createCarModel(model, color) {
       if (!plateMat) { plateMat = o.material.clone(); plateMat.map = plateTexture(); }
       o.material = plateMat;
     }
-    if (o.isMesh && /HeadLight|TailLight|Siren|TaxiSign/.test(o.material?.name)) A.lightMats.add(o.material);
+    if (o.isMesh && o.material) {
+      const sourceMats = Array.isArray(o.material) ? o.material : [o.material];
+      const ownMats = sourceMats.map((m) => {
+        const humveeBeacon = model === 'humvee' && m?.name === 'MediumBlue';
+        if (/Siren/i.test(m?.name || '') || humveeBeacon) {
+          const own = m.clone();
+          if (humveeBeacon) { own.name = 'SirenBlue'; own.emissive?.set(0x185bff); own.emissiveIntensity = 0; }
+          sirenMats.push(own); return own;
+        }
+        if (/HeadLight|TailLight|TaxiSign/i.test(m?.name || '')) A.lightMats.add(m);
+        return m;
+      });
+      if (Array.isArray(o.material)) o.material = ownMats;
+      else if (ownMats[0] !== o.material) o.material = ownMats[0];
+    }
     if (model === 'm5f90' && o.userData?.vxWheelSpin) {
       wheels.push(o);
     } else if (model === 'm5f90' && o.userData?.vxWheelPivot) {
@@ -542,5 +556,5 @@ export function createCarModel(model, color) {
   group.add(body);
   const damageMeshes=[];
   if(model==='m5f90') root.traverse(o=>{if(o.isMesh&&o.userData?.vxDamageable)damageMeshes.push(o);});
-  return { group, body, root, wheels, front, paint, doorPivot, damageMeshes };
+  return { group, body, root, wheels, front, sirenMats, paint, doorPivot, damageMeshes };
 }

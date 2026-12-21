@@ -142,6 +142,8 @@ export class Vehicle {
     this.id = allocId();
     this.ai = null;
     this.lights = false;
+    this.emergency = false;
+    this.hasSiren = !!this.m.sirenMats?.length;
     this.doorAmount = 0; this.doorTarget = 0;
     G.scene.add(this.group);
     G.vehicles.push(this);
@@ -262,6 +264,13 @@ export class Vehicle {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;
+    const flash = Math.sin(performance.now() * 0.014) > 0;
+    for (const m of this.m.sirenMats || []) {
+      const red = /Red/i.test(m.name || '');
+      const blue = /Blue/i.test(m.name || '');
+      const active = this.emergency && (red ? flash : blue ? !flash : flash);
+      if (m.emissive) m.emissiveIntensity = active ? 8 : 0;
+    }
     for (const f of this.m.front) f.rotation.y = -this.steer;
     if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
   }

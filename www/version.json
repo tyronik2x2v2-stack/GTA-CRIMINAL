@@ -1,7 +1,13 @@
 {
- "version": "3.3.0",
+ "version": "3.3.1",
  "date": "2026-12-21",
  "notes": [
+  "Добавлен синий аварийный маяк и управление мигалками для FBI Humvee.",
+  "Добавлено меню действий с транспортом по долгому нажатию.",
+  "Добавлена кнопка мигалок для полиции и ФБР с синхронизацией по сети.",
+  "Скорректирована скорость вращения колёс удалённого транспорта.",
+  "Добавлено автоматическое переподключение к серверу после обрыва WebSocket.",
+  "Добавлена обработка потери и восстановления WebGL-контекста на iOS.",
   "Исправлено восстановление iOS-экрана после выгрузки WKWebView системой",
   "Снижена пиковая нагрузка памяти при загрузке моделей и текстур на iPhone",
   "Для iOS включён безопасный профиль графики без bloom и теней",
@@ -20,7 +26,11 @@
  "files": [
   {
    "path": "index.html",
-   "size": 27181
+   "size": 27264
+  },
+  {
+   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
+   "size": 23231620
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -31,8 +41,8 @@
    "size": 374996
   },
   {
-   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
-   "size": 23231620
+   "path": "assets/cars/m5f90.glb",
+   "size": 491496
   },
   {
    "path": "assets/cars/moto.glb",
@@ -233,6 +243,22 @@
   {
    "path": "assets/city/props.glb",
    "size": 749612
+  },
+  {
+   "path": "assets/csgo_blue_fbi_skinned.glb",
+   "size": 2428476
+  },
+  {
+   "path": "assets/csgo_blue_fbi.glb",
+   "size": 9114740
+  },
+  {
+   "path": "assets/fbi_humvee_mobile.glb",
+   "size": 3909764
+  },
+  {
+   "path": "assets/fbi_humvee.glb",
+   "size": 6299868
   },
   {
    "path": "assets/hdr/day.hdr",
@@ -624,7 +650,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 80100
+   "size": 80548
   },
   {
    "path": "icons/icon-192.png",
@@ -644,11 +670,11 @@
   },
   {
    "path": "js/ai.js",
-   "size": 20815
+   "size": 21806
   },
   {
    "path": "js/assets.js",
-   "size": 24870
+   "size": 27093
   },
   {
    "path": "js/audio.js",
@@ -672,31 +698,31 @@
   },
   {
    "path": "js/entities.js",
-   "size": 12451
+   "size": 15089
   },
   {
    "path": "js/factions.js",
-   "size": 49252
+   "size": 49255
   },
   {
    "path": "js/game.js",
-   "size": 19319
+   "size": 21680
   },
   {
    "path": "js/gameplay.js",
-   "size": 59170
+   "size": 60456
   },
   {
    "path": "js/input.js",
-   "size": 9152
+   "size": 10176
   },
   {
    "path": "js/interact.js",
-   "size": 15009
+   "size": 20111
   },
   {
    "path": "js/interiors.js",
-   "size": 75053
+   "size": 75180
   },
   {
    "path": "js/layout.js",
@@ -704,7 +730,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 30071
+   "size": 30842
   },
   {
    "path": "js/map.js",
@@ -712,15 +738,15 @@
   },
   {
    "path": "js/models.js",
-   "size": 33814
+   "size": 34897
   },
   {
    "path": "js/net.js",
-   "size": 14857
+   "size": 16003
   },
   {
    "path": "js/pause.js",
-   "size": 3971
+   "size": 4082
   },
   {
    "path": "js/phone.js",
@@ -744,7 +770,7 @@
   },
   {
    "path": "js/settings.js",
-   "size": 6329
+   "size": 6376
   },
   {
    "path": "js/state.js",
@@ -764,7 +790,7 @@
   },
   {
    "path": "js/textures.js",
-   "size": 5049
+   "size": 7530
   },
   {
    "path": "js/tutorial.js",
@@ -784,7 +810,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 77880
+   "size": 81309
   },
   {
    "path": "js/zones.js",
