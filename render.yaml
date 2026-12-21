@@ -6,7 +6,7 @@ services:
     name: vexorium
     runtime: node
     plan: free
-    branch: claude/happy-euler-evrbgb
+    branch: main
     autoDeploy: true
     buildCommand: cd server && npm install
     startCommand: node server/server.js

@@ -751,3 +751,19 @@ body.in-duel #chat { opacity: 0.45; }
 #jail-bail { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 7; border: 0; border-radius: 12px; padding: 8px 18px; font: 800 14px system-ui, sans-serif; color: #10240f; background: linear-gradient(#8ce99a, #40c057); box-shadow: 0 3px 10px rgba(0,0,0,.45); }
 #jail-bail:active { transform: translateX(-50%) scale(.96); }
 #jail-bail.hidden { display: none; }
+
+/* VEXORIUM 3.6.8 — обновлённые панели выбора сервера и авторизации */
+#auth .auth-panel { background: linear-gradient(155deg, rgba(22,24,34,.97), rgba(10,12,19,.97)); border: 1px solid rgba(255,255,255,.12); border-top: 2px solid #ff3045; box-shadow: 0 24px 70px rgba(0,0,0,.62), 0 0 35px rgba(255,48,69,.08); backdrop-filter: blur(18px); }
+#auth .auth-head { padding-bottom: 3px; }
+#auth .auth-back, #auth .tab { transition: background .18s, transform .18s, border-color .18s; }
+#auth .auth-back:hover { border-color: rgba(255,48,69,.55); background: rgba(255,48,69,.12); }
+#auth .tab.active { box-shadow: 0 5px 18px rgba(255,48,69,.28), inset 0 1px rgba(255,255,255,.22); }
+#auth .inp { background: rgba(3,5,10,.55); border-color: rgba(255,255,255,.13); }
+#auth .inp:focus-within { border-color: #ff5367; box-shadow: 0 0 0 3px rgba(255,48,69,.14), 0 0 18px rgba(255,48,69,.08); }
+#auth .btn.primary.big { min-height: 46px; border-radius: 12px; letter-spacing: .35px; box-shadow: 0 8px 22px rgba(255,48,69,.2), inset 0 1px rgba(255,255,255,.3); }
+#auth .auth-err { overflow-wrap: anywhere; }
+.srv { backdrop-filter: blur(12px); }
+.srv.sel { box-shadow: 0 0 0 1px rgba(255,48,69,.28), 0 10px 30px rgba(255,48,69,.13); }
+.play-btn { min-height: 66px; border: 1px solid rgba(255,255,255,.18); }
+@media (max-width: 620px) { #auth .auth-wrap { gap: 9px; } #auth .auth-panel, #auth .auth-stage { border-radius: 16px; } }
+@media (prefers-reduced-motion: reduce) { #auth .auth-back, #auth .tab, .srv, .play-btn { transition: none !important; animation: none !important; } }

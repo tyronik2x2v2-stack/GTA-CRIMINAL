@@ -381,7 +381,7 @@ const isOnlineServer = (s) => !!s.url;
 
 async function openAuth() {
   const s = servers[selected];
-  if (!s.ok) { toast('Сервер недоступен'); return; }
+  if (!s.ok && !isAccountServer(s)) { toast('Сервер недоступен'); return; }
   if (isOnlineServer(s) && isNative()) {
     await checkLatest();
     if (needsUpdate()) { sfx.error(); showUpdate(); return; }
@@ -444,7 +444,10 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
   btn.disabled = true;
   $('auth-err').style.color = '#ccc';
-  $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключение к серверу...';
+  $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключаемся к серверу…';
+  const pendingHint = setTimeout(() => {
+    if ($('auth').classList.contains('active')) $('auth-err').textContent = 'Сервер может запускаться после простоя. Не закрывайте игру — соединение ещё проверяется…';
+  }, 4500);
   const net = new Net(s.url);
   net.onForcedExit = ({ message }) => {
     try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
@@ -452,6 +455,7 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
   };
   const remember = mode !== 'token' && rememberOn(mode);
   const r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  clearTimeout(pendingHint);
   btn.disabled = false;
   $('auth-err').style.color = '';
   if (!r.ok) {

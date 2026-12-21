@@ -83,11 +83,23 @@ class Mqtt {
 }
 
 async function connectAny(clientId, will) {
-  for (const url of globalThis.CRP_BROKERS || RELAY_BROKERS) {
-    const m = new Mqtt(url, clientId, will);
-    try { await m.ready; m.url = url; return m; } catch { try { m.ws?.close(); } catch {} }
-  }
-  return null;
+  const urls = [...new Set(globalThis.CRP_BROKERS || RELAY_BROKERS)];
+  if (!urls.length) return null;
+  let winner = null;
+  const attempts = urls.map((url, index) => {
+    const m = new Mqtt(url, clientId + '_' + index, will);
+    return m.ready.then(() => {
+      if (winner) { m.close(); return null; }
+      winner = m;
+      m.url = url;
+      return m;
+    }).catch(() => { try { m.ws?.close(); } catch {} return null; });
+  });
+  const result = await Promise.any(attempts.map((p) => p.then((m) => {
+    if (!m) throw new Error('broker unavailable');
+    return m;
+  }))).catch(() => null);
+  return result || winner;
 }
 
 // ---------- «сервер» на стороне клиента ----------
