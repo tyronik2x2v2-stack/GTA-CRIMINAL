@@ -25,7 +25,7 @@
  "files": [
   {
    "path": "index.html",
-   "size": 27181
+   "size": 27264
   },
   {
    "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
@@ -649,7 +649,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 80100
+   "size": 80548
   },
   {
    "path": "icons/icon-192.png",
@@ -669,7 +669,7 @@
   },
   {
    "path": "js/ai.js",
-   "size": 20815
+   "size": 21806
   },
   {
    "path": "js/assets.js",
@@ -701,7 +701,7 @@
   },
   {
    "path": "js/factions.js",
-   "size": 49252
+   "size": 49255
   },
   {
    "path": "js/game.js",
@@ -713,7 +713,7 @@
   },
   {
    "path": "js/input.js",
-   "size": 9152
+   "size": 10176
   },
   {
    "path": "js/interact.js",
@@ -721,7 +721,7 @@
   },
   {
    "path": "js/interiors.js",
-   "size": 75053
+   "size": 75180
   },
   {
    "path": "js/layout.js",
@@ -729,7 +729,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 30071
+   "size": 30842
   },
   {
    "path": "js/map.js",
@@ -737,7 +737,7 @@
   },
   {
    "path": "js/models.js",
-   "size": 33814
+   "size": 34897
   },
   {
    "path": "js/net.js",
@@ -745,7 +745,7 @@
   },
   {
    "path": "js/pause.js",
-   "size": 3971
+   "size": 4082
   },
   {
    "path": "js/phone.js",
@@ -769,7 +769,7 @@
   },
   {
    "path": "js/settings.js",
-   "size": 6329
+   "size": 6376
   },
   {
    "path": "js/state.js",
@@ -789,7 +789,7 @@
   },
   {
    "path": "js/textures.js",
-   "size": 5049
+   "size": 7530
   },
   {
    "path": "js/tutorial.js",
@@ -809,7 +809,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 77880
+   "size": 81309
   },
   {
    "path": "js/zones.js",
