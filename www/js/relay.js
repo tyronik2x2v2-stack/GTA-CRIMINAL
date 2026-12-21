@@ -157,7 +157,7 @@ export class RelaySocket {
         if (now - this.lastChat < 600) return;
         this.lastChat = now;
         const text = clip(m.text, 120);
-        if (text) this.mq.pub(T + 'c', { id: this.id, name: this.me.name, k: m.k, text, ok: !!m.ok, x: this.me.x, z: this.me.z, f: this.me.f });
+        if (text) this.mq.pub(T + 'c', { id: this.id, name: this.me.name, k: m.k, text, ok: !!m.ok, i: this.me.i || '', x: this.me.x, z: this.me.z, f: this.me.f });
         break;
       }
       case 'act': this.mq.pub(T + 'a', { to: num(m.to), from: this.id, name: this.me.name, f: this.me.f, a: m.a, n: num(m.n), text: clip(m.text, 400) }); break;
@@ -286,9 +286,13 @@ export class RelaySocket {
       case 'd': if (this.welcomed) this.duelRecv(m); break;
       case 'c': {
         if (!this.welcomed || !this.peers.has(from)) return;
-        const kk = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac'].includes(m.k) ? m.k : 'say';
+        const kk = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'low', 'scene', 'greet', 'roll', 'coin', 'w', 'todo', 'dep'].includes(m.k) ? m.k : 'say';
         if (kk === 'fac' && (!m.f || m.f !== this.me.f)) return;
-        this.emit({ t: 'chat', id: from, name: this.peers.get(from).p.name, k: kk, text: clip(m.text, 120), ok: !!m.ok, x: num(m.x), z: num(m.z) });
+        if (['low', 'scene', 'greet', 'roll', 'coin', 'w', 'todo'].includes(kk)) {
+          const range = kk === 'low' ? 8 : kk === 'w' ? 4 : 25;
+          if ((this.me.i || '') !== (m.i || '') || Math.hypot(this.me.x - num(m.x), this.me.z - num(m.z)) > range) return;
+        }
+        this.emit({ t: 'chat', i: clip(m.i, 24), id: from, name: this.peers.get(from).p.name, k: kk, text: clip(m.text, 120), ok: !!m.ok, x: num(m.x), z: num(m.z) });
         break;
       }
       case 'a': {

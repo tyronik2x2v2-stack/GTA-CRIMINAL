@@ -1,5 +1,6 @@
 // RP-механики: места взаимодействия, работы, экономика, транспорт, дома, PayDay.
 import * as THREE from '../lib/three.module.min.js';
+import { address, addressPoint, blockIndex, AREAS } from './districts.js';
 import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
@@ -64,6 +65,7 @@ export class Gameplay {
   setup() {
     const w = G.world;
     const H = {
+      tour: poi => this.visitTour(poi),
       cityhall: () => this.cityHall(), bank: () => this.bank(false), atm: () => this.bank(true), shop: () => this.shop(),
       gas: () => this.gasStation(), dealer: () => this.dealer(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
@@ -75,7 +77,7 @@ export class Gameplay {
       fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(),
     };
     const labels = {
-      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
+      tour: 'Отметиться', cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
       garbage: 'Работа', bus: 'Работа', gardener: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
@@ -84,9 +86,9 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : poi.type === 'rent' ? 4.5 : 2.8, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'tour' ? 6 : poi.type === 'gas' ? 7 : poi.type === 'rent' ? 4.5 : 2.8, label: labels[poi.type], fn: () => H[poi.type](poi), car: poi.type === 'gas' || poi.type === 'tour', type: poi.type, poi });
       if (poi.type !== 'gas') {
-        const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
+        const col = poi.type === 'tour' ? poi.color : poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1, poi.name, poi.icon);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
@@ -815,10 +817,65 @@ export class Gameplay {
     }
   }
 
+  // Биты соответствуют неизменному порядку AREAS. Старые профили начинают с нуля.
+  tourBit(poi) { return 1 << AREAS.indexOf(poi.area); }
+  unvisited() {
+    return G.world.pois.filter(p => p.type === 'tour' && !(this.p.tourStops & this.tourBit(p)));
+  }
+
+  visitTour(poi) {
+    if (G.net && !G.net.localRP) return chat.err('Для сохранения экскурсии обновите сервер до 3.6');
+    const bit = this.tourBit(poi);
+    if (this.p.tourStops & bit) {
+      notify(this.unvisited().length ? 'Вы уже здесь были. Дальше — /tour' : 'Экскурсия завершена', 'info');
+      return;
+    }
+    this.p.tourStops = (this.p.tourStops || 0) | bit;
+    const left = this.unvisited().length;
+    chat.sys(`Экскурсия · ${poi.name} · ${AREAS.length - left}/${AREAS.length}`);
+    if (!left) this.addMoney(1200, 'за экскурсию по четырём районам');
+    this.save();
+    if (left && !G.job) this.tour();
+  }
+
+  nearest(places) {
+    const d = p => Math.hypot(p.x - G.player.x, p.z - G.player.z);
+    return places.slice().sort((a, b) => d(a) - d(b))[0];
+  }
+
+  navigate(poi) {
+    if (G.job?.target) return notify('Сначала завершите рабочий маршрут', 'info');
+    if (G.interior) return notify('Для навигации выйдите на улицу', 'info');
+    G.waypoint = { x: poi.x, z: poi.z };
+    notify(`GPS · ${address(poi.x, poi.z)} · ${poi.name}`, 'info');
+  }
+
+  tour() {
+    const stops = this.unvisited();
+    if (!stops.length) return chat.sys('Экскурсия завершена. Все четыре места открыты!');
+    this.navigate(this.nearest(stops));
+    chat.info(`Экскурсия · осталось ${stops.length} из ${AREAS.length}. У метки нажмите «Отметиться». Награда за все места — ${fmtMoney(1200)}.`);
+  }
+
+  route(query) {
+    if (!query) return chat.info('Укажите квартал или место, например /route M2 или /route маяк');
+    const q = query.toLowerCase();
+    const poi = addressPoint(q) || G.world.pois.find(p => p.area?.name.toLowerCase().includes(q))
+      || this.nearest(G.world.pois.filter(p => p.name.toLowerCase().includes(q)));
+    if (!poi) return chat.err('Место не найдено. Укажите название или код от A1 до X24.');
+    this.navigate(poi);
+  }
+
+  where() {
+    const pl = G.interior || G.player;
+    const p = this.nearest(G.world.pois);
+    chat.info(`Квартал ${address(pl.x, pl.z)} · ${p.name} в ${Math.round(Math.hypot(p.x - pl.x, p.z - pl.z))} м`);
+  }
+
   randomSidewalk(minD, maxD) {
     const pl = G.player;
     for (let k = 0; k < 60; k++) {
-      const bx = randi(0, N - 1), bz = randi(0, N - 1);
+      const bx = randi(blockIndex(pl.x - maxD), blockIndex(pl.x + maxD)), bz = randi(blockIndex(pl.z - maxD), blockIndex(pl.z + maxD));
       const side = randi(0, 3);
       const o = LOT / 2 - 1.5;
       const t = rand(-20, 20);
@@ -1004,7 +1061,7 @@ export class Gameplay {
     dialog({ title: 'Анимации', items: ANIMS.map(([, l]) => ({ label: l })), ok: 'Выбрать' }).then((r) => { if (r.ok) this.emote(ANIMS[r.index][0]); });
   }
 
-  emote(a) {
+  emote(a, silent = false) {
     const pl = G.player;
     if (pl.vehicle || this.dead || this.arrested || pl.anim === 'cuffed') return;
     if (a === 'beg') { G.street.beg(); return; }
@@ -1014,11 +1071,14 @@ export class Gameplay {
     if (a === 'phone') chat.me(this.p.name, 'достал телефон и кому-то позвонил');
     if (a === 'lie') chat.me(this.p.name, 'лёг на землю');
     if (a === 'sit') chat.me(this.p.name, 'присел');
-    if (a === 'wave') { chat.me(this.p.name, 'помахал рукой'); setTimeout(() => { if (pl.anim === 'wave') pl.anim = 'walk'; }, 2500); }
+    if (a === 'wave') { if (!silent) chat.me(this.p.name, 'помахал рукой'); setTimeout(() => { if (pl.anim === 'wave') pl.anim = 'walk'; }, 2500); }
   }
 
   commands() {
     return {
+      tour: () => this.tour(),
+      route: a => this.route(a),
+      where: () => this.where(),
       pay: (a, r) => this.pay(Number(r[0]), Number(r[1])),
       eat: () => this.useItem('burger'),
       inv: () => this.inventory(),

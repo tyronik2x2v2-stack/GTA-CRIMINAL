@@ -1,6 +1,7 @@
 // Миникарта и большая карта: предрендер статичного слоя, территории банд, GPS-маршрут по дорогам.
 // Статичный слой (земля, кварталы, дороги, здания, вода) рисуется один раз во внеэкранный canvas;
 // каждый кадр — только blit + динамика (метки, игроки, маршрут, территории).
+import { address } from './districts.js';
 import { G, clamp, lerp } from './state.js';
 import { N, CELL, ROAD, HALF, roadLine, blockCenter } from './world.js';
 import { ZONES, ZONE_BY_ID, GANGS, countZones } from './zones.js';
@@ -21,10 +22,10 @@ const C = {
   water: '#1e5d8c', waterEdge: '#3a8cc6',
   route: '#b197fc', routeCase: '#2b1a5c',
 };
-const GREEN = new Set(['park', 'park2', 'garden']);
+const GREEN = new Set(['park', 'park2', 'garden', 'wind']);
 const LAWN = new Set(['residential', 'villa', 'mafia']);
-const IND = new Set(['industrial', 'warehouse', 'busdepot', 'garbage', 'army', 'delivery', 'taxi']);
-const DIRT = new Set(['mine', 'camp', 'gang_north', 'gang_south', 'gang_east']);
+const IND = new Set(['harbor', 'industrial', 'warehouse', 'busdepot', 'garbage', 'army', 'delivery', 'taxi']);
+const DIRT = new Set(['solar', 'mine', 'camp', 'gang_north', 'gang_south', 'gang_east']);
 
 // категории меток (легенда большой карты)
 export const POI_CATS = [
@@ -33,6 +34,7 @@ export const POI_CATS = [
   { id: 'gangs', name: 'Банды', types: ['gang_north', 'gang_south', 'gang_east', 'mafia', 'camp'] },
   { id: 'shops', name: 'Магазины и услуги', types: ['shop', 'gas', 'bank', 'dealer', 'station', 'atm'] },
   { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena'] },
+  { id: 'tour', name: 'Экскурсия', types: ['tour'] },
 ];
 const catOf = (t) => POI_CATS.find((c) => c.types.includes(t))?.id || 'shops';
 const SET_KEY = 'vx_map_opts';
@@ -69,15 +71,6 @@ function paintBase(g, w, px, view = null, detail = false) {
     if (!vis(x - 6, z - 6, x + 6, z + 6)) continue;
     g.beginPath(); g.arc(x, z, 6, 0, TAU); g.fill();
   }
-  // вода
-  for (const s of waterShapes(w)) {
-    g.fillStyle = C.water; g.strokeStyle = C.waterEdge; g.lineWidth = Math.max(1.5, px * 1.5);
-    g.beginPath();
-    if (s.rect) g.rect(...s.rect);
-    else if (s.circle) g.arc(s.circle[0], s.circle[1], s.circle[2], 0, TAU);
-    else { g.moveTo(s.poly[0][0], s.poly[0][1]); for (const p of s.poly.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); }
-    g.fill(); g.stroke();
-  }
   // город
   g.fillStyle = C.city; g.fillRect(-HALF - 9, -HALF - 9, HALF * 2 + 18, HALF * 2 + 18);
   const L = CELL - ROAD;
@@ -87,6 +80,15 @@ function paintBase(g, w, px, view = null, detail = false) {
     const d = w.district(i, j);
     g.fillStyle = GREEN.has(d) ? C.park : LAWN.has(d) ? C.lotGreen : IND.has(d) ? C.lotInd : DIRT.has(d) ? C.lotDirt : C.lot;
     g.fillRect(cx - L / 2, cz - L / 2, L, L);
+  }
+  // вода
+  for (const s of waterShapes(w)) {
+    g.fillStyle = C.water; g.strokeStyle = C.waterEdge; g.lineWidth = Math.max(1.5, px * 1.5);
+    g.beginPath();
+    if (s.rect) g.rect(...s.rect);
+    else if (s.circle) g.arc(s.circle[0], s.circle[1], s.circle[2], 0, TAU);
+    else { g.moveTo(s.poly[0][0], s.poly[0][1]); for (const p of s.poly.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); }
+    g.fill(); g.stroke();
   }
   // деревья в парках и дворах
   g.fillStyle = C.parkTree;
@@ -570,15 +572,19 @@ function tap(sx, sy) {
     if (Math.hypot(px - lx, py - ly - 10) < 18) { G.waypoint = null; notify('Метка GPS удалена', 'info'); bm.dirty = true; return; }
   }
   // тап по значку — метка на объект
-  let hit = null;
-  for (const p of visiblePois()) { const [px, py] = worldToScreenCss(p.x, p.z); if (Math.hypot(px - lx, py - ly) < 14) { hit = p; break; } }
+  let hit = null, best = 14;
+  for (const p of visiblePois()) {
+    const [px, py] = worldToScreenCss(p.x, p.z);
+    const distance = Math.hypot(px - lx, py - ly);
+    if (distance < best) { hit = p; best = distance; }
+  }
   const [wx, wz] = hit ? [hit.x, hit.z] : screenToWorld(sx, sy);
   if (Math.abs(wx) > EXT || Math.abs(wz) > EXT) return;
   G.waypoint = { x: wx, z: wz };
   const zn = ZONES.find((q) => wx >= q.x0 && wx < q.x1 && wz >= q.z0 && wz < q.z1);
   const own = zn && terr.owners[zn.id];
   const d = computeRoute(G.player.x, G.player.z, wx, wz).reduce((s, p, i, a) => s + (i ? Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) : 0), 0);
-  notify(`Метка GPS: ${hit ? hit.name : zn ? zn.code + (own ? ' · ' + gangName(own) : '') : 'точка на карте'} · ${fmtDist(d)}`, 'info');
+  notify(`GPS · ${address(wx, wz)} · ${hit ? hit.name : zn ? zn.code + (own ? ' · ' + gangName(own) : '') : 'точка на карте'} · ${fmtDist(d)}`, 'info');
   bm.dirty = true;
 }
 
@@ -638,6 +644,18 @@ function drawBig() {
       }
     }
   }
+  // Адреса читаются при приближении и совпадают с /where и /route.
+  if (bm.k >= 0.95) {
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    g.font = 'bold 11px monospace';
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#101925'; g.lineWidth = 3;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const [x, y] = S(roadLine(i) + 9, roadLine(j) + 9);
+      if (x < -25 || x > cw || y < -14 || y > ch) continue;
+      const code = address(blockCenter(i), blockCenter(j));
+      g.strokeText(code, x, y); g.fillText(code, x, y);
+    }
+  }
   // районы
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const fs = Math.round(clamp(bm.k * 45, 10, 22));
@@ -648,7 +666,7 @@ function drawBig() {
     g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText(name, sx, sy);
   }
   // объекты
-  const r = clamp(bm.k * 26, 8, 13);
+  const r = clamp(bm.k * 32, 6, 13);
   const names = bm.k > 1;
   for (const p of visiblePois()) {
     const [sx, sy] = S(p.x, p.z);
@@ -678,7 +696,9 @@ function drawBig() {
   arrow(g, px, py, Math.PI - heading, 12);
   // подзаголовок: расстояние до метки
   const sub = $('bm-sub');
-  if (sub) sub.textContent = t && route.len ? `До метки ${fmtDist(route.len)} · нажмите на метку, чтобы убрать` : 'Нажмите на карту, чтобы поставить метку GPS';
+  if (sub) sub.textContent = t
+    ? `${address(pl.x, pl.z)} → ${address(t.x, t.z)} · ${fmtDist(route.len || Math.hypot(pl.x - t.x, pl.z - t.z))} · нажмите на метку, чтобы убрать`
+    : `Вы в квартале ${address(pl.x, pl.z)} · нажмите на карту для выбора цели`;
   $('bm-clear')?.classList.toggle('hidden', !G.waypoint);
   if (bm.legendRev !== terr.rev) renderLegend();
 }

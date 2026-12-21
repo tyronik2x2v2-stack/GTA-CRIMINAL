@@ -39,6 +39,7 @@ export class Net {
         if (m.t === 'welcome') {
           this.connected = true;
           this.welcome = m;
+          this.localRP = !!m.localRP;
           if (this.reauth && m.token) this.reauth.token = m.token;
           this.keepAwake();
           G.playerId = m.id;
@@ -119,6 +120,7 @@ export class Net {
         if (m.t === 'welcome') {
           clearTimeout(to);
           this.connected = true;
+          this.localRP = !!m.localRP || this.url.startsWith('relay:');
           G.playerId = m.id;
           for (const p of m.players) this.addRemote(p);
           finish(true);
@@ -214,7 +216,7 @@ export class Net {
         else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok);
         else if (m.k === 'ooc') chat.ooc(m.name, m.id, m.text);
         else if (m.k === 'ad') chat.ad(m.name, m.id, m.text);
-        else if (m.k === 'w' || m.k === 'todo' || m.k === 'dep') G.rp?.onChat(m);
+        else if (['w', 'todo', 'dep', 'low', 'scene', 'roll', 'coin', 'greet'].includes(m.k)) G.rp?.onChat(m);
         else if (m.k === 'fac') {
           const F = FACTIONS[G.profile.faction];
           if (F) chat.addLine(`${F.gang ? '[F]' : '[R]'} ${m.name}[${m.id}]: ${m.text}`, F.gang ? F.color : '#8da2fb');

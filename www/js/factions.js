@@ -1,7 +1,8 @@
 // Фракции: полиция, две банды (Северные / Южные), медики. Ранги, зарплата, рация, захват территорий.
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { Ped, Vehicle, makeMarker } from './entities.js';
-import { N, LOT, blockCenter } from './world.js';
+import { blockIndex } from './districts.js';
+import { LOT, blockCenter } from './world.js';
 import * as THREE from '../lib/three.module.min.js';
 import { SKINS, skinBy } from './models.js';
 import { randomRpName } from './ai.js';
@@ -591,7 +592,7 @@ export class Factions {
   randomSpot(min = 120, max = 420) {
     const pl = G.player;
     for (let k = 0; k < 60; k++) {
-      const bx = randi(0, N - 1), bz = randi(0, N - 1);
+      const bx = randi(blockIndex(pl.x - max), blockIndex(pl.x + max)), bz = randi(blockIndex(pl.z - max), blockIndex(pl.z + max));
       const x = blockCenter(bx) + rand(-14, 14), z = blockCenter(bz) + LOT / 2 - 2;
       const d = Math.hypot(x - pl.x, z - pl.z);
       if (d > min && d < max) return { x, z };

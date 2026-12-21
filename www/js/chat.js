@@ -376,6 +376,8 @@ export function rpCommands() {
       chat.info('Фракции: /r рация /f чат банды /d волна департаментов /duty /armory /quitfaction /capture /heal [id] /revive');
       chat.info('Полиция: /su /cuff /uncuff /arrest /m (мегафон) /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /wanted');
       chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
+      chat.info('Карта · /where · /route A1 или название · /tour экскурсия');
+      chat.info('РП · /near /greet /low /scene /roll /coin · подробнее в /rphelp');
     },
     online: () => {
       const list = [`${p().name}[${G.playerId}]`, ...[...G.remotes.values()].map((r) => `${r.name}[${r.id}]`), ...G.ai.bots.map((b) => `${b.name}[${b.id}]`)];

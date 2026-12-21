@@ -1,10 +1,11 @@
 {
- "version": "3.5.0",
+ "version": "3.6.0",
  "date": "2026-12-21",
  "notes": [
-  "В автосалоне появились родстер «Бриз», раллийный «Импульс» и внедорожник «Бархан».",
-  "У новых машин открываются водительские двери. Вращение колёс учитывает радиус шин.",
-  "Новые модели встречаются на парковках и в дорожном движении офлайн."
+  "Город вырос до 24×24 кварталов. Открыты Западный порт, Северный кряж, Солнечная долина и Лазурный берег",
+  "Адреса A1–X24, команды /where и /route, поиск ближайших мест в GPS",
+  "Экскурсия /tour по четырём районам с наградой $1 200",
+  "РП-команды /near, /greet, /low, /scene, /roll, /coin и справка /rphelp"
  ],
  "files": [
   {
@@ -681,7 +682,7 @@
   },
   {
    "path": "js/ai.js",
-   "size": 22425
+   "size": 22636
   },
   {
    "path": "js/assets.js",
@@ -693,7 +694,7 @@
   },
   {
    "path": "js/chat.js",
-   "size": 17641
+   "size": 17845
   },
   {
    "path": "js/crime.js",
@@ -702,6 +703,10 @@
   {
    "path": "js/daily.js",
    "size": 5144
+  },
+  {
+   "path": "js/districts.js",
+   "size": 1952
   },
   {
    "path": "js/duel.js",
@@ -713,15 +718,15 @@
   },
   {
    "path": "js/factions.js",
-   "size": 49255
+   "size": 49373
   },
   {
    "path": "js/game.js",
-   "size": 21799
+   "size": 21980
   },
   {
    "path": "js/gameplay.js",
-   "size": 60456
+   "size": 63644
   },
   {
    "path": "js/input.js",
@@ -745,7 +750,7 @@
   },
   {
    "path": "js/map.js",
-   "size": 38986
+   "size": 39892
   },
   {
    "path": "js/models.js",
@@ -753,7 +758,7 @@
   },
   {
    "path": "js/net.js",
-   "size": 15938
+   "size": 16076
   },
   {
    "path": "js/pause.js",
@@ -761,7 +766,7 @@
   },
   {
    "path": "js/phone.js",
-   "size": 12366
+   "size": 12849
   },
   {
    "path": "js/player.js",
@@ -773,11 +778,11 @@
   },
   {
    "path": "js/relay.js",
-   "size": 16360
+   "size": 16739
   },
   {
    "path": "js/rp.js",
-   "size": 17326
+   "size": 20336
   },
   {
    "path": "js/settings.js",
@@ -821,11 +826,11 @@
   },
   {
    "path": "js/world.js",
-   "size": 91530
+   "size": 101239
   },
   {
    "path": "js/zones.js",
-   "size": 4659
+   "size": 4563
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",

@@ -13,14 +13,12 @@ function smoothIco(r, d) {
 }
 import { G, rand, randi, pick } from './state.js';
 
-export const N = 16;          // кварталов по стороне
+import { N, CELL, HALF, BORDER, AREAS, address, blockIndex, areaAt, core, blockCenter, roadLine } from './districts.js';
+export { N, CELL, HALF, blockCenter, roadLine };
 export const LOT = 64;        // размер квартала
 export const ROAD = 14;       // ширина дороги
-export const CELL = LOT + ROAD;
-export const HALF = (N * CELL) / 2;
 export const SIDEWALK_H = 0.2;
-export const roadLine = (i) => -HALF + i * CELL;
-export const blockCenter = (i) => -HALF + i * CELL + CELL / 2;
+
 
 // ---------- Слияние геометрий ----------
 function mergeGeos(list) {
@@ -315,6 +313,8 @@ export class World {
     this.grid = new Map();
     this.pois = [];
     this.houses = [];
+    this.waterAreas = [];
+    this.rotors = [];
     this.parkSpots = [];
     this.parkSlots = [];
     this.nightMats = [];     // материалы, которые светятся ночью
@@ -332,12 +332,12 @@ export class World {
 
   // геометрия группируется по материалу и по чанку карты (для отсечения по видимости)
   bucket(name, geo) {
-    const CH = (N * CELL) / 4;
+    const CH = 4 * CELL, last = Math.ceil(N / 4) - 1;
     for (const g of Array.isArray(geo) ? geo : [geo]) {
       if (!g.boundingBox) g.computeBoundingBox();
       const b = g.boundingBox;
-      const ci = Math.max(0, Math.min(3, Math.floor(((b.min.x + b.max.x) / 2 + HALF) / CH)));
-      const cj = Math.max(0, Math.min(3, Math.floor(((b.min.z + b.max.z) / 2 + HALF) / CH)));
+      const ci = Math.max(0, Math.min(last, Math.floor(((b.min.x + b.max.x) / 2 + HALF) / CH)));
+      const cj = Math.max(0, Math.min(last, Math.floor(((b.min.z + b.max.z) / 2 + HALF) / CH)));
       const key = name + '@' + ci + ',' + cj;
       (this.buckets[key] || (this.buckets[key] = [])).push(g);
     }
@@ -403,7 +403,14 @@ export class World {
 
   isOnRoad(x, z) { return this.groundY(x, z) === 0 && Math.abs(x) < HALF + 7 && Math.abs(z) < HALF + 7; }
 
-  district(bx, bz) {
+  district(i, j) {
+    const area = areaAt(i, j);
+    if (area) {
+      if (i === area.i + 1 && j === area.j) return 'gas';
+      if (i === area.i - 1 && j === area.j) return 'shop';
+      return area.id;
+    }
+    const bx = i - BORDER, bz = j - BORDER;
     const key = bx + ',' + bz;
     if (POI_BLOCKS[key]) return POI_BLOCKS[key];
     if (bx >= 6 && bx <= 9 && bz >= 6 && bz <= 9) return 'downtown';
@@ -418,15 +425,18 @@ export class World {
     this.makeMaterials();
     this.buildGround();
     this.buildRoads();
-    for (let bx = 0; bx < N; bx++)
-      for (let bz = 0; bz < N; bz++) this.buildBlock(bx, bz);
+    // Сначала старые кварталы в исходном порядке: ID домов, точек и магазинов не меняются.
+    for (const center of [true, false]) {
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        if (core(i, j) === center) this.buildBlock(i, j);
+      }
+    }
     this.buildLamps();
     this.buildTrees();
     this.buildHills();
     this.buildLandmark();
     this.flushBuckets();
     this.buildProps();
-    this.buildMinimap();
   }
 
   makeMaterials() {
@@ -483,6 +493,23 @@ export class World {
     this.nightMats.push(this.mats.display);
     const signs = shopAtlas();
     this.mats.retro = std({ map: signs, emissiveMap: signs, emissive: '#ffffff' });
+    // Все адресные таблички используют одну текстуру.
+    const [atlas, ctx] = cvs(N * 80, N * 40);
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.font = 'bold 29px Arial';
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const x = i * 80, y = j * 40;
+      ctx.fillStyle = '#124354'; ctx.fillRect(x, y, 80, 40);
+      ctx.fillStyle = ctx.strokeStyle = '#efffff'; ctx.strokeRect(x + 3, y + 3, 74, 34);
+      ctx.fillText(address(blockCenter(i), blockCenter(j)), x + 40, y + 21);
+    }
+    this.mats.address = new THREE.MeshBasicMaterial({ map: ctex(atlas) });
+    const [cells, grid] = cvs(512, 128);
+    grid.fillStyle = '#172844'; grid.fillRect(0, 0, 512, 128);
+    grid.strokeStyle = '#718cb1';
+    for (let x = 0; x < 512; x += 32) for (let y = 0; y < 128; y += 32) grid.strokeRect(x, y, 32, 32);
+    grid.strokeStyle = '#afc9e0'; grid.lineWidth = 5; grid.strokeRect(0, 0, 512, 128);
+    this.mats.solar = std({ map: ctex(cells), metalness: 0.6, roughness: 0.26 });
+    this.mats.beacon = std({ color: '#fff1b4', emissive: '#ffc45a', emissiveIntensity: 2.5 });
     this.mats.water = std({ color: '#3d8fc4', roughness: 0.08, metalness: 0.2, emissive: '#0b3550', emissiveIntensity: 0.4 });
     this.mats.flowers = std({ map: flowerTexture(), roughness: 0.9 });
     this.propInst = {};
@@ -627,8 +654,12 @@ export class World {
   streetProps(cx, cz) {
     const o = LOT / 2 - 0.75;
     const edges = [[0, o, Math.PI], [0, -o, 0], [o, 0, -Math.PI / 2], [-o, 0, Math.PI / 2]];
+    const i = blockIndex(cx), j = blockIndex(cz);
     for (const [ex, ez, ry] of edges) {
-      for (const t of [-20, 20]) {
+      const board = new THREE.PlaneGeometry(2.5, 1.25), uv = board.attributes.uv;
+      for (let n = 0; n < uv.count; n++) uv.setXY(n, (i + uv.getX(n)) / N, 1 - (j + 1 - uv.getY(n)) / N);
+      this.bucket('address', board.rotateY(ry + Math.PI).translate(cx + (ex ? ex * 1.006 : 20), 3.5, cz + (ez ? ez * 1.006 : 20)));
+      for (const t of core(i, j) ? [-20, 20] : [20]) {
         const x = cx + (ex ? ex : t), z = cz + (ez ? ez : t);
         this.prop('streetlight', x, SIDEWALK_H, z, ry, 1, 0.2);
         this.lamps.push([x, z, ry]);
@@ -655,9 +686,192 @@ export class World {
     return p;
   }
 
-  buildBlock(bx, bz) {
-    const cx = blockCenter(bx), cz = blockCenter(bz);
-    const d = this.district(bx, bz);
+  // Повторяющиеся объекты окраин попадают в те же чанки, что и центр.
+  buildOutskirts(i, j, cx, cz, area) {
+    const Y = SIDEWALK_H;
+    const landmark = area.i === i && area.j === j;
+    const variant = (i * 13 + j * 7 + i * j * 3) % 11;
+    const box = (m, x, y, z, w, h, d) => this.bucket(m, boxGeo(cx + x, Y + y, cz + z, w, h, d));
+    const solid = (x, z, w, d, tag = 'prop') =>
+      this.addCollider(cx + x - w / 2, cz + z - d / 2, cx + x + w / 2, cz + z + d / 2, tag);
+    const cylinder = (m, x, z, base, r1, r2, height) => {
+      const g = new THREE.CylinderGeometry(r2, r1, height, 20);
+      this.bucket(m, g.translate(cx + x, Y + base + height / 2, cz + z));
+    };
+    const basin = (x, z, w, d) => {
+      this.bucket('water', groundPlane(cx + x, cz + z, w, d, Y + 0.04, 1, 1));
+      this.waterAreas.push({ x: cx + x, z: cz + z, w, d });
+      solid(x, z, w, d, 'water');
+      for (const k of [-1, 1]) {
+        box('stStone', x + k * w / 2, 0.16, z, 0.32, 0.32, d);
+        box('stStone', x, 0.16, z + k * d / 2, w, 0.32, 0.32);
+      }
+    };
+    const base = { harbor: 'concrete', wind: 'grass', solar: 'dirt', lagoon: 'plaza' };
+    this.lotBase(cx, cz, base[area.id]);
+    if (landmark) {
+      const p = this.poi('tour', area.landmark, cx, cz + 24, area.color, area.icon);
+      p.area = area;
+      this.bucket('platform', groundPlane(cx, cz + 20, 9, 18, Y + 0.035, 2, 4));
+      for (const k of [-1, 1]) {
+        box('lagoon', 4.45 * k, 0.04, 20, 0.14, 0.02, 18);
+        for (const z of [13, 26]) {
+          cylinder('metal', k * 5.5, z, 0, 0.23, 0.18, 0.9);
+          cylinder('beacon', k * 5.5, z, 0.9, 0.18, 0.18, 0.18);
+          solid(k * 5.5, z, 0.46, 0.46);
+        }
+      }
+      this.sign(area.landmark.toUpperCase(), cx, Y + 4.6, cz + 19, 0, 14, 1.9, '#13475b');
+      for (const k of [-1, 1]) {
+        box('metal', k * 6, 2.05, 19, 0.18, 4.1, 0.18);
+        solid(k * 6, 19, 0.2, 0.2);
+        this.bench(cx + k * 12, cz + 19, 0);
+      }
+    }
+    if (area.id === 'harbor') {
+      if (landmark || variant < 4) {
+        basin(-10, -7, 32, 32);
+        // Портальный кран, кабина и груз на тросах.
+        for (const x of [-23, 4]) {
+          box('coral', x, 10, 0, 1.6, 20, 2);
+          box('metal', x, 1, 0, 3, 2, 4);
+        }
+        box('coral', -5, 20, 0, 42, 2, 2.5);
+        box('stGlass', 9, 17.2, 0, 4, 4, 3);
+        box('metal', 9, 15.35, 0, 4.4, 0.45, 3.4);
+        for (const x of [7, 9, 11]) box('coral', x, 17.3, 1.5, 0.18, 3.6, 0.18);
+        if (landmark) {
+          for (let x = -24; x <= 14; x += 2) {
+            box('metal', x, 21.6, 1, 0.09, 1.2, 0.09);
+            if (x < 6) box('yellowLine', x, 0.035, 10, 1.15, 0.03, 0.45);
+          }
+          box('metal', -5, 22.2, 1, 38, 0.1, 0.1);
+        }
+        for (const x of [-14, -6]) box('metal', x, 14, 0, 0.1, 10, 0.1);
+        box('lagoon', -10, 8, 0, 11, 3.2, 3);
+      } else this.hangar(cx - 10, cz - 5, 30, 38, 12 + variant);
+      for (let row = 0; row < 4; row++) {
+        const h = 1 + (row + variant) % 3;
+        for (let n = 0; n < h; n++) {
+          box(['coral', 'lagoon', 'hangar'][(row + n + i) % 3], 17, 1.5 + n * 3, row * 9 - 18, 14, 2.96, 4);
+        }
+        if (landmark) {
+          const z = row * 9 - 18;
+          for (let x = 10; x <= 24; x++) box('metal', x, 1.5 * h, z + 2, 0.09, 3 * h, 0.12);
+          for (let n = 0; n <= h; n++) box('metal', 17, 3 * n, z + 2, 14, 0.1, 0.12);
+        }
+        solid(17, row * 9 - 18, 14, 4, 'bld');
+      }
+    } else if (area.id === 'wind') {
+      if (landmark || variant % 3 === 1) {
+        const h = 25 + variant;
+        cylinder('cornice', 0, -4, 0, 1.7, 0.65, h);
+        solid(0, -4, 3.4, 3.4);
+        box('stStone', 0, h, -4, 2.1, 2, 4);
+        if (landmark) {
+          cylinder('platform', 0, -4, 0, 6, 6, 0.16);
+          box('platform', 0, 0.035, 6, 5, 0.04, 11);
+          box('metal', 0, 1.55, -2.4, 1.4, 2.9, 0.3);
+          for (const k of [-1, 1]) {
+            for (let z = -18; z <= 10; z += 4) box('sleeper', k * 10, 0.7, z, 0.24, 1.4, 0.24);
+            for (const y of [0.55, 1.15]) box('sleeper', k * 10, y, -4, 0.18, 0.16, 28);
+            solid(k * 10, -4, 0.25, 28);
+          }
+        }
+        const blades = [];
+        for (let n = 0; n < 3; n++) {
+          const blade = new THREE.CylinderGeometry(0.12, 0.8, 16, 6);
+          blade.scale(1, 1, 0.4).translate(0, 8, 0).rotateZ(n * Math.PI * 2 / 3);
+          blades.push(blade);
+        }
+        const rotor = new THREE.Mesh(mergeGeos(blades), this.mats.cornice);
+        rotor.position.set(cx, Y + h, cz - 1.7);
+        rotor.rotation.z = variant;
+        this.rotors.push(rotor);
+        this.props.add(rotor);
+        cylinder('coral', 0, -4, 2, 1.68, 1.65, 1.2);
+      } else if (variant < 5) this.hangar(cx, cz - 6, 26, 31, 8);
+      for (let n = 0; n < 9; n++) {
+        const x = (n % 2 ? 1 : -1) * (15 + (n * 7 + variant) % 12);
+        this.trees.push([cx + x, cz - 25 + n * 5]);
+      }
+    } else if (area.id === 'solar') {
+      if (landmark) {
+        cylinder('stStone', 0, -5, 0, 15, 15, 10);
+        cylinder('lagoon', 0, -5, 9, 15.5, 15.5, 2);
+        cylinder('stGlass', 0, -5, 4, 15.1, 15.1, 3.5);
+        for (let n = 0; n < 20; n++) {
+          const a = Math.PI * n / 10;
+          box('metal', 15 * Math.sin(a), 5.75, -5 + 15 * Math.cos(a), 0.34, 3.7, 0.34);
+        }
+        box('metal', 0, 2, 10, 5, 4, 0.45);
+        for (const x of [-1.12, 1.12]) box('stGlass', x, 1.9, 10.25, 2.05, 3.6, 0.16);
+        box('lagoon', 0, 4, 11, 7, 0.4, 3);
+        box('platform', 0, 0.04, 10.5, 9, 0.04, 1.1);
+        const dome = new THREE.SphereGeometry(14, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+        this.bucket('cornice', dome.translate(cx, Y + 11, cz - 5));
+        solid(0, -5, 30, 30, 'bld');
+        for (const [r, len, offset, m] of [[2, 21, 10, 'hangar'], [2.4, 1.4, 20, 'metal'], [2, 1.6, 20, 'stGlass']]) {
+          const tube = new THREE.CylinderGeometry(r, r, len, 16);
+          this.bucket(m, tube.translate(0, offset, 0).rotateX(0.92).translate(cx, Y + 13, cz - 5));
+        }
+      } else if (variant < 3) {
+        this.building(cx - 6, cz - 6, 32, 23, 7 + variant * 3, 'brick');
+        this.crates(cx + 18, cz + 12, 6);
+      } else {
+        for (let row = -2; row <= 2; row++) {
+          for (const x of [-12, 12]) {
+            const panel = new THREE.BoxGeometry(21, 0.22, 6.5);
+            this.bucket('solar', panel.rotateX(0.36).translate(cx + x, Y + 2.2, cz + row * 10));
+            box('metal', x, 1.1, row * 10, 0.25, 2.2, 0.25);
+            solid(x, row * 10, 21, 6.2);
+          }
+        }
+      }
+    } else {
+      if (landmark) {
+        for (let n = 0; n < 6; n++) cylinder(n % 2 ? 'coral' : 'cornice', 0, -5, n * 5, 6 - n * 0.5, 5.5 - n * 0.5, 5);
+        cylinder('metal', 0, -5, 30, 4.7, 4.7, 1);
+        cylinder('beacon', 0, -5, 31, 3, 3, 4);
+        cylinder('coral', 0, -5, 35, 4, 0, 4);
+        for (let n = 0; n < 12; n++) {
+          const a = Math.PI * n / 6;
+          box('metal', 3 * Math.sin(a), 33, -5 + 3 * Math.cos(a), 0.2, 4, 0.2);
+          box('metal', 4.5 * Math.sin(a), 31.65, -5 + 4.5 * Math.cos(a), 0.1, 1.3, 0.1);
+        }
+        const rail = new THREE.TorusGeometry(4.5, 0.08, 5, 24);
+        this.bucket('metal', rail.rotateX(Math.PI / 2).translate(cx, Y + 32.3, cz - 5));
+        box('lagoon', 0, 2, 0.95, 2.8, 4, 0.3);
+        for (const y of [7, 13, 18, 24, 28]) {
+          box('metal', 0, y, 1 - y * 0.1, 1.6, 2.1, 0.28);
+          box('stGlass', 0, y, 1.16 - y * 0.1, 1.25, 1.7, 0.12);
+        }
+        solid(0, -5, 12, 12, 'bld');
+        for (const k of [-1, 1]) basin(17 * k, -7, 15, 32);
+      } else if (variant < 6) {
+        basin(0, -5, 40, 34);
+        for (const x of [-15, 0, 15]) {
+          cylinder('sleeper', x, 19, 0, 0.12, 0.12, 3);
+          cylinder(x ? 'coral' : 'lagoon', x, 19, 3, 3, 0.2, 1);
+          solid(x, 19, 0.25, 0.25);
+          this.bench(cx + x, cz + 17, Math.PI);
+        }
+      } else {
+        this.building(cx, cz - 10, 40, 25, 10.5 + 3.5 * (variant - 6), 'f2', Y, true, { store: true });
+        box('lagoon', 0, 4.3, 4, 40, 0.32, 4);
+        this.retroSign(6, cx, Y + 5.2, cz + 5.9, 1, 11);
+        basin(0, 16, 25, 9);
+      }
+      for (const x of [-25, 25]) for (const z of [-21, 0, 20]) this.prop('palm', cx + x, Y, cz + z, z, 1.25, 0.3);
+    }
+  }
+
+  buildBlock(i, j) {
+    const cx = blockCenter(i), cz = blockCenter(j);
+    const d = this.district(i, j);
+    const area = areaAt(i, j);
+    if (area && d === area.id) return this.buildOutskirts(i, j, cx, cz, area);
+    const bx = i - BORDER, bz = j - BORDER;
     const pal = (k) => 'f' + k;
     const front = cz + LOT / 2 - 3; // южная кромка тротуара (точка входа)
 
@@ -757,7 +971,7 @@ export class World {
         this.building(cx, cz - 8, 30, 20, 6, 'f1');
         this.building(cx + 22, cz - 20, 12, 14, 20, 'f3');
         this.sign('24/7 МАГАЗИН', cx, SIDEWALK_H + 4.6, cz + 2.1, 0, 14, 2.5, '#c0392b');
-        this.poi('shop', 'Магазин 24/7', cx, cz + 6, '#ff6b6b', '🛒');
+        this.poi('shop', area ? 'Магазин 24/7 · ' + area.name : 'Магазин 24/7', cx, cz + 6, '#ff6b6b', '🛒');
         break;
       }
       case 'gas': {
@@ -776,7 +990,7 @@ export class World {
           this.addCollider(cx + 6 + px - 0.6, cz + 9.6, cx + 6 + px + 0.6, cz + 10.4, 'prop');
         }
         for (let i = 0; i < 3; i++) this.prop('barrier', cx - 2 + i * 8, SIDEWALK_H, cz + 22, 0, 1);
-        this.poi('gas', 'Заправка', cx + 6, cz + 14, '#ffa94d', '⛽');
+        this.poi('gas', area ? 'Заправка АЗС · ' + area.name : 'Заправка', cx + 6, cz + 14, '#ffa94d', '⛽');
         break;
       }
       case 'dealer': {
@@ -1489,8 +1703,8 @@ export class World {
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const d = this.district(i, j);
       const cx = blockCenter(i), cz = blockCenter(j);
-      if (i === 7 && j === 10) continue;
-      if (d === 'midrise' || (d === 'residential' && j % 3 === 0)) {
+      if (i === 7 + BORDER && j === 10 + BORDER) continue;
+      if (d === 'midrise' || (d === 'residential' && (j - BORDER) % 3 === 0)) {
         for (const side of [-1, 1]) for (const k of [-1, 1]) {
           this.prop('palm', cx + k * 8, SIDEWALK_H, cz + side * 28.5, i + k, 1.25 + side * k * 0.18, 0.3);
         }
@@ -1504,7 +1718,7 @@ export class World {
     // лес за городом (без коллизий)
     const forest = this.trees.length;
     for (let i = 0; i < 420; i++) {
-      const a = Math.random() * Math.PI * 2, r = HALF + rand(25, 260);
+      const a = Math.random() * Math.PI * 2, r = HALF / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))) + rand(25, 260);
       this.prop(pick(['tree1', 'tree2', 'tree3', 'tree1']), Math.cos(a) * r, 0, Math.sin(a) * r, rand(0, 6), rand(0.9, 1.6));
     }
     this.forestCount = forest;
@@ -1521,7 +1735,7 @@ export class World {
         if (index >= 0) parts[index] = palmCrown();
       }
       // разбивка по чанкам 6x6: работает отсечение по камере и по дальности
-      const CN = 6, CH = (2 * HALF + 520) / CN, groups = new Map();
+      const CN = 8, CH = (2 * HALF + 520) / CN, groups = new Map();
       for (const it of list) {
         const ci = Math.max(0, Math.min(CN - 1, Math.floor((it[0] + HALF + 260) / CH)));
         const cj = Math.max(0, Math.min(CN - 1, Math.floor((it[2] + HALF + 260) / CH)));
@@ -1577,6 +1791,7 @@ export class World {
   // Вызывается каждый кадр: фазы светофоров и свет фонарей рядом с игроком
   update(dt, px, pz) {
     this.tlT = (this.tlT || 0) + dt;
+    for (const rotor of this.rotors) if (rotor.visible) rotor.rotation.z -= 0.78 * dt;
     if (this.clock && G.time != null) this.clock.draw(G.time);
     const cyc = this.tlT % 24;
     // фаза A: зелёный 0-10, жёлтый 10-12, красный 12-24; B наоборот
@@ -1628,7 +1843,7 @@ export class World {
     const low = new THREE.Color('#58763f'), high = new THREE.Color('#7d8a6a'), rock = new THREE.Color('#8a857a');
     for (let i = 0; i < 30; i++) {
       const a = (i / 30) * Math.PI * 2 + rand(-0.05, 0.05);
-      const r = HALF + rand(330, 520);
+      const r = HALF / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))) + rand(330, 520);
       const R = rand(120, 200), H = rand(50, 130);
       const g = smoothIco(1, 4);
       const pos = g.attributes.position;
@@ -1716,6 +1931,7 @@ export class World {
     }
     this.landmark = { hillM, letterM };
     this.districtLabels = [
+      ...AREAS.map(a => [a.name.toUpperCase(), blockCenter(a.i), blockCenter(a.j) - (a.id === 'wind' ? 68 : 100)]),
       ['ДАУНТАУН', 0, 0], ['ВЕКСОР-ХИЛЛЗ', 468, 468], ['ПРОМЗОНА', -468, 450], ['ПРОМЗОНА', 470, -470],
       ['СТАРЫЙ ГОРОД', -420, -420], ['СПАЛЬНЫЙ РАЙОН', -440, 60], ['ЗАРЕЧЬЕ', 440, 40], ['СЕВЕРНЫЙ КВАРТАЛ', 0, -470], ['ЮЖНЫЙ КВАРТАЛ', -60, 470],
     ];
@@ -1745,35 +1961,6 @@ export class World {
       this.landmark.hillM.color.setScalar(1 - k * 0.8);
       for (const m of this.landmark.letterM) m.color.setScalar(1 - k * 0.25);
     }
-  }
-
-  // Предрендер миникарты
-  buildMinimap() {
-    const S = 2048, scale = S / (HALF * 2 + 120);
-    this.mapScale = scale;
-    this.mapSize = S;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d');
-    const P = (v) => (v + HALF + 60) * scale;
-    g.fillStyle = '#4a6b3a'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#2d2f33';
-    for (let i = 0; i <= N; i++) {
-      g.fillRect(P(roadLine(i) - ROAD / 2), P(-HALF - 7), ROAD * scale, (HALF * 2 + 14) * scale);
-      g.fillRect(P(-HALF - 7), P(roadLine(i) - ROAD / 2), (HALF * 2 + 14) * scale, ROAD * scale);
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const d = this.district(i, j);
-      g.fillStyle = ['residential', 'park', 'park2', 'villa', 'mafia'].includes(d) ? '#6f9a52' : ['mine', 'army', 'camp'].includes(d) || d.startsWith('gang') ? '#8a7356' : '#9d9a92';
-      g.fillRect(P(blockCenter(i) - LOT / 2), P(blockCenter(j) - LOT / 2), LOT * scale, LOT * scale);
-    }
-    g.fillStyle = '#5d636b';
-    for (const c2 of this.colliders) {
-      if (c2.tag !== 'bld') continue;
-      g.fillRect(P(c2.minX), P(c2.minZ), (c2.maxX - c2.minX) * scale, (c2.maxZ - c2.minZ) * scale);
-    }
-    this.mapCanvas = c;
-    this.toMap = (x) => (x + HALF + 60) * scale;
   }
 
   // ----- Навигация для трафика -----

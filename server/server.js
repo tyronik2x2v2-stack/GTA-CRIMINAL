@@ -8,7 +8,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { scryptSync, randomBytes, randomInt, timingSafeEqual, createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
@@ -128,6 +128,7 @@ function acceptSave(p, incoming) {
   np.fexp = int(incoming.fexp, 0, 1e6);
   np.weapons = cleanWeapons(incoming.weapons, np.faction);
   np.wsel = np.weapons[wkey(incoming.wsel)] ? wkey(incoming.wsel) : '';
+  np.tourStops = (old.tourStops || 0) | (int(incoming.tourStops, 0, 15, 0));
   np.house = old.house; // дом — только через сервер
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
   const now = Date.now();
@@ -253,7 +254,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(k, acc);
-  send(p, { t: 'welcome', id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', localRP: true, id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -284,16 +285,23 @@ function handle(p, m) {
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep'].includes(m.k) ? m.k : 'say';
-      const text = clip(m.text, 120);
+      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'low', 'scene', 'greet', 'roll', 'coin'].includes(m.k) ? m.k : 'say';
+      let text = clip(m.text, 120);
       if (!text) return;
+      if (k === 'roll') {
+        const n = Number(text);
+        if (!Number.isInteger(n) || n < 2 || n > 100) return;
+        text = `бросил кубик · ${randomInt(1, n + 1)} из ${n}`;
+      }
+      if (k === 'coin') text = 'подбросил монету · ' + (randomInt(2) ? 'орёл' : 'решка');
+      const range = k === 'low' ? 8 : k === 'w' ? 4 : ['scene', 'greet', 'roll', 'coin', 'todo'].includes(k) ? 25 : 0;
       if (k === 'dep' && !DEP.includes(p.f)) return;
-      const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
+      const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z, i: p.i || '' });
       for (const [i, q] of players) {
-        if (i === p.id || q.ws.readyState !== 1) continue;
+        if (q.ws.readyState !== 1 || (i === p.id && k !== 'roll' && k !== 'coin')) continue;
+        if (range && ((p.i || '') !== (q.i || '') || Math.hypot(q.x - p.x, q.z - p.z) > range)) continue;
         if (k === 'fac' && !(p.f && q.f === p.f)) continue;
         if (k === 'dep' && !DEP.includes(q.f)) continue;
-        if (k === 'w' && Math.hypot(q.x - p.x, q.z - p.z) > 6) continue; // шёпот слышат только рядом
         q.ws.send(msg);
       }
       break;

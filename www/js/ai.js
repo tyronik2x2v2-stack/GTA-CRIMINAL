@@ -58,8 +58,12 @@ export class AI {
     const p = G.player;
     v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null;
     if (v.hp < 400) v.hp = 1000;
+    const node = x => {
+      const center = Math.round((x + HALF) / CELL);
+      return randi(Math.max(0, center - 3), Math.min(N, center + 3));
+    };
     for (let tries = 0; tries < 30; tries++) {
-      const i = randi(0, N), j = randi(0, N);
+      const i = anywhere || !p ? randi(0, N) : node(p.x), j = anywhere || !p ? randi(0, N) : node(p.z);
       const [x, z] = [roadLine(i), roadLine(j)];
       const d = p ? Math.hypot(x - p.x, z - p.z) : 200;
       if (!anywhere && (d < 90 || d > 230)) continue;

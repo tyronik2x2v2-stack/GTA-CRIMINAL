@@ -61,9 +61,45 @@ export class RP {
     chat.addLine(`[D] [${FACTIONS[p.faction].tag}] ${G.factions?.rankName() || ''} ${p.name}[${G.playerId}]: ${text}`, C_DEP);
     G.net?.chat('dep', `[${FACTIONS[p.faction].tag}] ${G.factions?.rankName() || ''}|${text}`);
   }
+  nearby(radius) {
+    return [...G.remotes.values(), ...(G.ai?.bots || [])]
+      .filter(p => p !== this.pl && G.sameSpace(p) && this.dist(p) <= radius)
+      .sort((a, b) => this.dist(a) - this.dist(b));
+  }
+
+  greet(arg) {
+    const t = this.nearby(5).find(p => !arg || p.id === Number(arg));
+    if (!t) return chat.info('Подойдите на 5 м. Ближайшие игроки — /near');
+    if (this.pl.vehicle || this.gp.dead || this.gp.arrested || this.pl.anim === 'cuffed') return chat.err('Сейчас нельзя помахать рукой');
+    this.gp.emote('wave', true);
+    this.local('greet', `поприветствовал ${t.name.replace('_', ' ')}, помахав рукой`);
+  }
+
+  local(k, text) {
+    if (!text) return chat.info(`Используйте /${k} [текст]`);
+    if (G.net && !G.net.localRP) return chat.err('Для этой команды нужно обновление сервера до 3.6');
+    const dice = k === 'roll' || k === 'coin';
+    // На выделенном сервере один результат рассылается всем, включая автора.
+    if (dice && G.net && !G.net.url.startsWith('relay:')) return G.net.chat(k, text);
+    if (k === 'roll') text = `бросил кубик · ${randi(1, Number(text))} из ${text}`;
+    if (k === 'coin') text = 'подбросил монету · ' + pick(['орёл', 'решка']);
+    text = text.slice(0, 120);
+    this.showLocal(k, this.name, G.playerId, text);
+    G.net?.chat(k, text);
+  }
+
+  showLocal(k, name, id, text) {
+    if (k === 'low') chat.addLine(`${name}[${id}] тихо говорит: ${text}`, C_W, 'say');
+    else if (k === 'scene') chat.addLine(`◇ ${text} (( ${name} ))`, '#94d8ce', 'rp');
+    else chat.me(name, text);
+  }
+
   onChat(m) {
     const r = G.remotes.get(m.id);
-    if (m.k === 'w') {
+    if (['low', 'scene', 'greet', 'roll', 'coin'].includes(m.k)) {
+      if (m.id !== G.playerId && ((m.i || '') !== (G.interior?.id || '') || this.dist(m) > (m.k === 'low' ? 8 : 25))) return;
+      this.showLocal(m.k, m.name, m.id, m.text);
+    } else if (m.k === 'w') {
       if (!r || this.dist(r) > 4) return;
       chat.addLine(`${m.name}[${m.id}] шепчет: ${m.text}`, C_W);
     } else if (m.k === 'todo') {
@@ -268,6 +304,19 @@ export class RP {
   commands() {
     const street = G.street?.commands?.() || {};
     return {
+      near: () => {
+        const people = this.nearby(25);
+        chat.info(people.length ? people.slice(0, 8).map(p => `${p.name}[${p.id}] · ${Math.round(this.dist(p))} м`).join(', ') : 'В радиусе 25 м никого нет');
+      },
+      greet: a => this.greet(a),
+      low: a => this.local('low', a),
+      scene: a => this.local('scene', a),
+      coin: () => this.local('coin', '1'),
+      roll: a => {
+        const sides = Number(a || 6);
+        if (!Number.isInteger(sides) || sides < 2 || sides > 100) return chat.err('Укажите от 2 до 100 граней, например /roll 20');
+        this.local('roll', String(sides));
+      },
       time: () => this.time(),
       w: (a) => this.whisper(a),
       todo: (a) => this.todo(a),
@@ -286,6 +335,8 @@ export class RP {
       rphelp: () => {
         chat.sys('————— RP-команды —————');
         chat.info('Чат: /me /do /try /todo фраза*действие /s крик /w шёпот /b или /n НонРП /time');
+        chat.info('/low текст · тихая речь до 8 м. /scene текст · описание обстановки до 25 м.');
+        chat.info('/near · кто рядом. /greet [id] · поприветствовать. /roll [2–100] · кубик. /coin · монета.');
         chat.info('Документы: /pass [id] /lic [id] · Оружие: /gun /reload /seeweapons /givegun [id]');
         chat.info('Полиция: /su /cuff /uncuff /arrest /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /m /d');
       },

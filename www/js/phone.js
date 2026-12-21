@@ -1,4 +1,5 @@
 // Игровой телефон: приложения статистики, GPS, банка, транспорта, работы, настроек.
+import { address, AREAS } from './districts.js';
 import { G, fmtMoney } from './state.js';
 import { $, notify, openBigMap, expNeed } from './ui.js';
 import { input } from './input.js';
@@ -90,10 +91,13 @@ export class Phone {
         break;
       }
       case 'gps': {
-        const pois = G.world.pois.filter((x) => x.type !== 'atm');
-        const s = this.page('GPS', this.rows(pois.map((x, i) => [`${x.icon} ${x.name}`, Math.round(Math.hypot(x.x - G.player.x, x.z - G.player.z)) + ' м', 'p' + i])) + this.rows([['❌ Убрать метку', '', 'clear']]));
-        const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); } };
-        pois.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name, 'info'); this.close(); }));
+        const distance = p => Math.hypot(p.x - G.player.x, p.z - G.player.z);
+        const pois = G.world.pois.filter(p => p.type !== 'atm').sort((a, b) => distance(a) - distance(b));
+        const left = gp.unvisited().length;
+        const tour = this.rows([['⚑ Экскурсия', `${AREAS.length - left}/${AREAS.length}`, 'tour'], ['❌ Убрать метку', '', 'clear']]);
+        const s = this.page('GPS', tour + this.rows(pois.map((x, i) => [`${x.icon} ${x.name}`, address(x.x, x.z) + ' · ' + Math.round(distance(x)) + ' м', 'p' + i])));
+        const h = { tour: () => { this.close(); gp.tour(); }, clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); } };
+        pois.forEach((x, i) => (h['p' + i] = () => { this.close(); gp.navigate(x); }));
         this.bind(s, h);
         break;
       }
@@ -174,7 +178,9 @@ export class Phone {
           ['Транспорт', 'Автосалон или аренда у вокзала'],
           ['Еда', 'Магазин 24/7'],
           ['Команды', '/help в чате'],
-          ['RP', '/me /do /try — отыгрыш'],
+          ['RP', '/rphelp · общение, действия, документы'],
+          ['Карта', '/where · адрес, /route M2 · маршрут'],
+          ['Экскурсия', '/tour · 4 места, награда $1 200'],
           ['Новичку', '/beg — милостыня, /search — бутылки в мусорке'],
           ['Розыск ★', 'Не нарушайте закон или уходите от полиции'],
           ['Драка', 'Кнопка 👊 / Q'],

@@ -288,6 +288,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   if (G.online) chat.info(`Вы подключены к серверу. Ваш ID: ${G.playerId}. Игроков онлайн: ${G.remotes.size + 1}`);
   else chat.info('Оффлайн режим: в городе живут боты-жители. Для игры с друзьями запустите свой сервер (см. README).');
   chat.info('Помощь — /help. Меню (выход, настройки, задания дня) — красная кнопка ☰ справа вверху.');
+  chat.info('Карта · /where — ваш квартал, /route — маршрут, /tour — экскурсия. Команды для игры по ролям — /rphelp.');
   if (profile.level === 1 && !profile.benefitTaken) {
     chat.sys('[Подсказка] Зайдите в мэрию (жёлтый маркер, иконка «М») и получите пособие новичка.');
     const ch = w.pois.find((x) => x.type === 'cityhall');
