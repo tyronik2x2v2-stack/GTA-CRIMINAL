@@ -3,6 +3,8 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
+import { VehicleDamage } from './vehicledamage.js';
+import { FX } from './fx.js';
 
 let nextId = 1;
 export const allocId = () => nextId++;
@@ -137,7 +139,7 @@ export class Vehicle {
     this.engine = false;
     this.locked = !!opts.locked;
     this.fuel = opts.fuel ?? this.spec.tank;
-    this.hp = 1000;
+    this._hp = 1000;
     this.damageLevel = 0;
     this.lastCrashSound = -1;
     this.kind = opts.kind || 'traffic'; // traffic | owned | job | rent | parked
@@ -147,99 +149,111 @@ export class Vehicle {
     this.lights = false;
     this.emergency = false;
     this.hasSiren = !!this.m.sirenMats?.length;
+    this.slx = 0; this.slz = 0; this.spin = 0; this.crashT = 0; this.scrapeT = 0;
+    this.tilt = { p: 0, r: 0, vp: 0, vr: 0 }; this.tiltStatic = null;
+    this.dmg = new VehicleDamage(this);
+    FX.init(G.scene);
     G.scene.add(this.group);
     G.vehicles.push(this);
     this.sync();
   }
+  get hp() { return this._hp; }
+  set hp(x) {
+    this._hp = clamp(Number(x) || 0, 0, 1000);
+    if (this._hp >= 1000 && !this._fixing && this.dmg && (this.dmg.count || this.dmg.state !== 'ok')) {
+      this._fixing = true; this.dmg.repair(); this._fixing = false;
+    }
+  }
+  get driver() { return this._driver; }
+  set driver(d) {
+    this._driver = d;
+    if (d && d === G.player && this.dmg && !this.dmg.ready && !this.dmg.failed) setTimeout(() => { if (this._driver === d) this.dmg.prepare(); }, 120);
+  }
+  get mass() { return this.spec.mass ?? clamp(this.spec.len * this.spec.wid * this.spec.h * 105, 180, 4500); }
+  moving() { return Math.abs(this.speed) > 0.01 || Math.abs(this.slx) + Math.abs(this.slz) > 0.05 || Math.abs(this.spin) > 0.02; }
+  repair() { this._fixing = true; this.dmg.repair(); this._fixing = false; this.tilt.vp = this.tilt.vr = 0; }
+
   get radius() { return this.spec.wid / 2 + 0.15; }
 
   // Физика по вводу: throttle -1..1, steer -1..1, brake bool
   drive(dt, throttle, steerIn, brake) {
     const sp = this.spec;
-    const max = sp.maxSpeed * (this.hp < 300 ? 0.5 : 1);
-    if (!this.engine || this.fuel <= 0) throttle = 0;
+    const pf = this.dmg.perf();
+    this.dmg.tick(dt);
+    const max = sp.maxSpeed * pf.top;
+    if (!this.engine || this.fuel <= 0 || this.hp <= 0 || this.dmg.stalled) throttle = 0;
     if (brake) {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
     } else if (throttle > 0) {
       if (this.speed < 0) this.speed += 25 * dt * throttle;
-      else this.speed += sp.accel * dt * throttle * (1 - this.speed / max * 0.7);
+      else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7);
     } else if (throttle < 0) {
       if (this.speed > 0) this.speed += 25 * dt * throttle;
       else this.speed += sp.accel * 0.6 * dt * throttle;
     } else {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
     }
-    this.speed = clamp(this.speed, -max * 0.35, max);
-    this.steer = angleLerp(this.steer, steerIn * 0.6, Math.min(1, dt * 6));
+    if (this.speed > max) this.speed -= (this.speed - max) * Math.min(1, dt * 2);
+    else if (this.speed < -max * 0.35) this.speed = -max * 0.35;
+    const steerAbs = Math.abs(steerIn);
+    const steerFiltered = steerAbs < 0.10 ? 0 : Math.sign(steerIn) * ((steerAbs - 0.10) / 0.90);
+    this.steer = angleLerp(this.steer, steerFiltered * 0.48 * pf.steer, 1 - Math.exp(-dt * 9));
     const turn = this.steer * clamp(this.speed / 6, -1, 1) * (1.6 - Math.min(1, Math.abs(this.speed) / 40) * 0.6);
     this.ry -= turn * dt * 1.3;
+    if (pf.pull) this.ry += pf.pull * clamp(Math.abs(this.speed) / 20, 0, 1.2) * Math.sign(this.speed) * dt;
     if (this.engine) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
     this.integrate(dt);
   }
 
   integrate(dt) {
     const fx = Math.sin(this.ry), fz = Math.cos(this.ry);
-    let nx = this.x + fx * this.speed * dt;
-    let nz = this.z + fz * this.speed * dt;
-    // две окружности: перед и зад
+    let nx = this.x + (fx * this.speed + this.slx) * dt;
+    let nz = this.z + (fz * this.speed + this.slz) * dt;
+    this.crashT = Math.max(0, this.crashT - dt);
+    const sm = Math.hypot(this.slx, this.slz);
+    if (sm > 0) { const f = Math.max(0, sm - 6 * dt) / sm * Math.exp(-dt * 0.6); this.slx *= f; this.slz *= f; }
+    if (Math.abs(this.slx) + Math.abs(this.slz) < 0.05) this.slx = this.slz = 0;
+    if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     const off = this.spec.len * 0.28;
-    let hit = false;
-    let px = 0, pz = 0;
+    let hit = false, px = 0, pz = 0;
     for (const s of [1, -1]) {
       const cx = nx + fx * off * s, cz = nz + fz * off * s;
       const r = G.world.collide(cx, cz, this.radius);
       if (r.hit) { hit = true; px += r.x - cx; pz += r.z - cz; }
     }
     nx += px; nz += pz;
-    // машина-машина
+    if (hit) this.wallHit(px, pz, dt);
     for (const o of G.vehicles) {
       if (o === this) continue;
-      const dx = nx - o.x, dz = nz - o.z;
-      const d = Math.hypot(dx, dz);
+      const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz);
       const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
       if (d < min && d > 0.01) {
-        const push = (min - d) * 0.5;
-        nx += (dx / d) * push; nz += (dz / d) * push;
-        if (o.kind !== 'parked') { o.x -= (dx / d) * push; o.z -= (dz / d) * push; }
-        const impact = Math.abs(this.speed - o.speed);
-        if (impact > 8) {
-          const severity = clamp((impact - 5) / 32, 0.15, 1);
-          const thisPoint = new THREE.Vector3(
-            this.x + Math.sin(this.ry) * this.spec.len * 0.39,
-            this.y + 0.55,
-            this.z + Math.cos(this.ry) * this.spec.len * 0.39
-          );
-          const otherPoint = new THREE.Vector3(
-            o.x + Math.sin(o.ry) * o.spec.len * 0.39,
-            o.y + 0.55,
-            o.z + Math.cos(o.ry) * o.spec.len * 0.39
-          );
-          this.damage(impact * 5.5, thisPoint, severity);
-          o.damage(impact * 4.2, otherPoint, severity * 0.85);
-          this.playCrashSound(severity);
-          o.playCrashSound(severity * 0.85);
+        const ux = dx / d, uz = dz / d;
+        const mine = o.kind !== 'remote' && o.kind !== 'parked' ? 0.5 : 0.5;
+        const push = min - d;
+        nx += ux * push * (1 - mine); nz += uz * push * (1 - mine);
+        if (mine && o.kind !== 'remote') { o.x -= ux * push * mine; o.z -= uz * push * mine; }
+        const ofx = Math.sin(o.ry), ofz = Math.cos(o.ry);
+        const rvx = fx * this.speed + this.slx - (ofx * o.speed + (o.slx || 0));
+        const rvz = fz * this.speed + this.slz - (ofz * o.speed + (o.slz || 0));
+        const vn = -(rvx * ux + rvz * uz);
+        if (vn > 0.4) {
+          const mA = this.mass, mB = o.mass, e = 0.25;
+          const j = (1 + e) * vn / (1 / mA + 1 / mB);
+          const dvA = j / mA, dvB = j / mB;
+          if (this.crashT <= 0) { this.impact(ux, uz, dvA, dt, o); this.crashT = 0.2; } else this.addVel(ux * dvA, uz * dvA);
+          if (o.kind !== 'remote') {
+            o.addVel(-ux * dvB, -uz * dvB);
+            if (o.crashT <= 0) { o.impact(-ux, -uz, dvB, dt, this); o.crashT = 0.2; }
+          }
         }
-        this.speed *= 0.5;
-        o.speed *= 0.5;
         hit = true;
       }
     }
-    if (hit && Math.abs(this.speed) > 3) {
-      if (Math.abs(this.speed) > 10) {
-        const impact = Math.abs(this.speed);
-        const dir = Math.sign(this.speed) || 1;
-        const point = new THREE.Vector3(
-          nx + fx * this.spec.len * 0.38 * dir,
-          this.y + 0.55,
-          nz + fz * this.spec.len * 0.38 * dir
-        );
-        const severity = clamp((impact - 5) / 34, 0.15, 1);
-        this.damage(impact * 3.5, point, severity);
-        this.playCrashSound(severity);
-      }
-      this.speed *= -0.25;
-    }
     this.x = nx; this.z = nz;
+    const t = this.tilt;
+    t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
+    t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
     this.wheelRot = (this.wheelRot + this.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
     this.sync();
     return hit;
@@ -252,60 +266,74 @@ export class Vehicle {
     sfx.crash(severity);
   }
 
-  damage(v, worldPoint = null, severity = 0.35) {
+  addVel(dvx, dvz) {
+    const fx = Math.sin(this.ry), fz = Math.cos(this.ry);
+    const along = dvx * fx + dvz * fz;
+    this.speed += along;
+    this.slx += dvx - fx * along; this.slz += dvz - fz * along;
+    if (!this.driver && this.kind !== 'traffic' && this.kind !== 'remote') FX.movers.add(this);
+  }
+
+  wallHit(px, pz, dt) {
+    const l = Math.hypot(px, pz);
+    if (l < 1e-5) return;
+    const ux = px / l, uz = pz / l;
+    const vx = Math.sin(this.ry) * this.speed + this.slx, vz = Math.cos(this.ry) * this.speed + this.slz;
+    const vn = -(vx * ux + vz * uz);
+    if (vn > 1.2) {
+      const j = 1.25 * vn;
+      const tx = vx + ux * vn, tz = vz + uz * vn, tl = Math.hypot(tx, tz);
+      const ft = Math.min(tl, 0.35 * j);
+      if (this.crashT <= 0) { this.impact(ux, uz, j, dt, null); this.crashT = 0.2; } else this.addVel(ux * j, uz * j);
+      if (tl > 0.01) this.addVel(-tx / tl * ft, -tz / tl * ft);
+    } else if (this.scrapeT <= 0) {
+      const ts = Math.hypot(vx + ux * vn, vz + uz * vn);
+      if (ts > 4) {
+        this.scrapeT = 0.3;
+        const c = this.localContact(-ux, -uz);
+        this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, 0.1 + ts * 0.008, true);
+        const k = Math.min(1, ts / 20); this.speed *= 1 - 0.04 * k;
+      }
+    }
+    this.scrapeT = Math.max(0, this.scrapeT - dt);
+  }
+
+  localContact(wx, wz) {
+    const c = Math.cos(this.ry), s = Math.sin(this.ry);
+    const lx = c * wx - s * wz, lz = s * wx + c * wz;
+    const hw = this.spec.wid / 2, hl = this.spec.len / 2;
+    const t = Math.min(hw / (Math.abs(lx) + 1e-6), hl / (Math.abs(lz) + 1e-6)) * 0.97;
+    const dl = Math.hypot(lx, lz) || 1;
+    return { x: lx * t, y: this.spec.h * 0.5, z: lz * t, dx: -lx / dl, dz: -lz / dl };
+  }
+
+  impact(ux, uz, dv, dt, other) {
+    const dvx = ux * dv, dvz = uz * dv;
+    this.addVel(dvx, dvz);
+    const c = this.localContact(-ux, -uz);
+    const cs = Math.cos(this.ry), sn = Math.sin(this.ry);
+    const rx = cs * c.x + sn * c.z, rz = -sn * c.x + cs * c.z, k = this.spec.len * 0.3;
+    this.spin = clamp(this.spin + clamp((rz * dvx - rx * dvz) / (k * k) * 0.5, -2.5, 2.5), -3, 3);
+    const sev = clamp((dv - 3.5) / 18, 0, 1.45);
+    const bike = this.spec.kind === 'bike';
+    this.tilt.vp += clamp(-c.dz * 0.6 * sev, -0.8, 0.8);
+    this.tilt.vr += clamp(c.dx * 0.5 * sev, -0.8, 0.8);
+    if (sev > 0 && this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, sev, false);
+    const pl = G.player;
+    if (dv > 3 && pl && Math.hypot(pl.x - this.x, pl.z - this.z) < 60) this.playCrashSound(clamp(dv / 22, 0.15, 1));
+    if (this.driver && this.driver === pl) {
+      pl.shake = Math.max(pl.shake || 0, 0.5 + sev * 2.5);
+      const thr = bike ? 5 : 9;
+      if (dv > thr && !G.gp?.dead) pl.hurt((dv - thr) * (bike ? 3.5 : 2), 'Авария');
+    }
+  }
+
+  damage(v) {
     const amount = Math.max(0, Number(v) || 0);
     if (!amount) return;
     this.hp = Math.max(0, this.hp - amount);
     this.damageLevel = 1 - this.hp / 1000;
-    const point = worldPoint || new THREE.Vector3(this.x, this.y + 0.55, this.z);
-    this.group.updateMatrixWorld(true);
-    const localPoint = this.group.worldToLocal(point.clone());
-    const radius = 0.24 + severity * 0.30;
-    const depth = 0.025 + severity * 0.085;
-    // Деформируем только копию геометрии этой машины: соседние экземпляры не повреждаются.
-    this.m.root?.traverse((mesh) => {
-      if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
-      const isPaint = /Paint/i.test(mesh.material?.name || '') || /body|hood|bumper|fender|door/i.test(mesh.name);
-      if (isPaint) {
-        mesh.updateWorldMatrix(true, false);
-        const p = mesh.worldToLocal(point.clone());
-        const attr = mesh.geometry.attributes.position;
-        let changed = false;
-        for (let i = 0; i < attr.count; i++) {
-          const dx = attr.getX(i) - p.x, dy = attr.getY(i) - p.y, dz = attr.getZ(i) - p.z;
-          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          if (d < radius) {
-            const falloff = 1 - d / radius;
-            // Вмятина уходит внутрь кузова к точке удара, а не просто сдвигает вершины вниз.
-            const inv = depth * falloff * falloff;
-            const len = Math.max(0.001, d);
-            attr.setXYZ(
-              i,
-              attr.getX(i) + (p.x - attr.getX(i)) / len * inv,
-              attr.getY(i) + (p.y - attr.getY(i)) / len * inv,
-              attr.getZ(i) + (p.z - attr.getZ(i)) / len * inv
-            );
-            changed = true;
-          }
-        }
-        if (changed) {
-          attr.needsUpdate = true;
-          mesh.geometry.computeVertexNormals();
-          mesh.geometry.computeBoundingSphere();
-        }
-      }
-      if (severity > 0.68 && /Glass/i.test(mesh.material?.name || '')) {
-        const mat = mesh.material;
-        if (mat && !mat.userData?.cracked) {
-          mat.userData = mat.userData || {};
-          mat.userData.cracked = true;
-          mat.opacity = Math.max(0.18, (mat.opacity ?? 0.58) * 0.48);
-          mat.color?.set('#68737d');
-          mat.needsUpdate = true;
-        }
-      }
-    });
-    if (this.hp < 300) this.engine = this.engine && this.hp > 0;
+    this.dmg.afterHpChange();
     if (this.driver === G.player && this.onDamage) this.onDamage(amount);
   }
 
@@ -318,6 +346,7 @@ export class Vehicle {
     for (const m of this.m.sirenMats || []) { const red = /Red/i.test(m.name || ''), blue = /Blue/i.test(m.name || ''); const active = this.emergency && (red ? flash : blue ? !flash : flash); if (m.emissive) m.emissiveIntensity = active ? 8 : 0; }
     for (const f of this.m.front) f.rotation.y = -this.steer;
     if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
+    else { const st = this.tiltStatic; this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0), 0, this.tilt.r + (st ? st.r : 0)); }
   }
 
   // Точки выхода: водитель слева, пассажир справа, задний ряд — со смещением назад.
@@ -331,6 +360,7 @@ export class Vehicle {
   }
 
   dispose() {
+    this.disposed = true; this.dmg?.dispose();
     for (const occupant of this.passengers?.values?.() || []) {
       if (occupant?.vehicle === this) { occupant.vehicle = null; occupant.vehicleSeat = null; }
     }

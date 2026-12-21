@@ -211,6 +211,7 @@ export class Net {
             r.car.networkDriverId = Number(s.v.d) || s.id;
             r.car.driver = r; r.car.locked = !!s.v.lk;
             r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em; r.car.networkBlockedSeats = Number(s.v.occ) || 0;
+            if (typeof s.v.dg === 'string') r.car.dmg?.importNet(s.v.dg);
             r.vehicle = r.car; r.vehicleSeat = 0;
           } else {
             if (r.car) r.car.dispose();
@@ -300,8 +301,17 @@ export class Net {
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0) } : null,
+      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? this.dmgField(v) : {}) } : null,
     });
+  }
+
+  dmgField(v) {
+    const d = v.dmg?.exportNet();
+    if (!d) return {};
+    const now = performance.now();
+    if (d === this.lastDmg && now - (this.lastDmgT || 0) < 3000) return {};
+    this.lastDmg = d; this.lastDmgT = now;
+    return { dg: d };
   }
 
   handleAct(m) {

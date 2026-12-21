@@ -21,6 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Проверка синтаксиса JavaScript
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Проверка $f"
+            node --input-type=module --check < "$f"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -32,7 +39,7 @@ jobs:
         run: npm install
       - name: Создание Android-проекта
         run: |
-          node tools/build-version.mjs 3.3.2 "Посадка водителя и пассажиров в один автомобиль; Синхронизация занятых пассажирских мест через сервер; Работа такси: счётчик расстояния, бонус за аккуратную езду и чаевые; Мигалки полиции и ФБР; Исправления iOS-переподключения"
+          node tools/build-version.mjs 3.4.0 "Деформация кузова и локальные вмятины; Разрушение стёкол и фар; Прокол и отрыв колёс; Открывающиеся и отрывающиеся капот и багажник; Дым, пожар, взрыв и обугленный кузов; Реалистичнее столкновения, занос и повреждение управляемости; Синхронизация повреждений между игроками"
           npx cap add android
           npx cap sync android
       - name: Ландшафтная ориентация и полноэкранный режим
