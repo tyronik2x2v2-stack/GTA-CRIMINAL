@@ -295,9 +295,17 @@ function handle(p, m) {
       if (!m.v || typeof m.v !== 'object') p.v = null;
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
-        const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
+        const speedLimits = { sedan: 78, hatch: 82, suv: 68, muscle: 92, van: 62, scooter: 42, sport: 98, taxi: 78, police: 90, pickup: 70, lux: 86, moto: 82, m5f90: 105, humvee: 72 };
+        const speedLimit = speedLimits[model];
+        if (!speedLimit) { flag(p, `неизвестная модель транспорта: ${model}`); p.v = null; break; }
+        const requestedSpeed = num(m.v.sp), safeSpeed = Math.max(-speedLimit, Math.min(speedLimit, requestedSpeed));
+        if (Math.abs(requestedSpeed) > speedLimit * 1.25) flag(p, `подозрительная скорость транспорта ${model}: ${Math.round(requestedSpeed)}`);
+        const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5, humvee: 5 })[model] || 4;
+        const lawVehicle = LAW.includes(p.acc.profile?.faction);
+        const emergency = lawVehicle && !!m.v.em;
+        const sirenMode = emergency ? int(m.v.sm, 0, 2, 1) : 0;
         const damageState = seat === 0 && driverId === p.id && typeof m.v.dg === 'string' && m.v.dg.length <= 900 && /^[0-9a-z|.~]+$/.test(m.v.dg) ? m.v.dg : (p.v?.d === driverId && p.v?.seat === 0 ? p.v.dg : undefined);
-        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, sm: LAW.includes(p.acc.profile?.faction) ? int(m.v.sm, 0, 2, m.v.em ? 1 : 0) : 0, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: damageState };
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: safeSpeed, em: emergency, sm: sirenMode, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: damageState };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
           const driver = players.get(driverId);

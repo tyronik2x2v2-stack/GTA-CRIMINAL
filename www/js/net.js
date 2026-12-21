@@ -304,6 +304,11 @@ export class Net {
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
         c.ry = angleLerp(c.ry, c.tr, k);
         c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
+        const sirenDistance = Math.hypot(c.x - G.player.x, c.z - G.player.z);
+        if (c.sirenMode === 2 && sirenDistance < 70) {
+          c._sirenSoundT = (c._sirenSoundT || 0) - dt;
+          if (c._sirenSoundT <= 0) { c._sirenSoundT = 0.5; c._sirenPhase = !c._sirenPhase; sfx.siren(c._sirenPhase, Math.max(0.12, 1 - sirenDistance / 70)); }
+        } else c._sirenSoundT = 0;
         c.sync();
       }
       r.sync(dt);
