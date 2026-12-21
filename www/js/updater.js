@@ -27,9 +27,12 @@ export const isNative = () => platform() !== 'web';
 let latest = null, checkedAt = 0;
 export async function checkLatest(force = false) {
   if (!force && latest && Date.now() - checkedAt < 60000) return latest;
-  // Сначала проверяем манифест рядом с игрой: он доступен без обращения к GitHub.
-  // Raw GitHub остаётся резервным источником для старых нативных оболочек.
-  for (const url of [UPDATE_CHECK, RAW + 'www/version.json']) {
+  // Нативные сборки (включая ПК) должны сначала читать удалённый манифест.
+  // Локальный version.json встроен в установленное приложение и всегда может быть устаревшим.
+  const sources = isNative()
+    ? [RAW + 'www/version.json', UPDATE_CHECK]
+    : [UPDATE_CHECK, RAW + 'www/version.json'];
+  for (const url of sources) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
     try {
@@ -92,7 +95,12 @@ export async function startUpdate() {
   if (busy) return;
   const p = platform();
   if (p === 'web') { location.reload(); return; }
-  if (p === 'pc') { window.vxOpen?.(PC_URL); $('upd-status').textContent = 'Загрузка открыта в браузере. Распакуйте архив с заменой и запустите Vexorium.exe.'; return; }
+  if (p === 'pc') {
+    const url = PC_URL + '?v=' + encodeURIComponent(latest?.version || VERSION);
+    window.vxOpen?.(url);
+    $('upd-status').textContent = 'Загрузка открыта в браузере. Распакуйте архив с заменой и запустите Vexorium.exe.';
+    return;
+  }
   busy = true;
   $('upd-go').disabled = true;
   progress(0);
