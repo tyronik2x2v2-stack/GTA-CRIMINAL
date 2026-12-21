@@ -174,12 +174,19 @@ async function buildServers() {
   }
   // публичные серверы из servers.json (приходит вместе с обновлениями)
   // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
-  const lists = await Promise.all([
-    'servers.json?t=' + Date.now(),
-    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now(),
-  ].map(async (u) => {
-    try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000); const r = await fetch(u, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; } catch { return []; }
-  }));
+  const loadServerList = async (url) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    try { const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; }
+    catch { return []; }
+    finally { clearTimeout(timer); }
+  };
+  // Сначала локальный список с того же хоста, что и игра; GitHub — только резерв.
+  let remoteServers = await loadServerList('servers.json?t=' + Date.now());
+  if (!Array.isArray(remoteServers) || !remoteServers.length) {
+    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now());
+  }
+  const lists = [Array.isArray(remoteServers) ? remoteServers : []];
   let pi = 0;
   for (const x of lists.flat()) {
     if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Vexorium · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
