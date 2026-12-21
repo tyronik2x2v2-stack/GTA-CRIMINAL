@@ -250,7 +250,7 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
+  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastStateAt: Date.now(), moveFlags: 0, lastMoveFlag: 0, lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(k, acc);
@@ -266,6 +266,21 @@ function handle(p, m) {
   switch (m.t) {
     case 'st':
       if (p.frozen) return;
+      {
+        const now = Date.now(), nx = num(m.x), nz = num(m.z);
+        const elapsed = Math.max(0.05, Math.min(1.5, (now - (p.lastStateAt || now - 100)) / 1000));
+        const inVehicle = !!(m.v && typeof m.v === 'object');
+        const maxStep = (inVehicle ? 88 : 13) * elapsed * 1.8 + (inVehicle ? 5 : 2.5);
+        const moved = Math.hypot(nx - p.x, nz - p.z);
+        const inGrace = now - p.joined < 7000 || (m.i || '') !== (p.i || '');
+        if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.abs(nx) > 10000 || Math.abs(nz) > 10000 || (!inGrace && moved > maxStep)) {
+          if (now - p.lastMoveFlag > 2500) { p.moveFlags++; p.lastMoveFlag = now; flag(p, `подозрительное перемещение: ${Math.round(moved)} м за ${Math.round(elapsed * 1000)} мс`); }
+          send(p, { t: 'mvfix', x: p.x, z: p.z, ry: p.ry });
+          if (p.moveFlags >= 4) sys(p, 'Античит: сервер отклонил несколько подозрительных перемещений.', '#ff6b6b');
+          return;
+        }
+        p.lastStateAt = now;
+      }
       p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
       if (m.k != null) p.skin = skinNum(m.k);
       if (m.f != null) p.f = fac(m.f);
@@ -281,7 +296,7 @@ function handle(p, m) {
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
         const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
-        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0) };
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, sm: LAW.includes(p.acc.profile?.faction) ? int(m.v.sm, 0, 2, m.v.em ? 1 : 0) : 0, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0) };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
           const driver = players.get(driverId);

@@ -372,6 +372,16 @@ export function createCarModel(model, color) {
       if (/^wheel_F/.test(o.name)) front.push(o);
     }
   });
+  // У зеркальных колёс GLB локальная ось X часто направлена в обратную сторону.
+  // Сохраняем знак оси вращения относительно кузова для каждого pivot отдельно.
+  root.updateMatrixWorld(true);
+  const rootQ = root.getWorldQuaternion(new THREE.Quaternion());
+  const invRootQ = rootQ.clone().invert();
+  for (const wheel of wheels) {
+    const wheelQ = wheel.getWorldQuaternion(new THREE.Quaternion());
+    const axle = new THREE.Vector3(1, 0, 0).applyQuaternion(wheelQ).applyQuaternion(invRootQ);
+    wheel.userData.vxSpinSign = Math.abs(axle.x) > 0.5 ? Math.sign(axle.x) || 1 : 1;
+  }
   // автомобильная эмаль: металлик под лаком (clearcoat) с отражениями окружения
   paint.clearcoat = 1;
   paint.clearcoatRoughness = 0.06;

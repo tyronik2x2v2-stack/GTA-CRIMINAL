@@ -271,7 +271,7 @@ export class RelaySocket {
         const name = clip(m.name, 32);
         if (!NAME_RE.test(name) || from <= 0) return;
         const p = { id: from, name, skin: skinNum(m.skin), x: num(m.x), z: num(m.z), f: fac(m.f), w: Math.max(0, Math.min(5, Math.floor(num(m.w)))) };
-        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null };
+        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, sm: Math.max(0, Math.min(2, Math.floor(num(m.v.sm)))) } : null };
         const known = this.peers.get(from);
         this.peers.set(from, { seen: Date.now(), p });
         if (!this.welcomed) return;

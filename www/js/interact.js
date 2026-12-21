@@ -49,15 +49,26 @@ export class Interact {
     this.sirenBtn = document.createElement('button');
     this.sirenBtn.id = 'ia-siren-toggle'; this.sirenBtn.className = 'hidden';
     this.sirenBtn.type = 'button'; this.sirenBtn.textContent = '🚨';
-    this.sirenBtn.setAttribute('aria-label', 'Включить мигалки');
-    this.sirenBtn.addEventListener('click', (e) => {
+    this.sirenBtn.setAttribute('aria-label', 'Выбрать режим мигалок');
+    this.sirenSoundT = 0; this.sirenPhase = false; this.sirenPulseT = 0;
+    this.sirenBtn.addEventListener('click', async (e) => {
       e.preventDefault(); e.stopPropagation();
       const v = this.pl?.vehicle;
-      if (!v?.hasSiren || !isLaw(this.p?.faction)) return;
-      v.emergency = !v.emergency;
+      if (!v?.hasSiren || !isLaw(this.p?.faction) || (this.pl.vehicleSeat || 0) !== 0) return;
+      const options = [
+        { label: '1. Только мигалки' },
+        { label: '2. Мигалки со звуком' },
+        { label: '3. Коротко помигать' },
+        { label: 'Выключить мигалки' },
+      ];
+      const selected = await dialog({ title: 'Режим спецсигналов', text: 'Выберите режим для служебного автомобиля.', items: options, ok: 'Включить', cancel: 'Отмена' });
+      if (!selected.ok || this.pl?.vehicle !== v) return;
+      if (selected.index === 0) { v.sirenMode = 1; v.emergency = true; this.sirenPulseT = 0; }
+      else if (selected.index === 1) { v.sirenMode = 2; v.emergency = true; this.sirenPulseT = 0; }
+      else if (selected.index === 2) { v.sirenMode = 1; v.emergency = true; this.sirenPulseT = 0.9; }
+      else { v.sirenMode = 0; v.emergency = false; this.sirenPulseT = 0; }
       this.sirenBtn.classList.toggle('on', v.emergency);
-      this.sirenBtn.setAttribute('aria-label', v.emergency ? 'Выключить мигалки' : 'Включить мигалки');
-      notify(v.emergency ? 'Мигалки включены' : 'Мигалки выключены', 'info', 1400);
+      notify(v.sirenMode === 2 ? 'Мигалки и сирена включены' : v.sirenMode === 1 ? 'Мигалки включены' : 'Спецсигналы выключены', 'info', 1400);
     });
     (document.getElementById('game') || document.body).appendChild(this.sirenBtn);
     input.onLongPress = (x, y) => this.openAt(x, y);
@@ -306,10 +317,18 @@ export class Interact {
   // подсказка, когда рядом есть человек
   update(dt) {
     const v = this.pl?.vehicle;
-    const canToggleSiren = !!(v?.hasSiren && isLaw(this.p?.faction));
+    const canToggleSiren = !!(v?.hasSiren && isLaw(this.p?.faction) && (this.pl.vehicleSeat || 0) === 0);
     this.sirenBtn?.classList.toggle('hidden', !canToggleSiren);
     this.sirenBtn?.classList.toggle('on', !!v?.emergency);
-    if (canToggleSiren) this.sirenBtn?.setAttribute('aria-label', v.emergency ? 'Выключить мигалки' : 'Включить мигалки');
+    if (canToggleSiren && v.sirenMode === 2) {
+      this.sirenSoundT -= dt;
+      if (this.sirenSoundT <= 0) { this.sirenSoundT = 0.5; this.sirenPhase = !this.sirenPhase; sfx.siren(this.sirenPhase, 1); }
+    } else this.sirenSoundT = 0;
+    if (this.sirenPulseT > 0) {
+      this.sirenPulseT -= dt;
+      if (this.sirenPulseT <= 0 && this.pl?.vehicle === v) { v.emergency = false; v.sirenMode = 0; }
+    }
+    if (canToggleSiren) this.sirenBtn?.setAttribute('aria-label', v.emergency ? 'Выбрать режим мигалок' : 'Выбрать режим мигалок');
     this.hintT -= dt;
     if (this.hintT > 0) return;
     this.hintT = 0.5;
