@@ -3,6 +3,7 @@ name: Build Windows PC package
 on:
   push:
     branches: [claude/happy-euler-evrbgb]
+    tags: ['v*']
     paths:
       - 'www/**'
       - 'tools/pc/**'
@@ -39,10 +40,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip
       - name: Refresh version manifest
-        run: node tools/build-version.mjs 3.4.2 "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="3.4.2"
+          fi
+          node tools/build-version.mjs "$VERSION" "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
       - name: Build Windows package
         run: bash tools/pc/build-pc.sh
       - name: Commit updated Windows archive and manifest
+        if: startsWith(github.ref, 'refs/heads/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -53,3 +61,9 @@ jobs:
             git commit -m "Build Vexorium PC 3.4.2 package"
             git push
           fi
+      - name: Attach Windows game to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: download/Vexorium-PC.zip
+          fail_on_unmatched_files: true
