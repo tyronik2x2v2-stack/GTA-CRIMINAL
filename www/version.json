@@ -28,6 +28,10 @@
    "size": 27181
   },
   {
+   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
+   "size": 23231620
+  },
+  {
    "path": "assets/cars/hatch.glb",
    "size": 376144
   },
@@ -36,8 +40,8 @@
    "size": 374996
   },
   {
-   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
-   "size": 23231620
+   "path": "assets/cars/m5f90.glb",
+   "size": 491496
   },
   {
    "path": "assets/cars/moto.glb",
@@ -238,6 +242,22 @@
   {
    "path": "assets/city/props.glb",
    "size": 749612
+  },
+  {
+   "path": "assets/csgo_blue_fbi_skinned.glb",
+   "size": 2428476
+  },
+  {
+   "path": "assets/csgo_blue_fbi.glb",
+   "size": 9114740
+  },
+  {
+   "path": "assets/fbi_humvee_mobile.glb",
+   "size": 3909764
+  },
+  {
+   "path": "assets/fbi_humvee.glb",
+   "size": 6299868
   },
   {
    "path": "assets/hdr/day.hdr",
