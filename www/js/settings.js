@@ -30,6 +30,49 @@ const FIELDS = [
   ['serverUrl', 'Адрес своего сервера (ws://...)', 'text'],
 ];
 
+function addAccountEmailSettings(body, net) {
+  const group = document.createElement('div');
+  group.className = 'set-group';
+  group.textContent = 'Аккаунт и почта';
+  body.appendChild(group);
+  const note = document.createElement('div');
+  note.style.cssText = 'color:#aeb0bb;font-size:12px;line-height:1.5;margin:0 0 8px';
+  note.textContent = 'Подтверждённая почта нужна, чтобы восстановить пароль, если вы его забудете.';
+  body.appendChild(note);
+  const status = document.createElement('div');
+  status.style.cssText = 'font-size:13px;line-height:1.5;margin:0 0 8px;color:#d6d6de';
+  status.textContent = 'Загрузка данных аккаунта...';
+  body.appendChild(status);
+  const email = document.createElement('input');
+  email.type = 'email'; email.autocomplete = 'email'; email.maxLength = 254; email.placeholder = 'name@example.com';
+  email.style.cssText = 'width:100%;box-sizing:border-box;margin:0 0 8px';
+  body.appendChild(email);
+  const send = document.createElement('button');
+  send.className = 'btn set-btn'; send.textContent = 'Привязать почту'; body.appendChild(send);
+  const refresh = async () => {
+    const result = await net.accountRequest('email_status');
+    if (!result.ok) { status.textContent = result.error || 'Не удалось получить данные аккаунта.'; return; }
+    if (result.verified) {
+      status.textContent = 'Подтверждённая почта: ' + result.email + (result.pendingEmail ? '. Новая почта ожидает подтверждения: ' + result.pendingEmail : '');
+      if (!email.value) email.value = result.pendingEmail || result.email;
+      send.textContent = result.pendingEmail ? 'Отправить письмо повторно' : 'Изменить почту';
+    } else if (result.pendingEmail) {
+      status.textContent = 'Ожидает подтверждения: ' + result.pendingEmail + '. Откройте ссылку в письме.';
+      if (!email.value) email.value = result.pendingEmail;
+      send.textContent = 'Отправить письмо повторно';
+    } else { status.textContent = 'Почта ещё не привязана.'; send.textContent = 'Привязать почту'; }
+  };
+  send.onclick = async () => {
+    const value = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { status.textContent = 'Введите корректный адрес почты.'; return; }
+    send.disabled = true; status.textContent = 'Отправляем письмо...';
+    const result = await net.accountRequest('email_bind', { email: value });
+    status.textContent = result.message || result.error || 'Готово.';
+    send.disabled = false; await refresh(); if (result.message) status.textContent = result.message;
+  };
+  refresh();
+}
+
 export function openSettings(settings, onChange, opts = {}) {
   const body = $('settings-body');
   body.innerHTML = '';
@@ -109,6 +152,7 @@ export function openSettings(settings, onChange, opts = {}) {
     wipe.onclick = () => { if (confirm('Удалить все аккаунты и настройки на этом устройстве?')) { resetAll(); location.reload(); } };
     btns.appendChild(wipe);
   }
+  if (opts.net?.isServer) addAccountEmailSettings(body, opts.net);
   body.appendChild(btns);
 
   function commit(key) {

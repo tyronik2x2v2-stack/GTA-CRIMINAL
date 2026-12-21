@@ -19,6 +19,8 @@ export class Net {
     this.connected = false;
     this.reauth = null;
     this.reconnecting = false;
+    this.accountRequests = new Map();
+    this.accountRequestSeq = 0;
   }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
@@ -143,6 +145,16 @@ export class Net {
 
   send(o) { if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
 
+  accountRequest(action, data = {}) {
+    if (!this.connected || !this.ws || this.ws.readyState !== 1) return Promise.resolve({ ok: false, error: 'Нет соединения с сервером.' });
+    const id = String(++this.accountRequestSeq) + '-' + Date.now();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.accountRequests.delete(id); resolve({ ok: false, error: 'Сервер не ответил. Попробуйте ещё раз.' }); }, 30000);
+      this.accountRequests.set(id, { resolve, timer });
+      this.send({ t: 'account', a: action, id, ...data });
+    });
+  }
+
   addRemote(p) {
     if (p.id === G.playerId || G.remotes.has(p.id)) return;
     const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id, look: { random: false } });
@@ -171,6 +183,11 @@ export class Net {
   }
 
   handle(m) {
+    if (m.t === 'account_result') {
+      const pending = this.accountRequests.get(String(m.id || ''));
+      if (pending) { clearTimeout(pending.timer); this.accountRequests.delete(String(m.id)); pending.resolve(m); }
+      return;
+    }
     switch (m.t) {
       case 'join':
         this.addRemote(m.p);

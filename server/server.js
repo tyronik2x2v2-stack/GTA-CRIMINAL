@@ -16,6 +16,9 @@ import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js';
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
 const NAME = process.env.SERVER_NAME || 'Vexorium · Официальный сервер';
+const APP_PUBLIC_URL = (process.env.APP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const EMAIL_READY = !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
+  && (/^https:\/\//i.test(APP_PUBLIC_URL) || /^http:\/\/localhost(?::\d+)?$/i.test(APP_PUBLIC_URL));
 // админы: из переменной ADMIN_NAMES (5 уровень) и из файла server/admins.json { "Ник": уровень }
 const ADMIN_LEVELS = new Map((process.env.ADMIN_NAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).map((n) => [n, 5]));
 try { for (const [n, l] of Object.entries(JSON.parse(await readFile(new URL('./admins.json', import.meta.url), 'utf8')))) ADMIN_LEVELS.set(n.toLowerCase(), Math.max(1, Math.min(5, Number(l) || 1))); } catch { /* нет файла */ }
@@ -153,9 +156,147 @@ function flag(p, what) {
   toAdmins(`[Античит] ${p.name}[${p.id}]: ${what}`, '#ff6b6b');
 }
 
+const forgotIpRates = new Map(), forgotNameRates = new Map(), emailBindRates = new Map();
+const resetIpRates = new Map(), verifyRates = new Map();
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_TOKEN_TTL = 30 * 60 * 1000;
+
+function takeRate(map, id, limit, windowMs) {
+  const now = Date.now();
+  let r = map.get(id);
+  if (!r || r.until <= now) { r = { count: 0, until: now + windowMs }; map.set(id, r); }
+  if (r.count >= limit) return false;
+  r.count++;
+  if (map.size > 4000) for (const [k, v] of map) if (v.until <= now) map.delete(k);
+  return true;
+}
+function normalizeEmail(v) {
+  const email = clip(v, 254).trim().toLowerCase();
+  return email.length <= 254 && EMAIL_RE.test(email) ? email : '';
+}
+function safeHashEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !/^[a-f0-9]{64}$/i.test(a) || !/^[a-f0-9]{64}$/i.test(b)) return false;
+  return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+}
+function escapeHtml(v) {
+  return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function accountActionUrl(mode, name, token) {
+  return APP_PUBLIC_URL + '/account-email.html?mode=' + encodeURIComponent(mode) + '&name=' + encodeURIComponent(name) + '&token=' + encodeURIComponent(token);
+}
+async function sendAccountEmail(to, mode, name, token) {
+  if (!EMAIL_READY) throw new Error('Email delivery is not configured');
+  const url = accountActionUrl(mode, name, token), reset = mode === 'reset';
+  const subject = reset ? 'Сброс пароля VEXORIUM' : 'Подтверждение почты VEXORIUM';
+  const action = reset ? 'Задать новый пароль' : 'Подтвердить почту';
+  const heading = reset ? 'Восстановление доступа' : 'Подтверждение адреса почты';
+  const description = reset
+    ? 'Для аккаунта ' + escapeHtml(name) + ' запрошен сброс пароля. Ссылка действует 30 минут и используется один раз.'
+    : 'Подтвердите, что этот адрес принадлежит вам, чтобы восстановить доступ к аккаунту ' + escapeHtml(name) + '. Ссылка действует 30 минут.';
+  const html = '<div style="margin:0;padding:32px 16px;background:#101014;color:#f5f5f5;font-family:Arial,sans-serif"><div style="max-width:520px;margin:auto;padding:28px;background:#1b1b22;border:1px solid #34343d;border-radius:16px"><div style="font-size:12px;letter-spacing:3px;color:#ff5353;font-weight:bold">VEXORIUM ROLEPLAY</div><h1>' + heading + '</h1><p style="color:#c8c8d0;line-height:1.6">' + description + '</p><p style="margin:28px 0"><a href="' + escapeHtml(url) + '" style="display:inline-block;padding:14px 22px;background:#d92e3b;color:white;text-decoration:none;border-radius:9px;font-weight:bold">' + action + '</a></p><p style="font-size:12px;color:#999">Если вы не запрашивали это действие, проигнорируйте письмо. Никому не сообщайте ссылку.</p></div></div>';
+  const textBody = heading + '\n\n' + description + '\n\n' + action + ': ' + url + '\n\nЕсли вы не запрашивали это действие, проигнорируйте письмо.';
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': (reset ? 'password-reset/' : 'email-verify/') + sha(token) },
+    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, html, text: textBody }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) { console.error('[email] provider error:', response.status); throw new Error('Email provider rejected the message'); }
+}
+async function readJsonBody(req) {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > 4096) { const e = new Error('Request too large'); e.status = 413; throw e; } chunks.push(chunk); }
+  const raw = Buffer.concat(chunks).toString('utf8'), body = raw ? JSON.parse(raw) : {};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid JSON');
+  return body;
+}
+async function requestPasswordReset(body, ip) {
+  if (!EMAIL_READY) return { status: 503, body: { ok: false, message: 'Восстановление почты пока не настроено на сервере. Попробуйте позже.' } };
+  if (!takeRate(forgotIpRates, ip, 5, 15 * 60 * 1000)) return { status: 429, body: { ok: false, message: 'Слишком много запросов. Попробуйте позже.' } };
+  const name = clip(body.name, 32).trim();
+  const generic = { ok: true, message: 'Если аккаунт существует и к нему привязана подтверждённая почта, письмо для сброса пароля отправлено.' };
+  if (!NAME_RE.test(name) || !takeRate(forgotNameRates, key(name), 1, 60 * 1000)) return { status: 200, body: generic };
+  const acc = await db.getAccount(key(name));
+  if (!acc || !acc.email || !acc.emailVerifiedAt) return { status: 200, body: generic };
+  const token = randomBytes(32).toString('hex');
+  acc.passwordReset = { hash: sha(token), email: acc.email, expiresAt: Date.now() + EMAIL_TOKEN_TTL };
+  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
+  try { await sendAccountEmail(acc.email, 'reset', acc.name, token); }
+  catch (e) { delete acc.passwordReset; await db.putAccount(key(name), acc); if (db.flush) await db.flush(); console.error('[email] reset delivery failed:', e.message); }
+  return { status: 200, body: generic };
+}
+async function resetAccountPassword(body, ip) {
+  if (!takeRate(resetIpRates, ip, 10, 15 * 60 * 1000)) return { status: 429, body: { ok: false, message: 'Слишком много попыток. Попробуйте позже.' } };
+  const name = clip(body.name, 32).trim(), token = typeof body.token === 'string' ? body.token.slice(0, 128) : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (!NAME_RE.test(name) || password.length < 8 || password.length > 32) return { status: 400, body: { ok: false, message: 'Пароль должен содержать от 8 до 32 символов.' } };
+  const acc = await db.getAccount(key(name)), reset = acc?.passwordReset;
+  if (!reset || reset.expiresAt < Date.now() || !acc.emailVerifiedAt || reset.email !== acc.email || !safeHashEqual(reset.hash, sha(token)))
+    return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите новое письмо.' } };
+  const credentials = hashPass(password);
+  acc.salt = credentials.salt; acc.hash = credentials.hash; acc.tokens = []; delete acc.passwordReset;
+  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
+  const active = byName(name); if (active) active.ws.close(4001, 'password reset');
+  return { status: 200, body: { ok: true, message: 'Пароль изменён. Теперь войдите в игру с новым паролем.' } };
+}
+async function verifyAccountEmail(body, ip) {
+  if (!takeRate(verifyRates, ip, 12, 15 * 60 * 1000)) return { status: 429, body: { ok: false, message: 'Слишком много попыток. Попробуйте позже.' } };
+  const name = clip(body.name, 32).trim(), token = typeof body.token === 'string' ? body.token.slice(0, 128) : '';
+  if (!NAME_RE.test(name)) return { status: 400, body: { ok: false, message: 'Ссылка недействительна.' } };
+  const acc = await db.getAccount(key(name)), pending = acc?.emailVerification;
+  if (!pending || pending.expiresAt < Date.now() || !safeHashEqual(pending.hash, sha(token)))
+    return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите письмо повторно.' } };
+  const all = await db.allAccounts();
+  const owner = all.find((other) => other && key(other.name) !== key(name) && other.emailVerifiedAt && normalizeEmail(other.email) === pending.email);
+  if (owner) return { status: 409, body: { ok: false, message: 'Этот адрес уже привязан к другому аккаунту.' } };
+  acc.email = pending.email; acc.emailVerifiedAt = Date.now(); delete acc.emailVerification; delete acc.passwordReset;
+  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
+  return { status: 200, body: { ok: true, message: 'Почта успешно подтверждена. Теперь она подходит для восстановления пароля.' } };
+}
+async function accountAction(p, m) {
+  const id = clip(m.id, 64), reply = (data) => send(p, { t: 'account_result', id, ...data });
+  if (m.a === 'email_status') return reply({ ok: true, email: p.acc.email || '', verified: !!p.acc.emailVerifiedAt, pendingEmail: p.acc.emailVerification?.email || '', pendingExpiresAt: p.acc.emailVerification?.expiresAt || 0 });
+  if (m.a !== 'email_bind') return reply({ ok: false, error: 'Неизвестное действие аккаунта.' });
+  if (!EMAIL_READY) return reply({ ok: false, error: 'Отправка почты пока не настроена на сервере. Обратитесь к администрации.' });
+  const email = normalizeEmail(m.email);
+  if (!email) return reply({ ok: false, error: 'Введите корректный адрес электронной почты.' });
+  if (p.acc.emailVerifiedAt && p.acc.email === email) return reply({ ok: true, message: 'Эта почта уже подтверждена.' });
+  if (!takeRate(emailBindRates, key(p.name), 1, 60000)) return reply({ ok: false, error: 'Повторно отправить письмо можно через минуту.' });
+  const all = await db.allAccounts();
+  const owner = all.find((other) => other && key(other.name) !== key(p.name) && other.emailVerifiedAt && normalizeEmail(other.email) === email);
+  if (owner) return reply({ ok: false, error: 'Этот адрес уже привязан к другому аккаунту.' });
+  const token = randomBytes(32).toString('hex'), previous = p.acc.emailVerification;
+  p.acc.emailVerification = { email, hash: sha(token), expiresAt: Date.now() + EMAIL_TOKEN_TTL };
+  await db.putAccount(key(p.name), p.acc); if (db.flush) await db.flush();
+  try { await sendAccountEmail(email, 'verify', p.name, token); }
+  catch (e) {
+    if (previous) p.acc.emailVerification = previous; else delete p.acc.emailVerification;
+    await db.putAccount(key(p.name), p.acc); if (db.flush) await db.flush();
+    console.error('[email] verify delivery failed:', e.message);
+    return reply({ ok: false, error: 'Не удалось отправить письмо. Проверьте настройки почты сервера или попробуйте позже.' });
+  }
+  return reply({ ok: true, message: 'Письмо отправлено. Откройте ссылку в письме, чтобы подтвердить адрес.' });
+}
+
 // ---------- HTTP: статика клиента и /status ----------
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/api/')) {
+    const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+    if (req.method === 'OPTIONS') { res.writeHead(204, headers); res.end(); return; }
+    if (req.method !== 'POST') { res.writeHead(405, headers); res.end(JSON.stringify({ ok: false, message: 'Method not allowed' })); return; }
+    let body;
+    try { body = await readJsonBody(req); } catch (e) { res.writeHead(e.status || 400, headers); res.end(JSON.stringify({ ok: false, message: e.status === 413 ? 'Слишком большой запрос.' : 'Некорректный запрос.' })); return; }
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    let result;
+    try {
+      if (url.pathname === '/api/auth/forgot') result = await requestPasswordReset(body, ip);
+      else if (url.pathname === '/api/auth/reset') result = await resetAccountPassword(body, ip);
+      else if (url.pathname === '/api/account/verify-email') result = await verifyAccountEmail(body, ip);
+      else result = { status: 404, body: { ok: false, message: 'Not found' } };
+    } catch (e) { console.error('[account api]', e); result = { status: 500, body: { ok: false, message: 'Временная ошибка сервера. Попробуйте позже.' } }; }
+    res.writeHead(result.status, headers); res.end(JSON.stringify(result.body)); return;
+  }
   if (url.pathname === '/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
@@ -195,6 +336,14 @@ wss.on('connection', (ws, req) => {
       if (m.t !== 'auth' || ws.authBusy) return;
       ws.authBusy = true;
       try { p = await auth(ws, m, ip, ++authTries); } catch (e) { console.error('auth', e); } finally { ws.authBusy = false; }
+      return;
+    }
+    if (m.t === 'account') {
+      if (ws.accountActionBusy) { send(p, { t: 'account_result', id: clip(m.id, 64), ok: false, error: 'Предыдущий запрос ещё обрабатывается.' }); return; }
+      ws.accountActionBusy = true;
+      try { await accountAction(p, m); }
+      catch (e) { console.error('account action', e); send(p, { t: 'account_result', id: clip(m.id, 64), ok: false, error: 'Не удалось выполнить действие. Попробуйте позже.' }); }
+      finally { ws.accountActionBusy = false; }
       return;
     }
     try { handle(p, m); } catch (e) { console.error('handle', e); }

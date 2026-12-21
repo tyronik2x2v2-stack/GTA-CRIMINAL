@@ -18,3 +18,9 @@ services:
         value: Stanislav_Belkin
       - key: SERVER_NAME
         value: Vexorium · Официальный сервер
+      - key: APP_PUBLIC_URL
+        value: https://vexorium.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

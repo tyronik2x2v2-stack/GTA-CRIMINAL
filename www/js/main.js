@@ -472,6 +472,28 @@ async function doLogin() {
   launch(r.profile, s);
 }
 
+async function accountApi(s, path, data) {
+  try {
+    const u = new URL(s.url);
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = path; u.search = ''; u.hash = '';
+    const response = await fetch(u.toString(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), cache: 'no-store' });
+    const payload = await response.json().catch(() => ({}));
+    return { ok: response.ok && payload.ok !== false, message: payload.message || '', error: payload.message || 'Не удалось связаться с сервером.' };
+  } catch { return { ok: false, error: 'Не удалось подключиться к серверу. Попробуйте позже.' }; }
+}
+async function doForgotPassword() {
+  const s = servers[selected], name = $('login-name').value.trim();
+  if (!isAccountServer(s)) { err('Восстановление доступно для аккаунтов официального сервера.'); return; }
+  if (!NAME_RE.test(name)) { err('Сначала укажите ник в поле «Никнейм».'); $('login-name').focus(); return; }
+  const button = $('btn-forgot');
+  button.disabled = true; $('auth-err').style.color = '#ccc'; $('auth-err').textContent = 'Проверяем возможность отправки письма...';
+  const result = await accountApi(s, '/api/auth/forgot', { name });
+  button.disabled = false; $('auth-err').style.color = result.ok ? '#65d69a' : '';
+  $('auth-err').textContent = result.ok ? result.message : result.error;
+  if (!result.ok) sfx.error();
+}
+
 function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
 async function launch(profile, server, net = null) {
@@ -485,7 +507,7 @@ async function launch(profile, server, net = null) {
   await startGame({
     profile, server, settings, net,
     saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
-    openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
+    openSettings: (apply) => openSettings(settings, apply, { inGame: true, net }),
     onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
   });
   show('game');
@@ -529,6 +551,7 @@ async function boot() {
   };
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { sfx.click(); switchTab(t.dataset.tab); }));
   $('btn-login').onclick = doLogin;
+  $('btn-forgot').onclick = (e) => { e.preventDefault(); doForgotPassword(); };
   const remPref = localStorage.getItem('crp_remember_pref') === '1';
   for (const id of ['login-remember', 'reg-remember']) {
     $(id).checked = remPref;
