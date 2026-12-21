@@ -287,7 +287,8 @@ function handle(p, m) {
           const driver = players.get(driverId);
           const occupied = [...players.values()].some((q) => q !== p && q.v?.d === driverId && q.v?.seat === seat);
           const nearDriver = driver && Math.hypot(driver.x - p.x, driver.z - p.z) < 14;
-          const valid = seat > 0 && seat < seats && driver && driver.v?.d === driverId && driver.v?.seat === 0 && driver.v?.m === model && !driver.v.lk && nearDriver && !occupied;
+          const alreadySeated = p.v?.d === driverId && p.v?.seat === seat;
+          const valid = seat > 0 && seat < seats && driver && driver.v?.d === driverId && driver.v?.seat === 0 && driver.v?.m === model && (!driver.v.lk || alreadySeated) && nearDriver && !occupied;
           if (valid) p.v = state;
           else { p.v = null; if (Date.now() - (p.seatFailAt || 0) > 2500) { p.seatFailAt = Date.now(); send(p, { t: 'seatfail', reason: occupied ? 'Это место уже занял другой пассажир' : 'Не удалось занять пассажирское место' }); } }
         }

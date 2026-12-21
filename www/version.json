@@ -671,7 +671,7 @@
   },
   {
    "path": "js/entities.js",
-   "size": 14870
+   "size": 15068
   },
   {
    "path": "js/factions.js",
@@ -683,7 +683,7 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 68366
+   "size": 68493
   },
   {
    "path": "js/input.js",

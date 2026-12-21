@@ -331,6 +331,10 @@ export class Vehicle {
   }
 
   dispose() {
+    for (const occupant of this.passengers?.values?.() || []) {
+      if (occupant?.vehicle === this) { occupant.vehicle = null; occupant.vehicleSeat = null; }
+    }
+    this.passengers?.clear?.();
     G.scene.remove(this.group);
     const i = G.vehicles.indexOf(this);
     if (i >= 0) G.vehicles.splice(i, 1);
