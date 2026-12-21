@@ -11,7 +11,7 @@ function tex(c, repeat = true) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  t.anisotropy = 4;
   return t;
 }
 
@@ -24,62 +24,35 @@ function speckle(g, w, h, n, colors) {
 
 // Фасад с окнами. Возвращает {map, emissive}. Одна ячейка = 1 этаж x 1 окно (4x3.5 м).
 export function facade(wall, glass, frame, style = 0) {
-  const W = 512, H = 512, cell = 128;
+  const W = 128, H = 128;
   const [c, g] = canvas(W, H);
   const [e, ge] = canvas(W, H);
-  const wallGrad = g.createLinearGradient(0, 0, W, H);
-  wallGrad.addColorStop(0, wall); wallGrad.addColorStop(0.55, wall); wallGrad.addColorStop(1, '#555a60');
-  g.fillStyle = wallGrad; g.fillRect(0, 0, W, H);
-  speckle(g, W, H, 5200, ['rgba(0,0,0,0.035)', 'rgba(255,255,255,0.045)', 'rgba(255,255,255,0.02)']);
+  g.fillStyle = wall; g.fillRect(0, 0, W, H);
+  speckle(g, W, H, 300, ['rgba(0,0,0,0.06)', 'rgba(255,255,255,0.05)']);
   ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-    const px = x * cell, py = y * cell;
-    const office = style === 1 || style === 4;
-    const marginX = office ? 5 : 15, marginY = office ? 5 : 13;
-    const ww = cell - marginX * 2, wh = cell - marginY * 2 - (style === 3 ? 12 : 0);
-    g.fillStyle = frame; g.fillRect(px + marginX - 4, py + marginY - 4, ww + 8, wh + 8);
-    const glassGrad = g.createLinearGradient(px + marginX, py + marginY, px + marginX + ww, py + marginY + wh);
-    glassGrad.addColorStop(0, style === 4 ? '#203b50' : glass); glassGrad.addColorStop(0.48, glass); glassGrad.addColorStop(1, '#101b28');
-    g.fillStyle = glassGrad; g.fillRect(px + marginX, py + marginY, ww, wh);
-    g.fillStyle = 'rgba(210,230,245,0.15)';
-    g.beginPath(); g.moveTo(px + marginX + 5, py + marginY + 3); g.lineTo(px + marginX + ww * 0.35, py + marginY + 3); g.lineTo(px + marginX + ww * 0.12, py + marginY + wh - 3); g.lineTo(px + marginX + 5, py + marginY + wh - 3); g.fill();
-    g.fillStyle = frame;
-    if (office) {
-      g.fillRect(px + cell * 0.48 - 2, py + marginY, 4, wh);
-      g.fillRect(px + marginX, py + cell * 0.52 - 2, ww, 4);
-    } else {
-      g.fillRect(px + cell * 0.5 - 2, py + marginY, 4, wh);
-      g.fillRect(px + marginX, py + cell * 0.58 - 2, ww, 4);
-      g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(px + marginX - 5, py + marginY + wh + 4, ww + 10, 5);
-      g.fillStyle = frame; g.fillRect(px + marginX - 5, py + marginY + wh, ww + 10, 4);
+  // 4x4 окон на текстуре
+  const cw = W / 4, ch = H / 4;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const px = x * cw, py = y * ch;
+      if (style === 1) {
+        // сплошное стекло (офис)
+        g.fillStyle = frame; g.fillRect(px, py, cw, ch);
+        g.fillStyle = glass; g.fillRect(px + 2, py + 3, cw - 4, ch - 6);
+      } else {
+        g.fillStyle = frame; g.fillRect(px + 6, py + 6, cw - 12, ch - 10);
+        g.fillStyle = glass; g.fillRect(px + 8, py + 8, cw - 16, ch - 14);
+      }
+      if (Math.random() < 0.45) {
+        ge.fillStyle = Math.random() < 0.7 ? '#ffd890' : '#bfe4ff';
+        if (style === 1) ge.fillRect(px + 2, py + 3, cw - 4, ch - 6);
+        else ge.fillRect(px + 8, py + 8, cw - 16, ch - 14);
+      }
     }
-    if (!office && ((x * 7 + y * 3 + style) % 4 === 0)) {
-      g.fillStyle = 'rgba(220,210,190,0.2)';
-      g.fillRect(px + marginX + 5, py + marginY + 6, ww * 0.22, wh - 12);
-      g.fillRect(px + marginX + ww * 0.72, py + marginY + 6, ww * 0.22, wh - 12);
-    }
-    if (style === 3) {
-      const by = py + marginY + wh + 12;
-      g.fillStyle = '#6f7479'; g.fillRect(px + 8, by, cell - 16, 5);
-      g.strokeStyle = 'rgba(35,42,48,0.9)'; g.lineWidth = 3;
-      g.beginPath(); g.moveTo(px + 12, by - 13); g.lineTo(px + cell - 12, by - 13); g.stroke();
-      for (let k = 0; k < 7; k++) { const bx = px + 14 + k * 16; g.beginPath(); g.moveTo(bx, by - 13); g.lineTo(bx, by + 1); g.stroke(); }
-    }
-    const lit = ((x * 11 + y * 7 + style * 5) % 9) < 3;
-    if (lit) {
-      const glow = ge.createLinearGradient(px + marginX, py + marginY, px + marginX, py + marginY + wh);
-      glow.addColorStop(0, '#5b4a31'); glow.addColorStop(0.5, '#ffd99a'); glow.addColorStop(1, '#8a6a3d');
-      ge.fillStyle = glow; ge.fillRect(px + marginX + 3, py + marginY + 3, ww - 6, wh - 6);
-      ge.fillStyle = 'rgba(255,230,170,0.25)'; ge.fillRect(px + marginX + 8, py + marginY + 8, ww - 16, 3);
-    }
-    g.fillStyle = 'rgba(0,0,0,0.10)'; g.fillRect(px + 3, py + cell - 4, cell - 6, 3);
-    if ((x + y + style) % 3 === 0) { g.fillStyle = 'rgba(25,25,25,0.08)'; g.fillRect(px + marginX + ww * 0.18, py + marginY + wh + 8, 3, 18); }
   }
-  g.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let y = 0; y <= H; y += cell) g.fillRect(0, y, W, 2);
-  const map = tex(c), emissive = tex(e); map.anisotropy = emissive.anisotropy = 16;
-  return { map, emissive };
+  return { map: tex(c), emissive: tex(e) };
 }
+
 export function asphalt(withLine) {
   const [c, g] = canvas(128, 128);
   g.fillStyle = '#3a3c40'; g.fillRect(0, 0, 128, 128);

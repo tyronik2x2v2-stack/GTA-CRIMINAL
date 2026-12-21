@@ -19,70 +19,176 @@ export class Net {
     this.connected = false;
     this.reauth = null;
     this.reconnecting = false;
+    this.accountRequests = new Map();
+    this.accountRequestSeq = 0;
+    this.socketSeq = 0;
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this.reconnectDisabled = false;
+    this.onForcedExit = null;
   }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
   auth(mode, name, pass, profile, extra = {}) {
     this.isServer = true;
-    if (!extra.reconnect) this.reauth = { name, pass, profile, token: extra.token || null };
+    if (!extra.reconnect) {
+      this.reauth = { name, pass, profile, token: extra.token || null };
+      this.reconnectDisabled = false;
+      this.reconnectAttempts = 0;
+    }
     this.queue = [];
+    const socketSeq = ++this.socketSeq;
     return new Promise((resolve) => {
       let done = false;
-      const finish = (r) => { if (!done) { done = true; clearTimeout(to); resolve(r); } };
-      try { this.ws = new WebSocket(this.url); } catch { finish({ ok: false, error: 'Не удалось подключиться к серверу' }); return; }
-      const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, extra.reconnect ? 12000 : 60000);
-      this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
-      this.ws.onmessage = (e) => {
-        let m;
-        try { m = JSON.parse(e.data); } catch { return; }
-        if (m.t === 'authfail') { finish({ ok: false, error: m.error, update: m.update, relogin: m.relogin }); if (extra.reconnect) try { this.ws.close(); } catch {} return; }
-        if (m.t === 'welcome') {
-          this.connected = true;
-          this.welcome = m;
-          if (this.reauth && m.token) this.reauth.token = m.token;
-          this.keepAwake();
-          G.playerId = m.id;
-          G.admin = m.admin || 0;
-          G.leader = m.leader || null;
-          finish({ ok: true, profile: m.profile, token: m.token });
+      let accepted = false;
+      let rejected = false;
+      let timer = null;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        resolve(result);
+      };
+      let socket;
+      try {
+        socket = new WebSocket(this.url);
+        this.ws = socket;
+      } catch {
+        finish({ ok: false, error: 'Не удалось подключиться к серверу' });
+        return;
+      }
+      const isCurrent = () => this.ws === socket && this.socketSeq === socketSeq;
+      timer = setTimeout(() => {
+        finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' });
+        try { socket.close(); } catch {}
+      }, extra.reconnect ? 12000 : 60000);
+
+      socket.onopen = () => {
+        if (!isCurrent()) return;
+        try {
+          socket.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
+        } catch {
+          finish({ ok: false, error: 'Не удалось отправить запрос авторизации.' });
+        }
+      };
+      socket.onmessage = (event) => {
+        if (!isCurrent()) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.t === 'authfail') {
+          rejected = true;
+          finish({
+            ok: false,
+            error: message.error,
+            update: message.update,
+            relogin: message.relogin,
+            authRejected: message.error !== 'Сервер заполнен',
+          });
+          try { socket.close(); } catch {}
           return;
         }
-        if (this.queue) this.queue.push(m); else this.handle(m);
+        if (message.t === 'welcome') {
+          accepted = true;
+          this.connected = true;
+          this.welcome = message;
+          if (this.reauth && message.token) this.reauth.token = message.token;
+          this.reconnectAttempts = 0;
+          this.keepAwake();
+          G.playerId = message.id;
+          G.admin = message.admin || 0;
+          G.leader = message.leader || null;
+          finish({ ok: true, profile: message.profile, token: message.token });
+          return;
+        }
+        if (this.queue) this.queue.push(message);
+        else this.handle(message);
       };
-      this.ws.onclose = () => {
-        finish({ ok: false, error: 'Сервер закрыл соединение' });
-        if (this.connected) {
-          this.connected = false;
+      socket.onclose = (event) => {
+        finish({ ok: false, error: 'Сервер закрыл соединение', closeCode: event.code });
+        // Поздний onclose старого WebSocket не должен сбрасывать новую сессию.
+        if (!isCurrent()) return;
+        this.connected = false;
+        clearInterval(this.awakeH);
+
+        if ([4000, 4001, 4002].includes(event.code)) {
+          this.reauth = null;
+          this.reconnecting = false;
+          this.reconnectDisabled = true;
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+          for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+          G.online = false;
+          const reason = event.code === 4000
+            ? 'Вас исключил администратор. Возвращаемся в лобби.'
+            : event.code === 4001
+              ? 'Пароль аккаунта изменён. Войдите заново.'
+              : 'Аккаунт открыт на другом устройстве. Сеанс завершён.';
+          this.onForcedExit?.({ code: event.code, message: reason });
+          return;
+        }
+
+        if (!rejected && (accepted || extra.reconnect) && this.reauth && !this.reconnectDisabled) {
           chat.err('Соединение с сервером потеряно. Пытаемся восстановить связь…');
           for (const id of [...G.remotes.keys()]) this.removeRemote(id);
           G.online = false;
-          clearInterval(this.awakeH);
           this.scheduleReconnect();
         }
       };
-      this.ws.onerror = () => finish({ ok: false, error: 'Сервер недоступен' });
+      socket.onerror = () => {
+        if (isCurrent()) finish({ ok: false, error: 'Сервер недоступен' });
+      };
     });
   }
 
   scheduleReconnect() {
-    if (this.reconnecting || !this.reauth) return;
+    if (this.reconnecting || !this.reauth || this.reconnectDisabled) return;
     this.reconnecting = true;
-    let attempts = 0;
+
     const attempt = async () => {
-      if (this.connected) { this.reconnecting = false; return; }
-      const c = this.reauth;
-      const result = await this.auth(c.token ? 'token' : 'login', c.name, c.pass, c.profile, { token: c.token || undefined, reconnect: true });
+      this.reconnectTimer = null;
+      if (!this.reconnecting || this.connected || !this.reauth || this.reconnectDisabled) return;
+
+      const credentials = { ...this.reauth };
+      const result = await this.auth(
+        credentials.token ? 'token' : 'login',
+        credentials.name,
+        credentials.pass,
+        credentials.profile,
+        { token: credentials.token || undefined, reconnect: true },
+      );
+
       if (result.ok) {
         for (const id of [...G.remotes.keys()]) this.removeRemote(id);
-        this.start(); G.online = true; G.mp = true; G.net = this;
-        this.reconnecting = false; chat.info('Соединение с сервером восстановлено'); return;
+        if (G.profile && result.profile) Object.assign(G.profile, result.profile);
+        this.start();
+        G.online = true;
+        G.net = this;
+        this.reconnecting = false;
+        this.reconnectAttempts = 0;
+        chat.info('Соединение с сервером восстановлено');
+        return;
       }
-      if (result.relogin) { this.reconnecting = false; chat.err('Сохранённый вход устарел. Вернитесь в меню и войдите снова.'); return; }
-      attempts++;
-      if (attempts < 8) setTimeout(attempt, Math.min(12000, 1500 * attempts));
-      else { this.reconnecting = false; G.online = false; chat.err('Не удалось восстановить связь. Игра продолжится в оффлайн-режиме.'); }
+
+      if (result.authRejected || result.relogin || result.update) {
+        this.reconnecting = false;
+        this.reconnectDisabled = true;
+        this.reauth = null;
+        chat.err(result.error || 'Сетевой сеанс завершён.');
+        this.onForcedExit?.({
+          code: result.update ? 4001 : 4002,
+          message: result.error || 'Сеанс завершён. Возвращаемся в лобби.',
+        });
+        return;
+      }
+
+      if (!this.reconnecting || this.reconnectDisabled || !this.reauth) return;
+      this.reconnectAttempts++;
+      const delay = Math.min(15000, 1200 * Math.pow(1.55, Math.min(this.reconnectAttempts, 7)));
+      if (result.error) chat.info('Связь пока недоступна. Повторяем подключение…');
+      this.reconnectTimer = setTimeout(attempt, delay);
     };
-    setTimeout(attempt, 1200);
+
+    this.reconnectTimer = setTimeout(attempt, 1200);
   }
 
   // мир загружен: показать игроков и обработать накопившиеся сообщения
@@ -148,6 +254,16 @@ export class Net {
 
   send(o) { if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
 
+  accountRequest(action, data = {}) {
+    if (!this.connected || !this.ws || this.ws.readyState !== 1) return Promise.resolve({ ok: false, error: 'Нет соединения с сервером.' });
+    const id = String(++this.accountRequestSeq) + '-' + Date.now();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { this.accountRequests.delete(id); resolve({ ok: false, error: 'Сервер не ответил. Попробуйте ещё раз.' }); }, 30000);
+      this.accountRequests.set(id, { resolve, timer });
+      this.send({ t: 'account', a: action, id, ...data });
+    });
+  }
+
   addRemote(p) {
     if (p.id === G.playerId || G.remotes.has(p.id)) return;
     const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id, look: { random: false } });
@@ -164,12 +280,23 @@ export class Net {
   removeRemote(id) {
     const r = G.remotes.get(id);
     if (!r) return;
-    if (r.car) r.car.dispose();
-    r.dispose();
-    G.remotes.delete(id);
+    if (r.vehicle && r.vehicleSeat > 0) r.vehicle.passengers?.delete(r.vehicleSeat);
+    if (r.car) {
+      const car = r.car;
+      if (G.player.vehicle === car && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify('Водитель отключился — вы вышли из автомобиля', 'err'); }
+      for (const q of G.remotes.values()) if (q !== r && q.vehicle === car) { q.vehicle = null; q.vehicleSeat = null; q.x = car.x; q.z = car.z; q.tx = car.x; q.tz = car.z; }
+      car.dispose();
+    }
+    r.vehicle = null; r.vehicleSeat = null;
+    r.dispose(); G.remotes.delete(id);
   }
 
   handle(m) {
+    if (m.t === 'account_result') {
+      const pending = this.accountRequests.get(String(m.id || ''));
+      if (pending) { clearTimeout(pending.timer); this.accountRequests.delete(String(m.id)); pending.resolve(m); }
+      return;
+    }
     switch (m.t) {
       case 'join':
         this.addRemote(m.p);
@@ -181,29 +308,54 @@ export class Net {
         this.removeRemote(m.id);
         break;
       }
-      case 'st':
-        for (const s of m.list) {
+      case 'st': {
+        const list = Array.isArray(m.list) ? m.list : [];
+        // Сбрасываем сетевые места, но сохраняем NPC-пассажиров локальных заданий.
+        for (const car of G.vehicles) if (car.networkDriverId) {
+          for (const [seat, occupant] of car.passengers) if (occupant === G.player || occupant?.kind === 'remote') car.passengers.delete(seat);
+        }
+        if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) G.player.vehicle.passengers.set(G.player.vehicleSeat, G.player);
+        for (const s of list) {
           if (s.id === G.playerId) continue;
           const r = G.remotes.get(s.id);
           if (!r) continue;
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
-          r.wp = s.wp || ''; // оружие в руках
-          r.int = s.i || ''; // в каком интерьере (interiors.js)
-          // скин, фракция и розыск (необязательные поля — совместимость со старыми клиентами)
+          r.wp = s.wp || ''; r.int = s.i || '';
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
           if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
-          if (s.v) {
+          if (!s.v) {
+            if (r.car) r.car.dispose();
+            r.car = null; r.vehicle = null; r.vehicleSeat = null;
+            continue;
+          }
+          const seat = Number(s.v.seat) || 0;
+          if (seat === 0) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
               r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote' });
             }
-            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em;
-            r.vehicle = r.car;
-          } else if (r.car) {
-            r.car.dispose(); r.car = null; r.vehicle = null;
+            r.car.networkDriverId = Number(s.v.d) || s.id;
+            r.car.driver = r; r.car.locked = !!s.v.lk;
+            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em; r.car.networkBlockedSeats = Number(s.v.occ) || 0;
+            if (typeof s.v.dg === 'string') r.car.dmg?.importNet(s.v.dg);
+            r.vehicle = r.car; r.vehicleSeat = 0;
+          } else {
+            if (r.car) r.car.dispose();
+            r.car = null; r.vehicle = null; r.vehicleSeat = seat;
           }
         }
+        for (const s of list) {
+          if (!s.v || (Number(s.v.seat) || 0) === 0) continue;
+          const r = G.remotes.get(s.id);
+          if (!r) continue;
+          const driverId = Number(s.v.d), seat = Number(s.v.seat);
+          const car = driverId === G.playerId
+            ? ((G.player.vehicleSeat || 0) === 0 ? G.player.vehicle : null)
+            : G.remotes.get(driverId)?.car;
+          if (car && car.model === s.v.m) { r.vehicle = car; r.vehicleSeat = seat; car.passengers.set(seat, r); }
+        }
         break;
+      }
       case 'chat': {
         const r = G.remotes.get(m.id);
         const ped = r || { x: m.x, z: m.z };
@@ -244,6 +396,9 @@ export class Net {
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;
+      case 'seatfail':
+        if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify(m.reason || 'Не удалось занять пассажирское место', 'err'); }
+        break;
     }
   }
 
@@ -272,8 +427,17 @@ export class Net {
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency } : null,
+      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? this.dmgField(v) : {}) } : null,
     });
+  }
+
+  dmgField(v) {
+    const d = v.dmg?.exportNet();
+    if (!d) return {};
+    const now = performance.now();
+    if (d === this.lastDmg && now - (this.lastDmgT || 0) < 3000) return {};
+    this.lastDmg = d; this.lastDmgT = now;
+    return { dg: d };
   }
 
   handleAct(m) {
@@ -341,5 +505,15 @@ export class Net {
   chat(k, text, ok) { this.send({ t: 'chat', k, text, ok }); }
   pay(id, sum) { this.send({ t: 'pay', id, sum }); }
   event(e) { this.send({ t: 'ev', e }); }
-  close() { this.connected = false; try { this.ws?.close(); } catch {} }
+  close() {
+    this.reconnectDisabled = true;
+    this.reconnecting = false;
+    this.reauth = null;
+    this.socketSeq++;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    clearInterval(this.awakeH);
+    this.connected = false;
+    try { this.ws?.close(); } catch {}
+  }
 }

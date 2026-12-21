@@ -129,6 +129,7 @@ export function updateHud() {
     $('sp-eng').textContent = v.engine ? 'ДВС ВКЛ' : 'ДВС ВЫКЛ';
     $('sp-lock').textContent = v.locked ? '🔒' : '🔓';
     $('sp-hp').textContent = '🔧 ' + Math.round(v.hp / 10) + '%';
+    $('sp-hp').style.color = v.hp < 250 ? '#ff5a4a' : v.hp < 500 ? '#ffb347' : '';
   }
 }
 export const expNeed = (lvl) => 4 + lvl * 2;

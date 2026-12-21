@@ -84,10 +84,10 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : poi.type === 'rent' ? 4.5 : 2.8, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1, poi.name, poi.icon);
+        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
       }
@@ -95,18 +95,16 @@ export class Gameplay {
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
       if (!G.online && !G.mp && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
-      const m = makeMarker('#51cf66', 0.6, `Дом №${h.id}`, '⌂');
+      const m = makeMarker('#51cf66', 0.6);
       m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
       m.visible = false;
       h.marker = m;
       this.points.push({ x: h.x, z: h.z, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
     }
-    this.jobMarker = makeMarker('#ff3b3b', 1.4, 'ЗАДАНИЕ', '◆');
+    this.jobMarker = makeMarker('#ff3b3b', 1.4);
     this.jobMarker.visible = false;
-    this.gpsMarker = makeMarker('#ffd43b', 1.6, 'GPS', '➤');
+    this.gpsMarker = makeMarker('#ffd43b', 1.6);
     this.gpsMarker.visible = false;
-    this.animatedMarkers = [...this.markers, this.jobMarker, this.gpsMarker];
-    this.visualMarkerT = 0;
   }
 
   // ---------- Главный цикл ----------
@@ -117,23 +115,19 @@ export class Gameplay {
     G.factions.update(dt);
     G.street.update(dt);
     if (this.dead) return;
-    // Декоративные анимации и видимость домашних маркеров обновляются 12 раз/с.
-    this.visualMarkerT -= dt;
-    if (this.visualMarkerT <= 0) {
-      this.visualMarkerT = 1 / 12;
-      const t = performance.now() / 1000;
-      for (const m of this.animatedMarkers) {
-        m.userData.arrow.position.y = 2.25 + Math.sin(t * 3) * 0.22;
-        m.userData.arrow.rotation.y = t * 1.6;
-        if (m.userData.ring) m.userData.ring.rotation.z = t * 0.8;
-        if (m.userData.beam) m.userData.beam.material.opacity = 0.11 + (Math.sin(t * 2.4) + 1) * 0.045;
-        if (m.userData.label) m.userData.label.position.y = 3.35 + Math.sin(t * 2.2) * 0.08;
-      }
-      const houseRangeSq = 45 * 45;
-      for (const h of G.world.houses) {
-        const dx = h.x - pl.x, dz = h.z - pl.z;
-        h.marker.visible = dx * dx + dz * dz < houseRangeSq;
-      }
+    // маркеры
+    const t = performance.now() / 1000;
+    for (const m of this.markers) {
+      m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
+      m.userData.arrow.rotation.y = t * 2;
+    }
+    for (const m of [this.jobMarker, this.gpsMarker]) {
+      m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
+      m.userData.arrow.rotation.y = t * 2;
+    }
+    for (const h of G.world.houses) {
+      const dx = h.x - pl.x, dz = h.z - pl.z;
+      h.marker.visible = dx * dx + dz * dz < 45 * 45;
     }
     // GPS
     if (G.waypoint) {
@@ -142,14 +136,14 @@ export class Gameplay {
       if (Math.hypot(G.waypoint.x - pl.x, G.waypoint.z - pl.z) < 6) { G.waypoint = null; notify('Вы прибыли к метке GPS', 'ok'); sfx.checkpoint(); }
     } else this.gpsMarker.visible = false;
     // ближайшая точка
-    let best = null, bd = 1e9;
+    let best = null, bd2 = Infinity;
     const inCar = !!pl.vehicle;
     const here = G.interior?.id;
     for (const pt of this.points) {
       if (inCar && !pt.car) continue;
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
-      const d = Math.hypot(pt.x - pl.x, pt.z - pl.z);
-      if (d < pt.r && d < bd) { bd = d; best = pt; }
+      const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
+      if (d2 < pt.r * pt.r && d2 < bd2) { bd2 = d2; best = pt; }
     }
     if (G.job) this.updateJob(dt, best);
     else this.setAction(best);
@@ -303,13 +297,11 @@ export class Gameplay {
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
     let best = target && G.vehicles.includes(target) ? target : null;
     let bd = best ? Math.hypot(best.x - pl.x, best.z - pl.z) - best.spec.len * 0.3 : 4.5;
-    if (!best) for (const v of G.vehicles) {
-      const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3;
-      if (d < bd) { bd = d; best = v; }
-    }
+    if (!best) for (const v of G.vehicles) { const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3; if (d < bd) { bd = d; best = v; } }
     if (!best) { notify('Рядом нет транспорта', 'err'); return; }
-    if (bd >= 4.5) { notify('Подойдите ближе к транспорту', 'err'); return; }
+    if (bd >= 7) { notify('Подойдите ближе к транспорту', 'err'); return; }
     const v = best;
+    if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
     const mine = v.owner === this.p.name;
     if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
     let stolen = false;
@@ -331,29 +323,76 @@ export class Gameplay {
       notify('У вас нет водительских прав! Получите их в автошколе', 'err');
       return;
     }
-    if (v.spec.kind === 'bike') { pl.vehicle=v; v.driver=pl; }
-    else pl.beginVehicleEnter(v);
+    // Персонаж подходит к водительской двери и садится с плавной анимацией.
+    if (v.entering && v.entering !== pl) { notify('Кто-то уже садится в эту машину', 'err'); return; }
+    const [doorX, doorZ] = v.exitPoint();
+    v.entering = pl;
+    pl.x = doorX; pl.z = doorZ;
+    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
+    pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.15, duration: 1.15, stolen };
+    pl.anim = 'enterCar';
+    pl.busy = 1.15;
+    pl.h.actionP = 0;
+    sfx.door();
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+  }
+
+  enterPassenger(v) {
+    const pl = G.player;
+    if (this.dead || this.arrested || pl.anim === 'cuffed' || G.police?.jailT > 0 || G.duel?.active || G.interior || pl.carry) {
+      notify('Сейчас нельзя садиться в транспорт', 'err'); return false;
+    }
+    if (!v || !v.driver || v.driver === pl || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
+    if (v.locked) { notify('Машина закрыта', 'err'); return false; }
+    if (v.spec.kind === 'bike' || v.spec.seats <= 1) { notify('В этом транспорте нет пассажирских мест', 'err'); return false; }
+    if (Math.hypot(v.x - pl.x, v.z - pl.z) > 7) { notify('Подойдите ближе к пассажирской двери', 'err'); return false; }
+    let seat = 0;
+    for (let n = 1; n < v.spec.seats; n++) {
+      const occupant = v.passengers.get(n);
+      const remoteOccupied = [...G.remotes.values()].some((r) => r !== pl && r.vehicle === v && r.vehicleSeat === n);
+      const reserved = !!(v.networkBlockedSeats & (1 << n));
+      if ((!occupant || occupant === pl) && !remoteOccupied && !reserved) { seat = n; break; }
+    }
+    if (!seat) { notify('Все пассажирские места заняты', 'err'); return false; }
+    const [doorX, doorZ] = v.exitPoint(seat);
+    pl.x = doorX; pl.z = doorZ;
+    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
+    pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 0.9, duration: 0.9 };
+    pl.anim = 'enterCar'; pl.busy = 0.9; pl.h.actionP = 0;
+    v.passengers.set(seat, pl);
+    sfx.door();
+    return true;
   }
 
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
     if (!v) return;
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
-    if (!force && v.spec.kind !== 'bike') { pl.beginVehicleExit(v); return; }
-    const [x, z] = v.exitPoint();
+    const seat = pl.vehicleSeat || 0;
+    const [x, z] = v.exitPoint(seat);
     const r = G.world.collide(x, z, 0.4);
-    pl.vehicleTransition = null; v.setDoor?.(false);
+    if (seat === 0) { v.driver = null; v.speed = 0; }
+    else v.passengers.delete(seat);
+    pl.vehicle = null; pl.vehicleSeat = null;
     pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
-    v.driver = null; v.speed = 0; pl.vehicle = null;
-    engineSound(false); if (v.spec.kind === 'bike') sfx.door();
+    if (!force) {
+      pl.vehicleAction = { type: 'exit', vehicle: v, time: 0.95, duration: 0.95 };
+      pl.anim = 'exitCar'; pl.busy = 0.95; pl.h.actionP = 0;
+      if (seat === 0) engineSound(false);
+      sfx.door();
+      return;
+    }
+    pl.anim = 'walk'; pl.busy = 0;
+    if (seat === 0) engineSound(false);
+    sfx.door();
   }
 
   toggleEngine() {
     const v = G.player.vehicle;
     if (!v) return;
     if (v.fuel <= 0) { notify('Бак пуст! Используйте канистру или доберитесь до АЗС', 'err'); return; }
+    if ((G.player.vehicleSeat || 0) > 0 || v.driver !== G.player) { notify('Двигателем управляет водитель', 'err'); return; }
     v.engine = !v.engine;
     chat.me(this.p.name, v.engine ? 'вставил ключ в замок зажигания и завёл двигатель' : 'заглушил двигатель');
     if (!v.engine) engineSound(false);
@@ -394,19 +433,42 @@ export class Gameplay {
   }
 
   spawnOwnedCar(index = 0) {
-    const rec = this.p.cars[index];
+    const rec = this.p.cars?.[index];
     if (!rec) { notify('У вас нет личного транспорта', 'err'); return; }
+    const spec = CAR_MODELS[rec.model];
+    if (!spec) { notify('Не удалось вызвать транспорт: модель не найдена. Обратитесь в поддержку.', 'err'); return; }
+    if (this.ownedVeh && G.player.vehicle === this.ownedVeh) {
+      notify('Вы уже в своём транспорте', 'err'); return;
+    }
+
+    // Сначала ищем место: roadSpotNear может вернуть null, если все точки заняты.
+    const s = this.roadSpotNear(G.player.x, G.player.z);
+    if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.ry)) {
+      notify('Рядом нет свободного места для транспорта. Отойдите от дороги и попробуйте ещё раз.', 'err');
+      return;
+    }
+
+    const savedFuel = rec.fuel == null ? NaN : Number(rec.fuel);
+    const fuel = Number.isFinite(savedFuel) ? clamp(savedFuel, 0, spec.tank) : spec.tank;
+    let v;
+    try {
+      v = new Vehicle(rec.model, rec.color || '#c0392b', s.x, s.z, s.ry, {
+        kind: 'owned', owner: this.p.name, fuel,
+      });
+    } catch (err) {
+      console.error('[Vexorium] Не удалось создать личный транспорт:', err);
+      notify('Не удалось создать транспорт. Попробуйте ещё раз.', 'err');
+      return;
+    }
+
     if (this.ownedVeh) {
-      if (G.player.vehicle === this.ownedVeh) { notify('Вы уже в своём транспорте', 'err'); return; }
       this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
       this.ownedVeh.dispose();
     }
-    const s = this.roadSpotNear(G.player.x, G.player.z);
-    const v = new Vehicle(rec.model, rec.color, s.x, s.z, s.ry, { kind: 'owned', owner: this.p.name, fuel: rec.fuel ?? CAR_MODELS[rec.model].tank });
     v.rec = rec;
     this.ownedVeh = v;
     G.waypoint = { x: s.x, z: s.z };
-    notify(`${CAR_MODELS[rec.model].name} доставлен. Метка на карте`, 'ok');
+    notify(`${spec.name} доставлен. Метка на карте`, 'ok');
   }
 
   carMenu() {
@@ -724,7 +786,7 @@ export class Gameplay {
     const desc = {
       loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
       miner: 'Добывайте руду и относите её в вагонетку.\nОплата: $130–170 за руду.',
-      taxi: 'Развозите пассажиров по городу на такси.\nОплата: зависит от расстояния.\nТребуются права и 2 уровень.',
+      taxi: 'Получайте вызовы диспетчера, забирайте пассажира и везите к точке назначения.\nОплата по счётчику за фактическое расстояние; за аккуратную поездку бывают чаевые и бонус.\nТребуются права и 2 уровень.',
       courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
       garbage: 'Собирайте мешки с мусором у баков на улицах и относите их в контейнер на базе.\nОплата: $80–115 за мешок.',
       bus: 'Возите пассажиров по маршруту из 6 остановок на маршрутке.\nОплата: $120 за остановку + бонус $350 за круг.\nТребуются права и 2 уровень.',
@@ -876,6 +938,15 @@ export class Gameplay {
           return;
         }
         if (j.away) { j.away = 0; this.jobNextVehicleTarget(true); }
+        if (j.type === 'taxi' && j.phase === 'drive') {
+          j.rideDistance = (j.rideDistance || 0) + Math.abs(v.speed) * dt;
+          j.rideSeconds = (j.rideSeconds || 0) + dt;
+          j.meterUiT = (j.meterUiT || 0) + dt;
+          if (j.meterUiT >= 0.5) {
+            j.meterUiT = 0;
+            this.jobText(`Пассажир в салоне · ${Math.round(j.rideDistance)} м · счётчик ${fmtMoney(Math.round(80 + j.rideDistance * 0.55))}`);
+          }
+        }
         const dd = Math.hypot(j.target.x - v.x, j.target.z - v.z);
         if (dd < 7 && Math.abs(v.speed) < 2) this.jobVehicleArrive();
         break;
@@ -924,6 +995,7 @@ export class Gameplay {
       ped.x = s.x; ped.z = s.z; ped.anim = 'wave';
       ped.sync(0);
       j.passenger = ped;
+      j.rideDistance = 0; j.rideSeconds = 0; j.meterUiT = 0; j.rideStartHp = j.vehicle.hp;
       j.phase = 'pickup';
       j.dest = s;
       this.setJobTarget(s.x, s.z);
@@ -966,6 +1038,8 @@ export class Gameplay {
     if (j.type === 'taxi') {
       if (j.phase === 'pickup') {
         j.passenger.vehicle = j.vehicle;
+        j.passenger.vehicleSeat = 1;
+        j.vehicle.passengers.set(1, j.passenger);
         j.passenger.group.visible = false;
         const dst = this.randomSidewalk(120, 380);
         j.from = { x: j.vehicle.x, z: j.vehicle.z };
@@ -976,11 +1050,17 @@ export class Gameplay {
         chat.say(j.passenger.name || 'Пассажир', '-', pick(['Здравствуйте, мне вот сюда', 'Привет, довезёшь?', 'Добрый день, побыстрее пожалуйста']), G.player);
         sfx.door();
       } else {
-        const dist = Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z);
-        const pay = Math.round(80 + dist * 0.9);
-        const tip = Math.random() < 0.3 ? randi(20, 100) : 0;
-        j.earned += pay + tip; j.count++;
-        this.addMoney(pay + tip, tip ? `(чаевые ${fmtMoney(tip)})` : 'за поездку');
+        const dist = Math.max(j.rideDistance || 0, Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z));
+        const pay = Math.round(80 + dist * 0.55);
+        const damage = Math.max(0, (j.rideStartHp ?? j.vehicle.hp) - j.vehicle.hp);
+        const serviceBonus = damage < 25 ? 45 : damage < 100 ? 20 : 0;
+        const tip = Math.random() < (damage < 60 ? 0.45 : 0.2) ? randi(20, 100) : 0;
+        const total = pay + serviceBonus + tip;
+        j.earned += total; j.count++;
+        const fareReason = `за поездку · счётчик ${Math.round(dist)} м` + (serviceBonus ? ` · аккуратная езда +${fmtMoney(serviceBonus)}` : '') + (tip ? ` · чаевые ${fmtMoney(tip)}` : '');
+        this.addMoney(total, fareReason);
+        j.vehicle.passengers.delete(1);
+        j.passenger.vehicle = null; j.passenger.vehicleSeat = null;
         j.passenger.dispose(); j.passenger = null;
         sfx.door();
         this.jobNextVehicleTarget();
@@ -1076,5 +1156,4 @@ export class Gameplay {
     if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
     else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
   }
-
 }

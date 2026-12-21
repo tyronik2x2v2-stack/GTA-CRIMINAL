@@ -440,6 +440,30 @@ export class World {
       this.bucket(matName, wallsGeo(x, z, w, d, h, y0));
     }
     if (!isHouse) {
+      // Дополнительная архитектурная геометрия фасадов, объединяемая в общие батчи.
+      const floors = Math.max(2, Math.floor(h / 4.2));
+      const facadeY = y0 + (store ? 4.5 : 0);
+      const facadeH = h - (store ? 4.5 : 0);
+      const pilasterCount = Math.max(2, Math.floor(w / 9));
+      for (let i = 0; i <= pilasterCount; i++) {
+        const px = x - w / 2 + (w * i / pilasterCount);
+        this.bucket('cornice', boxGeo(px, facadeY + facadeH / 2, z + d / 2 + 0.045, 0.16, facadeH, 0.10));
+        this.bucket('cornice', boxGeo(px, facadeY + facadeH / 2, z - d / 2 - 0.045, 0.16, facadeH, 0.10));
+      }
+      for (let floor = 1; floor < floors; floor++) {
+        const yy = facadeY + facadeH * floor / floors;
+        this.bucket('cornice', boxGeo(x, yy, z + d / 2 + 0.06, w + 0.12, 0.10, 0.12));
+        this.bucket('cornice', boxGeo(x, yy, z - d / 2 - 0.06, w + 0.12, 0.10, 0.12));
+      }
+      if (h >= 12 && h <= 34 && w >= 18 && Math.random() < 0.42) {
+        const count = Math.max(2, Math.floor(w / 8));
+        const yy = facadeY + facadeH * 0.58;
+        for (let i = 0; i < count; i++) {
+          const bx = x - w / 2 + (i + 0.5) * w / count;
+          this.bucket('cornice', boxGeo(bx, yy, z + d / 2 + 0.48, w / count * 0.72, 0.12, 0.95));
+          this.bucket('metal', boxGeo(bx, yy + 0.48, z + d / 2 + 0.88, w / count * 0.72, 0.72, 0.045));
+        }
+      }
       // верхний карниз/парапет
       this.bucket('cornice', boxGeo(x, y0 + h + 0.2, z, w + 0.5, 0.5, d + 0.5));
       this.bucket('roof', roofGeo(x, z, w - 0.2, d - 0.2, y0 + h + 0.46));
@@ -454,60 +478,6 @@ export class World {
       this.bucket('roof', roofGeo(x, z, w, d, y0 + h));
     }
     if (collide) this.addCollider(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
-  }
-
-  // Импортированная архитектура GLB: единый масштаб по высоте, основание на уровне тротуара.
-  addBuildingModel(key, x, z, targetHeight, rotation = 0) {
-    const source = A.city[key]?.scene;
-    if (!source) return null;
-    const model = source.clone(true);
-    model.rotation.y = rotation;
-    model.updateMatrixWorld(true);
-    let bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    if (!Number.isFinite(size.y) || size.y < 0.001) return null;
-    model.scale.setScalar(targetHeight / size.y);
-    model.updateMatrixWorld(true);
-    bounds.setFromObject(model);
-    const center = bounds.getCenter(new THREE.Vector3());
-    model.position.set(x - center.x, SIDEWALK_H - bounds.min.y, z - center.z);
-    model.updateMatrixWorld(true);
-    bounds.setFromObject(model);
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = this.quality !== 'low';
-      o.receiveShadow = true;
-      o.frustumCulled = true;
-    });
-    this.props.add(model);
-    this.addCollider(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z, 'bld');
-    return model;
-  }
-
-  // Статичная выставочная машина: декоративная модель, не заменяет управляемый транспорт.
-  addShowroomCar(x, z, targetLength = 4.4, rotation = 0.5) {
-    const source = A.city.car_black?.scene;
-    if (!source) return null;
-    const model = source.clone(true);
-    model.rotation.y = rotation;
-    model.updateMatrixWorld(true);
-    let bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const longSide = Math.max(size.x, size.z);
-    if (!Number.isFinite(longSide) || longSide < 0.001) return null;
-    model.scale.setScalar(targetLength / longSide);
-    model.updateMatrixWorld(true);
-    bounds.setFromObject(model);
-    const center = bounds.getCenter(new THREE.Vector3());
-    model.position.set(x - center.x, SIDEWALK_H - bounds.min.y, z - center.z);
-    model.updateMatrixWorld(true);
-    bounds.setFromObject(model);
-    model.traverse((o) => {
-      if (o.isMesh) { o.castShadow = this.quality !== 'low'; o.receiveShadow = true; }
-    });
-    this.props.add(model);
-    this.addCollider(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z, 'prop');
-    return model;
   }
 
   // Уличные объекты вдоль тротуара квартала: фонари, урны, гидранты, скамейки
@@ -551,24 +521,18 @@ export class World {
     switch (d) {
       case 'downtown': {
         this.lotBase(cx, cz, 'concrete');
-        if (bx === 9 && bz === 9 && A.city.building_nyc?.scene && A.city.building_japanese?.scene) {
-          // Два разных фасада в центре города; масштаб подогнан под квартал без искажения пропорций.
-          this.addBuildingModel('building_nyc', cx - 12.5, cz - 2, 42, 0);
-          this.addBuildingModel('building_japanese', cx + 12.5, cz - 2, 36, 0.08);
-        } else {
-          const n = randi(1, 2);
-          if (n === 1) {
-            const w = rand(34, 48), d = rand(34, 48), h = rand(40, 90), m = pal(randi(0, 5));
-            this.building(cx, cz, w, d, h, m);
-            // ступенчатая башня
-            if (h > 55) {
-              const h2 = rand(15, 35);
-              this.building(cx, cz, w * 0.66, d * 0.66, h2, Math.random() < 0.5 ? m : pal(randi(0, 5)), SIDEWALK_H + h + 0.46, false, { store: false });
-              this.antenna(cx + rand(-3, 3), SIDEWALK_H + h + h2 + 0.9, cz + rand(-3, 3), rand(8, 18));
-            }
-          } else {
-            for (const s of [-1, 1]) this.building(cx + s * 14, cz + rand(-4, 4), 24, rand(30, 46), rand(30, 75), pal(randi(0, 5)));
+        const n = randi(1, 2);
+        if (n === 1) {
+          const w = rand(34, 48), d = rand(34, 48), h = rand(40, 90), m = pal(randi(0, 5));
+          this.building(cx, cz, w, d, h, m);
+          // ступенчатая башня
+          if (h > 55) {
+            const h2 = rand(15, 35);
+            this.building(cx, cz, w * 0.66, d * 0.66, h2, Math.random() < 0.5 ? m : pal(randi(0, 5)), SIDEWALK_H + h + 0.46, false, { store: false });
+            this.antenna(cx + rand(-3, 3), SIDEWALK_H + h + h2 + 0.9, cz + rand(-3, 3), rand(8, 18));
           }
+        } else {
+          for (const s of [-1, 1]) this.building(cx + s * 14, cz + rand(-4, 4), 24, rand(30, 46), rand(30, 75), pal(randi(0, 5)));
         }
         break;
       }
@@ -673,7 +637,6 @@ export class World {
           this.props.add(car.group);
           this.addCollider(cx - 24 + i * 11, cz + 1.5, cx - 20 + i * 11, cz + 6.5, 'prop');
         });
-        this.addShowroomCar(cx + 1, cz + 18, 4.4, 0.18);
         this.poi('dealer', 'Автосалон', cx, cz + 16, '#4dabf7', '🚗');
         break;
       }
@@ -1139,12 +1102,7 @@ export class World {
     this.addCollider(cx - 18, cz + LOT / 2 - 3, cx - 14, cz + LOT / 2 - 1.4, 'prop');
     this.poi('station', 'Вокзал (спавн)', cx, cz + 3, '#fff', 'S');
     this.spawn = { x: cx, z: cz + 18.5 };
-    // Отдельная стойка аренды: её хорошо видно с площади и легко найти по маркеру.
-    B('stStone', boxGeo(cx + 22, Y + 0.78, cz + 14, 4.2, 1.55, 3.2));
-    B('stGlass', boxGeo(cx + 22, Y + 1.55, cz + 12.38, 3.7, 0.85, 0.12));
-    B('cornice', boxGeo(cx + 22, Y + 2.45, cz + 14, 4.8, 0.22, 3.8));
-    this.sign('АРЕНДА СКУТЕРОВ', cx + 22, Y + 2.05, cz + 12.29, 0, 4.2, 0.72, '#8a6d1a');
-    this.poi('rent', 'Аренда скутеров', cx + 22, cz + 18, '#ffd43b', '🛵');
+    this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
   }
 
   parkingLot(x, z) {
@@ -1373,8 +1331,12 @@ export class World {
     this.tlMats.forEach((mats, gi) => {
       for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
     });
-    for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
-    for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    this.fireFxT = (this.fireFxT || 0) - dt;
+    if (this.fireFxT <= 0) {
+      this.fireFxT = 0.1;
+      for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
+      for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    }
     // дальние чанки города не рисуем (за туманом)
     this.chT = (this.chT || 0) - dt;
     if (this.chT < 0 && this.chunks) {

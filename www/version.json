@@ -1,46 +1,36 @@
 {
- "version": "3.3.2",
+ "version": "3.6.6",
  "date": "2026-12-21",
  "notes": [
-  "Персонаж обходит машину, подходит к водительской двери и плавно садится за руль.",
-  "Обновлены движения рук и ног, звуки двери синхронизированы с посадкой."
+  "Добавлено 7 новых комплектов одежды в магазин",
+  "Оптимизирована пространственная сетка транспорта — перестраивается только при изменениях",
+  "Сохранены адаптивная загрузка ресурсов и снижение нагрузки на слабых устройствах",
+  "Единая версия для Windows, Android и iOS"
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 27264
+   "size": 27276
   },
   {
-   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
-   "size": 23231620
-  },
-  {
-   "path": "assets/cars/car-destruction 2.patch",
-   "size": 80023
-  },
-  {
-   "path": "assets/cars/car-destruction 2.zip",
-   "size": 67837
-  },
-  {
-   "path": "assets/cars/car-destruction.patch",
-   "size": 80023
-  },
-  {
-   "path": "assets/cars/car-destruction.zip",
-   "size": 67837
+   "path": "account-email.html",
+   "size": 2262
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 376144
+   "size": 451744
+  },
+  {
+   "path": "assets/cars/humvee.glb",
+   "size": 3909764
   },
   {
    "path": "assets/cars/lux.glb",
-   "size": 374996
+   "size": 449580
   },
   {
    "path": "assets/cars/m5f90.glb",
-   "size": 491496
+   "size": 1243472
   },
   {
    "path": "assets/cars/moto.glb",
@@ -48,15 +38,15 @@
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 395236
+   "size": 467704
   },
   {
    "path": "assets/cars/pickup.glb",
-   "size": 376884
+   "size": 450820
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 408412
+   "size": 482672
   },
   {
    "path": "assets/cars/scooter.glb",
@@ -64,23 +54,23 @@
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 360960
+   "size": 435224
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 359992
+   "size": 432280
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 397620
+   "size": 474308
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 381604
+   "size": 455872
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 336172
+   "size": 407168
   },
   {
    "path": "assets/chars/anims.glb",
@@ -241,22 +231,6 @@
   {
    "path": "assets/city/props.glb",
    "size": 749612
-  },
-  {
-   "path": "assets/csgo_blue_fbi_skinned.glb",
-   "size": 2428476
-  },
-  {
-   "path": "assets/csgo_blue_fbi.glb",
-   "size": 9114740
-  },
-  {
-   "path": "assets/fbi_humvee_mobile.glb",
-   "size": 3909764
-  },
-  {
-   "path": "assets/fbi_humvee.glb",
-   "size": 6299868
   },
   {
    "path": "assets/hdr/day.hdr",
@@ -648,7 +622,7 @@
   },
   {
    "path": "css/style.css",
-   "size": 80548
+   "size": 80100
   },
   {
    "path": "icons/icon-192.png",
@@ -667,16 +641,20 @@
    "size": 113162
   },
   {
+   "path": "js/account-email.js",
+   "size": 3135
+  },
+  {
    "path": "js/ai.js",
-   "size": 21806
+   "size": 21043
   },
   {
    "path": "js/assets.js",
-   "size": 27093
+   "size": 20862
   },
   {
    "path": "js/audio.js",
-   "size": 33637
+   "size": 34673
   },
   {
    "path": "js/chat.js",
@@ -696,31 +674,35 @@
   },
   {
    "path": "js/entities.js",
-   "size": 15136
+   "size": 19971
   },
   {
    "path": "js/factions.js",
-   "size": 49255
+   "size": 49276
+  },
+  {
+   "path": "js/fx.js",
+   "size": 15638
   },
   {
    "path": "js/game.js",
-   "size": 21680
+   "size": 19977
   },
   {
    "path": "js/gameplay.js",
-   "size": 60456
+   "size": 64979
   },
   {
    "path": "js/input.js",
-   "size": 10176
+   "size": 9152
   },
   {
    "path": "js/interact.js",
-   "size": 20111
+   "size": 20408
   },
   {
    "path": "js/interiors.js",
-   "size": 75180
+   "size": 75053
   },
   {
    "path": "js/layout.js",
@@ -728,7 +710,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 30842
+   "size": 32542
   },
   {
    "path": "js/map.js",
@@ -736,15 +718,15 @@
   },
   {
    "path": "js/models.js",
-   "size": 36189
+   "size": 38067
   },
   {
    "path": "js/net.js",
-   "size": 16003
+   "size": 22961
   },
   {
    "path": "js/pause.js",
-   "size": 4082
+   "size": 3971
   },
   {
    "path": "js/phone.js",
@@ -752,7 +734,7 @@
   },
   {
    "path": "js/player.js",
-   "size": 17961
+   "size": 14480
   },
   {
    "path": "js/police.js",
@@ -760,7 +742,7 @@
   },
   {
    "path": "js/relay.js",
-   "size": 16360
+   "size": 16873
   },
   {
    "path": "js/rp.js",
@@ -768,7 +750,7 @@
   },
   {
    "path": "js/settings.js",
-   "size": 6376
+   "size": 9311
   },
   {
    "path": "js/state.js",
@@ -788,7 +770,7 @@
   },
   {
    "path": "js/textures.js",
-   "size": 7530
+   "size": 5049
   },
   {
    "path": "js/tutorial.js",
@@ -796,11 +778,15 @@
   },
   {
    "path": "js/ui.js",
-   "size": 5993
+   "size": 6076
   },
   {
    "path": "js/updater.js",
-   "size": 6495
+   "size": 7080
+  },
+  {
+   "path": "js/vehicledamage.js",
+   "size": 36644
   },
   {
    "path": "js/weapons.js",
@@ -808,7 +794,7 @@
   },
   {
    "path": "js/world.js",
-   "size": 81309
+   "size": 79448
   },
   {
    "path": "js/zones.js",

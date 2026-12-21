@@ -65,7 +65,7 @@ func main() {
 		return
 	}
 	defer w.Destroy()
-	enterFullscreen(w)
+	w.SetSize(1280, 760, webview2.HintNone)
 	// открыть ссылку в системном браузере (обновления и т.п.)
 	_ = w.Bind("vxOpen", func(u string) bool {
 		if strings.HasPrefix(u, "https://") {
@@ -77,35 +77,6 @@ func main() {
 	w.Init("window.vxPC = true;")
 	w.Navigate("http://" + ln.Addr().String() + "/index.html")
 	w.Run()
-}
-
-// enterFullscreen превращает главное окно WebView2 в безрамочное полноэкранное окно.
-func enterFullscreen(w webview2.WebView) {
-	hwnd := uintptr(w.Window())
-	user32 := syscall.NewLazyDLL("user32.dll")
-	getSystemMetrics := user32.NewProc("GetSystemMetrics")
-	setWindowLongPtr := user32.NewProc("SetWindowLongPtrW")
-	setWindowPos := user32.NewProc("SetWindowPos")
-
-	width, _, _ := getSystemMetrics.Call(0)  // SM_CXSCREEN
-	height, _, _ := getSystemMetrics.Call(1) // SM_CYSCREEN
-	if width == 0 || height == 0 {
-		width, height = 1280, 760
-	}
-
-	const (
-		wsPopup       = uintptr(0x80000000)
-		wsVisible     = uintptr(0x10000000)
-		wsClipSiblings = uintptr(0x04000000)
-		wsClipChildren = uintptr(0x02000000)
-		swpNoZOrder   = uintptr(0x0004)
-		swpFrameChanged = uintptr(0x0020)
-		swpShowWindow = uintptr(0x0040)
-	)
-	gwlStyle := int32(-16) // GWL_STYLE
-	style := wsPopup | wsVisible | wsClipSiblings | wsClipChildren
-	setWindowLongPtr.Call(hwnd, uintptr(gwlStyle), style)
-	setWindowPos.Call(hwnd, 0, 0, 0, width, height, swpNoZOrder|swpFrameChanged|swpShowWindow)
 }
 
 func openURL(u string) {

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>VEXORIUM — защита аккаунта</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#101014;color:#f4f4f6;font:16px Arial,sans-serif}
+main{width:min(100%,460px);padding:30px;background:#1b1b22;border:1px solid #383842;border-radius:18px;box-shadow:0 20px 70px #0008}
+.brand{color:#ff555f;font-size:12px;font-weight:700;letter-spacing:3px}h1{font-size:25px;margin:18px 0 10px}p{color:#b9bac4;line-height:1.55}
+label{display:block;margin:18px 0 7px;color:#d8d8df;font-size:13px}input{display:block;width:100%;padding:14px;border:1px solid #454550;border-radius:9px;background:#111116;color:white;font:inherit}
+button,.back{display:block;width:100%;margin-top:15px;padding:14px;border:0;border-radius:9px;background:#d83240;color:#fff;font-weight:700;font-size:15px;text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}#status{margin-top:16px;min-height:24px;color:#d7d7df;font-size:14px;line-height:1.5}.muted{font-size:12px;color:#92939e;margin-top:18px}
+</style></head><body><main><div class="brand">VEXORIUM ROLEPLAY</div><h1 id="title">Защита аккаунта</h1><p id="description">Откройте эту страницу из письма VEXORIUM.</p>
+<form id="reset-form" hidden><label for="password">Новый пароль (8–32 символа)</label><input id="password" type="password" minlength="8" maxlength="32" autocomplete="new-password" required><label for="confirm">Повторите новый пароль</label><input id="confirm" type="password" minlength="8" maxlength="32" autocomplete="new-password" required><button id="submit" type="submit">Сохранить новый пароль</button></form>
+<div id="status" role="status" aria-live="polite"></div><a class="back" href="/" id="back" hidden>Вернуться в VEXORIUM</a><div class="muted">Не пересылайте письмо и ссылку другим людям.</div></main><script type="module" src="js/account-email.js"></script></body></html>

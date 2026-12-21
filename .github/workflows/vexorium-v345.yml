@@ -1,0 +1,146 @@
+name: VEXORIUM v3.4.5 — reconnect and BMW M5 G90
+
+on:
+  push:
+    branches:
+      - claude/happy-euler-evrbgb
+    paths:
+      - 'server/server.js'
+      - 'www/js/net.js'
+      - 'www/js/main.js'
+      - 'www/js/models.js'
+      - 'tools/blender/cars.py'
+      - '.github/workflows/vexorium-v345.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: vexorium-v345
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !contains(github.event.head_commit.message, '[custom v3.6.6]') && github.ref != 'refs/tags/v3.6.6' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy python3-pil clang lld zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build BMW M5 G90 model
+        run: |
+          PYTHONPATH="$PWD/tools/blender:/usr/lib/python3/dist-packages" blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- m5f90
+      - name: Validate BMW GLB contract
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          path = Path("www/assets/cars/m5f90.glb")
+          data = path.read_bytes()
+          assert len(data) > 100_000, f"model too small: {len(data)}"
+          magic, version, total = struct.unpack("<4sII", data[:12])
+          chunk_len, chunk_type = struct.unpack("<II", data[12:20])
+          assert magic == b"glTF" and version == 2 and total == len(data)
+          assert chunk_type == 0x4E4F534A and 20 + chunk_len <= len(data)
+          gltf = json.loads(data[20:20 + chunk_len].decode("utf-8"))
+          nodes = {n.get("name", "") for n in gltf.get("nodes", [])}
+          materials = {m.get("name", "") for m in gltf.get("materials", [])}
+          required = {"wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR",
+                      "wheel_FL_spin", "wheel_FR_spin", "wheel_RL_spin", "wheel_RR_spin"}
+          assert required <= nodes, f"missing wheel nodes: {required - nodes}"
+          assert {"Paint", "Glass"} <= materials, "missing vehicle materials"
+          assert len(gltf.get("meshes", [])) >= 10, "model geometry incomplete"
+          print(f"BMW G90 GLB valid: {len(data):,} bytes, {len(nodes)} nodes, {len(gltf['meshes'])} meshes")
+          PY
+      - name: Update game version and manifest
+        run: |
+          node tools/build-version.mjs 3.4.5 "Улучшено восстановление соединения после сетевых обрывов;Административный кик корректно возвращает игрока в лобби;BMW M5 обновлена до современного поколения G90;Сохранена совместимость уже купленных BMW"
+      - name: JavaScript syntax checks
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Checking $f"
+            node --input-type=module --check < "$f"
+          done
+      - name: Build Windows package
+        run: |
+          python -m pip install --upgrade pip Pillow
+          bash tools/pc/build-pc.sh
+      - name: Build Android APK
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
+            done
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk Vexorium.apk
+      - name: Build iOS IPA
+        run: |
+          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
+          cp dist/Vexorium-3.4.5-unsigned.ipa Vexorium.ipa
+      - name: Verify all release files
+        run: |
+          set -euo pipefail
+          test -s download/Vexorium-PC.zip
+          test -s Vexorium.apk
+          test -s Vexorium.ipa
+          test -s www/assets/cars/m5f90.glb
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("www/version.json").read_text())
+          assert manifest["version"] == "3.4.5"
+          files = {item["path"]: item["size"] for item in manifest["files"]}
+          assert files["assets/cars/m5f90.glb"] == Path("www/assets/cars/m5f90.glb").stat().st_size
+          print("Version manifest and BMW model file size verified.")
+          PY
+      - name: Commit generated BMW and version manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/assets/cars/m5f90.glb www/version.json www/js/state.js
+          git commit -m "Build BMW G90 model and VEXORIUM v3.4.5 manifest"
+          git push origin HEAD:claude/happy-euler-evrbgb
+      - name: Publish VEXORIUM v3.4.5
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.4.5
+          target_commitish: claude/happy-euler-evrbgb
+          name: VEXORIUM v3.4.5
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            download/Vexorium-PC.zip
+            Vexorium.apk
+            Vexorium.ipa
+            www/assets/cars/m5f90.glb
+          body: |
+            - Improved reconnect after temporary network interruptions.
+            - Administrative kick now ends the session and returns to the lobby.
+            - Replaced the old BMW M5 F90 appearance with a new-generation M5 G90-inspired model.
+            - Preserved the m5f90 vehicle ID so already purchased BMWs remain owned.
+            - Windows, Android and iOS builds validated.

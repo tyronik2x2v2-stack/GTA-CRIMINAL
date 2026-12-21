@@ -751,14 +751,3 @@ body.in-duel #chat { opacity: 0.45; }
 #jail-bail { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 7; border: 0; border-radius: 12px; padding: 8px 18px; font: 800 14px system-ui, sans-serif; color: #10240f; background: linear-gradient(#8ce99a, #40c057); box-shadow: 0 3px 10px rgba(0,0,0,.45); }
 #jail-bail:active { transform: translateX(-50%) scale(.96); }
 #jail-bail.hidden { display: none; }
-
-
-/* ===== Нативный режим Windows PC ===== */
-html.vx-pc, html.vx-pc body { width: 100%; height: 100%; overflow: hidden; }
-html.vx-pc #game #joystick,
-html.vx-pc #game #controls,
-html.vx-pc #game #top-buttons { display: none !important; }
-html.vx-pc #game #rotate { display: none !important; }
-html.vx-pc #game #touch-area { cursor: default; }
-html.vx-pc.vx-mouse-locked,
-html.vx-pc.vx-mouse-locked #game #touch-area { cursor: none; }

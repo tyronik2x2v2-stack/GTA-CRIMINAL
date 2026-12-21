@@ -144,7 +144,7 @@ export class RelaySocket {
         if (m.f != null) me.f = fac(m.f);
         if (m.w != null) me.w = Math.max(0, Math.min(5, Math.floor(num(m.w))));
         me.i = clip(m.i, 24);
-        me.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
+        me.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, this.id))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined } : null;
         // 5 раз в секунду достаточно (интерполяция сглаживает)
         const now = performance.now();
         if (now - (this.lastSt || 0) < 190) return;
@@ -271,7 +271,7 @@ export class RelaySocket {
         const name = clip(m.name, 32);
         if (!NAME_RE.test(name) || from <= 0) return;
         const p = { id: from, name, skin: skinNum(m.skin), x: num(m.x), z: num(m.z), f: fac(m.f), w: Math.max(0, Math.min(5, Math.floor(num(m.w)))) };
-        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null };
+        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, from))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined } : null };
         const known = this.peers.get(from);
         this.peers.set(from, { seen: Date.now(), p });
         if (!this.welcomed) return;

@@ -175,6 +175,9 @@ const synth = {
     noise({ dur: run ? 0.07 : 0.05, gain: run ? 0.09 : 0.055, type: 'bandpass', freq: 700 + Math.random() * 400, q: 1.1, wet: 0.05, pan: p });
     thump(run ? 75 : 65, run ? 0.12 : 0.07, 0.06);
   },
+  glass: () => { noise({ dur: 0.35, gain: 0.3, type: 'highpass', freq: 4500, wet: 0.2 }); for (let i = 0; i < 7; i++) bell(2600 + Math.random() * 3200, { gain: 0.04, d: 0.12, delay: i * 0.03 + Math.random() * 0.03, ratios: [1, 1.7, 2.9], wet: 0.2, pan: Math.random() * 0.8 - 0.4 }); },
+  explode: () => { thump(48, 1, 0.9); thump(90, 0.7, 0.5, 0.03); noise({ dur: 1.6, gain: 0.7, type: 'lowpass', freq: 900, freq2: 90, wet: 0.35 }); noise({ dur: 0.4, gain: 0.45, freq: 2500, freq2: 400, wet: 0.2 }); },
+  tire: () => { noise({ dur: 0.35, gain: 0.35, type: 'bandpass', freq: 1800, freq2: 500, q: 1.2, wet: 0.1 }); thump(110, 0.35, 0.12); },
 };
 let stepAlt = false;
 
@@ -472,9 +475,20 @@ export const sfx = {
   // авария: удар металла (k — сила 0..1), при сильном — бьётся стекло
   crash: (k = 1) => {
     k = Math.max(0.15, Math.min(1, k));
-    if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) { stats.synth.crash = (stats.synth.crash || 0) + 1; return synth.hit(); }
+    if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) {
+      stats.synth.crash = (stats.synth.crash || 0) + 1;
+      synth.hit();
+      if (k > 0.6) {
+        noise({ dur: 0.42, gain: 0.2 * k, type: 'highpass', freq: 3600, freq2: 900, wet: 0.22 });
+        bell(2100 + Math.random() * 500, { gain: 0.055 * k, d: 0.32, wet: 0.2, ratios: [1, 2.7, 4.2] });
+      }
+      return;
+    }
     if (k > 0.6) play('glass', { gain: 0.45 * k, wet: 0.2, delay: 0.03 });
   },
+  glass: () => either('glass', { gain: 0.5, wet: 0.2, pitch: 0.06 }, 'glass'),
+  explode: () => synth.explode(),
+  tire: () => synth.tire(),
   // визг шин (синтез: узкополосный шум с плавающей частотой)
   skid: (k = 1) => noise({ dur: 0.5, gain: 0.12 * k, type: 'bandpass', freq: 1700, freq2: 1300, q: 9, a: 0.05, wet: 0.15 }),
   // шаг (run — бег), чередование левая/правая

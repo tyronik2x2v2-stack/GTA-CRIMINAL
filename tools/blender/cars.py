@@ -183,13 +183,13 @@ SPECS = {
                 width=[(0, 0.87), (0.05, 0.97), (0.16, 1), (0.84, 1), (0.95, 0.97), (1, 0.88)],
                 win=(0.27, 0.70), pillars=[0.49], doors=[0.28, 0.49, 0.685], hood=0.765, trunk=0.19,
                 grille='lux', hl='slim', tl='wide', interior='#6a5340', rimcol='#d6dade'),
-    'm5f90': dict(L=4.96, W=1.94, R=0.355, tw=0.265, wr=0.195, wf=0.805, rim='m14', trim='black',
-                  bottom=[(0, 0.44), (0.05, 0.31), (0.95, 0.31), (1, 0.40)],
-                  belt=[(0, 0.81), (0.04, 0.87), (0.2, 0.90), (0.72, 0.88), (0.91, 0.82), (0.97, 0.74), (1, 0.66)],
-                  cab=[(0, 0), (0.15, 0), (0.31, 0.49), (0.39, 0.54), (0.59, 0.54), (0.68, 0.47), (0.80, 0), (1, 0)],
-                  width=[(0, 0.87), (0.05, 0.97), (0.16, 1), (0.84, 1), (0.95, 0.96), (1, 0.86)],
-                  win=(0.29, 0.70), pillars=[0.49], doors=[0.30, 0.49, 0.685], hood=0.765, trunk=0.20,
-                  grille='none', hl='slim', tl='wide', blackroof=True, roofc=0.92,
+    'm5f90': dict(L=5.096, W=1.97, R=0.36, tw=0.285, wr=0.19, wf=0.81, rim='m14', trim='black', high_detail=True,
+                  bottom=[(0, 0.46), (0.05, 0.32), (0.95, 0.32), (1, 0.42)],
+                  belt=[(0, 0.83), (0.04, 0.89), (0.2, 0.92), (0.72, 0.90), (0.91, 0.84), (0.97, 0.76), (1, 0.68)],
+                  cab=[(0, 0), (0.15, 0), (0.30, 0.50), (0.38, 0.55), (0.60, 0.55), (0.68, 0.49), (0.80, 0), (1, 0)],
+                  width=[(0, 0.88), (0.05, 0.98), (0.16, 1), (0.84, 1), (0.95, 0.97), (1, 0.87)],
+                  win=(0.285, 0.705), pillars=[0.49], doors=[0.295, 0.49, 0.69], hood=0.77, trunk=0.20,
+                  grille='none', hl='slim', tl='wide', blackroof=True, roofc=0.93,
                   caliper='#c51d35', interior='#25272c', rimcol='#25282e'),
 }
 SPECS['taxi'] = dict(SPECS['sedan'], rim='steel', trim='black', rimcol='#c8ccd0')
@@ -264,8 +264,9 @@ class Body:
         return y, pts, dict(w=w, zb=zb, belt=belt, zs=zs, c=c, roof=roofZ)
 
     def samples(self):
-        """Точки t: равномерно + сгущение у арок и торцов"""
-        ts = set(round(i / 56, 5) for i in range(57))
+        """Точки t: повышенная плотность для кузова F90 + сгущение у арок и торцов."""
+        segments = 128 if self.s.get('high_detail', True) else 88
+        ts = set(round(i / segments, 5) for i in range(segments + 1))
         for wy in self.wheels_y:
             for k in range(-6, 7):
                 y = wy + k / 6 * (self.Ra + 0.04)
@@ -805,7 +806,7 @@ def details(B, M, kind, root):
     P.append(prim('cube', 'diff', M['Plastic'], loc=(0, yR + 0.03, zbR + 0.03), scale=(wR * 0.8, 0.05, 0.04), bevel=0.015))
     # выхлоп
     ex = []
-    if kind in ('muscle', 'm5f90'):
+    if kind == 'muscle':
         ex = [-0.5, -0.38, 0.38, 0.5]
     elif kind == 'sport':
         ex = [-0.08, 0.08]
@@ -840,7 +841,7 @@ def details(B, M, kind, root):
         for sx in (-1, 1):
             P.append(prim('cube', 'handle', M['Chrome'] if s.get('trim') == 'chrome' else M['Trim'], loc=(sx * (xh + 0.006), yh, zh - 0.035), scale=(0.012, 0.075, 0.014), bevel=0.006))
     # Боковые юбки и защитная накладка порога — общий силуэт остаётся прежним.
-    if kind not in ('van',):
+    if kind not in ('van', 'm5f90'):
         P.append(shell('side_skirt', B, M['Plastic'], max(0.04, doors[0] + 0.015), min(0.96, doors[-1] - 0.015),
                        2.22, 2.48, off=0.014, nt=24, nk=2))
     # Стеклоочистители и антенна на крыше.
@@ -1037,6 +1038,15 @@ def car(name, base, extra=None):
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     body, rings, ts, meta = build_body('body', B, M)
+    if name == 'm5f90':
+        # Дополнительная Catmull-Clark-сглаженность именно для F90: убирает ломаные переходы кузова.
+        bpy.context.view_layer.objects.active = body
+        sub = body.modifiers.new('G90 smooth body', 'SUBSURF')
+        sub.subdivision_type = 'CATMULL_CLARK'
+        sub.levels = 1
+        sub.render_levels = 1
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+        smooth(body, 50)
     body.parent = root
     details(B, M, base if name not in ('taxi', 'police') else name, root)
     interior(B, M, root)
@@ -1049,44 +1059,156 @@ def car(name, base, extra=None):
 
 
 def m5f90_extra(B, M, root):
-    """BMW M5 F90 cues: twin kidney grille, M-style bumper, fender vents and rear diffuser."""
+    """BMW M5 G90-inspired kidney grille, M front apron, side gills and rear diffuser."""
     P = []
-    M['M5Frame'] = material('M5Frame', hexcol('#555a60'), metal=0.85, rough=0.24)
-    M['M5Black'] = material('M5Black', hexcol('#090b0f'), metal=0.35, rough=0.34)
-    M['M5Slat'] = material('M5Slat', hexcol('#252a30'), metal=0.7, rough=0.28)
-    M['M5AccentBlue'] = material('M5AccentBlue', hexcol('#2775c9'), metal=0.35, rough=0.36)
-    M['M5AccentRed'] = material('M5AccentRed', hexcol('#d52e3a'), metal=0.25, rough=0.38)
+    M['M5Frame'] = material('M5Frame', hexcol('#343a42'), metal=0.9, rough=0.24)
+    M['M5Black'] = material('M5Black', hexcol('#05070a'), metal=0.22, rough=0.32)
+    M['M5Slat'] = material('M5Slat', hexcol('#181d23'), metal=0.72, rough=0.24)
+    M['M5Carbon'] = material('M5Carbon', hexcol('#0b0e12'), metal=0.2, rough=0.43)
+    M['M5Blue'] = material('M5Blue', hexcol('#176bc0'), metal=0.25, rough=0.35)
+    M['M5Red'] = material('M5Red', hexcol('#c51e36'), metal=0.25, rough=0.35)
+    M['M5Light'] = material('M5Light', hexcol('#f5f8ff'), rough=0.08, emit=hexcol('#e8f1ff'), emit_strength=0.7)
+    M['M5Exhaust'] = material('M5Exhaust', hexcol('#aeb5bd'), metal=0.95, rough=0.2)
     L, W = B.L, B.W
     yF, yR = L / 2, -L / 2
     _, _, front = B.ring(0.985)
     _, _, rear = B.ring(0.015)
     grille_z = front['belt'] - 0.12
-    for cx in (-0.132, 0.132):
-        P.append(prim('cube', 'm5_kidney_frame', M['M5Frame'], loc=(cx, yF + 0.047, grille_z), scale=(0.112, 0.025, 0.122), bevel=0.025))
-        P.append(prim('cube', 'm5_kidney_inner', M['M5Black'], loc=(cx, yF + 0.075, grille_z), scale=(0.097, 0.012, 0.106), bevel=0.018))
-        for k in range(5):
-            x = cx + (k - 2) * 0.034
-            P.append(prim('cube', 'm5_kidney_slat', M['M5Slat'], loc=(x, yF + 0.091, grille_z), scale=(0.006, 0.006, 0.089), bevel=0.003))
-    P.append(prim('cube', 'm5_grille_badge', M['Chrome'], loc=(0, yF + 0.056, grille_z), scale=(0.022, 0.012, 0.032), bevel=0.006))
+
+    # Более крупные раздельные kidney-решётки нового поколения с вертикальными ламелями.
+    kidney_w, kidney_h = 0.128, 0.188
+    for cx in (-0.151, 0.151):
+        fy = yF + 0.075
+        P.append(prim('cube', 'm5_kidney_back', M['M5Black'],
+                      loc=(cx, fy, grille_z), scale=(kidney_w, 0.012, kidney_h), bevel=0.035))
+        for sx in (-1, 1):
+            P.append(prim('cube', 'm5_kidney_frame_side', M['M5Frame'],
+                          loc=(cx + sx * kidney_w, fy + 0.012, grille_z),
+                          scale=(0.008, 0.009, kidney_h + 0.006), bevel=0.007))
+        for sz in (-1, 1):
+            P.append(prim('cube', 'm5_kidney_frame_edge', M['M5Frame'],
+                          loc=(cx, fy + 0.012, grille_z + sz * kidney_h),
+                          scale=(kidney_w, 0.009, 0.008), bevel=0.007))
+        for k in range(9):
+            x = cx + (k - 4) * 0.025
+            P.append(prim('cube', 'm5_kidney_vertical_slat', M['M5Slat'],
+                          loc=(x, fy + 0.025, grille_z),
+                          scale=(0.0052, 0.006, kidney_h - 0.018), bevel=0.003))
+
+    # Круглая эмблема на кромке капота.
+    P.append(prim('cyl', 'm5_front_roundel_outer', M['M5Frame'],
+                  loc=(0, yF + 0.064, grille_z + 0.155),
+                  rot=(math.pi / 2, 0, 0), vertices=32, radius=0.052, depth=0.014))
+    P.append(prim('cyl', 'm5_front_roundel_inner', M['Chrome'],
+                  loc=(0, yF + 0.075, grille_z + 0.155),
+                  rot=(math.pi / 2, 0, 0), vertices=32, radius=0.042, depth=0.008))
+
+    # Спортивные нижние воздухозаборники и широкий карбоновый сплиттер.
     for sx in (-1, 1):
-        P.append(prim('cube', 'm5_side_intake', M['M5Black'], loc=(sx * 0.59, yF + 0.018, front['zb'] + 0.155), scale=(0.115, 0.028, 0.065), bevel=0.026))
-        P.append(prim('cube', 'm5_intake_fin', M['M5Frame'], loc=(sx * 0.59, yF + 0.049, front['zb'] + 0.155), scale=(0.006, 0.007, 0.047), bevel=0.003))
+        P.append(prim('cube', 'm5_lower_side_intake', M['M5Black'],
+                      loc=(sx * 0.59, yF + 0.026, front['zb'] + 0.15),
+                      scale=(0.142, 0.035, 0.075), bevel=0.026))
+        for k in range(4):
+            P.append(prim('cube', 'm5_intake_vertical_fin', M['M5Frame'],
+                          loc=(sx * (0.59 + (k - 1.5) * 0.035), yF + 0.066, front['zb'] + 0.15),
+                          scale=(0.004, 0.006, 0.057), bevel=0.002))
+    P.append(prim('cube', 'm5_front_splitter', M['M5Carbon'],
+                  loc=(0, yF + 0.028, front['zb'] + 0.035),
+                  scale=(0.79, 0.105, 0.018), bevel=0.014))
+    P.append(prim('cube', 'm5_central_lower_grille', M['M5Black'],
+                  loc=(0, yF + 0.035, front['zb'] + 0.145),
+                  scale=(0.34, 0.026, 0.063), bevel=0.018))
+
+    # Линии капота и акценты дневных ходовых огней.
     hood_y, _, hood_meta = B.ring(0.875)
-    hood_z = hood_meta['belt'] + 0.035
+    hood_z = hood_meta['belt'] + 0.044
     for sx in (-1, 1):
-        P.append(prim('cube', 'm5_hood_crease', M['M5Frame'], loc=(sx * 0.34, hood_y, hood_z), rot=(0, 0, 0.015 * sx), scale=(0.009, 0.47, 0.006), bevel=0.004))
+        P.append(prim('cube', 'm5_hood_power_line', M['M5Frame'],
+                      loc=(sx * 0.33, hood_y, hood_z),
+                      rot=(0, 0, 0.018 * sx), scale=(0.009, 0.47, 0.005), bevel=0.004))
+        P.append(prim('cube', 'm5_headlight_led_inner', M['M5Light'],
+                      loc=(sx * 0.61, yF + 0.078, grille_z + 0.045),
+                      rot=(0, 0, -0.08 * sx), scale=(0.095, 0.008, 0.009), bevel=0.006))
+        P.append(prim('cube', 'm5_headlight_led_outer', M['M5Light'],
+                      loc=(sx * 0.72, yF + 0.078, grille_z + 0.015),
+                      rot=(0, 0, 0.15 * sx), scale=(0.045, 0.008, 0.009), bevel=0.006))
+
+    # Боковые жабры M, цветные штрихи и чёрные корпуса зеркал.
     for sx in (-1, 1):
-        (gx, gy, gz), _ = surf(B, 0.80, 5.35)
-        P.append(prim('cube', 'm5_fender_vent', M['M5Black'], loc=(sx * (gx + 0.012), gy, gz + 0.018), scale=(0.012, 0.105, 0.036), bevel=0.008))
-        P.append(prim('cube', 'm5_vent_blue', M['M5AccentBlue'], loc=(sx * (gx + 0.027), gy - 0.018, gz + 0.015), scale=(0.004, 0.018, 0.009)))
-        P.append(prim('cube', 'm5_vent_red', M['M5AccentRed'], loc=(sx * (gx + 0.027), gy + 0.008, gz + 0.015), scale=(0.004, 0.018, 0.009)))
-    P.append(prim('cube', 'm5_trunk_lip', M['M5Black'], loc=(0, B.y(0.045), rear['belt'] + 0.025), rot=(-0.10, 0, 0), scale=(0.58, 0.065, 0.018), bevel=0.012))
-    P.append(prim('cube', 'm5_rear_diffuser', M['M5Black'], loc=(0, yR - 0.025, rear['zb'] + 0.085), scale=(0.66, 0.045, 0.052), bevel=0.018))
-    for x in (-0.42, -0.21, 0.0, 0.21, 0.42):
-        P.append(prim('cube', 'm5_diffuser_fin', M['M5Frame'], loc=(x, yR - 0.065, rear['zb'] + 0.085), scale=(0.008, 0.035, 0.043), bevel=0.003))
+        (gx, gy, gz), _ = surf(B, 0.79, 4.7)
+        P.append(prim('cube', 'm5_side_gill_base', M['M5Black'],
+                      loc=(sx * (gx + 0.018), gy, gz + 0.025),
+                      scale=(0.014, 0.115, 0.052), bevel=0.012))
+        for k, mat in enumerate((M['M5Blue'], M['M5Frame'], M['M5Red'])):
+            P.append(prim('cube', 'm5_gill_tricolour', mat,
+                          loc=(sx * (gx + 0.034), gy - 0.036 + k * 0.035, gz + 0.025),
+                          scale=(0.004, 0.014, 0.018), bevel=0.003))
+        (mx, my, mz), _ = surf(B, 0.70, 8.0)
+        P.append(prim('cube', 'm5_mirror_black_cap', M['M5Black'],
+                      loc=(sx * (mx + 0.105), my, mz + 0.055),
+                      scale=(0.085, 0.075, 0.024), bevel=0.025))
+
+    # Порог повторяет поверхность кузова, а не висит отдельной коробкой.
+    side_skirt = shell('m5_carbon_side_skirt', B, M['M5Carbon'],
+                       0.285, 0.715, 2.10, 2.53, off=0.024, nt=28, nk=3)
+    side_skirt.parent = root
+
+    # Задний лип-спойлер и широкий диффузор с вертикальными рёбрами.
+    P.append(prim('cube', 'm5_trunk_lip', M['M5Black'],
+                  loc=(0, B.y(0.045), rear['belt'] + 0.025),
+                  rot=(-0.10, 0, 0), scale=(0.60, 0.065, 0.018), bevel=0.012))
+    P.append(prim('cube', 'm5_rear_diffuser', M['M5Carbon'],
+                  loc=(0, yR - 0.055, rear['zb'] + 0.085),
+                  scale=(0.73, 0.065, 0.060), bevel=0.022))
+    for x in (-0.52, -0.34, -0.17, 0.0, 0.17, 0.34, 0.52):
+        P.append(prim('cube', 'm5_diffuser_fin', M['M5Frame'],
+                      loc=(x, yR - 0.105, rear['zb'] + 0.085),
+                      scale=(0.009, 0.045, 0.045), bevel=0.003))
+
+    # Четыре прямоугольные насадки выхлопа в стиле нового поколения M5.
+    for sx in (-1, 1):
+        for dx in (-0.072, 0.072):
+            x = sx * 0.52 + dx
+            P.append(prim('cube', 'm5_quad_exhaust_outer', M['M5Exhaust'],
+                          loc=(x, yR - 0.112, rear['zb'] + 0.075),
+                          scale=(0.060, 0.058, 0.036), bevel=0.018))
+            P.append(prim('cube', 'm5_quad_exhaust_inner', M['M5Black'],
+                          loc=(x, yR - 0.171, rear['zb'] + 0.075),
+                          scale=(0.042, 0.010, 0.022), bevel=0.010))
+
+    # LED-фонари и соединяющая их задняя световая полоса.
+    tail_z = rear['belt'] - 0.105
+    for sx in (-1, 1):
+        P.append(prim('cube', 'm5_tail_led_upper', M['TailLight'],
+                      loc=(sx * 0.66, yR - 0.058, tail_z + 0.025),
+                      scale=(0.235, 0.012, 0.012), bevel=0.009))
+        P.append(prim('cube', 'm5_tail_led_lower', M['TailLight'],
+                      loc=(sx * 0.66, yR - 0.058, tail_z - 0.018),
+                      scale=(0.205, 0.012, 0.009), bevel=0.007))
+    P.append(prim('cube', 'm5_rear_lightbar', M['TailLight'],
+                  loc=(0, yR - 0.057, tail_z + 0.004),
+                  scale=(0.405, 0.010, 0.009), bevel=0.006))
+
+    # G90 quality pass: roof shark-fin antenna, mirror indicators and splitter stays.
+    roof_y, _, roof_meta = B.ring(0.50)
+    P.append(prim('cube', 'm5_shark_fin_base', M['M5Black'],
+                  loc=(0, roof_y - 0.02, roof_meta['roof'] + 0.018),
+                  rot=(0.12, 0, 0), scale=(0.055, 0.075, 0.012), bevel=0.012))
+    P.append(prim('cube', 'm5_shark_fin', M['M5Black'],
+                  loc=(0, roof_y - 0.055, roof_meta['roof'] + 0.052),
+                  rot=(0.18, 0, 0), scale=(0.028, 0.045, 0.038), bevel=0.014))
+    for sx in (-1, 1):
+        (mx, my, mz), _ = surf(B, 0.70, 8.0)
+        P.append(prim('cube', 'm5_mirror_indicator', M['M5Light'],
+                      loc=(sx * (mx + 0.166), my - 0.018, mz + 0.058),
+                      rot=(0, 0, 0.08 * sx), scale=(0.008, 0.042, 0.008), bevel=0.005))
+        for dx in (-0.46, 0.46):
+            P.append(prim('cube', 'm5_splitter_stay', M['M5Frame'],
+                          loc=(sx * 0.42, yF + 0.075, front['zb'] + 0.065),
+                          rot=(0.18, 0, 0), scale=(0.012, 0.075, 0.035), bevel=0.004))
+
     for ob in P:
         ob.parent = root
-
 
 def taxi_extra(B, M, root):
     s = B.s

@@ -1,0 +1,84 @@
+name: Publish VEXORIUM v3.4.4
+
+on:
+  push:
+    branches:
+      - claude/happy-euler-evrbgb
+    paths:
+      - .github/workflows/publish-v344.yml
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-vexorium-v3-4-4
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: Vexorium-windows
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50883137092
+          path: release-assets/windows
+
+      - name: Download verified Android build
+        uses: actions/download-artifact@v4
+        with:
+          name: Vexorium-android
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50883136708
+          path: release-assets/android
+
+      - name: Download verified iOS build
+        uses: actions/download-artifact@v4
+        with:
+          name: Vexorium-ios
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50883136756
+          path: release-assets/ios
+
+      - name: Verify release files and add updater-compatible iOS filename
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release-assets/windows/Vexorium-PC.zip
+          test -s release-assets/android/Vexorium.apk
+          IPA="$(find release-assets/ios -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          test -n "$IPA"
+          cp "$IPA" release-assets/ios/Vexorium.ipa
+          ls -lh release-assets/windows/Vexorium-PC.zip release-assets/android/Vexorium.apk "$IPA" release-assets/ios/Vexorium.ipa
+
+      - name: Publish v3.4.4 and attach all platform builds
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: v3.4.4
+          target_commitish: 39715ea8e17a151a559adce61b234c0caad60ab5
+          name: VEXORIUM v3.4.4
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/windows/Vexorium-PC.zip
+            release-assets/android/Vexorium.apk
+            release-assets/ios/*.ipa
+          body: |
+            Почта аккаунта и восстановление доступа.
+
+            - Добавлена привязка почты в настройках аккаунта.
+            - Добавлено подтверждение адреса через письмо.
+            - Добавлено восстановление пароля по одноразовой ссылке на подтверждённую почту.
+            - Ссылки подтверждения и сброса действуют 30 минут.
+            - После смены пароля сохранённые входы на устройствах отзываются.
+
+            Сборки: Windows ZIP, Android APK, iOS IPA (без подписи).
+            Для отправки писем владелец сервера должен настроить RESEND_API_KEY и EMAIL_FROM в переменных окружения Render и подтвердить домен отправителя в почтовом сервисе.

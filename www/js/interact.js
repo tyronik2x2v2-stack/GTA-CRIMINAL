@@ -132,8 +132,7 @@ export class Interact {
       _v.set(v.x, (v.y || 0) + 1.15, v.z).project(G.camera);
       if (_v.z < -1 || _v.z > 1) continue;
       const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * H;
-      const s = Math.hypot(sx - x, (sy - y) * 0.8);
-      const lim = 52 + 190 / Math.max(d, 2);
+      const s = Math.hypot(sx - x, (sy - y) * 0.8), lim = 52 + 190 / Math.max(d, 2);
       if (s < lim && s + d * 1.5 < bs) { bs = s + d * 1.5; best = v; }
     }
     return best;
@@ -143,11 +142,7 @@ export class Interact {
     this.ring(null);
     if (this.blocked()) return;
     const v = this.pickVehicleAt(x, y);
-    if (v) {
-      if (navigator.vibrate && G.settings?.vibration !== false) navigator.vibrate(25);
-      this.openVehicle(v);
-      return;
-    }
+    if (v) { if (navigator.vibrate && G.settings?.vibration !== false) navigator.vibrate(25); this.openVehicle(v); return; }
     const t = this.pickAt(x, y);
     if (!t) return;
     if (navigator.vibrate && G.settings?.vibration !== false) navigator.vibrate(25);
@@ -157,31 +152,24 @@ export class Interact {
   openVehicle(v) {
     this.close();
     const d = Math.round(Math.hypot(v.x - this.pl.x, v.z - this.pl.z));
-    const el = document.createElement('div');
-    el.id = 'ia';
+    const el = document.createElement('div'); el.id = 'ia';
     el.innerHTML = `<div class="ia-box"><div class="ia-hd"><div class="ia-av">🚘</div><div><div class="ia-nm"></div><div class="ia-sub"></div></div><button class="ia-x" type="button">✕</button></div><div class="ia-list"></div></div>`;
-    el.querySelector('.ia-nm').textContent = String(v.model || 'Транспорт').toUpperCase();
+    el.querySelector('.ia-nm').textContent = String(v.spec?.name || v.model || 'Транспорт').toUpperCase();
     el.querySelector('.ia-sub').textContent = `${d} м · ${v.locked ? 'закрыт' : 'открыт'}${v.engine ? ' · двигатель включён' : ''}`;
-    const list = el.querySelector('.ia-list');
-    const actions = [];
-    if (v.kind === 'remote') actions.push(['👤', 'Транспорт другого игрока', () => { this.close(); notify('Нельзя сесть в чужой транспорт', 'info'); }]);
-    else {
-      actions.push(['🚪', 'Сесть за руль', () => { this.close(); this.gp.tryEnter(v); }]);
+    const list = el.querySelector('.ia-list'), actions = [];
+    if (v.kind === 'remote' || (v.driver && v.driver !== this.pl)) {
+      const occupied = v.passengers?.size || 0;
+      const free = Math.max(0, (v.spec.seats || 1) - 1 - occupied);
+      actions.push(['🧍', free ? 'Сесть пассажиром' : 'Пассажирские места заняты', () => { this.close(); if (free) this.gp.enterPassenger(v); else notify('Свободных мест нет', 'err'); }]);
+    } else {
+      actions.push(['🚪', d <= 7 ? 'Сесть за руль' : 'Подойти к машине', () => { this.close(); if (d <= 7) this.gp.tryEnter(v); else notify('Подойдите ближе к водительской двери', 'info'); }]);
       if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
     }
-    actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${String(v.model || 'Транспорт').toUpperCase()} · ${v.hp > 0 ? 'исправен' : 'неисправен'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
-    for (const [ic, name, fn] of actions) {
-      const b = document.createElement('button'); b.className = 'ia-it';
-      b.innerHTML = '<i></i><span></span>'; b.children[0].textContent = ic; b.children[1].textContent = name;
-      b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); fn(); };
-      list.appendChild(b);
-    }
-    el.querySelector('.ia-x').onclick = () => this.close();
-    el.onclick = (e) => { if (e.target === el) this.close(); };
+    actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${v.spec?.name || v.model || 'Транспорт'} · ${v.hp > 0 ? 'исправен' : 'повреждён'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
+    for (const [ic, name, fn] of actions) { const b = document.createElement('button'); b.className = 'ia-it'; b.innerHTML = '<i></i><span></span>'; b.children[0].textContent = ic; b.children[1].textContent = name; b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); fn(); }; list.appendChild(b); }
+    el.querySelector('.ia-x').onclick = () => this.close(); el.onclick = (e) => { if (e.target === el) this.close(); };
     el.querySelector('.ia-box').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-    (document.getElementById('game') || document.body).appendChild(el);
-    input.enabled = false; input.mx = input.my = 0;
-    sfx.open?.();
+    (document.getElementById('game') || document.body).appendChild(el); input.enabled = false; input.mx = input.my = 0; sfx.open?.();
   }
 
   openNearest() {

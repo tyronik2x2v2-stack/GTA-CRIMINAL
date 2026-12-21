@@ -3,6 +3,10 @@
 # При пуше тега v* файл прикрепляется к релизу.
 name: iOS IPA
 
+concurrency:
+  group: vexorium-ios-builds
+  cancel-in-progress: false
+
 on:
   push:
     branches: ['**']
@@ -14,14 +18,27 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[custom v3.4.5]') && !contains(github.event.head_commit.message, '[custom v3.6.6]') && github.ref != 'refs/tags/v3.4.5' && github.ref != 'refs/tags/v3.6.6' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Проверка синтаксиса JavaScript
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Проверка $f"
+            node --input-type=module --check < "$f"
+          done
       - name: Инструменты
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
       - name: Сборка IPA
         run: |
-          node tools/build-version.mjs
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
+          fi
+          node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:

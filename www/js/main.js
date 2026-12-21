@@ -174,12 +174,19 @@ async function buildServers() {
   }
   // публичные серверы из servers.json (приходит вместе с обновлениями)
   // список официальных серверов: из обновления и с GitHub (появляется у всех без переустановки)
-  const lists = await Promise.all([
-    'servers.json?t=' + Date.now(),
-    'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/www/servers.json?t=' + Date.now(),
-  ].map(async (u) => {
-    try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 4000); const r = await fetch(u, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; } catch { return []; }
-  }));
+  const loadServerList = async (url) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 5000);
+    try { const r = await fetch(url, { cache: 'no-store', signal: ctl.signal }); return r.ok ? await r.json() : []; }
+    catch { return []; }
+    finally { clearTimeout(timer); }
+  };
+  // Сначала локальный список с того же хоста, что и игра; GitHub — только резерв.
+  let remoteServers = await loadServerList('servers.json?t=' + Date.now());
+  if (!Array.isArray(remoteServers) || !remoteServers.length) {
+    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/servers.json?t=' + Date.now());
+  }
+  const lists = [Array.isArray(remoteServers) ? remoteServers : []];
   let pi = 0;
   for (const x of lists.flat()) {
     if (x?.url && !servers.some((s) => s.url === x.url)) servers.splice(pi, 0, { id: 'pub' + pi, name: x.name || 'Vexorium · Онлайн', desc: x.desc || x.url, color: x.color || '#ff6b6b', url: x.url, pending: true }), pi++;
@@ -438,6 +445,10 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
   $('auth-err').style.color = '#ccc';
   $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключение к серверу...';
   const net = new Net(s.url);
+  net.onForcedExit = ({ message }) => {
+    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+    location.reload();
+  };
   const remember = mode !== 'token' && rememberOn(mode);
   const r = await net.auth(mode, name, pass, data, { ...extra, remember });
   btn.disabled = false;
@@ -465,6 +476,28 @@ async function doLogin() {
   launch(r.profile, s);
 }
 
+async function accountApi(s, path, data) {
+  try {
+    const u = new URL(s.url);
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = path; u.search = ''; u.hash = '';
+    const response = await fetch(u.toString(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), cache: 'no-store' });
+    const payload = await response.json().catch(() => ({}));
+    return { ok: response.ok && payload.ok !== false, message: payload.message || '', error: payload.message || 'Не удалось связаться с сервером.' };
+  } catch { return { ok: false, error: 'Не удалось подключиться к серверу. Попробуйте позже.' }; }
+}
+async function doForgotPassword() {
+  const s = servers[selected], name = $('login-name').value.trim();
+  if (!isAccountServer(s)) { err('Восстановление доступно для аккаунтов официального сервера.'); return; }
+  if (!NAME_RE.test(name)) { err('Сначала укажите ник в поле «Никнейм».'); $('login-name').focus(); return; }
+  const button = $('btn-forgot');
+  button.disabled = true; $('auth-err').style.color = '#ccc'; $('auth-err').textContent = 'Проверяем возможность отправки письма...';
+  const result = await accountApi(s, '/api/auth/forgot', { name });
+  button.disabled = false; $('auth-err').style.color = result.ok ? '#65d69a' : '';
+  $('auth-err').textContent = result.ok ? result.message : result.error;
+  if (!result.ok) sfx.error();
+}
+
 function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
 async function launch(profile, server, net = null) {
@@ -475,28 +508,13 @@ async function launch(profile, server, net = null) {
   $('boot-sub').textContent = server.name;
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
-  try {
-    await startGame({
-      profile, server, settings, net,
-      saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
-      openSettings: (apply) => openSettings(settings, apply, { inGame: true }),
-      onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
-    });
-    show('game');
-  } catch (e) {
-    console.error('[VEXORIUM] Ошибка запуска игрового мира:', e);
-    try { net?.close?.(); } catch {}
-    try { G.net?.close?.(); } catch {}
-    try { G.renderer?.dispose?.(); } catch {}
-    try { G.renderer?.forceContextLoss?.(); } catch {}
-    try { G.scene?.clear?.(); } catch {}
-    const canvas = G.renderer?.domElement;
-    try { canvas?.remove?.(); } catch {}
-    $('canvas-wrap').innerHTML = '';
-    Object.assign(G, { scene: null, camera: null, renderer: null, world: null, player: null, online: false, peds: [], vehicles: [], remotes: new Map(), interactables: [] });
-    show('menu');
-    toast('Игра не запустилась: ' + (e?.message || 'ошибка графики'), 7000);
-  }
+  await startGame({
+    profile, server, settings, net,
+    saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
+    openSettings: (apply) => openSettings(settings, apply, { inGame: true, net }),
+    onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
+  });
+  show('game');
 }
 
 // ================= СТАРТ =================
@@ -516,6 +534,10 @@ async function boot() {
   renderNews();
   show('menu');
   menuMusic(true);
+  try {
+    const notice = sessionStorage.getItem('vx_lobby_notice');
+    if (notice) { sessionStorage.removeItem('vx_lobby_notice'); toast(notice, 5000); }
+  } catch {}
   renderAcc();
   buildServers();
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
@@ -537,6 +559,7 @@ async function boot() {
   };
   document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { sfx.click(); switchTab(t.dataset.tab); }));
   $('btn-login').onclick = doLogin;
+  $('btn-forgot').onclick = (e) => { e.preventDefault(); doForgotPassword(); };
   const remPref = localStorage.getItem('crp_remember_pref') === '1';
   for (const id of ['login-remember', 'reg-remember']) {
     $(id).checked = remPref;

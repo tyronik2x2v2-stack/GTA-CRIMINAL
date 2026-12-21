@@ -33,7 +33,7 @@ export const SKINS = [
   { id: 15, name: 'Горожанин', gender: 'm', model: 'civ_flannel', price: 400, fallback: { model: 'man', look: { top: '#8a95a8', bottom: '#3a4660', skin: 0 } } },
   { id: 16, name: 'Бездомная', gender: 'f', model: 'w_homeless', start: true, fallback: { model: 'woman', look: { top: '#7a6a50' } } },
   // организации
-  { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi_csgo', hidden: true, faction: 'fbi', fallback: { model: 'fbi', look: null } },
+  { id: 17, name: 'Агент ФБР', gender: 'm', model: 'fbi', hidden: true, faction: 'fbi', fallback: { model: 'man', look: { top: '#14182a', bottom: '#14161c', shoes: '#0a0a0a', skin: 1 } } },
   { id: 18, name: 'Военный', gender: 'm', model: 'army', hidden: true, faction: 'army', fallback: { model: 'man', look: { top: '#4b5a32', bottom: '#4b5a32', shoes: '#2a2418', skin: 2 } } },
   { id: 19, name: 'Мафиози', gender: 'm', model: 'mafia', hidden: true, faction: 'mafia', fallback: { model: 'man', look: { top: '#111111', bottom: '#111111', shoes: '#0a0a0a', skin: 1 } } },
   { id: 20, name: 'Репортёр', gender: 'm', model: 'reporter', hidden: true, faction: 'news', fallback: { model: 'man', look: { top: '#c8b48a', bottom: '#3a4a6a', skin: 0 } } },
@@ -56,6 +56,14 @@ export const SKINS = [
   { id: 36, name: 'Олимпийка', gender: 'm', model: 'civ_trackjkt', price: 1900, fallback: { model: 'man', look: { top: '#f2f2ee', bottom: '#1f2533', skin: 2 } } },
   { id: 37, name: 'Джинсовка', gender: 'm', model: 'civ_denim', price: 2400, fallback: { model: 'man', look: { top: '#5274a6', bottom: '#1d1d20', skin: 0 } } },
   { id: 38, name: 'Поло и шорты', gender: 'm', model: 'civ_polo', price: 1300, fallback: { model: 'man', look: { top: '#1f6e6a', bottom: '#d8c8a0', skin: 3 } } },
+  // Новые комплекты 3.6.6: отдельные сочетания цветов верхней одежды, брюк и обуви.
+  { id: 39, name: 'Тактический город', gender: 'm', model: 'man', price: 4200, look: { top: '#37483c', bottom: '#2b3238', shoes: '#15181b', skin: 2 } },
+  { id: 40, name: 'Красный Street', gender: 'm', model: 'man', price: 3600, look: { top: '#8a2435', bottom: '#20232a', shoes: '#101114', skin: 1 } },
+  { id: 41, name: 'Городской бизнес', gender: 'm', model: 'man', price: 5800, look: { top: '#263b57', bottom: '#4a515c', shoes: '#24262a', skin: 0 } },
+  { id: 42, name: 'Серый минимализм', gender: 'm', model: 'man', price: 3000, look: { top: '#969da5', bottom: '#323a45', shoes: '#191d22', skin: 3 } },
+  { id: 43, name: 'Изумрудный спорт', gender: 'm', model: 'man', price: 3900, look: { top: '#1b7256', bottom: '#1e2c2d', shoes: '#e0e0d8', skin: 2 } },
+  { id: 44, name: 'Бордовый шик', gender: 'f', model: 'woman', price: 4700, look: { top: '#823c5e' } },
+  { id: 45, name: 'Синяя ночь', gender: 'f', model: 'woman', price: 4000, look: { top: '#42699a' } },
 ];
 export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 
@@ -64,10 +72,24 @@ const NPC_TOPS = ['#2b3242', '#5a5a5e', '#7a2a2a', '#3a4a3a', '#c8b89a', '#fffff
 const NPC_BOTTOMS = ['#2a3448', '#3a3a3e', '#5a4a3a', '#6a7280', '#202024', '#4a4a3a'];
 
 export function makeHuman(skinId = 0, overrides = {}) {
-  const s = SKINS[skinId % SKINS.length];
+  const rawSkin = Number(skinId);
+  const normalizedSkin = Number.isFinite(rawSkin) ? ((Math.trunc(rawSkin) % SKINS.length) + SKINS.length) % SKINS.length : 0;
+  const s = SKINS[normalizedSkin] || SKINS[0];
   let model = s.model;
   let look = s.look ? { ...s.look } : null;
   if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
+  // Случайные прохожие используют готовые детализированные варианты одежды, а не только цветовые множители базовой модели.
+  if (overrides.random && (model === 'man' || model === 'woman')) {
+    const maleLooks = ['civ_street', 'civ_biz', 'civ_track', 'civ_plaid', 'civ_leather', 'civ_flannel',
+      'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy',
+      'civ_brownleather', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker'];
+    const femaleLooks = ['w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless'];
+    const variants = (model === 'man' ? maleLooks : femaleLooks).filter((name) => A.chars[name]);
+    if (variants.length) {
+      model = variants[randi(0, variants.length - 1)];
+      look = null;
+    }
+  }
   if (overrides.random && model === 'man') {
     look = { top: NPC_TOPS[randi(0, NPC_TOPS.length - 1)], bottom: NPC_BOTTOMS[randi(0, NPC_BOTTOMS.length - 1)], skin: randi(0, 3) };
   } else if (overrides.random && model === 'woman') {
@@ -280,9 +302,9 @@ const V = (out, f, u, sd) => out.copy(_fwd).multiplyScalar(f).addScaledVector(_u
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 // Анимация: клипы idle/walk/run + процедурные позы поверх
-export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
+export function animateHuman(h, dt, t, speed, state = 'walk') {
   const moving = speed > 0.2;
-  const still = state === 'sit' || state === 'ride' || state === 'enter' || state === 'exit' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
+  const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'enterCar' || state === 'exitCar' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
   else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
@@ -300,46 +322,11 @@ export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' || state === 'enter' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
+  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
   switch (state) {
     case 'carry':
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.8, -0.55, s * 0.15), V(_b, 1, 0.15, -s * 0.45));
-      break;
-    case 'ride':
-    case 'enter': {
-      if (entry?.bike) {
-        arm(b, true, V(_a, 0.78, -0.28, 0.34), V(_b, 0.88, -0.12, -0.10));
-        arm(b, false, V(_a, 0.78, -0.28, -0.34), V(_b, 0.88, -0.12, 0.10));
-        h.root.rotation.x = -0.08;
-        h.root.position.y = -0.22 + Math.sin(t * 1.3) * 0.006;
-        break;
-      }
-      const { reach = 1, sit = 1, duck = 0, left = 1, right = 1, wheel = 1 } = entry || {};
-      h.root.rotation.x = 0.36 * duck - 0.08 * sit;
-      h.root.position.y = -0.13 * duck + sit * (-0.22 + Math.sin(t * 1.3) * 0.006);
-      for (const side of [1, -1]) {
-        const L = side > 0;
-        const lift = L ? left : right;
-        const grip = L ? wheel : right;
-        const extend = L ? reach : right;
-        const lateral = L ? 0.12 + 0.65 * sit : -0.25;
-        const mix = THREE.MathUtils.lerp;
-        aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm,
-          V(_a, mix(0.65, 0.78, grip), mix(-0.45, -0.28, grip), mix(lateral, side * 0.34, grip)), extend);
-        aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand,
-          V(_b, mix(0.65, 0.88, grip), -0.12, mix(lateral, -side * 0.1, grip)), extend);
-        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg,
-          V(_a, 1, -0.18 + 0.4 * Math.sin(Math.PI * lift), side * 0.13), lift);
-        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot,
-          V(_b, 0.65 * sit, -1, side * 0.06), lift);
-      }
-      break;
-    }
-    case 'exit':
-      arm(b,true,V(_a,0.65,-0.45,0.42),V(_b,0.9,-0.15,0.22));
-      arm(b,false,V(_a,0.55,-0.5,-0.34),V(_b,0.8,-0.25,-0.12));
-      h.root.rotation.x=-0.18;
       break;
     case 'mine': {
       const a = Math.sin(t * 7);
@@ -456,6 +443,28 @@ export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
         aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, _b.set(0, -1, 0).addScaledVector(_fwd, 0.1).normalize());
       }
       break;
+    case 'enterCar':
+    case 'exitCar': {
+      // Короткая GTA-подобная посадка: корпус наклоняется в салон, руки тянутся к двери/рулю.
+      const p = clamp(h.actionP ?? 0, 0, 1);
+      const ease = (x) => x * x * (3 - 2 * x);
+      const enter = state === 'enterCar';
+      const lean = enter ? ease(p) : 1 - ease(p);
+      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.25 + 0.7 * lean, 1, 0), 0.9);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.5 + 0.45 * lean, 1, 0), 0.9);
+      aimBone(b.Neck, b.Head, V(_a, 0.2, 1, 0), 0.6);
+      // Ближняя к машине рука тянется к ручке двери, затем обе руки уходят вперёд.
+      arm(b, false, V(_a, 0.35 + 0.35 * lean, -0.5, -0.25), V(_b, 0.85, 0.35, -0.1));
+      arm(b, true, V(_a, 0.25 + 0.5 * lean, -0.65, 0.35), V(_b, 0.9, 0.25, 0.15));
+      for (const s of [1, -1]) {
+        const L = s > 0;
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.85 * lean, -0.25, s * 0.08), 0.75);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.7);
+      }
+      h.root.position.y = -0.08 * lean;
+      h.root.position.z = 0.08 * lean;
+      break;
+    }
     case 'lie':
       // лежит на спине
       h.root.rotation.x = -Math.PI / 2;
@@ -531,21 +540,23 @@ export const CAR_MODELS = {
   taxi:    { name: 'Такси', price: 0, maxSpeed: 30, accel: 9, kind: 'car', len: 4.6, wid: 1.9, h: 1.45, seats: 4, tank: 55, taxi: true },
   van:     { name: 'Фургон доставки', price: 0, maxSpeed: 24, accel: 6.5, kind: 'van', len: 5.4, wid: 2.1, h: 2.4, seats: 2, tank: 80 },
   police:  { name: 'Патрульная', price: 0, maxSpeed: 36, accel: 12, kind: 'car', len: 4.7, wid: 1.95, h: 1.45, seats: 4, tank: 60, police: true },
+  humvee:  { name: 'FBI Humvee', price: 0, maxSpeed: 34, accel: 10, kind: 'car', len: 4.8, wid: 2.4, h: 1.9, seats: 4, tank: 90, police: true },
   moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
-  m5f90:   { name: 'BMW M5 F90', price: 320000, maxSpeed: 58, accel: 18.5, kind: 'car', len: 4.96, wid: 1.94, h: 1.47, seats: 5, tank: 68 },
-  humvee:  { name: 'Служебный внедорожник ФБР', price: 0, maxSpeed: 32, accel: 9, kind: 'car', len: 4.8, wid: 2.69, h: 1.825, seats: 4, tank: 80, police: true },
+  m5f90:   { name: 'BMW M5 G90 Competition', price: 320000, maxSpeed: 85, accel: 15.5, kind: 'car', len: 5.096, wid: 1.97, h: 1.51, seats: 5, tank: 68 },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];
 
 export function makeCar(model = 'sedan', color = '#c0392b') {
-  // До загрузки нового FBI-ассета используем обычный SUV; после появления GLB автоматически включится Humvee.
-  const assetModel = A.cars[model] ? model : model === 'humvee' ? 'suv' : model;
+  const spec = CAR_MODELS[model];
+  if (!spec) throw new Error('Неизвестная модель транспорта: ' + model);
+  const assetModel = A.cars[model] ? model : A.cars.sedan ? 'sedan' : Object.keys(A.cars)[0];
+  if (!assetModel) throw new Error('Не загружены 3D-модели автомобилей');
   const m = createCarModel(assetModel, color);
-  if (!m) throw new Error(`Не удалось создать транспорт: ${model} (ассет ${assetModel} не загружен)`);
-  m.spec = CAR_MODELS[assetModel] || CAR_MODELS[model];
-  m.assetModel = assetModel;
+  if (!m || !m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + assetModel);
+  m.spec = spec;
+  m.assetFallback = assetModel !== model;
   return m;
 }

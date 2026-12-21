@@ -1310,13 +1310,13 @@ export class Interiors {
     inst.pts.forEach((p, i) => {
       let m = this.markers[i];
       if (!m) {
-        m = makeMarker('#ffcc00', 0.7, p.exit ? 'ВЫХОД' : 'ВЗАИМОДЕЙСТВИЕ', p.exit ? '↗' : 'E');
+        m = makeMarker('#ffcc00', 0.7);
         m.traverse((o) => o.layers.set(INT_LAYER));
         this.markers.push(m);
         this.gp.markers.push(m);
       }
       const c = p.exit ? '#51cf66' : '#ffcc00';
-      m.userData.setColor ? m.userData.setColor(c) : (m.material.color.set(c), m.userData.arrow.material.color.set(c));
+      m.material.color.set(c); m.userData.arrow.material.color.set(c);
       m.position.set(p.x, FLOOR_Y + 0.6, p.z);
       m.visible = true;
     });

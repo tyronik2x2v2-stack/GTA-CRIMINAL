@@ -69,7 +69,6 @@
 @property (nonatomic, copy) NSString *fileName;
 @property (nonatomic, assign) CFAbsoluteTime lastProgress;
 @property (nonatomic, strong) UILabel *overlay;
-@property (nonatomic, assign) NSUInteger webProcessRecoveryCount;
 - (void)showOverlay:(NSString *)text;
 - (void)hideOverlay;
 @end
@@ -121,19 +120,6 @@
 - (void)hideOverlay {
   [self.overlay removeFromSuperview];
   self.overlay = nil;
-}
-
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-  if (self.web != webView) return;
-  self.webProcessRecoveryCount += 1;
-  if (self.webProcessRecoveryCount > 2) {
-    [self showOverlay:@"iOS несколько раз остановила игровой процесс из-за нехватки памяти. Закройте Vexorium полностью и откройте снова. В игре используйте низкую или среднюю графику."];
-    return;
-  }
-  [self showOverlay:@"iOS освободила память и перезапустила игровой экран. Восстанавливаем Vexorium..."];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-    if (self.web == webView) [webView reload];
-  });
 }
 
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {

@@ -4,11 +4,12 @@
 // iPhone — IPA скачивается и сохраняется в «Файлы» (дальше подпись своим сертификатом).
 import { VERSION } from './state.js';
 
-const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/';
-export const UPDATE_CHECK = RAW + 'www/version.json';
-export const APK_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium.apk';
-export const IPA_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium.ipa';
-export const PC_URL = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/Vexorium-PC.zip';
+const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/';
+const RELEASE = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/';
+export const UPDATE_CHECK = 'version.json';
+export const APK_URL = RELEASE + 'Vexorium.apk';
+export const IPA_URL = RELEASE + 'Vexorium.ipa';
+export const PC_URL = RELEASE + 'Vexorium-PC.zip';
 
 export const cmpVer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -27,13 +28,22 @@ export const isNative = () => platform() !== 'web';
 let latest = null, checkedAt = 0;
 export async function checkLatest(force = false) {
   if (!force && latest && Date.now() - checkedAt < 60000) return latest;
-  try {
+  // Нативные сборки (включая ПК) должны сначала читать удалённый манифест.
+  // Локальный version.json встроен в установленное приложение и всегда может быть устаревшим.
+  const sources = isNative()
+    ? [RAW + 'www/version.json', UPDATE_CHECK]
+    : [UPDATE_CHECK, RAW + 'www/version.json'];
+  for (const url of sources) {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 7000);
-    const r = await fetch(UPDATE_CHECK + '?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
-    clearTimeout(t);
-    if (r.ok) { latest = await r.json(); checkedAt = Date.now(); }
-  } catch { /* нет сети — решит сервер */ }
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+      if (!r.ok) continue;
+      const data = await r.json();
+      if (data?.version) { latest = data; checkedAt = Date.now(); return latest; }
+    } catch { /* пробуем резервный адрес */ }
+    finally { clearTimeout(timer); }
+  }
   return latest;
 }
 
@@ -86,7 +96,12 @@ export async function startUpdate() {
   if (busy) return;
   const p = platform();
   if (p === 'web') { location.reload(); return; }
-  if (p === 'pc') { window.vxOpen?.(PC_URL); $('upd-status').textContent = 'Загрузка открыта в браузере. Распакуйте архив с заменой и запустите Vexorium.exe.'; return; }
+  if (p === 'pc') {
+    const url = PC_URL + '?v=' + encodeURIComponent(latest?.version || VERSION);
+    window.vxOpen?.(url);
+    $('upd-status').textContent = 'Загрузка открыта в браузере. Распакуйте архив с заменой и запустите Vexorium.exe.';
+    return;
+  }
   busy = true;
   $('upd-go').disabled = true;
   progress(0);

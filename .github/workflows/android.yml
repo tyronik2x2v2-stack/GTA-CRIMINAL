@@ -2,6 +2,10 @@
 # При пуше тега v* (например v1.0.1) APK прикрепляется к релизу.
 name: Android APK
 
+concurrency:
+  group: vexorium-android-builds
+  cancel-in-progress: false
+
 on:
   push:
     branches: ['**']
@@ -13,9 +17,17 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[skip android]') && !contains(github.event.head_commit.message, '[custom v3.4.5]') && !contains(github.event.head_commit.message, '[custom v3.6.6]') && github.ref != 'refs/tags/v3.4.5' && github.ref != 'refs/tags/v3.6.6' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Проверка синтаксиса JavaScript
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Проверка $f"
+            node --input-type=module --check < "$f"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -27,7 +39,12 @@ jobs:
         run: npm install
       - name: Создание Android-проекта
         run: |
-          node tools/build-version.mjs
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
+          fi
+          node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
           npx cap add android
           npx cap sync android
       - name: Ландшафтная ориентация и полноэкранный режим
