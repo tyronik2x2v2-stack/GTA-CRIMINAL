@@ -286,7 +286,9 @@ export class Vehicle {
     if (hit) this.wallHit(px, pz, dt);
     moveVehicleInGrid(this, nx, nz);
     for (const o of nearbyVehicles(nx, nz, Math.max(18, this.spec.len * 0.6 + 8))) {
-      if (o === this) continue;
+      // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
+      // иначе копия пассажира/водителя может толкать настоящую машину владельца.
+      if (o === this || o.kind === 'remote' || this.kind === 'remote') continue;
       const dx = nx - o.x, dz = nz - o.z;
       const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
       if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;

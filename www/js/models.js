@@ -445,24 +445,28 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       break;
     case 'enterCar':
     case 'exitCar': {
-      // Короткая GTA-подобная посадка: корпус наклоняется в салон, руки тянутся к двери/рулю.
+      // Поэтапная посадка: дотянуться до двери, наклониться в салон, перенести ноги и сесть.
       const p = clamp(h.actionP ?? 0, 0, 1);
-      const ease = (x) => x * x * (3 - 2 * x);
+      const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
       const enter = state === 'enterCar';
-      const lean = enter ? ease(p) : 1 - ease(p);
-      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.25 + 0.7 * lean, 1, 0), 0.9);
-      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.5 + 0.45 * lean, 1, 0), 0.9);
-      aimBone(b.Neck, b.Head, V(_a, 0.2, 1, 0), 0.6);
-      // Ближняя к машине рука тянется к ручке двери, затем обе руки уходят вперёд.
-      arm(b, false, V(_a, 0.35 + 0.35 * lean, -0.5, -0.25), V(_b, 0.85, 0.35, -0.1));
-      arm(b, true, V(_a, 0.25 + 0.5 * lean, -0.65, 0.35), V(_b, 0.9, 0.25, 0.15));
+      const phase = enter ? p : 1 - p;
+      const reach = ease(phase / 0.24);
+      const handle = reach * (1 - ease((phase - 0.2) / 0.18));
+      const lean = ease((phase - 0.16) / 0.56);
+      const settle = ease((phase - 0.66) / 0.34);
+      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.2 + 0.78 * lean, 1, 0), 0.92);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.42 + 0.52 * lean, 1, 0), 0.92);
+      aimBone(b.Neck, b.Head, V(_a, 0.2 + 0.15 * handle, 1, 0), 0.65);
+      // Сначала рука ищет ручку, затем обе руки переходят в положение опоры на салон.
+      arm(b, false, V(_a, 0.3 + 0.5 * handle + 0.25 * lean, -0.48, -0.3), V(_b, 0.78 + 0.12 * lean, 0.35, -0.12));
+      arm(b, true, V(_a, 0.22 + 0.3 * handle + 0.5 * lean, -0.62, 0.3), V(_b, 0.86, 0.28, 0.12));
       for (const s of [1, -1]) {
         const L = s > 0;
-        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.85 * lean, -0.25, s * 0.08), 0.75);
-        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.7);
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.78 * lean + 0.18 * settle, -0.28, s * 0.08), 0.82);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.76);
       }
-      h.root.position.y = -0.08 * lean;
-      h.root.position.z = 0.08 * lean;
+      h.root.position.y = -0.1 * lean + 0.015 * handle;
+      h.root.position.z = 0.1 * lean;
       break;
     }
     case 'lie':

@@ -9,7 +9,8 @@ export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, l
 const MANIFEST = {
   chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'],
   cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'],
-  city: ['props', 'handprops'],
+  // Большие импортированные модели пропускаются на устройствах с крайне малым запасом памяти.
+  city: ['props', 'handprops', 'building_nyc', 'building_japanese', 'car_black'],
 };
 
 const loader = new GLTFLoader();
@@ -20,7 +21,13 @@ export async function loadAssets(onProgress, renderer) {
   jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
   for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
   for (const c of MANIFEST.cars) jobs.push(['car', `assets/cars/${c}.glb`, (g) => (A.cars[c] = g)]);
-  for (const c of MANIFEST.city) jobs.push(['city', `assets/city/${c}.glb`, (g) => (A.city[c] = g)]);
+  const lowMemoryDevice = typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 2;
+  const lowCoreDevice = typeof navigator !== 'undefined' && (Number(navigator.hardwareConcurrency) || 4) <= 2;
+  const skipLargeCityAssets = lowMemoryDevice || lowCoreDevice;
+  for (const c of MANIFEST.city) {
+    if (skipLargeCityAssets && ['building_nyc', 'building_japanese', 'car_black'].includes(c)) continue;
+    jobs.push(['city', `assets/city/${c}.glb`, (g) => (A.city[c] = g)]);
+  }
   const texList = ['asphalt', 'asphalt_n', 'asphalt_plain', 'crosswalk', 'sidewalk', 'sidewalk_n', 'grass', 'dirt', 'concrete', 'roof'];
   for (const t of texList) jobs.push(['tex', `assets/tex/${t}.jpg`, (x) => (A.tex[t] = x)]);
   for (const f of ['facade0', 'facade1', 'facade2', 'facade3', 'facade4', 'facade5', 'house0', 'house1', 'house2', 'store']) {

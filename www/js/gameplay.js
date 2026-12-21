@@ -329,11 +329,11 @@ export class Gameplay {
     v.entering = pl;
     pl.x = doorX; pl.z = doorZ;
     pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
-    pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.15, duration: 1.15, stolen };
+    pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.4, duration: 1.4, stolen };
     pl.anim = 'enterCar';
-    pl.busy = 1.15;
+    pl.busy = 1.4;
     pl.h.actionP = 0;
-    sfx.door();
+    sfx.door('open');
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
   }
@@ -358,10 +358,10 @@ export class Gameplay {
     const [doorX, doorZ] = v.exitPoint(seat);
     pl.x = doorX; pl.z = doorZ;
     pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
-    pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 0.9, duration: 0.9 };
-    pl.anim = 'enterCar'; pl.busy = 0.9; pl.h.actionP = 0;
+    pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 1.25, duration: 1.25 };
+    pl.anim = 'enterCar'; pl.busy = 1.25; pl.h.actionP = 0;
     v.passengers.set(seat, pl);
-    sfx.door();
+    sfx.door('open');
     return true;
   }
 
@@ -377,15 +377,15 @@ export class Gameplay {
     pl.vehicle = null; pl.vehicleSeat = null;
     pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
     if (!force) {
-      pl.vehicleAction = { type: 'exit', vehicle: v, time: 0.95, duration: 0.95 };
-      pl.anim = 'exitCar'; pl.busy = 0.95; pl.h.actionP = 0;
+      pl.vehicleAction = { type: 'exit', vehicle: v, time: 1.2, duration: 1.2 };
+      pl.anim = 'exitCar'; pl.busy = 1.2; pl.h.actionP = 0;
       if (seat === 0) engineSound(false);
-      sfx.door();
+      sfx.door('open');
       return;
     }
     pl.anim = 'walk'; pl.busy = 0;
     if (seat === 0) engineSound(false);
-    sfx.door();
+    sfx.door('close');
   }
 
   toggleEngine() {

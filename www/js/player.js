@@ -84,6 +84,8 @@ export class Player extends Ped {
           } else a.vehicle.passengers.set(this.vehicleSeat, this);
           this.applyCamView?.();
         }
+        // Закрываем дверь после завершения посадки/выхода, а не в начале движения.
+        sfx.door('close');
         this.vehicleAction = null;
         this.busy = 0;
         this.h.actionP = undefined;
