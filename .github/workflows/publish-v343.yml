@@ -1,0 +1,38 @@
+name: Publish VEXORIUM v3.4.3
+
+on:
+  push:
+    branches:
+      - claude/happy-euler-evrbgb
+    paths:
+      - .github/workflows/publish-v343.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-vexorium-v3-4-3
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the v3.4.3 release and tag the tested commit
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: v3.4.3
+          target_commitish: ac0c4318542b1aa462cb9711c144765226834ff4
+          name: VEXORIUM v3.4.3
+          make_latest: true
+          body: |
+            Оптимизация производительности и исправления стабильности.
+
+            - Оптимизированы столкновения транспорта: обрабатываются только соседние машины.
+            - Снижена нагрузка ИИ трафика и пешеходов.
+            - Уменьшена пиковая нагрузка при загрузке 3D-ресурсов на слабых устройствах.
+            - Добавлена защита от отсутствующих моделей, анимаций и некорректных ID скинов.
+            - Проверены сборки Windows, Android и iOS.
+
+            Сборки Windows, Android и iOS будут прикреплены отдельными GitHub Actions после создания тега.
