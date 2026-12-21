@@ -276,7 +276,7 @@ function handle(p, m) {
         const h = int(Number(m.h), 0, 100, p.hp);
         p.hp = Date.now() - (p.hurtAt || 0) < 1500 ? Math.min(h, p.hp) : h;
       }
-      p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp) } : null;
+      p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em } : null;
       break;
     case 'save': acceptSave(p, m.p); break;
     case 'chat': {

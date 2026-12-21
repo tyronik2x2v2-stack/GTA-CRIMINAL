@@ -282,18 +282,17 @@ export class Gameplay {
   }
 
   // ---------- Транспорт ----------
-  tryEnter() {
+  tryEnter(target = null) {
     const pl = G.player;
     if (this.dead || this.arrested || pl.anim === 'cuffed' || (G.police?.jailT > 0)) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
     if (G.duel?.active || G.interior) return;
     if (pl.carry) { notify('Сначала отнесите груз', 'err'); return; }
-    let best = null, bd = 4.5;
-    for (const v of G.vehicles) {
-      const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3;
-      if (d < bd) { bd = d; best = v; }
-    }
+    let best = target && G.vehicles.includes(target) ? target : null;
+    let bd = best ? Math.hypot(best.x - pl.x, best.z - pl.z) - best.spec.len * 0.3 : 4.5;
+    if (!best) for (const v of G.vehicles) { const d = Math.hypot(v.x - pl.x, v.z - pl.z) - v.spec.len * 0.3; if (d < bd) { bd = d; best = v; } }
     if (!best) { notify('Рядом нет транспорта', 'err'); return; }
+    if (bd >= 7) { notify('Подойдите ближе к транспорту', 'err'); return; }
     const v = best;
     const mine = v.owner === this.p.name;
     if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
@@ -372,13 +371,13 @@ export class Gameplay {
     sfx.click();
   }
 
-  toggleLock() {
+  toggleLock(target = null) {
     const pl = G.player;
-    let v = pl.vehicle;
+    let v = target || pl.vehicle;
     if (!v) {
       v = G.vehicles.find((x) => x.owner === this.p.name && Math.hypot(x.x - pl.x, x.z - pl.z) < 12);
     }
-    if (!v || v.owner !== this.p.name) { notify('Рядом нет вашего транспорта', 'err'); return; }
+    if (!v || v.owner !== this.p.name || (target && Math.hypot(v.x - pl.x, v.z - pl.z) > 12)) { notify('Рядом нет вашего транспорта', 'err'); return; }
     v.locked = !v.locked;
     sfx.lock();
     notify(v.locked ? 'Транспорт закрыт' : 'Транспорт открыт', 'info', 1500);
