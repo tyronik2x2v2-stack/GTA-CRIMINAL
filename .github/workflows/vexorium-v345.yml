@@ -42,17 +42,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Python wheels for Blender's embedded Python 3.11
-        run: |
-          mkdir -p "$RUNNER_TEMP/blender-wheels" "$RUNNER_TEMP/blender-site"
-          python3 -m pip download --no-deps --only-binary=:all: --python-version 311 --implementation cp --abi cp311 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 numpy==1.26.4 Pillow==10.4.0 -d "$RUNNER_TEMP/blender-wheels"
-          for wheel in "$RUNNER_TEMP"/blender-wheels/*.whl; do
-            unzip -q "$wheel" -d "$RUNNER_TEMP/blender-site"
-          done
-          blender --background --python-expr "import sys; print('Blender Python:', sys.version)"
       - name: Build BMW M5 G90 model
         run: |
-          PYTHONPATH="$PWD/tools/blender:$RUNNER_TEMP/blender-site" blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- m5f90
+          PYTHONPATH="$PWD/tools/blender:/usr/lib/python3/dist-packages" blender --background --factory-startup --python-exit-code 1 --python tools/blender/cars.py -- m5f90
       - name: Validate BMW GLB contract
         run: |
           python3 - <<'PY'
