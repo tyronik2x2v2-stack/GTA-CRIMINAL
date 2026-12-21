@@ -25,7 +25,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
       - name: Сборка IPA
         run: |
-          node tools/build-version.mjs 3.1.8 "Добавлена анимация посадки в автомобиль и выхода из него; Персонаж плавно садится за руль и выходит из машины; Добавлены процедурные позы рук и корпуса"
+          node tools/build-version.mjs 3.3.1 "Меню действий с транспортом по долгому нажатию; Мигалки полиции и ФБР с синхронизацией через сервер; Добавлен FBI Humvee с синим аварийным маячком; Исправлена синхронизация вращения колёс; Автоматическое переподключение и восстановление графики после сворачивания на iOS"
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - name: Обновить файл для встроенного автообновления
         if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
