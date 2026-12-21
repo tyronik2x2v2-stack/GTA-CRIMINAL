@@ -82,7 +82,7 @@ export class Ped {
           this.group.position.set(v.x+c*seat.x+s*seat.z,v.y+seat.y,v.z-s*seat.x+c*seat.z);
           this.group.rotation.set(0,v.ry,0);
         }
-        animateHuman(this.h,dt,this.t,0,'ride'); return;
+        animateHuman(this.h,dt,this.t,0,'ride',v.spec.kind === 'bike' ? { bike: true } : null); return;
       }
       this.group.visible=false; return;
     }
