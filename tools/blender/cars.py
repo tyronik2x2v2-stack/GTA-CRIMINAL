@@ -125,6 +125,33 @@ def mats(spec):
 # bottom — низ кузова, width — доля полуширины. win — диапазон боковых стёкол, pillars — стойки (чёрные),
 # doors — швы дверей (t), hood/trunk — t заднего края капота и переднего края крышки багажника.
 SPECS = {
+    # «Бриз»: открытый двухместный кузов, длинный капот, короткая корма.
+    'roadster': dict(L=4.16, W=1.82, R=0.315, tw=0.235, wr=0.175, wf=0.81, rim='m14', trim='chrome',
+                     bottom=[(0, 0.36), (0.07, 0.23), (0.91, 0.23), (1, 0.30)],
+                     belt=[(0, 0.76), (0.15, 0.86), (0.47, 0.80), (0.80, 0.84), (1, 0.59)],
+                     cab=[(0, 0), (0.28, 0), (0.34, 0.51), (0.55, 0.51), (0.70, 0), (1, 0)],
+                     width=[(0, 0.81), (0.12, 1), (0.51, 0.94), (0.81, 1), (1, 0.83)],
+                     win=(0.31, 0.64), pillars=[], doors=[0.31, 0.66], hood=0.70, trunk=0.26,
+                     grille='bar', hl='round', tl='wide', seats=2, interior='#ad643a', open_top=True,
+                     driver_door=True, roofw=0.78, caliper='#bc3628'),
+    # «Импульс»: короткая база, расширенные крылья и контрастная крыша.
+    'rally': dict(L=4.04, W=1.86, R=0.33, tw=0.255, wr=0.16, wf=0.82, rim='m10', trim='black',
+                  bottom=[(0, 0.36), (0.045, 0.245), (0.96, 0.245), (1, 0.31)],
+                  belt=[(0, 0.88), (0.15, 0.97), (0.66, 0.9), (0.85, 0.87), (1, 0.69)],
+                  cab=[(0, 0.12), (0.085, 0.55), (0.17, 0.58), (0.53, 0.59), (0.70, 0), (1, 0)],
+                  width=[(0, 0.93), (0.12, 1.02), (0.48, 0.96), (0.84, 1.02), (1, 0.90)],
+                  win=(0.12, 0.615), pillars=[0.36], doors=[0.36, 0.665], hood=0.70, trunk=0.02,
+                  grille='bar', hl='slim', tl='vert', blackroof=True, roofw=0.81,
+                  driver_door=True, rimcol='#ffc052', caliper='#da2934'),
+    # «Бархан»: высокая посадка, почти вертикальная корма, запаска снаружи.
+    'safari': dict(L=4.52, W=1.97, R=0.424, tw=0.295, wr=0.17, wf=0.82, rim='s6', trim='black',
+                   bottom=[(0, 0.54), (0.06, 0.44), (0.94, 0.44), (1, 0.52)],
+                   belt=[(0, 1.1), (0.1, 1.13), (0.70, 1.13), (0.95, 1.06), (1, 0.97)],
+                   cab=[(0, 0.31), (0.035, 0.72), (0.13, 0.76), (0.62, 0.76), (0.71, 0), (1, 0)],
+                   width=[(0, 0.98), (0.08, 1), (0.91, 1), (1, 0.97)],
+                   win=(0.06, 0.65), pillars=[0.24, 0.455], doors=[0.26, 0.455, 0.681], hood=0.71, trunk=0.02,
+                   grille='big', hl='round', tl='vert', cladding=True, roofw=0.86, tumble=0.95,
+                   driver_door=True, rimcol='#696963', interior='#604b37'),
     'sedan': dict(L=4.62, W=1.84, R=0.335, tw=0.225, wr=0.195, wf=0.80, rim='y5', trim='chrome',
                   bottom=[(0, 0.44), (0.05, 0.31), (0.95, 0.31), (1, 0.40)],
                   belt=[(0, 0.80), (0.04, 0.87), (0.2, 0.9), (0.72, 0.88), (0.9, 0.82), (0.97, 0.75), (1, 0.66)],
@@ -273,6 +300,10 @@ class Body:
         for k in range(1, 4):
             ts.add(round(k * 0.012, 5))
             ts.add(round(1 - k * 0.012, 5))
+        if self.s.get('driver_door'):
+            ts.update(self.s['doors'])
+        if self.s.get('open_top'):
+            ts.update((0.28, 0.55, self.s['hood']))
         return sorted(ts)
 
 
@@ -308,7 +339,8 @@ def face_mat(body, band, tm, cavg, s, kmid):
             if tm > 0.76 and 0.03 < cavg < 0.985:
                 return 1
             return 0
-        if 0.03 < cavg < s.get('roofc', 0.9):
+        roof_start = 0.975 if s.get('driver_door') and tm > tmid_cab else s.get('roofc', 0.9)
+        if 0.03 < cavg < roof_start:
             if tm > tmid_cab or s.get('rearglass', True):
                 return 1
         if s.get('blackroof') and cavg >= s.get('roofc', 0.9):
@@ -331,6 +363,7 @@ def build_body(name, B, M):
         rings.append(ring)
         meta.append(m)
         ts.append(t)
+    door_faces = []
     n = len(rings[0])  # 20
     pidx = lambda j: j if j <= NP - 1 else 2 * (NP - 1) - j
     for i in range(len(rings) - 1):
@@ -339,9 +372,16 @@ def build_body(name, B, M):
         tm = (ts[i] + ts[i + 1]) / 2
         for j in range(n):
             j2 = (j + 1) % n
-            f = bm.faces.new((a[j], a[j2], b[j2], b[j]))
             band = min(pidx(j), pidx(j2))
+            if s.get('open_top') and 0.28 < tm < 0.55 and band >= 6:
+                continue
+            f = bm.faces.new((a[j], a[j2], b[j2], b[j]))
+            top_band = 6 if s.get('open_top') else 8
+            if s.get('driver_door') and j >= NP and 2 <= band < top_band and s['doors'][-2] < tm < s['doors'][-1]:
+                door_faces.append(f)
             f.material_index = face_mat(B, band, tm, cavg, s, j)
+            if s.get('open_top') and 0.55 <= tm < s['hood'] and band >= 6:
+                f.material_index = 1 if band >= 8 else 3
             for lp, (tt, jj) in zip(f.loops, ((ts[i], j), (ts[i], j2), (ts[i + 1], j2), (ts[i + 1], jj := j))):
                 lp[uv].uv = (tt, VV[pidx(jj)])
     # торцы: веер из центральной точки
@@ -356,9 +396,19 @@ def build_body(name, B, M):
             for lp in f.loops:
                 lp[uv].uv = (0.5, 0.995)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    ob = new_obj(name, bm, [M['Paint'], M['Glass'], M['Plastic'], M['WinTrim'], M['Trim']])
+    materials = [M['Paint'], M['Glass'], M['Plastic'], M['WinTrim'], M['Trim']]
+    outer = None
+    if door_faces:
+        bm.faces.index_update()
+        indices = {f.index for f in door_faces}
+        door = bm.copy()
+        bmesh.ops.delete(door, geom=[f for f in door.faces if f.index not in indices], context='FACES')
+        bmesh.ops.delete(bm, geom=door_faces, context='FACES')
+        outer = new_obj('door_skin', door, materials)
+        smooth(outer, 32)
+    ob = new_obj(name, bm, materials)
     smooth(ob, 32)
-    return ob, rings, ts, meta
+    return ob, outer
 
 
 def surf(B, t, k):
@@ -370,11 +420,11 @@ def surf(B, t, k):
     return (lerp(pts[k0][0], pts[k1][0], f), y, lerp(pts[k0][1], pts[k1][1], f)), m
 
 
-def shell(name, B, mat, t0, t1, k0, k1, off=0.006, nt=24, nk=6, both=True, uvmode='tk'):
+def shell(name, B, mat, t0, t1, k0, k1, off=0.006, nt=24, nk=6, both=True, uvmode='tk', side_sign=1):
     """Накладка, повторяющая поверхность кузова (полосы, двери полиции, пластиковые обвесы)"""
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
-    for side in ((1, -1) if both else (1,)):
+    for side in ((1, -1) if both else (side_sign,)):
         grid = []
         for i in range(nt + 1):
             t = lerp(t0, t1, i / nt)
@@ -707,7 +757,29 @@ def plate(M, x, y, z, front, parts, tilt=0.0):
     parts.append(prim('cube', 'plateback', M['Plastic'], loc=(x, y, z), rot=(tilt * sgn, 0, 0), scale=(0.275, 0.012, 0.072)))
 
 
-def details(B, M, kind, root):
+def hinge_door(outer, B, M, root):
+    """Отделяем левую переднюю дверь точно по швам лофта, сохраняя UV и нормали."""
+    start, end = B.s['doors'][-2:]
+    x = -B.ring(end)[1][4][0]
+    pivot = bpy.data.objects.new('driver_door', None)
+    bpy.context.collection.objects.link(pivot)
+    pivot.parent = root
+    pivot.location = (x, B.y(end), 0)
+
+    outer.parent = pivot
+    outer.location = -pivot.location
+    mid = (start + end) / 2
+    bottom = B.f['bottom'](mid) + 0.085
+    top = B.f['belt'](mid) - 0.02
+    inner = prim('cube', 'door_lining', M['Interior'],
+                 loc=(-B.ring(mid)[2]['w'] + 0.067, B.y(mid), (bottom + top) / 2),
+                 scale=(0.037, B.L * (end - start) / 2 - 0.02, (top - bottom) / 2), bevel=0.025)
+    inner.parent = pivot
+    inner.location -= pivot.location
+    return pivot
+
+
+def details(B, M, kind, root, pivot=None):
     s = B.s
     L, W = B.L, B.W
     P = []
@@ -818,10 +890,12 @@ def details(B, M, kind, root):
         P.append(prim('cyl', 'exh', M['Chrome'], loc=(xw, yR + 0.02, zbR + 0.04), rot=(math.pi / 2, 0, 0), vertices=14, radius=0.04 if kind != 'sport' else 0.05, depth=0.16))
         P.append(prim('cyl', 'exhin', M['Plastic'], loc=(xw, yR - 0.055, zbR + 0.04), rot=(math.pi / 2, 0, 0), vertices=14, radius=0.03 if kind != 'sport' else 0.04, depth=0.01))
     # ---- борта: зеркала и ручки ----
+    door_parts = []
     w0, w1 = s['win']
     tm = w1 + 0.005
     (xm, ym, zm), mm = surf(B, tm, 5.3)
     for sx in (-1, 1):
+        before = len(P)
         P.append(prim('cube', 'mirarm', M['Trim'], loc=(sx * (xm + 0.04), ym, zm + 0.02), scale=(0.05, 0.035, 0.02), bevel=0.008))
         mh = prim('sphere', 'mirror', M['Paint'], loc=(sx * (xm + 0.13), ym - 0.01, zm + 0.07), scale=(0.1, 0.055, 0.065), segments=14, ring_count=8)
         flat_uv(mh)
@@ -829,6 +903,9 @@ def details(B, M, kind, root):
         P.append(prim('cube', 'mirglass', M['Chrome'], loc=(sx * (xm + 0.135), ym - 0.06, zm + 0.07), scale=(0.08, 0.005, 0.048), bevel=0.01))
         # Тонкий повторитель поворота на корпусе зеркала.
         P.append(prim('cube', 'mirror_signal', M['Indicator'], loc=(sx * (xm + 0.19), ym + 0.018, zm + 0.075), scale=(0.014, 0.038, 0.012), bevel=0.005))
+        if pivot and sx < 0:
+            door_parts.extend(P[before:])
+            del P[before:]
     doors = sorted(s['doors'])
     hdoors = doors[:-1] if kind != 'van' else [0.75]
     for d0 in hdoors:
@@ -838,14 +915,30 @@ def details(B, M, kind, root):
         th = d0 + 0.025 * 4.6 / L
         (xh, yh, zh), _ = surf(B, th + 0.02, 4.0)
         for sx in (-1, 1):
-            P.append(prim('cube', 'handle', M['Chrome'] if s.get('trim') == 'chrome' else M['Trim'], loc=(sx * (xh + 0.006), yh, zh - 0.035), scale=(0.012, 0.075, 0.014), bevel=0.006))
-    # Боковые юбки и защитная накладка порога — общий силуэт остаётся прежним.
-    if kind not in ('van',):
-        P.append(shell('side_skirt', B, M['Plastic'], max(0.04, doors[0] + 0.015), min(0.96, doors[-1] - 0.015),
-                       2.22, 2.48, off=0.014, nt=24, nk=2))
+            target = door_parts if pivot and sx < 0 and d0 == doors[-2] else P
+            target.append(prim('cube', 'handle', M['Chrome'] if s.get('trim') == 'chrome' else M['Trim'], loc=(sx * (xh + 0.006), yh, zh - 0.035), scale=(0.012, 0.075, 0.014), bevel=0.006))
+    # Подвижная часть молдингов и полос идёт вместе с дверью.
+    def side_strip(name, mat, t0, t1, k0, k1, off, nt, nk):
+        if not pivot:
+            P.append(shell(name, B, mat, t0, t1, k0, k1, off=off, nt=nt, nk=nk))
+            return
+        P.append(shell(name, B, mat, t0, t1, k0, k1, off=off, nt=nt, nk=nk, both=False))
+        left, right = doors[-2:]
+        for a, b, target in [(t0, left, P), (left, right, door_parts), (right, t1, P)]:
+            a, b = max(a, t0), min(b, t1)
+            if b > a:
+                count = max(2, round(nt * (b - a) / (t1 - t0)))
+                target.append(shell(name, B, mat, a, b, k0, k1, off=off, nt=count, nk=nk, both=False, side_sign=-1))
+
+    if kind != 'van':
+        side_strip('side_skirt', M['Plastic'], max(0.04, doors[0] + 0.015), min(0.96, doors[-1] - 0.015),
+                   2.22, 2.48, 0.014, 24, 2)
+    if kind == 'rally':
+        for a, b, material_name in [(2.72, 3.15, 'Stripe'), (3.20, 3.34, 'Caliper')]:
+            side_strip('livery', M[material_name], 0.055, 0.94, a, b, 0.008, 72, 2)
     # Стеклоочистители и антенна на крыше.
     cab_samples = [i / 200 for i in range(201) if B.c(i / 200) > 0.35]
-    if cab_samples:
+    if cab_samples and not s.get('open_top'):
         front_base = min(0.97, max(cab_samples) + 0.055)
         _, _, fm = B.ring(front_base)
         fy, fz = B.y(front_base), fm['belt'] + 0.024
@@ -868,7 +961,7 @@ def details(B, M, kind, root):
                       rot=(-0.16, 0, 0), scale=(0.014, 0.065, 0.035), bevel=0.009))
     # молдинг по нижней части дверей
     if s.get('trim') == 'chrome' and kind not in ('pickup',):
-        P.append(shell('molding', B, M['Chrome'], doors[0] + 0.005, doors[-1] - 0.005, 2.55, 2.75, off=0.004, nt=12, nk=1))
+        side_strip('molding', M['Chrome'], doors[0] + 0.005, doors[-1] - 0.005, 2.55, 2.75, 0.004, 12, 1)
     # подкрылки
     arch_liners(s, B, M, P)
     # ---- особенности моделей ----
@@ -937,6 +1030,10 @@ def details(B, M, kind, root):
         # стоп-сигнал на кабине
         (x, y, z), m = surf(B, 0.43, 10)
         P.append(prim('cube', 'brake3', M['TailLight'], loc=(0, B.y(0.428), m['roof'] - 0.04), scale=(0.15, 0.01, 0.015)))
+    if door_parts:
+        hardware = join(door_parts, 'door_hardware')
+        hardware.parent = pivot
+        hardware.location -= pivot.location
     det = join(P, 'details')
     det.parent = root
     smooth(det, 50)
@@ -971,6 +1068,12 @@ def interior(B, M, root):
     c = [v(-wi, yr, floor), v(wi, yr, floor), v(wi, yf, floor), v(-wi, yf, floor),
          v(-wi, yr, zt), v(wi, yr, zt), v(wi, yf, zt), v(-wi, yf, zt)]
     for f in ((0, 1, 2, 3), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)):
+        if s.get('driver_door') and f == (3, 7, 4, 0):
+            # Оставляем проём со стороны водителя свободным.
+            for a, b in [(yr, B.y(s['doors'][-2])), (B.y(s['doors'][-1]), yf)]:
+                if a < b:
+                    bm.faces.new([v(-wi, a, floor), v(-wi, b, floor), v(-wi, b, zt), v(-wi, a, zt)])
+            continue
         bm.faces.new([c[i] for i in f])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
@@ -979,7 +1082,7 @@ def interior(B, M, root):
     # панель приборов
     dz = belt + 0.02
     P.append(prim('cube', 'dash', M['Dash'], loc=(0, yf - 0.15, dz - 0.08), scale=(wi, 0.2, 0.11), bevel=0.04))
-    seat_h = floor + 0.28
+    seat_h = floor + (0.19 if s.get('driver_door') else 0.28)
     # сиденья: передние (два) и задний диван
     yfs = yf - 0.95
     rows = [(yfs, 'front')]
@@ -1036,9 +1139,10 @@ def car(name, base, extra=None):
     M['Stripe'] = material('Stripe', hexcol('#f2f2f0'), metal=0.2, rough=0.3, coat=1.0)
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
-    body, rings, ts, meta = build_body('body', B, M)
+    body, outer = build_body('body', B, M)
     body.parent = root
-    details(B, M, base if name not in ('taxi', 'police') else name, root)
+    pivot = hinge_door(outer, B, M, root) if outer else None
+    details(B, M, base if name not in ('taxi', 'police') else name, root, pivot)
     interior(B, M, root)
     add_wheels(s, B, M, root)
     if extra:
@@ -1046,6 +1150,76 @@ def car(name, base, extra=None):
     root.rotation_euler = (0, 0, math.pi)
     objs = [root] + list(root.children_recursive)
     export(os.path.join(ROOT, 'cars', name + '.glb'), objs)
+
+
+def coastal_details(B, M, root):
+    """Навесное оборудование для трёх машин, объединённое для мобильного рендера."""
+    parts = []
+    def box(mat, loc, half, bevel=0.008, rot=(0, 0, 0)):
+        part = prim('cube', 'trim', M[mat], loc=loc, scale=half, rot=rot, bevel=bevel)
+        if mat == 'Paint':
+            flat_uv(part)
+        parts.append(part)
+
+    def spot(x, y, z, r):
+        for mat, radius, dy, depth in [('Trim', r, 0, 0.10), ('Chrome', r * 0.93, 0.047, 0.02),
+                                       ('HeadLight', r * 0.79, 0.06, 0.014)]:
+            parts.append(prim('cyl', 'spot', M[mat], (x, y + dy, z), (math.pi / 2, 0, 0),
+                              vertices=20, radius=radius, depth=depth))
+
+    if root.name == 'roadster':
+        # Рамка ветрового стекла и защитные дуги за обоими креслами.
+        z = B.ring(0.55)[1][10][1]
+        box('Chrome', (0, B.y(0.55), z), (0.685, 0.022, 0.019))
+        box('Interior', (0, -0.844, 0.646), (0.803, 0.088, 0.211), 0.033)
+        box('Trim', (0, -0.85, 0.856), (0.81, 0.081, 0.022), 0.017)
+        for side in (-1, 1):
+            x = side * 0.37
+            for k in (-1, 1):
+                parts.append(prim('cyl', 'hoop', M['Chrome'], (x + k * 0.155, -0.80, 0.99),
+                                  vertices=10, radius=0.026, depth=0.38))
+            parts.append(prim('torus', 'hoop_top', M['Chrome'], (x, -0.80, 1.16),
+                              (math.pi / 2, 0, 0), major_radius=0.155, minor_radius=0.026,
+                              major_segments=24, minor_segments=8))
+            box('Interior', (side * 0.37, -0.77, 0.955), (0.15, 0.043, 0.105), 0.04)
+            box('Chrome', (side * 0.496, -2.078, 0.412), (0.215, 0.045, 0.032))
+        for i in range(5):
+            parts.append(shell('vent', B, M['Trim'], 0.738 + i * 0.017, 0.746 + i * 0.017,
+                               8.10, 8.79, nt=2, nk=2))
+    elif root.name == 'rally':
+        box('Trim', (0, -1.775, 1.635), (0.864, 0.147, 0.025), rot=(-0.17, 0, 0))
+        for side in (-1, 1):
+            box('Paint', (side * 0.656, -1.742, 1.542), (0.034, 0.11, 0.102))
+            box('Trim', (side * 0.852, -1.77, 1.62), (0.018, 0.155, 0.076))
+            for wy in B.wheels_y:
+                box('SeatAccent', (side * 0.81, wy - 0.40, 0.237), (0.128, 0.015, 0.126))
+        box('Paint', (0, 1.21, 0.962), (0.30, 0.207, 0.05), 0.038, (-0.085, 0, 0))
+        box('Plastic', (0, 1.407, 0.962), (0.25, 0.016, 0.023))
+        box('Trim', (0, 2.065, 0.525), (0.466, 0.041, 0.055))
+        for k in (-3, -1, 1, 3):
+            spot(k * 0.108, 2.115, 0.567, 0.098)
+    elif root.name == 'safari':
+        # Экспедиционная корзина, два кофра со стяжками, свет на крыше и запаска.
+        for side in (-1, 1):
+            box('Trim', (0.695 * side, -0.61, 2.018), (0.022, 1.11, 0.062))
+            box('Trim', (side * 1.002, 0, 0.41), (0.093, 0.925, 0.042))
+            for y in (-1.50, 0.29):
+                box('Trim', (side * 0.62, y, 1.91), (0.04, 0.052, 0.082))
+            box('Housing', (side * 0.32, -0.84, 2.081), (0.276, 0.61, 0.13), 0.048)
+            for y in (-1.21, -0.47):
+                box('Indicator', (side * 0.32, y, 2.084), (0.282, 0.023, 0.135), 0.016)
+        for i in range(7):
+            box('Trim', (0, -1.67 + i * 0.35, 1.974), (0.694, 0.028, 0.025))
+        for k in (-3, -1, 1, 3):
+            spot(k * 0.173, 0.47, 2.087, 0.102)
+        box('Trim', (0, -2.31, 1.135), (0.19, 0.079, 0.16))
+        spare = bpy.data.objects.new('spare', bpy.data.objects['wheel_RR_spin'].data)
+        bpy.context.collection.objects.link(spare)
+        spare.parent = root
+        spare.location = (0, -2.437, 1.134)
+        spare.rotation_euler.z = -math.pi / 2
+    equipment = join(parts, 'equipment')
+    equipment.parent = root
 
 
 def m5f90_extra(B, M, root):
@@ -1232,6 +1406,9 @@ def moto():
 
 
 ALL = {
+    'roadster': lambda: car('roadster', 'roadster', coastal_details),
+    'rally': lambda: car('rally', 'rally', coastal_details),
+    'safari': lambda: car('safari', 'safari', coastal_details),
     'sedan': lambda: car('sedan', 'sedan'),
     'hatch': lambda: car('hatch', 'hatch'),
     'suv': lambda: car('suv', 'suv'),
