@@ -281,7 +281,7 @@ function handle(p, m) {
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
         const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
-        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0) };
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: seat === 0 && driverId === p.id && typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
           const driver = players.get(driverId);
