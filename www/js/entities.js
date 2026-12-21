@@ -316,8 +316,7 @@ export class Vehicle {
             if (o.crashT <= 0) { o.impact(-ux, -uz, dvB, dt, this); o.crashT = 0.2; }
           }
         }
-        hit = true;
-      }
+      hit = true;
     }
     this.x = nx; this.z = nz;
     moveVehicleInGrid(this, nx, nz);
