@@ -21,6 +21,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Проверка синтаксиса JavaScript
+        run: |
+          set -euo pipefail
+          for f in www/js/*.js server/*.js; do
+            echo "Проверка $f"
+            node --input-type=module --check < "$f"
+          done
       - name: Инструменты
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
       - name: Сборка IPA
