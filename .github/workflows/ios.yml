@@ -4,7 +4,7 @@
 name: iOS IPA
 
 concurrency:
-  group: vexorium-updater-ios
+  group: vexorium-updater-downloads
   cancel-in-progress: false
 
 on:
@@ -32,7 +32,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
       - name: Сборка IPA
         run: |
-          node tools/build-version.mjs 3.4.0 "Деформация кузова и локальные вмятины; Разрушение стёкол и фар; Прокол и отрыв колёс; Открывающиеся и отрывающиеся капот и багажник; Дым, пожар, взрыв и обугленный кузов; Реалистичнее столкновения, занос и повреждение управляемости; Синхронизация повреждений между игроками"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
+          fi
+          node tools/build-version.mjs "$VERSION" "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - name: Обновить файл для встроенного автообновления
         if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
