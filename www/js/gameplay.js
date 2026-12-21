@@ -1018,12 +1018,13 @@ export class Gameplay {
       } else {
         const dist = Math.max(j.rideDistance || 0, Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z));
         const pay = Math.round(80 + dist * 0.55);
-        const damage = Math.max(0, (j.rideStartHp || j.vehicle.hp) - j.vehicle.hp);
+        const damage = Math.max(0, (j.rideStartHp ?? j.vehicle.hp) - j.vehicle.hp);
         const serviceBonus = damage < 25 ? 45 : damage < 100 ? 20 : 0;
         const tip = Math.random() < (damage < 60 ? 0.45 : 0.2) ? randi(20, 100) : 0;
         const total = pay + serviceBonus + tip;
         j.earned += total; j.count++;
-        this.addMoney(total, `за поездку · счётчик ${Math.round(dist)} м${serviceBonus ? ' · аккуратная езда +
+        const fareReason = `за поездку · счётчик ${Math.round(dist)} м` + (serviceBonus ? ` · аккуратная езда +${fmtMoney(serviceBonus)}` : '') + (tip ? ` · чаевые ${fmtMoney(tip)}` : '');
+        this.addMoney(total, fareReason);
         sfx.door();
         this.jobNextVehicleTarget();
       }
