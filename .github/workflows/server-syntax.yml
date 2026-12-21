@@ -1,0 +1,22 @@
+name: Server syntax check
+
+on:
+  pull_request:
+    paths:
+      - "server/**/*.js"
+      - "render.yaml"
+      - "docs/SERVER.md"
+  push:
+    branches:
+      - feature/five-minute-client-update
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check server JavaScript syntax
+        run: node --check server/server.js

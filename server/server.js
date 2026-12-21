@@ -24,7 +24,22 @@ const WWW = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 // Версия игры на сервере: клиенты старее не пускаются в сетевую игру (нужно обновить приложение)
 let GAME_VER = '0';
 try { GAME_VER = JSON.parse(await readFile(join(WWW, 'version.json'), 'utf8')).version || '0'; } catch { /* нет файла */ }
-const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return Math.sign(d); } return 0; };
+const versionParts = (v) => {
+  const parts = String(v ?? '0').trim().split('.');
+  if (parts.length > 3 || parts.some((part) => part === '' || !Number.isSafeInteger(Number(part)) || Number(part) < 0)) return [0, 0, 0];
+  return [Number(parts[0]) || 0, Number(parts[1]) || 0, Number(parts[2]) || 0];
+};
+const cmpVer = (a, b) => {
+  const x = versionParts(a), y = versionParts(b);
+  for (let i = 0; i < 3; i++) {
+    const d = x[i] - y[i];
+    if (d) return Math.sign(d);
+  }
+  return 0;
+};
+const UPDATE_FEED_URL = process.env.UPDATE_FEED_URL || 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/www/version.json';
+const UPDATE_POLL_MS = Math.max(15000, Number(process.env.UPDATE_POLL_MS) || 30000);
+const UPDATE_GRACE_MS = 5 * 60 * 1000;
 const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
 const TOKEN_TTL = 180 * 864e5;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
@@ -75,6 +90,118 @@ function broadcast(obj, except) {
 }
 const admins = () => [...players.values()].filter((p) => p.acc.admin > 0);
 const toAdmins = (text, color = '#ff8787') => { for (const a of admins()) send(a, { t: 'sys', text, color }); };
+
+let pendingUpdate = null;
+
+function needsClientUpdate(p, version = pendingUpdate?.version) {
+  return !!version && cmpVer(p.clientVersion || '0', version) < 0;
+}
+
+function notifyPendingUpdate(p, kind = 'remaining', force = false) {
+  if (!pendingUpdate || !needsClientUpdate(p)) return;
+  if (!force && p.updateNoticeVersion === pendingUpdate.version) return;
+
+  const minutes = Math.max(1, Math.ceil((pendingUpdate.deadline - Date.now()) / 60000));
+  let message;
+  if (kind === 'initial') {
+    message = `Вышло обновление Vexorium v${pendingUpdate.version}. Через 5 минут вы будете отключены от сервера для обновления игры. После отключения перезапустите игру и установите новую версию.`;
+  } else if (kind === 'reminder') {
+    message = `Обновление Vexorium v${pendingUpdate.version}: до отключения осталось около ${minutes} мин. Сохраните прогресс и подготовьтесь к обновлению.`;
+  } else if (kind === 'changed') {
+    message = `Опубликована новая версия Vexorium v${pendingUpdate.version}. До отключения для обновления осталось около ${minutes} мин.`;
+  } else {
+    message = `Доступно обновление Vexorium v${pendingUpdate.version}. Вас отключат для обновления примерно через ${minutes} мин.`;
+  }
+  sys(p, message, '#ffd43b');
+  p.updateNoticeVersion = pendingUpdate.version;
+}
+
+function cancelPendingUpdate() {
+  if (!pendingUpdate) return;
+  const cancelled = pendingUpdate;
+  clearTimeout(cancelled.timer);
+  clearTimeout(cancelled.reminderTimer);
+  pendingUpdate = null;
+  for (const p of players.values()) {
+    if (p.updateNoticeVersion === cancelled.version) {
+      sys(p, `Плановое обновление Vexorium v${cancelled.version} отложено. Вы можете продолжить игру.`, '#51cf66');
+      p.updateNoticeVersion = null;
+    }
+  }
+  console.log(`[обновление] таймер v${cancelled.version} отменён: публикация больше не актуальна`);
+}
+
+function enforceClientUpdate(version) {
+  if (!pendingUpdate || pendingUpdate.version !== version) return;
+  GAME_VER = version;
+  const outdated = [...players.values()].filter((p) => needsClientUpdate(p, version));
+  pendingUpdate = null;
+
+  for (const p of outdated) {
+    sys(p, `Время вышло. Вы отключены от Vexorium: установите версию v${version} и запустите игру снова.`, '#ff6b6b');
+    // Даём системному сообщению уйти по WebSocket до закрытия соединения.
+    setTimeout(() => {
+      if (players.get(p.id) === p && p.ws.readyState === 1) p.ws.close(4001, 'Game update required');
+    }, 300);
+  }
+  console.log(`[обновление] v${version}: отключено игроков со старым клиентом — ${outdated.length}`);
+}
+
+function scheduleClientUpdate(version) {
+  if (cmpVer(version, GAME_VER) <= 0) return;
+  const previous = pendingUpdate;
+  if (previous?.version === version) return;
+
+  const deadline = previous?.deadline || (Date.now() + UPDATE_GRACE_MS);
+  if (previous) {
+    clearTimeout(previous.timer);
+    clearTimeout(previous.reminderTimer);
+  }
+  pendingUpdate = { version, deadline, timer: null, reminderTimer: null };
+
+  for (const p of players.values()) {
+    if (!needsClientUpdate(p)) continue;
+    notifyPendingUpdate(p, previous ? 'changed' : 'initial', true);
+  }
+
+  const timerRef = pendingUpdate;
+  timerRef.timer = setTimeout(() => enforceClientUpdate(version), Math.max(0, deadline - Date.now()));
+  timerRef.timer.unref?.();
+  timerRef.reminderTimer = setTimeout(() => {
+    if (pendingUpdate !== timerRef) return;
+    for (const p of players.values()) {
+      if (needsClientUpdate(p)) notifyPendingUpdate(p, 'reminder', true);
+    }
+  }, Math.max(0, deadline - Date.now() - 60000));
+  timerRef.reminderTimer.unref?.();
+
+  console.log(`[обновление] найдена v${version}; старые клиенты будут отключены через ${Math.ceil(Math.max(0, deadline - Date.now()) / 1000)} сек.`);
+}
+
+async function pollPublishedVersion() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
+  try {
+    const separator = UPDATE_FEED_URL.includes('?') ? '&' : '?';
+    const response = await fetch(UPDATE_FEED_URL + separator + 't=' + Date.now(), {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: { accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const metadata = await response.json();
+    const latest = String(metadata?.version || '');
+    if (!/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('некорректная версия в version.json');
+
+    if (cmpVer(latest, GAME_VER) > 0) scheduleClientUpdate(latest);
+    else if (pendingUpdate) cancelPendingUpdate();
+  } catch (error) {
+    console.warn(`[обновление] проверка version.json не удалась: ${error.message}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 const byName = (n) => [...players.values()].find((p) => key(p.name) === key(n));
 const findP = (arg) => { const id = Number(arg); return players.get(id) || (arg ? byName(arg) : null); };
 
@@ -215,7 +342,8 @@ wss.on('connection', (ws, req) => {
 
 async function auth(ws, m, ip, tries) {
   const fail = (error, extra = {}) => { ws.send(JSON.stringify({ t: 'authfail', error, ...extra })); if (tries > 5) ws.close(); return null; };
-  if (cmpVer(m.v || '0', GAME_VER) < 0) return fail(`Вышло обновление Vexorium v${GAME_VER}. Обновите игру, чтобы играть по сети.`, { update: GAME_VER });
+  const clientVersion = clip(m.v || '0', 20) || '0';
+  if (cmpVer(clientVersion, GAME_VER) < 0) return fail(`Вышло обновление Vexorium v${GAME_VER}. Обновите игру, чтобы играть по сети.`, { update: GAME_VER });
   const name = clip(m.name, 32);
   if (!NAME_RE.test(name)) return fail('Ник должен быть в формате Имя_Фамилия латиницей');
   if (m.mode !== 'token' && String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
@@ -250,13 +378,15 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
+  const p = { id, ws, acc, name: acc.name, ip, clientVersion, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(k, acc);
   send(p, { t: 'welcome', id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
+  // Новый игрок, вошедший во время таймера, получает оставшееся время до отключения.
+  if (pendingUpdate) setTimeout(() => { if (players.get(p.id) === p) notifyPendingUpdate(p, 'remaining', true); }, 500).unref?.();
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
   console.log(`+ ${acc.name} [${id}] (${players.size})`);
   return p;
@@ -681,5 +811,10 @@ let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
+
+// Проверяем опубликованную версию отдельно от перезапуска сервера.
+setTimeout(() => pollPublishedVersion(), 5000).unref?.();
+const versionPoll = setInterval(pollPublishedVersion, UPDATE_POLL_MS);
+versionPoll.unref?.();
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));
