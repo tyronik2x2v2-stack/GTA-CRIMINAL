@@ -344,7 +344,8 @@ export class Gameplay {
     for (let n = 1; n < v.spec.seats; n++) {
       const occupant = v.passengers.get(n);
       const remoteOccupied = [...G.remotes.values()].some((r) => r !== pl && r.vehicle === v && r.vehicleSeat === n);
-      if ((!occupant || occupant === pl) && !remoteOccupied) { seat = n; break; }
+      const reserved = !!(v.networkBlockedSeats & (1 << n));
+      if ((!occupant || occupant === pl) && !remoteOccupied && !reserved) { seat = n; break; }
     }
     if (!seat) { notify('Все пассажирские места заняты', 'err'); return false; }
     const [doorX, doorZ] = v.exitPoint(seat);
@@ -1028,6 +1029,9 @@ export class Gameplay {
         j.earned += total; j.count++;
         const fareReason = `за поездку · счётчик ${Math.round(dist)} м` + (serviceBonus ? ` · аккуратная езда +${fmtMoney(serviceBonus)}` : '') + (tip ? ` · чаевые ${fmtMoney(tip)}` : '');
         this.addMoney(total, fareReason);
+        j.vehicle.passengers.delete(1);
+        j.passenger.vehicle = null; j.passenger.vehicleSeat = null;
+        j.passenger.dispose(); j.passenger = null;
         sfx.door();
         this.jobNextVehicleTarget();
       }

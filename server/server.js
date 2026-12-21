@@ -281,14 +281,14 @@ function handle(p, m) {
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
         const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
-        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat };
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0) };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
           const driver = players.get(driverId);
           const occupied = [...players.values()].some((q) => q !== p && q.v?.d === driverId && q.v?.seat === seat);
           const nearDriver = driver && Math.hypot(driver.x - p.x, driver.z - p.z) < 14;
           const alreadySeated = p.v?.d === driverId && p.v?.seat === seat;
-          const valid = seat > 0 && seat < seats && driver && driver.v?.d === driverId && driver.v?.seat === 0 && driver.v?.m === model && (!driver.v.lk || alreadySeated) && nearDriver && !occupied;
+          const valid = seat > 0 && seat < seats && driver && driver.v?.d === driverId && driver.v?.seat === 0 && driver.v?.m === model && (!driver.v.lk || alreadySeated) && (!(driver.v.occ & (1 << seat)) || alreadySeated) && nearDriver && !occupied;
           if (valid) p.v = state;
           else { p.v = null; if (Date.now() - (p.seatFailAt || 0) > 2500) { p.seatFailAt = Date.now(); send(p, { t: 'seatfail', reason: occupied ? 'Это место уже занял другой пассажир' : 'Не удалось занять пассажирское место' }); } }
         }
