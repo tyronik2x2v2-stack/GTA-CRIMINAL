@@ -180,13 +180,69 @@ export class Player extends Ped {
     return new THREE.Vector3(v.x+c*o.x+s*o.z,v.y+(o.y||0),v.z-s*o.x+c*o.z);
   }
   beginVehicleEnter(v) {
-    if(this.vehicle||this.vehicleTransition)return;
-    const wasFp=this.fp;this.fp=false;
-    const start=this.group.position.clone();
-    const outside=this.vehiclePoint(v,v.spec.driverDoor||{x:v.spec.wid/2+0.22,y:0,z:0});
-    const seat=this.vehiclePoint(v,v.spec.driverSeat||{x:0.32,y:-0.04,z:-0.18});
-    this.vehicle=v;v.driver=this;v.setDoor?.(true);sfx.door('open');
-    this.vehicleTransition={mode:'enter',elapsed:0,duration:0.78,start,outside,end:seat,wasFp};
+    if (this.vehicle || this.vehicleTransition) return;
+    const start = this.group.position.clone();
+    const side = v.spec.wid / 2 + 0.48;
+    const outside = this.vehiclePoint(v, v.spec.driverDoor || { x: side, z: -0.48 });
+    const seat = this.vehiclePoint(v, v.spec.driverSeat || { x: 0.32, y: -0.04, z: -0.18 });
+    // Обойти кузов по ближайшему торцу, если игрок на другой стороне.
+    const local = start.clone().sub(v.group.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -v.ry);
+    const points = [start];
+    if (local.x < v.spec.wid / 2) {
+      const z = Math.sign(local.z || -1) * (v.spec.len / 2 + 0.4);
+      if (Math.abs(local.z) < v.spec.len / 2) points.push(this.vehiclePoint(v, { x: -side, z }));
+      points.push(this.vehiclePoint(v, { x: side, z }));
+    }
+    points.push(outside);
+    const path = new THREE.CurvePath();
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].distanceTo(points[i - 1]) > 0.001)
+        path.add(new THREE.LineCurve3(points[i - 1], points[i]));
+    }
+    const approach = path.curves.length ? path.getLength() / 3.6 : 0;
+    this.vehicleTransition = { mode: 'enter', elapsed: 0, duration: approach + 1.36,
+      approach, path, outside, end: seat, wasFp: this.fp, yaw: this.group.rotation.y };
+    this.fp = false;
+    this.vehicle = v;
+    v.driver = this;
+  }
+
+  updateEntry(tr, dt) {
+    const v = this.vehicle;
+    const time = tr.elapsed - tr.approach;
+    const phase = (a, b) => THREE.MathUtils.smoothstep(time, a, b);
+    const pos = this.group.position;
+    const sit = phase(0.39, 1.08);
+    if (time < 0) {
+      const u = tr.elapsed / tr.approach;
+      tr.path.getPoint(u, pos);
+      const ahead = tr.path.getPoint(Math.min(1, u + 0.04));
+      tr.yaw = angleLerp(tr.yaw, Math.atan2(ahead.x - pos.x, ahead.z - pos.z), 1 - Math.exp(-14 * dt));
+    } else {
+      pos.lerpVectors(tr.outside, tr.end, sit);
+      pos.z -= Math.cos(v.ry) * 0.15 * Math.sin(Math.PI * sit);
+      pos.x -= Math.sin(v.ry) * 0.15 * Math.sin(Math.PI * sit);
+    }
+    if (!tr.opened && time >= 0.18) {
+      tr.opened = true;
+      v.setDoor?.(true);
+      sfx.door('open');
+    }
+    if (!tr.closing && time >= 1.05) {
+      tr.closing = true;
+      v.setDoor?.(false);
+    }
+    const facing = angleLerp(tr.yaw, v.ry - 1.25, phase(-Math.min(0.18, tr.approach), 0.2));
+    this.ry = angleLerp(facing, v.ry, phase(0.28, 1.04));
+    this.group.rotation.set(0, this.ry, 0);
+    this.group.visible = true;
+    this.x = pos.x; this.y = pos.y; this.z = pos.z;
+    this.t += dt;
+    if (time < 0) animateHuman(this.h, dt, this.t, 3.6, 'walk');
+    else animateHuman(this.h, dt, this.t, 0, 'enter', {
+      reach: phase(0, 0.22), sit, duck: phase(0.26, 0.64) * (1 - phase(0.7, 1.12)),
+      right: phase(0.32, 0.76), left: phase(0.65, 1.09), wheel: phase(1.02, 1.34)
+    });
   }
   beginVehicleExit(v) {
     if(this.vehicleTransition||this.vehicle!==v)return;
@@ -201,17 +257,21 @@ export class Player extends Ped {
   updateVehicleTransition(dt) {
     const tr=this.vehicleTransition;if(!tr)return;
     const v=this.vehicle;tr.elapsed+=dt;
-    const t=clamp(tr.elapsed/tr.duration,0,1),ease=x=>x*x*(3-2*x);
-    const pos=new THREE.Vector3();
-    if(t<0.52)pos.lerpVectors(tr.start,tr.outside,ease(t/0.52));
-    else pos.lerpVectors(tr.outside,tr.end,ease((t-0.52)/0.48));
-    this.group.visible=true;this.group.position.copy(pos);this.group.rotation.set(0,v.ry,0);
-    this.x=pos.x;this.y=pos.y;this.z=pos.z;this.t+=dt;
-    animateHuman(this.h,dt,this.t,0,tr.mode);
+    const t = clamp(tr.elapsed / tr.duration, 0, 1);
+    if (tr.mode === 'enter') this.updateEntry(tr, dt);
+    else {
+      const pos = this.group.position.lerpVectors(tr.start, tr.outside, THREE.MathUtils.smoothstep(t, 0, 0.52));
+      this.group.visible = true;
+      this.group.rotation.set(0, v.ry, 0);
+      this.x = pos.x; this.y = pos.y; this.z = pos.z; this.t += dt;
+      animateHuman(this.h, dt, this.t, 0, 'exit');
+    }
     if(t<1)return;
-    this.vehicleTransition=null;v.setDoor?.(false);sfx.door('close');
+    this.vehicleTransition = null;
+    if (!tr.closing) v.setDoor?.(false);
+    sfx.door('close');
     if(tr.mode==='enter'){
-      const s=v.spec.driverSeat||{x:0.32,y:-0.04,z:-0.18};
+      animateHuman(this.h, 0, this.t, 0, 'ride');
       this.x=v.x;this.y=v.y;this.z=v.z;this.ry=v.ry;
     } else {
       this.vehicle=null;v.driver=null;v.speed=0;
