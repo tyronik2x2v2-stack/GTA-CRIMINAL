@@ -280,7 +280,7 @@ const V = (out, f, u, sd) => out.copy(_fwd).multiplyScalar(f).addScaledVector(_u
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 // Анимация: клипы idle/walk/run + процедурные позы поверх
-export function animateHuman(h, dt, t, speed, state = 'walk') {
+export function animateHuman(h, dt, t, speed, state = 'walk', entry = null) {
   const moving = speed > 0.2;
   const still = state === 'sit' || state === 'ride' || state === 'enter' || state === 'exit' || state === 'lie' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
@@ -300,18 +300,42 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
+  const wantProp = state === 'ride' || state === 'enter' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
   switch (state) {
     case 'carry':
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.8, -0.55, s * 0.15), V(_b, 1, 0.15, -s * 0.45));
       break;
     case 'ride':
-      arm(b,true,V(_a,0.78,-0.28,0.34),V(_b,0.88,-0.12,-0.10));
-      arm(b,false,V(_a,0.78,-0.28,-0.34),V(_b,0.88,-0.12,0.10));
-      h.root.rotation.x=-0.08; h.root.position.y=-0.22+Math.sin(t*1.3)*0.006;
+    case 'enter': {
+      if (entry?.bike) {
+        arm(b, true, V(_a, 0.78, -0.28, 0.34), V(_b, 0.88, -0.12, -0.10));
+        arm(b, false, V(_a, 0.78, -0.28, -0.34), V(_b, 0.88, -0.12, 0.10));
+        h.root.rotation.x = -0.08;
+        h.root.position.y = -0.22 + Math.sin(t * 1.3) * 0.006;
+        break;
+      }
+      const { reach = 1, sit = 1, duck = 0, left = 1, right = 1, wheel = 1 } = entry || {};
+      h.root.rotation.x = 0.36 * duck - 0.08 * sit;
+      h.root.position.y = -0.13 * duck + sit * (-0.22 + Math.sin(t * 1.3) * 0.006);
+      for (const side of [1, -1]) {
+        const L = side > 0;
+        const lift = L ? left : right;
+        const grip = L ? wheel : right;
+        const extend = L ? reach : right;
+        const lateral = L ? 0.12 + 0.65 * sit : -0.25;
+        const mix = THREE.MathUtils.lerp;
+        aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm,
+          V(_a, mix(0.65, 0.78, grip), mix(-0.45, -0.28, grip), mix(lateral, side * 0.34, grip)), extend);
+        aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand,
+          V(_b, mix(0.65, 0.88, grip), -0.12, mix(lateral, -side * 0.1, grip)), extend);
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg,
+          V(_a, 1, -0.18 + 0.4 * Math.sin(Math.PI * lift), side * 0.13), lift);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot,
+          V(_b, 0.65 * sit, -1, side * 0.06), lift);
+      }
       break;
-    case 'enter':
+    }
     case 'exit':
       arm(b,true,V(_a,0.65,-0.45,0.42),V(_b,0.9,-0.15,0.22));
       arm(b,false,V(_a,0.55,-0.5,-0.34),V(_b,0.8,-0.25,-0.12));
