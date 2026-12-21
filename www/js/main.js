@@ -445,6 +445,10 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
   $('auth-err').style.color = '#ccc';
   $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключение к серверу...';
   const net = new Net(s.url);
+  net.onForcedExit = ({ message }) => {
+    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+    location.reload();
+  };
   const remember = mode !== 'token' && rememberOn(mode);
   const r = await net.auth(mode, name, pass, data, { ...extra, remember });
   btn.disabled = false;
@@ -530,6 +534,10 @@ async function boot() {
   renderNews();
   show('menu');
   menuMusic(true);
+  try {
+    const notice = sessionStorage.getItem('vx_lobby_notice');
+    if (notice) { sessionStorage.removeItem('vx_lobby_notice'); toast(notice, 5000); }
+  } catch {}
   renderAcc();
   buildServers();
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут

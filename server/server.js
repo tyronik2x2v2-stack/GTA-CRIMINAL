@@ -236,7 +236,7 @@ async function resetAccountPassword(body, ip) {
   const credentials = hashPass(password);
   acc.salt = credentials.salt; acc.hash = credentials.hash; acc.tokens = []; delete acc.passwordReset;
   await db.putAccount(key(name), acc); if (db.flush) await db.flush();
-  const active = byName(name); if (active) active.ws.close(4001, 'password reset');
+  const active = byName(name); if (active) active.ws.close(4001, 'password-reset');
   return { status: 200, body: { ok: true, message: 'Пароль изменён. Теперь войдите в игру с новым паролем.' } };
 }
 async function verifyAccountEmail(body, ip) {
@@ -349,7 +349,7 @@ wss.on('connection', (ws, req) => {
     try { handle(p, m); } catch (e) { console.error('handle', e); }
   });
   ws.on('close', () => {
-    if (!p) return;
+    if (!p || players.get(p.id) !== p) return;
     if (p.duel) duelEnd(p.duel, p.duel.a === p ? p.duel.b : p.duel.a, 'соперник вышел из игры');
     for (const q of players.values()) if (q !== p && q.v?.d === p.id && (q.v.seat || 0) > 0) { q.v = null; send(q, { t: 'seatfail', reason: 'Водитель отключился — вы вышли из автомобиля' }); }
     players.delete(p.id);
@@ -368,11 +368,12 @@ async function auth(ws, m, ip, tries) {
   const name = clip(m.name, 32);
   if (!NAME_RE.test(name)) return fail('Ник должен быть в формате Имя_Фамилия латиницей');
   if (m.mode !== 'token' && String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
-  if (players.size >= MAX) return fail('Сервер заполнен');
   const k = key(name);
   let acc = await db.getAccount(k);
+  let old = byName(name);
   if (m.mode === 'reg') {
     if (acc) return fail('Этот ник уже занят на сервере');
+    if (players.size >= MAX) return fail('Сервер заполнен');
     acc = { name, ...hashPass(m.pass), admin: 0, created: Date.now(), ip, profile: newProfile(name, m.profile) };
     await db.putAccount(k, acc);
     console.log(`[рег] ${name} (${ip})`);
@@ -383,6 +384,7 @@ async function auth(ws, m, ip, tries) {
       acc.tokens = (acc.tokens || []).filter((x) => Date.now() - x.at < TOKEN_TTL);
       if (!m.token || !acc.tokens.some((x) => x.h === h)) return fail('Сохранённый вход устарел — введите пароль', { relogin: 1 });
     } else if (!checkPass(acc, m.pass)) return fail('Неверный пароль');
+    if (players.size >= MAX && !old) return fail('Сервер заполнен');
   }
   // «Запомнить меня»: выдаём токен устройства (на сервере хранится только его хеш)
   let token = null;
@@ -394,8 +396,13 @@ async function auth(ws, m, ip, tries) {
     const left = acc.ban.until > 9e12 ? 'навсегда' : `до ${new Date(acc.ban.until).toLocaleString('ru-RU')}`;
     return fail(`Аккаунт заблокирован ${left}. Причина: ${acc.ban.reason} (админ ${acc.ban.by})`);
   }
-  const old = byName(name);
-  if (old) { sys(old, 'В ваш аккаунт выполнен вход с другого устройства'); players.delete(old.id); old.ws.close(); }
+  if (old) {
+    sys(old, 'В ваш аккаунт выполнен вход с другого устройства');
+    players.delete(old.id);
+    freeIds.push(old.id);
+    freeIds.sort((a, b) => a - b);
+    old.ws.close(4002, 'session-replaced');
+  }
   if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
@@ -725,7 +732,7 @@ function command(p, c, a) {
     case 'ans': { const t = target(t0); if (!t) return; sys(t, `[Ответ администратора ${p.name}]: ${rest(1)}`, '#ffd43b'); toAdmins(`[A] ${p.name} ответил ${t.name}: ${rest(1)}`, '#ffa8a8'); return; }
     case 'goto': { const t = target(t0); if (!t) return; send(p, { t: 'adm', a: 'tp', x: t.x + 1.5, z: t.z }); return; }
     case 'gethere': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'tp', x: p.x + 1.5, z: p.z }); sys(t, `Администратор ${p.name} телепортировал вас`); return; }
-    case 'kick': { const t = target(t0); if (!t) return; broadcast({ t: 'sys', text: `Администратор ${p.name} кикнул ${t.name}. Причина: ${rest(1) || 'не указана'}`, color: '#ff6b6b' }); setTimeout(() => t.ws.close(), 300); return; }
+    case 'kick': { const t = target(t0); if (!t) return; broadcast({ t: 'sys', text: `Администратор ${p.name} кикнул ${t.name}. Причина: ${rest(1) || 'не указана'}`, color: '#ff6b6b' }); setTimeout(() => t.ws.close(4000, 'admin-kick'), 300); return; }
     case 'mute': case 'unmute': {
       const t = target(t0); if (!t) return;
       const mins = c === 'mute' ? int(Number(a[1]), 1, 1440, 10) : 0;

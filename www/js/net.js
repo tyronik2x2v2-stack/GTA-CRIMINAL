@@ -21,65 +21,174 @@ export class Net {
     this.reconnecting = false;
     this.accountRequests = new Map();
     this.accountRequestSeq = 0;
+    this.socketSeq = 0;
+    this.reconnectTimer = null;
+    this.reconnectAttempts = 0;
+    this.reconnectDisabled = false;
+    this.onForcedExit = null;
   }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
   auth(mode, name, pass, profile, extra = {}) {
     this.isServer = true;
-    if (!extra.reconnect) this.reauth = { name, pass, profile, token: extra.token || null };
+    if (!extra.reconnect) {
+      this.reauth = { name, pass, profile, token: extra.token || null };
+      this.reconnectDisabled = false;
+      this.reconnectAttempts = 0;
+    }
     this.queue = [];
+    const socketSeq = ++this.socketSeq;
     return new Promise((resolve) => {
       let done = false;
-      const finish = (r) => { if (!done) { done = true; clearTimeout(to); resolve(r); } };
-      try { this.ws = new WebSocket(this.url); } catch { finish({ ok: false, error: 'Не удалось подключиться к серверу' }); return; }
-      const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, extra.reconnect ? 12000 : 60000);
-      this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
-      this.ws.onmessage = (e) => {
-        let m;
-        try { m = JSON.parse(e.data); } catch { return; }
-        if (m.t === 'authfail') { finish({ ok: false, error: m.error, update: m.update, relogin: m.relogin }); if (extra.reconnect) try { this.ws.close(); } catch {} return; }
-        if (m.t === 'welcome') {
-          this.connected = true;
-          this.welcome = m;
-          if (this.reauth && m.token) this.reauth.token = m.token;
-          this.keepAwake();
-          G.playerId = m.id;
-          G.admin = m.admin || 0;
-          G.leader = m.leader || null;
-          finish({ ok: true, profile: m.profile, token: m.token });
+      let accepted = false;
+      let rejected = false;
+      let timer = null;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        resolve(result);
+      };
+      let socket;
+      try {
+        socket = new WebSocket(this.url);
+        this.ws = socket;
+      } catch {
+        finish({ ok: false, error: 'Не удалось подключиться к серверу' });
+        return;
+      }
+      const isCurrent = () => this.ws === socket && this.socketSeq === socketSeq;
+      timer = setTimeout(() => {
+        finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' });
+        try { socket.close(); } catch {}
+      }, extra.reconnect ? 12000 : 60000);
+
+      socket.onopen = () => {
+        if (!isCurrent()) return;
+        try {
+          socket.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
+        } catch {
+          finish({ ok: false, error: 'Не удалось отправить запрос авторизации.' });
+        }
+      };
+      socket.onmessage = (event) => {
+        if (!isCurrent()) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.t === 'authfail') {
+          rejected = true;
+          finish({
+            ok: false,
+            error: message.error,
+            update: message.update,
+            relogin: message.relogin,
+            authRejected: message.error !== 'Сервер заполнен',
+          });
+          try { socket.close(); } catch {}
           return;
         }
-        if (this.queue) this.queue.push(m); else this.handle(m);
+        if (message.t === 'welcome') {
+          accepted = true;
+          this.connected = true;
+          this.welcome = message;
+          if (this.reauth && message.token) this.reauth.token = message.token;
+          this.reconnectAttempts = 0;
+          this.keepAwake();
+          G.playerId = message.id;
+          G.admin = message.admin || 0;
+          G.leader = message.leader || null;
+          finish({ ok: true, profile: message.profile, token: message.token });
+          return;
+        }
+        if (this.queue) this.queue.push(message);
+        else this.handle(message);
       };
-      this.ws.onclose = () => {
-        finish({ ok: false, error: 'Сервер закрыл соединение' });
-        if (this.connected) {
-          this.connected = false;
+      socket.onclose = (event) => {
+        finish({ ok: false, error: 'Сервер закрыл соединение', closeCode: event.code });
+        // Поздний onclose старого WebSocket не должен сбрасывать новую сессию.
+        if (!isCurrent()) return;
+        this.connected = false;
+        clearInterval(this.awakeH);
+
+        if ([4000, 4001, 4002].includes(event.code)) {
+          this.reauth = null;
+          this.reconnecting = false;
+          this.reconnectDisabled = true;
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+          for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+          G.online = false;
+          const reason = event.code === 4000
+            ? 'Вас исключил администратор. Возвращаемся в лобби.'
+            : event.code === 4001
+              ? 'Пароль аккаунта изменён. Войдите заново.'
+              : 'Аккаунт открыт на другом устройстве. Сеанс завершён.';
+          this.onForcedExit?.({ code: event.code, message: reason });
+          return;
+        }
+
+        if (!rejected && (accepted || extra.reconnect) && this.reauth && !this.reconnectDisabled) {
           chat.err('Соединение с сервером потеряно. Пытаемся восстановить связь…');
           for (const id of [...G.remotes.keys()]) this.removeRemote(id);
           G.online = false;
-          clearInterval(this.awakeH);
           this.scheduleReconnect();
         }
       };
-      this.ws.onerror = () => finish({ ok: false, error: 'Сервер недоступен' });
+      socket.onerror = () => {
+        if (isCurrent()) finish({ ok: false, error: 'Сервер недоступен' });
+      };
     });
   }
 
   scheduleReconnect() {
-    if (this.reconnecting || !this.reauth) return;
+    if (this.reconnecting || !this.reauth || this.reconnectDisabled) return;
     this.reconnecting = true;
-    let attempts = 0;
+
     const attempt = async () => {
-      if (this.connected) { this.reconnecting = false; return; }
-      const c = this.reauth;
-      const result = await this.auth(c.token ? 'token' : 'login', c.name, c.pass, c.profile, { token: c.token || undefined, reconnect: true });
-      if (result.ok) { for (const id of [...G.remotes.keys()]) this.removeRemote(id); this.start(); G.online = true; G.net = this; this.reconnecting = false; chat.info('Соединение с сервером восстановлено'); return; }
-      if (result.relogin) { this.reconnecting = false; chat.err('Сохранённый вход устарел. Вернитесь в меню и войдите снова.'); return; }
-      attempts++;
-      if (attempts < 8) setTimeout(attempt, Math.min(12000, 1500 * attempts)); else { this.reconnecting = false; G.online = false; chat.err('Не удалось восстановить связь. Игра продолжится в оффлайн-режиме.'); }
+      this.reconnectTimer = null;
+      if (!this.reconnecting || this.connected || !this.reauth || this.reconnectDisabled) return;
+
+      const credentials = { ...this.reauth };
+      const result = await this.auth(
+        credentials.token ? 'token' : 'login',
+        credentials.name,
+        credentials.pass,
+        credentials.profile,
+        { token: credentials.token || undefined, reconnect: true },
+      );
+
+      if (result.ok) {
+        for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+        if (G.profile && result.profile) Object.assign(G.profile, result.profile);
+        this.start();
+        G.online = true;
+        G.net = this;
+        this.reconnecting = false;
+        this.reconnectAttempts = 0;
+        chat.info('Соединение с сервером восстановлено');
+        return;
+      }
+
+      if (result.authRejected || result.relogin || result.update) {
+        this.reconnecting = false;
+        this.reconnectDisabled = true;
+        this.reauth = null;
+        chat.err(result.error || 'Сетевой сеанс завершён.');
+        this.onForcedExit?.({
+          code: result.update ? 4001 : 4002,
+          message: result.error || 'Сеанс завершён. Возвращаемся в лобби.',
+        });
+        return;
+      }
+
+      if (!this.reconnecting || this.reconnectDisabled || !this.reauth) return;
+      this.reconnectAttempts++;
+      const delay = Math.min(15000, 1200 * Math.pow(1.55, Math.min(this.reconnectAttempts, 7)));
+      if (result.error) chat.info('Связь пока недоступна. Повторяем подключение…');
+      this.reconnectTimer = setTimeout(attempt, delay);
     };
-    setTimeout(attempt, 1200);
+
+    this.reconnectTimer = setTimeout(attempt, 1200);
   }
 
   // мир загружен: показать игроков и обработать накопившиеся сообщения
@@ -396,5 +505,15 @@ export class Net {
   chat(k, text, ok) { this.send({ t: 'chat', k, text, ok }); }
   pay(id, sum) { this.send({ t: 'pay', id, sum }); }
   event(e) { this.send({ t: 'ev', e }); }
-  close() { this.connected = false; try { this.ws?.close(); } catch {} }
+  close() {
+    this.reconnectDisabled = true;
+    this.reconnecting = false;
+    this.reauth = null;
+    this.socketSeq++;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    clearInterval(this.awakeH);
+    this.connected = false;
+    try { this.ws?.close(); } catch {}
+  }
 }
