@@ -62,6 +62,9 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.scene = scene;
   const camera = new THREE.PerspectiveCamera(65, 1, 0.25, 4500);
   G.camera = camera;
+  renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.webglLost = true; notify('Графический контекст потерян. Ожидаем восстановления…', 'err', 5000); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { G.webglLost = false; renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); notify('Графика восстановлена', 'ok', 1800); });
+  window.addEventListener('pageshow', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -432,8 +435,6 @@ function updateSky(elapsed = 1 / 60) {
     if (m.userData.base == null) m.userData.base = m.emissiveIntensity;
     if (/HeadLight/.test(n)) m.emissiveIntensity = lerp(1, 12, night);
     else if (/TailLight/.test(n)) m.emissiveIntensity = lerp(1, 5, night);
-    else if (/SirenRed/.test(n)) m.emissiveIntensity = (Math.sin(lightT * 14) > 0 ? 6 : 0.3);
-    else if (/SirenBlue/.test(n)) m.emissiveIntensity = (Math.sin(lightT * 14) <= 0 ? 6 : 0.3);
     else if (/TaxiSign/.test(n)) m.emissiveIntensity = lerp(1, 4, night);
   }
 }

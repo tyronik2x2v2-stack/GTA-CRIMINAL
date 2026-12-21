@@ -29,6 +29,8 @@ const CSS = `
 #ia .ia-it:active{transform:scale(.96);background:rgba(224,49,49,.35)}
 #ia .ia-empty{grid-column:1/-1;color:#adb5bd;font-size:12.5px;text-align:center;padding:16px 6px}
 #ia-ring{position:absolute;z-index:44;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;pointer-events:none;border:3px solid rgba(255,255,255,.25)}
+#ia-siren-toggle{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));z-index:12;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(20,20,28,.82);color:#fff;font-size:23px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#ia-siren-toggle.on{background:rgba(190,20,35,.9);border-color:#ff6b6b;box-shadow:0 0 16px rgba(255,40,55,.65)}
 #ia-ring::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:3px solid #ff4d4f;clip-path:inset(0 0 0 0);animation:iaRing var(--d) linear forwards}
 @keyframes iaRing{from{transform:scale(.4);opacity:.3}to{transform:scale(1);opacity:1}}
 #ia-hint{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(10,12,20,.75);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:10px;padding:5px 12px;font:700 12px system-ui;white-space:nowrap;transition:opacity .3s}
@@ -44,6 +46,20 @@ export class Interact {
     this.hint.id = 'ia-hint'; this.hint.className = 'hidden';
     (document.getElementById('game') || document.body).appendChild(this.hint);
     this.hintT = 0;
+    this.sirenBtn = document.createElement('button');
+    this.sirenBtn.id = 'ia-siren-toggle'; this.sirenBtn.className = 'hidden';
+    this.sirenBtn.type = 'button'; this.sirenBtn.textContent = '🚨';
+    this.sirenBtn.setAttribute('aria-label', 'Включить мигалки');
+    this.sirenBtn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const v = this.pl?.vehicle;
+      if (!v?.hasSiren || !isLaw(this.p?.faction)) return;
+      v.emergency = !v.emergency;
+      this.sirenBtn.classList.toggle('on', v.emergency);
+      this.sirenBtn.setAttribute('aria-label', v.emergency ? 'Выключить мигалки' : 'Включить мигалки');
+      notify(v.emergency ? 'Мигалки включены' : 'Мигалки выключены', 'info', 1400);
+    });
+    (document.getElementById('game') || document.body).appendChild(this.sirenBtn);
     input.onLongPress = (x, y) => this.openAt(x, y);
     input.onPressStart = (x, y) => this.ring(x, y);
     input.onPressEnd = () => this.ring(null);
@@ -106,13 +122,66 @@ export class Interact {
     r.style.setProperty('--d', (input.longPressMs || 450) + 'ms');
   }
 
+  pickVehicleAt(x, y) {
+    const W = window.innerWidth, H = window.innerHeight;
+    let best = null, bs = 1e9;
+    for (const v of G.vehicles || []) {
+      if (!v || v === this.pl?.vehicle) continue;
+      const d = Math.hypot(v.x - this.pl.x, v.z - this.pl.z);
+      if (d > 22) continue;
+      _v.set(v.x, (v.y || 0) + 1.15, v.z).project(G.camera);
+      if (_v.z < -1 || _v.z > 1) continue;
+      const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * H;
+      const s = Math.hypot(sx - x, (sy - y) * 0.8);
+      const lim = 52 + 190 / Math.max(d, 2);
+      if (s < lim && s + d * 1.5 < bs) { bs = s + d * 1.5; best = v; }
+    }
+    return best;
+  }
+
   openAt(x, y) {
     this.ring(null);
     if (this.blocked()) return;
+    const v = this.pickVehicleAt(x, y);
+    if (v) {
+      if (navigator.vibrate && G.settings?.vibration !== false) navigator.vibrate(25);
+      this.openVehicle(v);
+      return;
+    }
     const t = this.pickAt(x, y);
     if (!t) return;
     if (navigator.vibrate && G.settings?.vibration !== false) navigator.vibrate(25);
     this.open(t);
+  }
+
+  openVehicle(v) {
+    this.close();
+    const d = Math.round(Math.hypot(v.x - this.pl.x, v.z - this.pl.z));
+    const el = document.createElement('div');
+    el.id = 'ia';
+    el.innerHTML = `<div class="ia-box"><div class="ia-hd"><div class="ia-av">🚘</div><div><div class="ia-nm"></div><div class="ia-sub"></div></div><button class="ia-x" type="button">✕</button></div><div class="ia-list"></div></div>`;
+    el.querySelector('.ia-nm').textContent = String(v.model || 'Транспорт').toUpperCase();
+    el.querySelector('.ia-sub').textContent = `${d} м · ${v.locked ? 'закрыт' : 'открыт'}${v.engine ? ' · двигатель включён' : ''}`;
+    const list = el.querySelector('.ia-list');
+    const actions = [];
+    if (v.kind === 'remote') actions.push(['👤', 'Транспорт другого игрока', () => { this.close(); notify('Нельзя сесть в чужой транспорт', 'info'); }]);
+    else {
+      actions.push(['🚪', 'Сесть за руль', () => { this.close(); this.gp.tryEnter(v); }]);
+      if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
+    }
+    actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${String(v.model || 'Транспорт').toUpperCase()} · ${v.hp > 0 ? 'исправен' : 'неисправен'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
+    for (const [ic, name, fn] of actions) {
+      const b = document.createElement('button'); b.className = 'ia-it';
+      b.innerHTML = '<i></i><span></span>'; b.children[0].textContent = ic; b.children[1].textContent = name;
+      b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); fn(); };
+      list.appendChild(b);
+    }
+    el.querySelector('.ia-x').onclick = () => this.close();
+    el.onclick = (e) => { if (e.target === el) this.close(); };
+    el.querySelector('.ia-box').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    (document.getElementById('game') || document.body).appendChild(el);
+    input.enabled = false; input.mx = input.my = 0;
+    sfx.open?.();
   }
 
   openNearest() {
@@ -248,11 +317,16 @@ export class Interact {
 
   // подсказка, когда рядом есть человек
   update(dt) {
+    const v = this.pl?.vehicle;
+    const canToggleSiren = !!(v?.hasSiren && isLaw(this.p?.faction));
+    this.sirenBtn?.classList.toggle('hidden', !canToggleSiren);
+    this.sirenBtn?.classList.toggle('on', !!v?.emergency);
+    if (canToggleSiren) this.sirenBtn?.setAttribute('aria-label', v.emergency ? 'Выключить мигалки' : 'Включить мигалки');
     this.hintT -= dt;
     if (this.hintT > 0) return;
     this.hintT = 0.5;
     const show = !this.blocked() && !!this.nearest(4) && !document.getElementById('dialog-layer')?.offsetParent;
-    if (show) this.hint.textContent = window.vxPC || !('ontouchstart' in window) ? 'G — взаимодействие с человеком' : 'Зажмите на человеке — взаимодействие';
+    if (show) this.hint.textContent = window.vxPC || !('ontouchstart' in window) ? 'G — взаимодействие с человеком' : 'Зажмите на человеке или машине — действия';
     this.hint.classList.toggle('hidden', !show);
   }
 }

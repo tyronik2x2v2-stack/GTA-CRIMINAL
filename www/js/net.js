@@ -17,25 +17,29 @@ export class Net {
     this.ws = null;
     this.sendT = 0;
     this.connected = false;
+    this.reauth = null;
+    this.reconnecting = false;
   }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
   auth(mode, name, pass, profile, extra = {}) {
     this.isServer = true;
+    if (!extra.reconnect) this.reauth = { name, pass, profile, token: extra.token || null };
     this.queue = [];
     return new Promise((resolve) => {
       let done = false;
       const finish = (r) => { if (!done) { done = true; clearTimeout(to); resolve(r); } };
       try { this.ws = new WebSocket(this.url); } catch { finish({ ok: false, error: 'Не удалось подключиться к серверу' }); return; }
-      const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, 60000);
+      const to = setTimeout(() => { finish({ ok: false, error: 'Сервер не отвечает. Бесплатный сервер может просыпаться до минуты — попробуйте ещё раз.' }); try { this.ws.close(); } catch {} }, extra.reconnect ? 12000 : 60000);
       this.ws.onopen = () => this.ws.send(JSON.stringify({ t: 'auth', mode, name, pass, profile, v: VERSION, ...extra }));
       this.ws.onmessage = (e) => {
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
-        if (m.t === 'authfail') { finish({ ok: false, error: m.error, update: m.update, relogin: m.relogin }); return; }
+        if (m.t === 'authfail') { finish({ ok: false, error: m.error, update: m.update, relogin: m.relogin }); if (extra.reconnect) try { this.ws.close(); } catch {} return; }
         if (m.t === 'welcome') {
           this.connected = true;
           this.welcome = m;
+          if (this.reauth && m.token) this.reauth.token = m.token;
           this.keepAwake();
           G.playerId = m.id;
           G.admin = m.admin || 0;
@@ -49,16 +53,36 @@ export class Net {
         finish({ ok: false, error: 'Сервер закрыл соединение' });
         if (this.connected) {
           this.connected = false;
-          chat.err('Соединение с сервером потеряно. Перезайдите в игру — прогресс сохранён на сервере.');
+          chat.err('Соединение с сервером потеряно. Пытаемся восстановить связь…');
           for (const id of [...G.remotes.keys()]) this.removeRemote(id);
           G.online = false;
           clearInterval(this.awakeH);
-          // на сервере оффлайн-режима нет: предлагаем переподключиться
-          setTimeout(() => confirmBox('Нет связи с сервером', 'Соединение с сервером потеряно.\nПрогресс сохранён на сервере. Переподключиться?', 'Переподключиться', 'Позже').then((ok) => { if (ok) location.reload(); }), 300);
+          this.scheduleReconnect();
         }
       };
       this.ws.onerror = () => finish({ ok: false, error: 'Сервер недоступен' });
     });
+  }
+
+  scheduleReconnect() {
+    if (this.reconnecting || !this.reauth) return;
+    this.reconnecting = true;
+    let attempts = 0;
+    const attempt = async () => {
+      if (this.connected) { this.reconnecting = false; return; }
+      const c = this.reauth;
+      const result = await this.auth(c.token ? 'token' : 'login', c.name, c.pass, c.profile, { token: c.token || undefined, reconnect: true });
+      if (result.ok) {
+        for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+        this.start(); G.online = true; G.mp = true; G.net = this;
+        this.reconnecting = false; chat.info('Соединение с сервером восстановлено'); return;
+      }
+      if (result.relogin) { this.reconnecting = false; chat.err('Сохранённый вход устарел. Вернитесь в меню и войдите снова.'); return; }
+      attempts++;
+      if (attempts < 8) setTimeout(attempt, Math.min(12000, 1500 * attempts));
+      else { this.reconnecting = false; G.online = false; chat.err('Не удалось восстановить связь. Игра продолжится в оффлайн-режиме.'); }
+    };
+    setTimeout(attempt, 1200);
   }
 
   // мир загружен: показать игроков и обработать накопившиеся сообщения
@@ -173,7 +197,7 @@ export class Net {
               if (r.car) r.car.dispose();
               r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote' });
             }
-            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0;
+            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em;
             r.vehicle = r.car;
           } else if (r.car) {
             r.car.dispose(); r.car = null; r.vehicle = null;
@@ -233,7 +257,7 @@ export class Net {
         const c = r.car;
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
         c.ry = angleLerp(c.ry, c.tr, k);
-        c.wheelRot += c.speed * dt / 0.36;
+        c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
         c.sync();
       }
       r.sync(dt);
@@ -248,7 +272,7 @@ export class Net {
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1) } : null,
+      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency } : null,
     });
   }
 
