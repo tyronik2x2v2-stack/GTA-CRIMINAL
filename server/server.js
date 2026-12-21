@@ -202,6 +202,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     if (!p) return;
     if (p.duel) duelEnd(p.duel, p.duel.a === p ? p.duel.b : p.duel.a, 'соперник вышел из игры');
+    for (const q of players.values()) if (q !== p && q.v?.d === p.id && (q.v.seat || 0) > 0) { q.v = null; send(q, { t: 'seatfail', reason: 'Водитель отключился — вы вышли из автомобиля' }); }
     players.delete(p.id);
     freeIds.push(p.id);
     freeIds.sort((a, b) => a - b);
@@ -276,7 +277,22 @@ function handle(p, m) {
         const h = int(Number(m.h), 0, 100, p.hp);
         p.hp = Date.now() - (p.hurtAt || 0) < 1500 ? Math.min(h, p.hp) : h;
       }
-      p.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em } : null;
+      if (!m.v || typeof m.v !== 'object') p.v = null;
+      else {
+        const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
+        const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0) };
+        if (seat === 0 && driverId === p.id) p.v = state;
+        else {
+          const driver = players.get(driverId);
+          const occupied = [...players.values()].some((q) => q !== p && q.v?.d === driverId && q.v?.seat === seat);
+          const nearDriver = driver && Math.hypot(driver.x - p.x, driver.z - p.z) < 14;
+          const alreadySeated = p.v?.d === driverId && p.v?.seat === seat;
+          const valid = seat > 0 && seat < seats && driver && driver.v?.d === driverId && driver.v?.seat === 0 && driver.v?.m === model && (!driver.v.lk || alreadySeated) && (!(driver.v.occ & (1 << seat)) || alreadySeated) && nearDriver && !occupied;
+          if (valid) p.v = state;
+          else { p.v = null; if (Date.now() - (p.seatFailAt || 0) > 2500) { p.seatFailAt = Date.now(); send(p, { t: 'seatfail', reason: occupied ? 'Это место уже занял другой пассажир' : 'Не удалось занять пассажирское место' }); } }
+        }
+      }
       break;
     case 'save': acceptSave(p, m.p); break;
     case 'chat': {

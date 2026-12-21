@@ -19,6 +19,7 @@ export class Ped {
     this.name = opts.name || null;
     this.id = opts.id ?? allocId();
     this.vehicle = null;
+    this.vehicleSeat = null;
     this.health = 100;
     this.kind = opts.kind || 'npc';  // npc | bot | remote | player | cop | gang
     this.radius = 0.4;
@@ -131,6 +132,8 @@ export class Vehicle {
     this.steer = 0;
     this.wheelRot = 0;
     this.driver = null;
+    this.passengers = new Map();
+    this.networkDriverId = null;
     this.engine = false;
     this.locked = !!opts.locked;
     this.fuel = opts.fuel ?? this.spec.tank;
@@ -317,14 +320,21 @@ export class Vehicle {
     if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
   }
 
-  // точка выхода водителя (слева)
-  exitPoint() {
-    const lx = Math.cos(this.ry), lz = -Math.sin(this.ry);
+  // Точки выхода: водитель слева, пассажир справа, задний ряд — со смещением назад.
+  exitPoint(seat = 0) {
+    const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
+    const forwardX = Math.sin(this.ry), forwardZ = Math.cos(this.ry);
+    const side = seat === 1 || seat === 3 ? -1 : 1;
+    const back = seat >= 2 ? this.spec.len * 0.24 : seat === 1 ? -this.spec.len * 0.12 : 0;
     const d = this.spec.wid / 2 + 0.8;
-    return [this.x + lx * d, this.z + lz * d];
+    return [this.x + rightX * d * side - forwardX * back, this.z + rightZ * d * side - forwardZ * back];
   }
 
   dispose() {
+    for (const occupant of this.passengers?.values?.() || []) {
+      if (occupant?.vehicle === this) { occupant.vehicle = null; occupant.vehicleSeat = null; }
+    }
+    this.passengers?.clear?.();
     G.scene.remove(this.group);
     const i = G.vehicles.indexOf(this);
     if (i >= 0) G.vehicles.splice(i, 1);

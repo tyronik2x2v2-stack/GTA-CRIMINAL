@@ -159,9 +159,15 @@ export class Net {
   removeRemote(id) {
     const r = G.remotes.get(id);
     if (!r) return;
-    if (r.car) r.car.dispose();
-    r.dispose();
-    G.remotes.delete(id);
+    if (r.vehicle && r.vehicleSeat > 0) r.vehicle.passengers?.delete(r.vehicleSeat);
+    if (r.car) {
+      const car = r.car;
+      if (G.player.vehicle === car && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify('Водитель отключился — вы вышли из автомобиля', 'err'); }
+      for (const q of G.remotes.values()) if (q !== r && q.vehicle === car) { q.vehicle = null; q.vehicleSeat = null; q.x = car.x; q.z = car.z; q.tx = car.x; q.tz = car.z; }
+      car.dispose();
+    }
+    r.vehicle = null; r.vehicleSeat = null;
+    r.dispose(); G.remotes.delete(id);
   }
 
   handle(m) {
@@ -176,29 +182,53 @@ export class Net {
         this.removeRemote(m.id);
         break;
       }
-      case 'st':
-        for (const s of m.list) {
+      case 'st': {
+        const list = Array.isArray(m.list) ? m.list : [];
+        // Сбрасываем сетевые места, но сохраняем NPC-пассажиров локальных заданий.
+        for (const car of G.vehicles) if (car.networkDriverId) {
+          for (const [seat, occupant] of car.passengers) if (occupant === G.player || occupant?.kind === 'remote') car.passengers.delete(seat);
+        }
+        if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) G.player.vehicle.passengers.set(G.player.vehicleSeat, G.player);
+        for (const s of list) {
           if (s.id === G.playerId) continue;
           const r = G.remotes.get(s.id);
           if (!r) continue;
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
-          r.wp = s.wp || ''; // оружие в руках
-          r.int = s.i || ''; // в каком интерьере (interiors.js)
-          // скин, фракция и розыск (необязательные поля — совместимость со старыми клиентами)
+          r.wp = s.wp || ''; r.int = s.i || '';
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
           if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
-          if (s.v) {
+          if (!s.v) {
+            if (r.car) r.car.dispose();
+            r.car = null; r.vehicle = null; r.vehicleSeat = null;
+            continue;
+          }
+          const seat = Number(s.v.seat) || 0;
+          if (seat === 0) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
               r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote' });
             }
-            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em;
-            r.vehicle = r.car;
-          } else if (r.car) {
-            r.car.dispose(); r.car = null; r.vehicle = null;
+            r.car.networkDriverId = Number(s.v.d) || s.id;
+            r.car.driver = r; r.car.locked = !!s.v.lk;
+            r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em; r.car.networkBlockedSeats = Number(s.v.occ) || 0;
+            r.vehicle = r.car; r.vehicleSeat = 0;
+          } else {
+            if (r.car) r.car.dispose();
+            r.car = null; r.vehicle = null; r.vehicleSeat = seat;
           }
         }
+        for (const s of list) {
+          if (!s.v || (Number(s.v.seat) || 0) === 0) continue;
+          const r = G.remotes.get(s.id);
+          if (!r) continue;
+          const driverId = Number(s.v.d), seat = Number(s.v.seat);
+          const car = driverId === G.playerId
+            ? ((G.player.vehicleSeat || 0) === 0 ? G.player.vehicle : null)
+            : G.remotes.get(driverId)?.car;
+          if (car && car.model === s.v.m) { r.vehicle = car; r.vehicleSeat = seat; car.passengers.set(seat, r); }
+        }
         break;
+      }
       case 'chat': {
         const r = G.remotes.get(m.id);
         const ped = r || { x: m.x, z: m.z };
@@ -239,6 +269,9 @@ export class Net {
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
         break;
+      case 'seatfail':
+        if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify(m.reason || 'Не удалось занять пассажирское место', 'err'); }
+        break;
     }
   }
 
@@ -267,7 +300,7 @@ export class Net {
       t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency } : null,
+      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0) } : null,
     });
   }
 
