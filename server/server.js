@@ -231,7 +231,7 @@ async function resetAccountPassword(body, ip) {
   const password = typeof body.password === 'string' ? body.password : '';
   if (!NAME_RE.test(name) || password.length < 8 || password.length > 32) return { status: 400, body: { ok: false, message: 'Пароль должен содержать от 8 до 32 символов.' } };
   const acc = await db.getAccount(key(name)), reset = acc?.passwordReset;
-  if (!reset || reset.expiresAt < Date.now() || !acc.emailVerifiedAt || reset.email !== acc.email || !safeHashEqual(reset.hash, sha(token)))
+  if (!reset || !Number.isFinite(reset.expiresAt) || reset.expiresAt < Date.now() || !acc.emailVerifiedAt || reset.email !== acc.email || !safeHashEqual(reset.hash, sha(token)))
     return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите новое письмо.' } };
   const credentials = hashPass(password);
   acc.salt = credentials.salt; acc.hash = credentials.hash; acc.tokens = []; delete acc.passwordReset;
@@ -244,7 +244,7 @@ async function verifyAccountEmail(body, ip) {
   const name = clip(body.name, 32).trim(), token = typeof body.token === 'string' ? body.token.slice(0, 128) : '';
   if (!NAME_RE.test(name)) return { status: 400, body: { ok: false, message: 'Ссылка недействительна.' } };
   const acc = await db.getAccount(key(name)), pending = acc?.emailVerification;
-  if (!pending || pending.expiresAt < Date.now() || !safeHashEqual(pending.hash, sha(token)))
+  if (!pending || !Number.isFinite(pending.expiresAt) || pending.expiresAt < Date.now() || !safeHashEqual(pending.hash, sha(token)))
     return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите письмо повторно.' } };
   const all = await db.allAccounts();
   const owner = all.find((other) => other && key(other.name) !== key(name) && other.emailVerifiedAt && normalizeEmail(other.email) === pending.email);

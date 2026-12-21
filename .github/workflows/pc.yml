@@ -46,7 +46,7 @@ jobs:
           else
             VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
           fi
-          node tools/build-version.mjs "$VERSION" "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
+          node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
       - name: Build Windows package
         run: bash tools/pc/build-pc.sh
       - uses: actions/upload-artifact@v4
