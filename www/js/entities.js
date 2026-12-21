@@ -9,6 +9,65 @@ import { FX } from './fx.js';
 let nextId = 1;
 export const allocId = () => nextId++;
 
+// Пространственная сетка: физика проверяет машины только в соседних ячейках.
+const VEHICLE_GRID_CELL = 18;
+const vehicleGrid = new Map();
+let vehicleGridDirty = true;
+const vehicleCellKey = (x, z) => Math.floor(x / VEHICLE_GRID_CELL) + ":" + Math.floor(z / VEHICLE_GRID_CELL);
+
+function rebuildVehicleGrid() {
+  vehicleGrid.clear();
+  for (const v of G.vehicles) {
+    const key = vehicleCellKey(v.x, v.z);
+    let bucket = vehicleGrid.get(key);
+    if (!bucket) vehicleGrid.set(key, bucket = []);
+    bucket.push(v);
+    v._gridCell = key;
+  }
+  vehicleGridDirty = false;
+}
+
+function moveVehicleInGrid(v, x = v.x, z = v.z) {
+  if (vehicleGridDirty) rebuildVehicleGrid();
+  const key = vehicleCellKey(x, z);
+  if (v._gridCell === key) return;
+  if (v._gridCell) {
+    const old = vehicleGrid.get(v._gridCell);
+    if (old) {
+      const i = old.indexOf(v);
+      if (i >= 0) old.splice(i, 1);
+      if (!old.length) vehicleGrid.delete(v._gridCell);
+    }
+  }
+  let bucket = vehicleGrid.get(key);
+  if (!bucket) vehicleGrid.set(key, bucket = []);
+  bucket.push(v);
+  v._gridCell = key;
+}
+
+export function beginVehicleFrame() {
+  vehicleGridDirty = true;
+  rebuildVehicleGrid();
+}
+
+export function nearbyVehicles(x, z, radius = 18) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return [];
+  if (vehicleGridDirty) rebuildVehicleGrid();
+  const span = Math.max(1, Math.ceil(Math.max(0, radius) / VEHICLE_GRID_CELL) + 1);
+  const cx = Math.floor(x / VEHICLE_GRID_CELL), cz = Math.floor(z / VEHICLE_GRID_CELL);
+  const found = [];
+  for (let ix = cx - span; ix <= cx + span; ix++) {
+    for (let iz = cz - span; iz <= cz + span; iz++) {
+      const bucket = vehicleGrid.get(ix + ":" + iz);
+      if (!bucket) continue;
+      for (const v of bucket) {
+        if (Math.abs(v.x - x) <= radius && Math.abs(v.z - z) <= radius) found.push(v);
+      }
+    }
+  }
+  return found;
+}
+
 export class Ped {
   constructor(skin, opts = {}) {
     this.h = makeHuman(skin, opts.look || { random: opts.kind === 'npc' });
@@ -125,8 +184,10 @@ export class Vehicle {
   constructor(model, color, x, z, ry = 0, opts = {}) {
     this.model = model;
     this.color = color;
-    this.m = makeCar(model, color);
     this.spec = CAR_MODELS[model];
+    if (!this.spec) throw new Error('Неизвестная модель транспорта: ' + model);
+    this.m = makeCar(model, color);
+    if (!this.m || !this.m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + model);
     this.group = this.m.group;
     this.braking = false;
     this.x = x; this.z = z; this.ry = ry; this.y = 0;
@@ -155,6 +216,7 @@ export class Vehicle {
     FX.init(G.scene);
     G.scene.add(this.group);
     G.vehicles.push(this);
+    vehicleGridDirty = true;
     this.sync();
   }
   get hp() { return this._hp; }
@@ -223,16 +285,23 @@ export class Vehicle {
     }
     nx += px; nz += pz;
     if (hit) this.wallHit(px, pz, dt);
-    for (const o of G.vehicles) {
+    moveVehicleInGrid(this, nx, nz);
+    for (const o of nearbyVehicles(nx, nz, Math.max(18, this.spec.len * 0.6 + 8))) {
       if (o === this) continue;
-      const dx = nx - o.x, dz = nz - o.z, d = Math.hypot(dx, dz);
+      const dx = nx - o.x, dz = nz - o.z;
       const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
-      if (d < min && d > 0.01) {
+      if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min || d2 <= 0.0001) continue;
+      const d = Math.sqrt(d2);
         const ux = dx / d, uz = dz / d;
         const mine = o.kind !== 'remote' && o.kind !== 'parked' ? 0.5 : 0.5;
         const push = min - d;
         nx += ux * push * (1 - mine); nz += uz * push * (1 - mine);
-        if (mine && o.kind !== 'remote') { o.x -= ux * push * mine; o.z -= uz * push * mine; }
+        if (mine && o.kind !== 'remote') {
+          o.x -= ux * push * mine; o.z -= uz * push * mine;
+          moveVehicleInGrid(o, o.x, o.z);
+        }
         const ofx = Math.sin(o.ry), ofz = Math.cos(o.ry);
         const rvx = fx * this.speed + this.slx - (ofx * o.speed + (o.slx || 0));
         const rvz = fz * this.speed + this.slz - (ofz * o.speed + (o.slz || 0));
@@ -251,6 +320,7 @@ export class Vehicle {
       }
     }
     this.x = nx; this.z = nz;
+    moveVehicleInGrid(this, nx, nz);
     const t = this.tilt;
     t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
     t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
@@ -338,6 +408,7 @@ export class Vehicle {
   }
 
   sync() {
+    moveVehicleInGrid(this, this.x, this.z);
     this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
@@ -366,6 +437,7 @@ export class Vehicle {
     }
     this.passengers?.clear?.();
     G.scene.remove(this.group);
+    vehicleGridDirty = true;
     const i = G.vehicles.indexOf(this);
     if (i >= 0) G.vehicles.splice(i, 1);
   }

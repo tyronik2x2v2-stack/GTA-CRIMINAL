@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
 import { Player } from './player.js';
-import { Vehicle } from './entities.js';
+import { Vehicle, beginVehicleFrame } from './entities.js';
 import { AI } from './ai.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
@@ -296,6 +296,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05);
+    beginVehicleFrame();
     G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
     if (!gp.dead) pl.update(dt);
     else pl.updateCamera(dt);
@@ -318,7 +319,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
     G.dynRes(dt);
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    if (!G.webglLost) { if (composer) composer.render(); else renderer.render(scene, camera); }
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }
   }

@@ -117,11 +117,18 @@ export class Gameplay {
     if (this.dead) return;
     // маркеры
     const t = performance.now() / 1000;
-    for (const m of [...this.markers, this.jobMarker, this.gpsMarker]) {
+    for (const m of this.markers) {
       m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
       m.userData.arrow.rotation.y = t * 2;
     }
-    for (const h of G.world.houses) h.marker.visible = Math.hypot(h.x - pl.x, h.z - pl.z) < 45;
+    for (const m of [this.jobMarker, this.gpsMarker]) {
+      m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
+      m.userData.arrow.rotation.y = t * 2;
+    }
+    for (const h of G.world.houses) {
+      const dx = h.x - pl.x, dz = h.z - pl.z;
+      h.marker.visible = dx * dx + dz * dz < 45 * 45;
+    }
     // GPS
     if (G.waypoint) {
       this.gpsMarker.visible = true;
@@ -129,14 +136,14 @@ export class Gameplay {
       if (Math.hypot(G.waypoint.x - pl.x, G.waypoint.z - pl.z) < 6) { G.waypoint = null; notify('Вы прибыли к метке GPS', 'ok'); sfx.checkpoint(); }
     } else this.gpsMarker.visible = false;
     // ближайшая точка
-    let best = null, bd = 1e9;
+    let best = null, bd2 = Infinity;
     const inCar = !!pl.vehicle;
     const here = G.interior?.id;
     for (const pt of this.points) {
       if (inCar && !pt.car) continue;
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
-      const d = Math.hypot(pt.x - pl.x, pt.z - pl.z);
-      if (d < pt.r && d < bd) { bd = d; best = pt; }
+      const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
+      if (d2 < pt.r * pt.r && d2 < bd2) { bd2 = d2; best = pt; }
     }
     if (G.job) this.updateJob(dt, best);
     else this.setAction(best);

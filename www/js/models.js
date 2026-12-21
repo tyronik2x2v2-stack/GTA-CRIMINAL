@@ -64,7 +64,9 @@ const NPC_TOPS = ['#2b3242', '#5a5a5e', '#7a2a2a', '#3a4a3a', '#c8b89a', '#fffff
 const NPC_BOTTOMS = ['#2a3448', '#3a3a3e', '#5a4a3a', '#6a7280', '#202024', '#4a4a3a'];
 
 export function makeHuman(skinId = 0, overrides = {}) {
-  const s = SKINS[skinId % SKINS.length];
+  const rawSkin = Number(skinId);
+  const normalizedSkin = Number.isFinite(rawSkin) ? ((Math.trunc(rawSkin) % SKINS.length) + SKINS.length) % SKINS.length : 0;
+  const s = SKINS[normalizedSkin] || SKINS[0];
   let model = s.model;
   let look = s.look ? { ...s.look } : null;
   if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
@@ -540,7 +542,13 @@ export const CAR_MODELS = {
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];
 
 export function makeCar(model = 'sedan', color = '#c0392b') {
-  const m = createCarModel(model, color);
-  m.spec = CAR_MODELS[model];
+  const spec = CAR_MODELS[model];
+  if (!spec) throw new Error('Неизвестная модель транспорта: ' + model);
+  const assetModel = A.cars[model] ? model : A.cars.sedan ? 'sedan' : Object.keys(A.cars)[0];
+  if (!assetModel) throw new Error('Не загружены 3D-модели автомобилей');
+  const m = createCarModel(assetModel, color);
+  if (!m || !m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + assetModel);
+  m.spec = spec;
+  m.assetFallback = assetModel !== model;
   return m;
 }

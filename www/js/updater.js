@@ -5,10 +5,11 @@
 import { VERSION } from './state.js';
 
 const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/';
+const RELEASE = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/';
 export const UPDATE_CHECK = 'version.json';
-export const APK_URL = RAW + 'download/Vexorium.apk';
-export const IPA_URL = RAW + 'download/Vexorium.ipa';
-export const PC_URL = RAW + 'download/Vexorium-PC.zip';
+export const APK_URL = RELEASE + 'Vexorium.apk';
+export const IPA_URL = RELEASE + 'Vexorium.ipa';
+export const PC_URL = RELEASE + 'Vexorium-PC.zip';
 
 export const cmpVer = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);

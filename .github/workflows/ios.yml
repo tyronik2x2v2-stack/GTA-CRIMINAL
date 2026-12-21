@@ -4,7 +4,7 @@
 name: iOS IPA
 
 concurrency:
-  group: vexorium-updater-downloads
+  group: vexorium-ios-builds
   cancel-in-progress: false
 
 on:
@@ -39,33 +39,6 @@ jobs:
           fi
           node tools/build-version.mjs "$VERSION" "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
           WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
-      - name: Обновить файл для встроенного автообновления
-        if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
-        run: |
-          set -euo pipefail
-          mkdir -p download
-          cp dist/*.ipa download/Vexorium.ipa
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add download/Vexorium.ipa www/version.json www/js/state.js
-          git status --short
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: publish iOS updater binary [skip ci]"
-            pushed=false
-            for attempt in 1 2 3 4 5; do
-              git fetch origin "${GITHUB_REF_NAME}"
-              git rebase "origin/${GITHUB_REF_NAME}" || { git rebase --abort || true; sleep 2; continue; }
-              if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-                pushed=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$pushed" != "true" ]; then
-              echo "Could not publish iOS updater binary after 5 attempts." >&2
-              exit 1
-            fi
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Vexorium-ios

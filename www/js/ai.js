@@ -1,6 +1,6 @@
 // ИИ: трафик, пешеходы и «игроки»-боты, которые общаются в чате.
 import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
-import { Ped, Vehicle } from './entities.js';
+import { Ped, Vehicle, nearbyVehicles } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
@@ -118,7 +118,7 @@ export class AI {
     };
     const p = G.player;
     if (check(p.x, p.z, 9)) blocked = true;
-    if (!blocked) for (const o of G.vehicles) {
+    if (!blocked) for (const o of nearbyVehicles(v.x, v.z, 22)) {
       if (o !== v && check(o.x, o.z, 9 + o.spec.len / 2)) { blocked = true; break; }
     }
     if (!blocked) for (const r of G.remotes.values()) if (check(r.x, r.z, 8)) { blocked = true; break; }
@@ -373,7 +373,7 @@ export class AI {
   // сбивание машиной: отталкивание, на скорости — падение (и преступление, если за рулём игрок)
   carHit(p) {
     if (p.vehicle) return;
-    for (const v of G.vehicles) {
+    for (const v of nearbyVehicles(p.x, p.z, 12)) {
       if (Math.abs(v.speed) < 2) continue;
       const vx = p.x - v.x, vz = p.z - v.z, vd = Math.hypot(vx, vz);
       if (vd < v.spec.len / 2 && vd > 0.01) {
@@ -397,22 +397,27 @@ export class AI {
       this.updateCar(v, dt);
       v.group.visible = d < far;
     }
-    for (const p of [...this.peds, ...this.bots]) {
-      const d = Math.hypot(p.x - pl.x, p.z - pl.z);
-      if (d > 170 && p.kind === 'npc' && !p.cuffed) {
-        p.down = 0; p.flee = 0; p.fight = 0; p.health = 100; if (!p.beggar) p.anim = 'walk';
-        // перенести ближе к игроку
-        const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-        const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
-        p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);
-        [p.x, p.z] = this.corner(bx, bz, p.ai.k);
-        this.nextTarget(p);
-        continue;
+    const updatePedList = (list) => {
+      for (const p of list) {
+        const dx = p.x - pl.x, dz = p.z - pl.z, d2 = dx * dx + dz * dz;
+        if (d2 > 170 * 170 && p.kind === 'npc' && !p.cuffed) {
+          p.down = 0; p.flee = 0; p.fight = 0; p.health = 100; if (!p.beggar) p.anim = 'walk';
+          // перенести ближе к игроку
+          const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
+          const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
+          p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);
+          [p.x, p.z] = this.corner(bx, bz, p.ai.k);
+          this.nextTarget(p);
+          continue;
+        }
+        const limit = Math.min(far, 120);
+        const near = d2 < limit * limit;
+        p.group.visible = near;
+        this.updatePed(p, dt, near);
       }
-      const near = d < Math.min(far, 120);
-      p.group.visible = near;
-      this.updatePed(p, dt, near);
-    }
+    };
+    updatePedList(this.peds);
+    updatePedList(this.bots);
     this.updateChat(dt);
   }
 

@@ -33,6 +33,7 @@ export async function loadAssets(onProgress, renderer) {
 
   let done = 0;
   let failed = 0;
+  const failedUrls = [];
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const loadRetry = async (load, url) => {
     let lastError;
@@ -62,6 +63,7 @@ export async function loadAssets(onProgress, renderer) {
       }
     } catch (e) {
       failed++;
+      failedUrls.push(url);
       console.warn('Не загружен ресурс после 3 попыток', url, e);
     }
     done++;
@@ -69,13 +71,14 @@ export async function loadAssets(onProgress, renderer) {
   };
   // Ограниченная параллельность + повторные попытки защищают загрузку на нестабильной сети.
   const queue = [...jobs];
-  await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await step(queue.shift()); }));
-  if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length);
-  prepareCharacters();
-  prepareCars();
-  return { failed, total: jobs.length };
-  prepareCharacters();
-  prepareCars();
+  const memory = typeof navigator !== 'undefined' ? Number(navigator.deviceMemory) || 4 : 4;
+  const cores = typeof navigator !== 'undefined' ? Number(navigator.hardwareConcurrency) || 4 : 4;
+  const concurrency = memory <= 2 ? 1 : memory <= 4 || cores <= 4 ? 2 : 4;
+  await Promise.all(Array.from({ length: concurrency }, async () => { while (queue.length) await step(queue.shift()); }));
+  if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length, failedUrls);
+  try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
+  try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
+  return { failed, total: jobs.length, failedUrls };
 }
 
 // ---------- Персонажи ----------
@@ -109,9 +112,10 @@ function prepareCharacters() {
   if (!src) return;
   const sroot = src.scene;
   const sTPose = src.animations.find((c) => c.name === 'TPose');
+  const sHips = findHips(sroot);
+  if (!sTPose || !sHips) { console.warn('Пропущена подготовка анимаций: нет TPose или Hips'); return; }
   const sBones = {};
   sroot.traverse((o) => { sBones[baseName(o.name)] = o; });
-  const sHips = findHips(sroot);
   // эталон источника
   let m = poseFromClip(sroot, sTPose);
   const sRef = snapshot(sroot);
@@ -130,6 +134,7 @@ function prepareCharacters() {
 
   for (const [key, g] of Object.entries(A.chars)) {
     const root = g.scene;
+    if (!root || !findHips(root)) { console.warn('Пропущена модель персонажа без Hips:', key); continue; }
     const saved = new Map();
     root.traverse((o) => saved.set(o, [o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
     const tTPose = g.animations.find((c) => c.name === 'TPose');
@@ -221,7 +226,9 @@ const SKIN_TONES = ['#ffffff', '#f3d6c0', '#d9b090', '#a87858'];
 
 // look: { top, bottom, shoes, skin } — цвета-множители для текстур одежды
 export function createCharacter(type = 'man', look = null) {
-  const g = A.chars[type] || A.chars.man;
+  const sourceKey = A.chars[type] ? type : A.chars.man ? 'man' : Object.keys(A.chars)[0];
+  const g = sourceKey ? A.chars[sourceKey] : null;
+  if (!g || !g.scene) throw new Error('Не загружена ни одна 3D-модель персонажа');
   const root = SkeletonUtils.clone(g.scene);
   if (look) {
     root.traverse((o) => {
@@ -238,7 +245,7 @@ export function createCharacter(type = 'man', look = null) {
     });
   }
   const mixer = new THREE.AnimationMixer(root);
-  const clips = A.clips[type] || A.clips.man;
+  const clips = A.clips[type] || A.clips[sourceKey] || A.clips.man || {};
   const actions = {};
   for (const [k, c] of Object.entries(clips)) actions[k] = mixer.clipAction(c);
   let current = null;

@@ -44,23 +44,17 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
-            VERSION="3.4.2"
+            VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
           fi
           node tools/build-version.mjs "$VERSION" "Исправлен вылет при вызове личного транспорта;ПК и мобильные приложения проверяют удалённую версию;Обновлён пакет Windows"
       - name: Build Windows package
         run: bash tools/pc/build-pc.sh
-      - name: Commit updated Windows archive and manifest
+      - uses: actions/upload-artifact@v4
         if: startsWith(github.ref, 'refs/heads/')
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add download/Vexorium-PC.zip www/version.json www/js/state.js
-          if git diff --cached --quiet; then
-            echo "PC package is already current"
-          else
-            git commit -m "Build Vexorium PC 3.4.2 package"
-            git push
-          fi
+        with:
+          name: Vexorium-windows
+          path: download/Vexorium-PC.zip
+          if-no-files-found: error
       - name: Attach Windows game to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

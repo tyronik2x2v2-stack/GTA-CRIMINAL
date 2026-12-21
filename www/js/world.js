@@ -1331,8 +1331,12 @@ export class World {
     this.tlMats.forEach((mats, gi) => {
       for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
     });
-    for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
-    for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    this.fireFxT = (this.fireFxT || 0) - dt;
+    if (this.fireFxT <= 0) {
+      this.fireFxT = 0.1;
+      for (const f of this.fires || []) f.intensity = (3 + this.night * 14) * (0.8 + Math.random() * 0.35);
+      for (const m of this.lampMats || []) if (/Fire/.test(m.name)) m.emissiveIntensity = 2.5 + Math.random();
+    }
     // дальние чанки города не рисуем (за туманом)
     this.chT = (this.chT || 0) - dt;
     if (this.chT < 0 && this.chunks) {
