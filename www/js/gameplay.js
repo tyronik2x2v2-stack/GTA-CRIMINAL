@@ -1128,7 +1128,6 @@ export class Gameplay {
   }
 
 }
- + serviceBonus : ''}${tip ? ' · чаевые ' + fmtMoney(tip) : ''}`);
         j.vehicle.passengers.delete(1);
         j.passenger.vehicle = null; j.passenger.vehicleSeat = null;
         j.passenger.dispose(); j.passenger = null;
