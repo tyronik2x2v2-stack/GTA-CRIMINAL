@@ -4,7 +4,8 @@
 // iPhone — IPA скачивается и сохраняется в «Файлы» (дальше подпись своим сертификатом).
 import { VERSION } from './state.js';
 
-const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/claude/happy-euler-evrbgb/';
+const RENDER = 'https://vexorium.onrender.com/';
+const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/';
 const RELEASE = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/';
 export const UPDATE_CHECK = 'version.json';
 export const APK_URL = RELEASE + 'Vexorium.apk';
@@ -31,8 +32,8 @@ export async function checkLatest(force = false) {
   // Нативные сборки (включая ПК) должны сначала читать удалённый манифест.
   // Локальный version.json встроен в установленное приложение и всегда может быть устаревшим.
   const sources = isNative()
-    ? [RAW + 'www/version.json', UPDATE_CHECK]
-    : [UPDATE_CHECK, RAW + 'www/version.json'];
+    ? [RENDER + 'version.json', RAW + 'www/version.json', UPDATE_CHECK]
+    : [UPDATE_CHECK, RENDER + 'version.json', RAW + 'www/version.json'];
   for (const url of sources) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
