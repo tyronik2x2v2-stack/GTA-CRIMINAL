@@ -3,6 +3,10 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
+import { VehicleDamage } from './vehicledamage.js';
+import { FX } from './fx.js';
+
+G.sfx = sfx;
 
 let nextId = 1;
 export const allocId = () => nextId++;
@@ -137,7 +141,7 @@ export class Vehicle {
     this.engine = false;
     this.locked = !!opts.locked;
     this.fuel = opts.fuel ?? this.spec.tank;
-    this.hp = 1000;
+    this._hp = 1000;
     this.damageLevel = 0;
     this.lastCrashSound = -1;
     this.kind = opts.kind || 'traffic'; // traffic | owned | job | rent | parked
@@ -148,9 +152,18 @@ export class Vehicle {
     this.emergency = false;
     this.sirenMode = 0; // 0 off, 1 lights only, 2 lights + siren
     this.hasSiren = !!this.m.sirenMats?.length;
+    this.dmg = new VehicleDamage(this);
+    FX.init(G.scene);
     G.scene.add(this.group);
     G.vehicles.push(this);
     this.sync();
+  }
+  get hp() { return this._hp; }
+  set hp(value) {
+    this._hp = value;
+    if (value >= 1000 && !this._fixing && this.dmg && (this.dmg.count || this.dmg.state !== 'ok')) {
+      this._fixing = true; this.dmg.repair(); this._fixing = false;
+    }
   }
   get radius() { return this.spec.wid / 2 + 0.15; }
 
@@ -256,57 +269,19 @@ export class Vehicle {
   damage(v, worldPoint = null, severity = 0.35) {
     const amount = Math.max(0, Number(v) || 0);
     if (!amount) return;
-    this.hp = Math.max(0, this.hp - amount);
+    if (worldPoint && this.dmg) {
+      this.group.updateMatrixWorld(true);
+      const local = this.m.root.worldToLocal(worldPoint.clone());
+      const direction = new THREE.Vector3(-local.x, -local.y, -local.z);
+      if (direction.lengthSq() < 1e-6) direction.set(0, 0, this.speed >= 0 ? -1 : 1);
+      direction.normalize();
+      this.dmg.hit(local.x, local.y, local.z, direction.x, direction.y, direction.z, Math.max(0.05, Number(severity) || amount / 520));
+    } else {
+      this.hp = Math.max(0, this.hp - amount);
+      this.dmg?.afterHpChange();
+    }
     this.damageLevel = 1 - this.hp / 1000;
-    const point = worldPoint || new THREE.Vector3(this.x, this.y + 0.55, this.z);
-    this.group.updateMatrixWorld(true);
-    const localPoint = this.group.worldToLocal(point.clone());
-    const radius = 0.24 + severity * 0.30;
-    const depth = 0.025 + severity * 0.085;
-    // Деформируем только копию геометрии этой машины: соседние экземпляры не повреждаются.
-    this.m.root?.traverse((mesh) => {
-      if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
-      const isPaint = /Paint/i.test(mesh.material?.name || '') || /body|hood|bumper|fender|door/i.test(mesh.name);
-      if (isPaint) {
-        mesh.updateWorldMatrix(true, false);
-        const p = mesh.worldToLocal(point.clone());
-        const attr = mesh.geometry.attributes.position;
-        let changed = false;
-        for (let i = 0; i < attr.count; i++) {
-          const dx = attr.getX(i) - p.x, dy = attr.getY(i) - p.y, dz = attr.getZ(i) - p.z;
-          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          if (d < radius) {
-            const falloff = 1 - d / radius;
-            // Вмятина уходит внутрь кузова к точке удара, а не просто сдвигает вершины вниз.
-            const inv = depth * falloff * falloff;
-            const len = Math.max(0.001, d);
-            attr.setXYZ(
-              i,
-              attr.getX(i) + (p.x - attr.getX(i)) / len * inv,
-              attr.getY(i) + (p.y - attr.getY(i)) / len * inv,
-              attr.getZ(i) + (p.z - attr.getZ(i)) / len * inv
-            );
-            changed = true;
-          }
-        }
-        if (changed) {
-          attr.needsUpdate = true;
-          mesh.geometry.computeVertexNormals();
-          mesh.geometry.computeBoundingSphere();
-        }
-      }
-      if (severity > 0.68 && /Glass/i.test(mesh.material?.name || '')) {
-        const mat = mesh.material;
-        if (mat && !mat.userData?.cracked) {
-          mat.userData = mat.userData || {};
-          mat.userData.cracked = true;
-          mat.opacity = Math.max(0.18, (mat.opacity ?? 0.58) * 0.48);
-          mat.color?.set('#68737d');
-          mat.needsUpdate = true;
-        }
-      }
-    });
-    if (this.hp < 300) this.engine = this.engine && this.hp > 0;
+    if (this.hp <= 0) this.engine = false;
     if (this.driver === G.player && this.onDamage) this.onDamage(amount);
   }
 
@@ -332,6 +307,7 @@ export class Vehicle {
   }
 
   dispose() {
+    this.disposed = true; this.dmg?.dispose();
     for (const occupant of this.passengers?.values?.() || []) {
       if (occupant?.vehicle === this) { occupant.vehicle = null; occupant.vehicleSeat = null; }
     }
