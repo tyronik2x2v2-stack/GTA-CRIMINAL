@@ -76,8 +76,12 @@ export class Player extends Ped {
       if (a.time <= 0) {
         if (a.type === 'enter') {
           this.vehicle = a.vehicle;
-          a.vehicle.driver = this;
-          if (a.vehicle.entering === this) a.vehicle.entering = null;
+          this.vehicleSeat = a.seat || 0;
+          if (this.vehicleSeat === 0) {
+            a.vehicle.driver = this;
+            a.vehicle.networkDriverId = G.playerId || null;
+            if (a.vehicle.entering === this) a.vehicle.entering = null;
+          } else a.vehicle.passengers.set(this.vehicleSeat, this);
           this.applyCamView?.();
         }
         this.vehicleAction = null;
@@ -96,8 +100,10 @@ export class Player extends Ped {
     if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
     const mv = readMove();
-    if (this.vehicle) this.updateDriving(dt, mv);
-    else this.updateWalking(dt, mv);
+    if (this.vehicle) {
+      if ((this.vehicleSeat || 0) > 0) this.updatePassenger(dt);
+      else this.updateDriving(dt, mv);
+    } else this.updateWalking(dt, mv);
     this.updateCamera(dt);
   }
 
@@ -195,6 +201,14 @@ export class Player extends Ped {
     if (G.onHurt) G.onHurt(reason);
   }
 
+  updatePassenger(dt) {
+    const v = this.vehicle;
+    if (!v) return;
+    this.x = v.x; this.z = v.z; this.ry = v.ry;
+    this.speed = v.speed;
+    this.sync(dt);
+  }
+
   updateDriving(dt, mv) {
     const v = this.vehicle;
     const throttle = mv.my;
@@ -228,8 +242,10 @@ export class Player extends Ped {
       const v = this.vehicle;
       const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
       const rx = fz, rz = -fx; // вправо от машины
-      const side = v.spec?.kind === 'bike' ? 0 : -0.32;
-      cam.position.set(v.x + rx * side + fx * 0.05, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * 0.05);
+      const seat = this.vehicleSeat || 0;
+      const side = v.spec?.kind === 'bike' ? 0 : seat === 0 ? -0.32 : 0.32;
+      const rear = seat >= 2 ? -0.24 : 0.05;
+      cam.position.set(v.x + rx * side + fx * rear, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * rear);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));
       cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
       return;

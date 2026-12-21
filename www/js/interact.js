@@ -157,8 +157,11 @@ export class Interact {
     el.querySelector('.ia-nm').textContent = String(v.spec?.name || v.model || 'Транспорт').toUpperCase();
     el.querySelector('.ia-sub').textContent = `${d} м · ${v.locked ? 'закрыт' : 'открыт'}${v.engine ? ' · двигатель включён' : ''}`;
     const list = el.querySelector('.ia-list'), actions = [];
-    if (v.kind === 'remote') actions.push(['👤', 'Транспорт другого игрока', () => { this.close(); notify('Нельзя сесть в чужой транспорт', 'info'); }]);
-    else {
+    if (v.kind === 'remote' || (v.driver && v.driver !== this.pl)) {
+      const occupied = v.passengers?.size || 0;
+      const free = Math.max(0, (v.spec.seats || 1) - 1 - occupied);
+      actions.push(['🧍', free ? 'Сесть пассажиром' : 'Пассажирские места заняты', () => { this.close(); if (free) this.gp.enterPassenger(v); else notify('Свободных мест нет', 'err'); }]);
+    } else {
       actions.push(['🚪', d <= 7 ? 'Сесть за руль' : 'Подойти к машине', () => { this.close(); if (d <= 7) this.gp.tryEnter(v); else notify('Подойдите ближе к водительской двери', 'info'); }]);
       if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
     }

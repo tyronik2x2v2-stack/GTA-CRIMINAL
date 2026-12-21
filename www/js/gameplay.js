@@ -294,6 +294,7 @@ export class Gameplay {
     if (!best) { notify('Рядом нет транспорта', 'err'); return; }
     if (bd >= 7) { notify('Подойдите ближе к транспорту', 'err'); return; }
     const v = best;
+    if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
     const mine = v.owner === this.p.name;
     if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
     let stolen = false;
@@ -330,34 +331,49 @@ export class Gameplay {
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
   }
 
+  enterPassenger(v) {
+    const pl = G.player;
+    if (!v || !v.driver || v.driver === pl || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
+    if (v.locked) { notify('Машина закрыта', 'err'); return false; }
+    if (v.spec.kind === 'bike' || v.spec.seats <= 1) { notify('В этом транспорте нет пассажирских мест', 'err'); return false; }
+    if (Math.hypot(v.x - pl.x, v.z - pl.z) > 7) { notify('Подойдите ближе к пассажирской двери', 'err'); return false; }
+    let seat = 0;
+    for (let n = 1; n < v.spec.seats; n++) {
+      const occupant = v.passengers.get(n);
+      const remoteOccupied = [...G.remotes.values()].some((r) => r !== pl && r.vehicle === v && r.vehicleSeat === n);
+      if ((!occupant || occupant === pl) && !remoteOccupied) { seat = n; break; }
+    }
+    if (!seat) { notify('Все пассажирские места заняты', 'err'); return false; }
+    const [doorX, doorZ] = v.exitPoint(seat);
+    pl.x = doorX; pl.z = doorZ;
+    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
+    pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 0.9, duration: 0.9 };
+    pl.anim = 'enterCar'; pl.busy = 0.9; pl.h.actionP = 0;
+    v.passengers.set(seat, pl);
+    sfx.door();
+    return true;
+  }
+
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
     if (!v) return;
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
-    // Принудительный выход (смерть/служебный сценарий) остаётся мгновенным.
-    const [x, z] = v.exitPoint();
+    const seat = pl.vehicleSeat || 0;
+    const [x, z] = v.exitPoint(seat);
     const r = G.world.collide(x, z, 0.4);
-    v.speed = 0;
+    if (seat === 0) { v.driver = null; v.speed = 0; }
+    else v.passengers.delete(seat);
+    pl.vehicle = null; pl.vehicleSeat = null;
+    pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
     if (!force) {
-      v.driver = null;
-      pl.vehicle = null;
-      pl.x = r.x; pl.z = r.z;
-      pl.ry = v.ry;
       pl.vehicleAction = { type: 'exit', vehicle: v, time: 0.95, duration: 0.95 };
-      pl.anim = 'exitCar';
-      pl.busy = 0.95;
-      pl.h.actionP = 0;
-      engineSound(false);
+      pl.anim = 'exitCar'; pl.busy = 0.95; pl.h.actionP = 0;
+      if (seat === 0) engineSound(false);
       sfx.door();
       return;
     }
-    v.driver = null;
-    pl.vehicle = null;
-    pl.x = r.x; pl.z = r.z;
-    pl.ry = v.ry;
-    pl.anim = 'walk';
-    pl.busy = 0;
-    engineSound(false);
+    pl.anim = 'walk'; pl.busy = 0;
+    if (seat === 0) engineSound(false);
     sfx.door();
   }
 
@@ -365,6 +381,7 @@ export class Gameplay {
     const v = G.player.vehicle;
     if (!v) return;
     if (v.fuel <= 0) { notify('Бак пуст! Используйте канистру или доберитесь до АЗС', 'err'); return; }
+    if ((G.player.vehicleSeat || 0) > 0 || v.driver !== G.player) { notify('Двигателем управляет водитель', 'err'); return; }
     v.engine = !v.engine;
     chat.me(this.p.name, v.engine ? 'вставил ключ в замок зажигания и завёл двигатель' : 'заглушил двигатель');
     if (!v.engine) engineSound(false);
@@ -735,7 +752,7 @@ export class Gameplay {
     const desc = {
       loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
       miner: 'Добывайте руду и относите её в вагонетку.\nОплата: $130–170 за руду.',
-      taxi: 'Развозите пассажиров по городу на такси.\nОплата: зависит от расстояния.\nТребуются права и 2 уровень.',
+      taxi: 'Получайте вызовы диспетчера, забирайте пассажира и везите к точке назначения.\nОплата по счётчику за фактическое расстояние; за аккуратную поездку бывают чаевые и бонус.\nТребуются права и 2 уровень.',
       courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
       garbage: 'Собирайте мешки с мусором у баков на улицах и относите их в контейнер на базе.\nОплата: $80–115 за мешок.',
       bus: 'Возите пассажиров по маршруту из 6 остановок на маршрутке.\nОплата: $120 за остановку + бонус $350 за круг.\nТребуются права и 2 уровень.',
@@ -887,6 +904,15 @@ export class Gameplay {
           return;
         }
         if (j.away) { j.away = 0; this.jobNextVehicleTarget(true); }
+        if (j.type === 'taxi' && j.phase === 'drive') {
+          j.rideDistance = (j.rideDistance || 0) + Math.abs(v.speed) * dt;
+          j.rideSeconds = (j.rideSeconds || 0) + dt;
+          j.meterUiT = (j.meterUiT || 0) + dt;
+          if (j.meterUiT >= 0.5) {
+            j.meterUiT = 0;
+            this.jobText(`Пассажир в салоне · ${Math.round(j.rideDistance)} м · счётчик ${fmtMoney(Math.round(80 + j.rideDistance * 0.55))}`);
+          }
+        }
         const dd = Math.hypot(j.target.x - v.x, j.target.z - v.z);
         if (dd < 7 && Math.abs(v.speed) < 2) this.jobVehicleArrive();
         break;
@@ -935,6 +961,7 @@ export class Gameplay {
       ped.x = s.x; ped.z = s.z; ped.anim = 'wave';
       ped.sync(0);
       j.passenger = ped;
+      j.rideDistance = 0; j.rideSeconds = 0; j.meterUiT = 0; j.rideStartHp = j.vehicle.hp;
       j.phase = 'pickup';
       j.dest = s;
       this.setJobTarget(s.x, s.z);
@@ -977,6 +1004,8 @@ export class Gameplay {
     if (j.type === 'taxi') {
       if (j.phase === 'pickup') {
         j.passenger.vehicle = j.vehicle;
+        j.passenger.vehicleSeat = 1;
+        j.vehicle.passengers.set(1, j.passenger);
         j.passenger.group.visible = false;
         const dst = this.randomSidewalk(120, 380);
         j.from = { x: j.vehicle.x, z: j.vehicle.z };
@@ -987,11 +1016,113 @@ export class Gameplay {
         chat.say(j.passenger.name || 'Пассажир', '-', pick(['Здравствуйте, мне вот сюда', 'Привет, довезёшь?', 'Добрый день, побыстрее пожалуйста']), G.player);
         sfx.door();
       } else {
-        const dist = Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z);
-        const pay = Math.round(80 + dist * 0.9);
-        const tip = Math.random() < 0.3 ? randi(20, 100) : 0;
-        j.earned += pay + tip; j.count++;
-        this.addMoney(pay + tip, tip ? `(чаевые ${fmtMoney(tip)})` : 'за поездку');
+        const dist = Math.max(j.rideDistance || 0, Math.hypot(j.dest.x - j.from.x, j.dest.z - j.from.z));
+        const pay = Math.round(80 + dist * 0.55);
+        const damage = Math.max(0, (j.rideStartHp || j.vehicle.hp) - j.vehicle.hp);
+        const serviceBonus = damage < 25 ? 45 : damage < 100 ? 20 : 0;
+        const tip = Math.random() < (damage < 60 ? 0.45 : 0.2) ? randi(20, 100) : 0;
+        const total = pay + serviceBonus + tip;
+        j.earned += total; j.count++;
+        this.addMoney(total, `за поездку · счётчик ${Math.round(dist)} м${serviceBonus ? ' · аккуратная езда +
+        sfx.door();
+        this.jobNextVehicleTarget();
+      }
+    } else {
+      if (j.phase === 'return') {
+        j.earned += 300; this.addMoney(300, 'бонус за рейс');
+        j.phase = null;
+      } else {
+        j.count++;
+        j.earned += 220; this.addMoney(220, 'за доставку');
+        if (j.count % 5 === 0) j.phase = 'return';
+      }
+      this.jobNextVehicleTarget();
+    }
+  }
+
+  // ---------- Анимации ----------
+  animMenu() {
+    if (G.player.vehicle || this.dead || this.arrested) return;
+    dialog({ title: 'Анимации', items: ANIMS.map(([, l]) => ({ label: l })), ok: 'Выбрать' }).then((r) => { if (r.ok) this.emote(ANIMS[r.index][0]); });
+  }
+
+  emote(a) {
+    const pl = G.player;
+    if (pl.vehicle || this.dead || this.arrested || pl.anim === 'cuffed') return;
+    if (a === 'beg') { G.street.beg(); return; }
+    if (G.street.begging) G.street.stopBeg(true);
+    pl.anim = a === 'stand' ? 'walk' : a;
+    if (a === 'handsup') { chat.me(this.p.name, 'поднял руки вверх'); if (G.crime.wanted) G.police.surrender(); }
+    if (a === 'phone') chat.me(this.p.name, 'достал телефон и кому-то позвонил');
+    if (a === 'lie') chat.me(this.p.name, 'лёг на землю');
+    if (a === 'sit') chat.me(this.p.name, 'присел');
+    if (a === 'wave') { chat.me(this.p.name, 'помахал рукой'); setTimeout(() => { if (pl.anim === 'wave') pl.anim = 'walk'; }, 2500); }
+  }
+
+  commands() {
+    return {
+      pay: (a, r) => this.pay(Number(r[0]), Number(r[1])),
+      eat: () => this.useItem('burger'),
+      inv: () => this.inventory(),
+      car: () => this.carMenu(),
+      engine: () => this.toggleEngine(),
+      lock: () => this.toggleLock(),
+      fill: () => {
+        const gas = G.world.pois.filter((x) => x.type === 'gas').some((g) => Math.hypot(g.x - G.player.x, g.z - G.player.z) < 10);
+        if (!gas) { notify('Вы не на АЗС', 'err'); return; }
+        this.fill();
+      },
+      repair: () => this.useItem('repair'),
+      quitjob: () => this.quitJob(),
+      gps: () => G.phone?.open('gps'),
+      home: () => this.goHome(),
+      sit: () => this.emote('sit'),
+      wave: () => this.emote('wave'),
+      stand: () => this.emote('stand'),
+      anim: (a) => { const f = ANIMS.find(([k]) => k === a); if (f) this.emote(a); else this.animMenu(); },
+      handsup: () => this.emote('handsup'),
+      hu: () => this.emote('handsup'),
+      lie: () => this.emote('lie'),
+      surrender: () => G.police.surrender(),
+      pass: (a) => this.passport(a),
+      dice: () => { const n = randi(1, 6); chat.me(this.p.name, `бросил кубик. Выпало: ${n}`); G.net?.chat('me', `бросил кубик. Выпало: ${n}`); },
+      call: (a) => G.phone?.open(a === '102' ? 'police102' : undefined),
+      ...G.crime.commands(),
+      ...G.street.commands(),
+      ...G.factions.commands(),
+      ...(G.net?.isServer ? this.serverCommands() : {}),
+    };
+  }
+
+  // команды, которые выполняет сервер: админка, лидеры, репорты
+  serverCommands() {
+    const out = {};
+    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers'];
+    for (const c of list) out[c] = (a, r) => { this.save(); G.net.cmd(c, r.filter(Boolean)); };
+    out.report = (a) => { if (!a) chat.info('Используйте: /report [вопрос администрации]'); else G.net.send({ t: 'report', text: a }); };
+    return out;
+  }
+
+  passportText(p = this.p) {
+    const f = p.faction ? `${FACTIONS[p.faction].name} (${G.factions.rankName(p)})` : 'нет';
+    return `Имя: ${p.name.replace('_', ' ')}\nВозраст: ${p.age} лет\nПол: ${p.gender === 'f' ? 'женский' : 'мужской'}\nУровень: ${p.level}\nПрописка: ${p.house != null ? 'дом №' + p.house : 'без определённого места жительства'}\nВодительские права: ${p.licenses.car ? 'есть' : 'нет'}\nОрганизация: ${f}\nРозыск: ${G.crime?.wanted ? '★'.repeat(G.crime.wanted) : 'нет'}`;
+  }
+
+  passport(arg) {
+    const pl = G.player;
+    if (!arg) { msgBox('Паспорт', this.passportText()); return; }
+    const id = Number(arg);
+    const t = [...G.remotes.values(), ...G.ai.bots].find((x) => x.id === id);
+    if (!t || Math.hypot(t.x - pl.x, t.z - pl.z) > 5) { notify('Игрок не рядом', 'err'); return; }
+    chat.me(this.p.name, `показал паспорт ${t.name}`);
+    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
+    else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
+  }
+
+}
+ + serviceBonus : ''}${tip ? ' · чаевые ' + fmtMoney(tip) : ''}`);
+        j.vehicle.passengers.delete(1);
+        j.passenger.vehicle = null; j.passenger.vehicleSeat = null;
         j.passenger.dispose(); j.passenger = null;
         sfx.door();
         this.jobNextVehicleTarget();
