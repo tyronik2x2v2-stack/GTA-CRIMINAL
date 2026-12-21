@@ -333,6 +333,9 @@ export class Gameplay {
 
   enterPassenger(v) {
     const pl = G.player;
+    if (this.dead || this.arrested || pl.anim === 'cuffed' || G.police?.jailT > 0 || G.duel?.active || G.interior || pl.carry) {
+      notify('Сейчас нельзя садиться в транспорт', 'err'); return false;
+    }
     if (!v || !v.driver || v.driver === pl || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
     if (v.locked) { notify('Машина закрыта', 'err'); return false; }
     if (v.spec.kind === 'bike' || v.spec.seats <= 1) { notify('В этом транспорте нет пассажирских мест', 'err'); return false; }
