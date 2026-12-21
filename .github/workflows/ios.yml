@@ -4,7 +4,7 @@
 name: iOS IPA
 
 concurrency:
-  group: vexorium-updater-ios
+  group: vexorium-updater-downloads
   cancel-in-progress: false
 
 on:
@@ -30,6 +30,8 @@ jobs:
       - name: Обновить файл для встроенного автообновления
         if: github.ref == 'refs/heads/claude/happy-euler-evrbgb'
         run: |
+          set -euo pipefail
+          mkdir -p download
           cp dist/*.ipa download/Vexorium.ipa
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -37,8 +39,9 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore: publish iOS updater binary [skip ci]"
             pushed=false
-            for attempt in 1 2 3; do
-              git pull --rebase origin "${GITHUB_REF_NAME}" || { git rebase --abort || true; sleep 2; continue; }
+            for attempt in 1 2 3 4 5; do
+              git fetch origin "${GITHUB_REF_NAME}"
+              git rebase "origin/${GITHUB_REF_NAME}" || { git rebase --abort || true; sleep 2; continue; }
               if git push origin "HEAD:${GITHUB_REF_NAME}"; then
                 pushed=true
                 break
@@ -46,7 +49,7 @@ jobs:
               sleep 2
             done
             if [ "$pushed" != "true" ]; then
-              echo "Could not publish the iOS updater binary after 3 attempts." >&2
+              echo "Could not publish iOS updater binary after 5 attempts." >&2
               exit 1
             fi
           fi
