@@ -62,17 +62,84 @@ export class Player extends Ped {
     return { fp: 'От первого лица', close: 'Камера: близко', normal: 'Камера: средне', far: 'Камера: далеко' }[G.settings.camView];
   }
 
+  // Approach the selected door in the vehicle's local frame. Walk around the
+  // nearest bumper when starting on the opposite side of the cabin.
+  approachDoor(a, dt) {
+    const v = a.vehicle;
+    const [doorX, doorZ] = v.exitPoint(a.seat || 0);
+    const c = Math.cos(v.ry), s = Math.sin(v.ry);
+    const dx = this.x - v.x, dz = this.z - v.z;
+    const side = a.seat === 1 || a.seat === 3 ? -1 : 1;
+    const across = (dx * c - dz * s) * side;
+    const along = dx * s + dz * c;
+    let x = doorX, z = doorZ;
+    if (v.spec.kind !== 'bike' && across < v.spec.wid / 2 + 0.36) {
+      const end = v.spec.len / 2 + 0.72;
+      a.end ??= along < 0 ? -1 : 1;
+      const outside = side * (v.spec.wid / 2 + 0.8);
+      const lateral = across < 0 && along * a.end < end - 0.16 ? -outside : outside;
+      x = v.x + c * lateral + s * end * a.end;
+      z = v.z - s * lateral + c * end * a.end;
+    }
+    const dist = Math.hypot(x - this.x, z - this.z);
+    if (dist < 0.12 && x === doorX && z === doorZ) return true;
+    this.speed = Math.min(3.6, dist / Math.max(dt, 0.001));
+    const yaw = Math.atan2(x - this.x, z - this.z);
+    this.ry = angleLerp(this.ry, yaw, 1 - Math.exp(-14 * dt));
+    this.move(Math.sin(yaw) * this.speed * dt, Math.cos(yaw) * this.speed * dt);
+    this.anim = 'walk';
+    this.sync(dt);
+    this.updateCamera(dt);
+    return false;
+  }
+
+  cancelVehicleAction(a) {
+    if (a.vehicle.entering === this) a.vehicle.entering = null;
+    if (a.vehicle.passengers.get(a.seat) === this) a.vehicle.passengers.delete(a.seat);
+    this.vehicleAction = null;
+    this.h.actionP = undefined;
+    this.anim = 'walk';
+    this.busy = this.speed = this.cur = 0;
+  }
+
   update(dt) {
     const [cdx, cdy, zoom] = consumeCam();
     const sens = 0.005 * (G.settings.sensitivity || 1);
     // Во время посадки/выхода блокируем управление и проигрываем переходную позу.
     if (this.vehicleAction) {
       const a = this.vehicleAction;
+      const v = a.vehicle;
+      const entering = a.type === 'enter';
+      a.elapsed = (a.elapsed || 0) + dt;
+      if (v.disposed || (entering && (a.elapsed > 7 || (a.seat && (!v.driver ||
+          v.passengers.get(a.seat) !== this || v.locked || Math.abs(v.speed) > 4))))) {
+        this.cancelVehicleAction(a);
+        return;
+      }
+      if (entering && !a.atDoor) {
+        if (!this.approachDoor(a, dt)) return;
+        a.atDoor = true;
+        this.anim = 'enterCar';
+        sfx.door('open');
+      }
       a.time = Math.max(0, a.time - dt);
       this.busy = a.time;
       this.h.actionP = 1 - a.time / a.duration;
+      const phase = entering ? this.h.actionP : 1 - this.h.actionP;
+      const slide = THREE.MathUtils.smoothstep(phase, 0.32, 0.94);
+      const side = a.seat === 1 || a.seat === 3 ? -1 : 1;
+      const [doorX, doorZ] = v.exitPoint(a.seat || 0);
+      const reach = v.spec.kind === 'bike' ? v.spec.wid / 2 + 0.8 : v.spec.wid / 2 + 0.42;
+      if (entering) {
+        this.x = doorX; this.z = doorZ;
+      }
+      const facing = v.ry - side * Math.PI / 2 * (1 - slide);
+      this.ry = angleLerp(this.ry, facing, 1 - Math.exp(-16 * dt));
       this.speed = 0; this.cur = 0;
       this.sync(dt);
+      // Visual offset only. The authoritative pedestrian remains at the safe exit.
+      this.group.position.x -= Math.cos(v.ry) * side * reach * slide;
+      this.group.position.z += Math.sin(v.ry) * side * reach * slide;
       if (a.time <= 0) {
         if (a.type === 'enter') {
           this.vehicle = a.vehicle;
@@ -248,7 +315,7 @@ export class Player extends Ped {
       const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
       const rx = fz, rz = -fx; // вправо от машины
       const seat = this.vehicleSeat || 0;
-      const side = v.spec?.kind === 'bike' ? 0 : seat === 0 ? -0.32 : 0.32;
+      const side = v.spec?.kind === 'bike' || seat === 4 ? 0 : seat % 2 ? -0.32 : 0.32;
       const rear = seat >= 2 ? -0.24 : 0.05;
       cam.position.set(v.x + rx * side + fx * rear, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * rear);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));

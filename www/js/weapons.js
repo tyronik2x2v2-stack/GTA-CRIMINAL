@@ -345,7 +345,6 @@ body.in-duel #btn-weapon{display:none}
     pl.anim = 'aim';
     pl.ry = pl.camYaw + Math.PI;
     pl.group.rotation.y = pl.ry;
-    pl.h.recoil = 1;
     pl.kick = Math.min(1, (pl.kick || 0) + (k === 'shotgun' ? 1 : k === 'pistol' ? 0.6 : 0.3));
     pl.shake = Math.min(1.2, (pl.shake || 0) + (k === 'shotgun' ? 1 : k === 'rifle' ? 0.45 : k === 'smg' ? 0.3 : 0.55));
     const t = this.findTarget(W);
@@ -457,11 +456,14 @@ body.in-duel #btn-weapon{display:none}
     const d = Math.hypot(ped.x - G.player.x, ped.z - G.player.z);
     if (d > 160) return;
     if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50);
-    if (ped !== G.player) ped.h.recoil = 1;
+    ped.h.recoil = k === 'shotgun' ? 1.12 : k === 'smg' ? 0.38 : k === 'rifle' ? 0.61 : W.stun ? 0.18 : 0.84;
     if (k === 'shotgun') ped.h.pump = 1;
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;
     const from = new THREE.Vector3(ped.x + fx * m - fz * 0.15, (ped.y || 0) + 1.42, ped.z + fz * m + fx * 0.15);
+    const prop = ped.h.prop;
+    if (prop && ped.h.propName === W.prop && ped.anim === 'aim' && ped.h.wasAiming)
+      prop.getObjectByName('muzzle')?.getWorldPosition(from);
     if (!W.stun) {
       const flash = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
       flash.position.copy(from);
@@ -728,7 +730,7 @@ body.in-duel #btn-weapon{display:none}
       this.hud.classList.add('hidden');
       return;
     }
-    const onFoot = !pl.vehicle && !gp.dead;
+    const onFoot = !pl.vehicle && !pl.vehicleAction && !gp.dead;
     pl.h.weapon = W?.type === 'gun' ? W.prop : null;
     pl.h.userProp = W && onFoot && pl.anim !== 'cuffed' && !pl.carry ? W.prop : null;
     const gun = !!W && W.type === 'gun' && onFoot && pl.anim !== 'cuffed';

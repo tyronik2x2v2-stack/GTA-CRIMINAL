@@ -125,6 +125,13 @@ export class Ped {
   }
   sync(dt) {
     this.t += dt;
+    if (this.kind === 'remote') {
+      if (this.anim === 'enterCar' || this.anim === 'exitCar') {
+        if (this.lastAction !== this.anim) this.h.actionP = 0;
+        this.h.actionP = Math.min(1, (this.h.actionP || 0) + dt / (this.anim === 'enterCar' ? 1.32 : 1.2));
+      } else this.h.actionP = undefined;
+      this.lastAction = this.anim;
+    }
     this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
@@ -243,6 +250,7 @@ export class Vehicle {
   drive(dt, throttle, steerIn, brake, handbrake = false) {
     const oldSpeed = this.speed;
     this.handbrake = !!handbrake;
+    this.braking = !!brake || !!handbrake || (this.speed > 0.5 && throttle < 0);
     const sp = this.spec;
     const pf = this.dmg.perf();
     this.dmg.tick(dt);
@@ -462,6 +470,9 @@ export class Vehicle {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;
+    for (const lamp of this.m.brakeLights) {
+      lamp.own.emissiveIntensity = this.braking ? 10 : lamp.base.emissiveIntensity;
+    }
     const flash = Math.sin(performance.now() * 0.014) > 0;
     for (const m of this.m.sirenMats || []) { const red = /Red/i.test(m.name || ''), blue = /Blue/i.test(m.name || ''); const active = this.emergency && (red ? flash : blue ? !flash : flash); if (m.emissive) m.emissiveIntensity = active ? 8 : 0; }
     for (const f of this.m.front) f.rotation.y = -this.steer;
