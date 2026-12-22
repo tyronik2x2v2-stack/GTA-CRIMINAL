@@ -169,7 +169,10 @@ export class Player extends Ped {
     const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
-    this.h.air = this.jumpY > 0.08;
+    this.h.air = this.jumpY > 0;
+    this.h.jumpHeight = this.jumpY;
+    this.h.verticalSpeed = this.vy;
+    this.h.landing = this.landT || 0;
     // столкновение с машинами
     if (!G.interior) for (const v of G.vehicles) {
       const dx = this.x - v.x, dz = this.z - v.z;

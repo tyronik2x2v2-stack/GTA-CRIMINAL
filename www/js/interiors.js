@@ -9,7 +9,7 @@ import { Ped, makeMarker } from './entities.js';
 import { SKINS, makeCar } from './models.js';
 import { notify, msgBox } from './ui.js';
 import { sfx } from './audio.js';
-import { signTexture } from './textures.js';
+import { signTexture, gradeTexture } from './textures.js';
 
 export const INT_LAYER = 1;
 export const FLOOR_Y = -500;
@@ -27,7 +27,7 @@ function ctex(key, size, draw) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
-  return (TC[key] = t);
+  return (TC[key] = gradeTexture(t, 'inside'));
 }
 // детерминированный шум, чтобы текстуры не «прыгали» между запусками
 let seed = 1;

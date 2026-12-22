@@ -148,3 +148,99 @@ export function nameTexture(text, color = '#ffffff', sub = '') {
   }
   return tex(c, false);
 }
+
+// Warm, sun-bleached colours with cooler shadows. Only process colour maps,
+// never tangent normals, packed PBR channels or night-window masks.
+const graded = new WeakMap();
+const palette = {
+  pavement: [1.05, 1.02, 0.99, 0.78],
+  stucco: [1.08, 1.01, 0.91, 1.13],
+  scrub: [1.27, 1.04, 0.77, 0.85],
+  earth: [1.13, 1.01, 0.84, 1.08],
+  inside: [1.055, 1.01, 0.95, 1.05],
+  fabric: [1.025, 1.01, 0.985, 1.11],
+};
+export function gradeTexture(texture, name) {
+  if (!texture?.image || texture.isDataTexture || texture.isCompressedTexture ||
+      /_(n|e)$/.test(name) || texture.colorSpace !== THREE.SRGBColorSpace) return texture;
+  if (graded.has(texture)) return graded.get(texture);
+  const src = texture.image;
+  if (!src.width || !src.height) return texture;
+  const kind = /asphalt|crosswalk|sidewalk|concrete/.test(name) ? 'pavement'
+    : name === 'grass' ? 'scrub' : /dirt|roof/.test(name) ? 'earth'
+    : /facade|house|store/.test(name) ? 'stucco' : name === 'inside' ? 'inside' : 'fabric';
+  const [red, green, blue, sat] = palette[kind];
+  const soft = kind === 'fabric' || kind === 'inside';
+  const compact = typeof navigator !== 'undefined' && (navigator.deviceMemory || 4) <= 4;
+  const scale = Math.min(1, (soft && !compact ? 1024 : 512) / Math.max(src.width, src.height));
+  const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale));
+  try {
+    const [c, ctx] = canvas(w, h);
+    ctx.drawImage(src, 0, 0, w, h);
+    const pixels = ctx.getImageData(0, 0, w, h), data = pixels.data;
+    const step = soft ? 3 : 7;
+    let seed = 73;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const l = (r * 3 + g * 6 + b) / 10;
+      const shade = Math.max(0, 1 - l / 140);
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const grain = (seed / 4294967296 - 0.5) * step;
+      const base = (l - 112) * 1.06 + 112 + grain + (kind === 'pavement' ? 8 : 0);
+      data[i] = Math.round(((base + (r - l) * sat) * red + 5 * shade) / step) * step;
+      data[i + 1] = Math.round(((base + (g - l) * sat) * green + 9 * shade) / step) * step;
+      data[i + 2] = Math.round(((base + (b - l) * sat) * blue + 17 * shade) / step) * step;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    // Broken bitumen seams and chipped paving joints, stable across reloads.
+    if (kind === 'pavement') {
+      const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      ctx.lineWidth = Math.max(0.7, w / 540);
+      ctx.lineJoin = 'round';
+      for (let n = 0; n < 7; n++) {
+        const x = w * (0.12 + random() * 0.76), y = h * (0.14 + random() * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 1; k <= 8; k++) {
+          ctx.lineTo(x + k * w * 0.009, y + h * ((random() - 0.5) * 0.022 + k * 0.008));
+        }
+        ctx.strokeStyle = 'rgba(40,30,26,0.35)';
+        ctx.stroke();
+      }
+    }
+    // Preserve GLTF UV transforms, orientation, wrapping and alpha.
+    const result = texture.clone();
+    result.source = new THREE.Source(c);
+    result.needsUpdate = true;
+    graded.set(texture, result);
+    graded.set(result, result);
+    return result;
+  } catch {
+    // WebViews may prohibit pixel access to a cross-origin image.
+    return texture;
+  }
+}
+
+// Seamless wind streaks in the sand and erosion strata on the canyon walls.
+export function terrainTexture(rock) {
+  const size = 256;
+  const [c, g] = canvas(size, size);
+  const pixels = g.createImageData(size, size);
+  let seed = rock ? 101 : 302;
+  for (let x = 0; x < size; x++) {
+    const a = x * Math.PI * 2 / size;
+    const warp = Math.sin(a * 2) * 3 + Math.sin(a * 5) * 1.4;
+    for (let y = 0; y < size; y++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const noise = seed / 4294967296 - 0.5;
+      const line = y + warp;
+      const shade = rock ? 224 + 13 * Math.sin(line * Math.PI / 16) + noise * 24 - ((line + 256) % 32 < 3 ? 32 : 0)
+        : 235 + 6 * Math.sin(line * Math.PI / 8) + noise * 24;
+      const i = (y * size + x) * 4;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = shade;
+      pixels.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(pixels, 0, 0);
+  return tex(c);
+}

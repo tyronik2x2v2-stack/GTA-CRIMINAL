@@ -1312,9 +1312,9 @@ export class World {
     // The ocean covers the grass plane. The sand ribbon overlaps its inner edge.
     const sea = new THREE.Mesh(groundPlane(-HALF - 1008, 0, 2000, 4000, -0.085, 1, 1), this.mats.water);
     this.scene.add(sea);
-    this.mats.beach = new THREE.MeshStandardMaterial({ color: '#edcb90', roughness: 1 });
+    this.mats.beach = new THREE.MeshStandardMaterial({ map: TX.terrainTexture(false), color: '#ffdc9e', roughness: 1 });
     this.mats.foam = new THREE.MeshStandardMaterial({ color: '#98e2d7', roughness: 0.34 });
-    this.mats.mesa = new THREE.MeshStandardMaterial({ color: '#ae5f40', flatShading: true });
+    this.mats.mesa = new THREE.MeshStandardMaterial({ map: TX.terrainTexture(true), color: '#c9754e', flatShading: true });
     // Build strips in short sections so city chunk culling still works.
     const strip = (name, start, end, left, right, y, north = false) => {
       for (let a = start; a < end; a += 156) {
@@ -1385,7 +1385,7 @@ export class World {
       const h = 9 + 6 * Math.sin(x * 0.11);
       for (let i = 0; i < 3; i++) {
         const r = 10 - 2 * i;
-        this.bucket(i === 1 ? 'clay' : 'mesa', new THREE.CylinderGeometry(r - 1, r, h / 3, 7)
+        this.bucket('mesa', new THREE.CylinderGeometry(r - 1, r, h / 3, 7)
           .rotateY(x).translate(x, (i + 0.5) * h / 3, z));
       }
       this.addCollider(x - 9, z - 9, x + 9, z + 9, 'prop');

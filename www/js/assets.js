@@ -1,6 +1,7 @@
 // Загрузка 3D-ресурсов (GLB-модели, текстуры, HDR) и создание экземпляров.
 import * as THREE from '../lib/three.module.min.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
+import { gradeTexture } from './textures.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
@@ -63,11 +64,17 @@ export async function loadAssets(onProgress, renderer) {
         t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-        set(t);
+        set(gradeTexture(t, url.split('/').pop().split('.')[0]));
       } else if (kind === 'hdr') {
         set(await loadRetry((u) => new RGBELoader().loadAsync(u), url));
       } else {
-        set(await loadRetry((u) => loader.loadAsync(u), url));
+        const gltf = await loadRetry((u) => loader.loadAsync(u), url);
+        gltf.scene?.traverse(o => {
+          if (!o.isMesh) return;
+          const materials = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of materials) if (m?.map) m.map = gradeTexture(m.map, kind);
+        });
+        set(gltf);
       }
     } catch (e) {
       failed++;
