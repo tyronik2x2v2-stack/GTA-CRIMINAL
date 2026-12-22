@@ -9,7 +9,7 @@ const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
 // слоёв в каждом пуле: [64, 128, 256, 512] без альфы и с альфой
 const LAYERS = {
-  low: [[1200, 900, 420, 32], [320, 420, 200, 12]],
+  low: [[1400, 1100, 560, 48], [340, 480, 260, 16]],
   medium: [[1800, 1300, 720, 64], [420, 560, 340, 20]],
   high: [[2048, 1800, 1200, 128], [560, 800, 520, 40]],
 };
@@ -187,7 +187,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
  vec2 n=vec2(sin(p.x*.35+t*1.1+sin(p.y*.21+t*.7)*1.6)+.6*sin(p.y*1.1-t*1.7+p.x*.5), cos(p.y*.31-t*.9+sin(p.x*.27-t*.5)*1.7)+.6*sin(p.x*1.3+t*1.5-p.y*.4));
  vec3 V=cameraPosition-vW; float d=length(V); V/=d; vec3 N=normalize(vec3(n.x,14.+d*.08,n.y));
  float f=pow(1.-clamp(abs(dot(N,V)),0.,1.),4.)*.6+.06; vec3 c=mix(uDeep,uSky,f)+pow(max(0.,dot(N,normalize(V+vec3(.5,.7,.3)))),260.)*uSky*.25;
- gl_FragColor=vec4(c,mix(.82,.97,f));
+ gl_FragColor=vec4(c,mix(.93,.985,f));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  #include <fog_fragment>
@@ -204,6 +204,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
       const buf = await r.arrayBuffer(); if (c.drop) throw null;
       const hl = new Uint32Array(buf, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
       const slots = h.tex.map((id) => { if (id < 0) return null; ids.push(id); return this.tex.acquire(id); });
+      c.short = slots.some((s) => s && s.none);
       await Promise.all(slots.map((s) => s && s.ready)); if (c.drop) throw null;
       const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [];
       for (const g of h.g) {
@@ -243,6 +244,8 @@ void main(){ vec2 p=vW.xz; float t=uTime;
     for (const c of this.lists.lod) { const d = this.dist(c, x, z); want(c, inside ? 1e9 : d, this.lodDist, 150); show(c, !inside && d < this.lodDist && !c.hd?.on, true); }
     for (const c of this.lists.int) { const d = this.dist(c, x, z), v = inside && Math.abs((c.b[1] + c.b[4]) / 2 - y) < 700; want(c, v ? d : 1e9, 60, 0); show(c, v && d < 60, true); }
     q.sort((a, b) => a[0] - b[0]); this.queue = q.map((a) => a[1]); this.pump();
+    // ячейке не хватило места под текстуры (быстрый переезд) — перечитать, когда соседние освободятся
+    if (!q.length && !this.flying) for (const l of ['hd', 'lod', 'int']) { const c = this.lists[l].find((c) => c.short && c.st === 2 && !(c.again > now)); if (c) { c.again = now + 20000; this.unload(c); break; } }
   }
   nearDist() { return Math.min(110, this.hdDist * 0.55); }
   pump() { while (this.flying < 6 && this.queue.length) { const c = this.queue.shift(); if (c.st) continue; this.flying++; this.loadCell(c).finally(() => { this.flying--; this.pump(); }); } }

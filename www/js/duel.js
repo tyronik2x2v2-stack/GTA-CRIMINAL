@@ -235,6 +235,7 @@ export class Duel {
   end(win, other, why) {
     if (!this.active) return;
     this.active = false;
+    $('duel-count').textContent = '';
     const pl = G.player;
     if (win) {
       this.wins++;

@@ -74,7 +74,7 @@ for (const [k, f] of listed) {
   for (const l of all) for (const i of l) { if (i.root) i.root.isLod = true; inst.push(i); }
 }
 // мусорные баки: координаты для игровых действий
-const bins = inst.filter((i) => !i.interior && [1235, 1300, 1328, 1329, 1330, 1331, 1332, 1333, 1334, 1335, 1336, 1337, 1339, 1344, 1345, 1347, 1358, 1359, 1365, 1371, 1372, 1415, 1439, 1549, 1574].includes(i.id)).map((i) => [+i.p[0].toFixed(1), +i.p[2].toFixed(1), +(-i.p[1]).toFixed(1)]);
+const bins = inst.filter((i) => !i.interior && [1235, 1300, 1328, 1329, 1330, 1331, 1332, 1333, 1334, 1335, 1336, 1337, 1339, 1344, 1345, 1347, 1358, 1359, 1365, 1371, 1372, 1415, 1439, 1574].includes(i.id)).map((i) => [+i.p[0].toFixed(1), +i.p[2].toFixed(1), +(-i.p[1]).toFixed(1)]);
 const missing = { defs: new Set(), dff: new Set(), tex: new Set() };
 const exterior = (i) => (i.interior === 0 || i.interior === 13) && i.p[2] < 850;
 const work = inst.filter((i) => { i.d = defs.get(i.id); if (!i.d) { missing.defs.add(i.id); return false; } if (!img.has(i.d.name + '.dff')) { missing.dff.add(i.d.name); return false; } if (/^lod|_lod$|^_lod/.test(i.d.name)) i.isLod = true; return true; });

@@ -151,8 +151,9 @@ export class GtaWorld {
     for (const p of c.slice(0, 80)) { if (G.vehicles.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 6)) continue; const f = this.col.floor(p.x, p.z, p.y + 1.5); if (f != null) { if (Math.abs(f - p.y) > 2.5 || this.col.collide(p.x, p.z, 1.3, f, 0.62, 1.6).hit) continue; p.y = f; } return this.note({ x: p.x, z: p.z, y: p.y, ry: p.ry }); }
     return null;
   }
-  randomSidewalk(a, b) {
-    const pl = G.player, P = this.paths; for (const R of [1, 1.8, 4]) { const i = P.random(pl.x, pl.z, a, b * R, false, pl.y > -200 ? pl.y : null); if (i >= 0) return this.note({ x: P.x(i) + rand(-0.8, 0.8), y: P.y(i), z: P.z(i) + rand(-0.8, 0.8) }); }
+  // curb — точка у проезжей части (пассажир такси, остановка)
+  randomSidewalk(a, b, curb = false) {
+    const pl = G.player, P = this.paths; for (const R of [1, 1, 1, 1, 1, 1, 1, 1, 1.8, 1.8, 1.8, 1.8, 4, 4, 4]) { const i = P.random(pl.x, pl.z, a, b * R, false, pl.y > -200 ? pl.y : null); if (i < 0) continue; if (curb) { const r = P.road(P.x(i), P.z(i), P.y(i), 25); if (!r || r.d > r.half + 3) continue; } return this.note({ x: P.x(i) + rand(-0.8, 0.8), y: P.y(i), z: P.z(i) + rand(-0.8, 0.8) }); }
     const i = P.nearest(pl.x, pl.z, null, true); return this.note({ x: P.x(i), y: P.y(i), z: P.z(i) });
   }
 

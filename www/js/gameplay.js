@@ -793,7 +793,7 @@ export class Gameplay {
       courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
       garbage: 'Собирайте мешки с мусором у баков на улицах и относите их в контейнер на базе.\nОплата: $80–115 за мешок.',
       bus: 'Возите пассажиров по маршруту из 6 остановок на маршрутке.\nОплата: $120 за остановку + бонус $350 за круг.\nТребуются права и 2 уровень.',
-      gardener: 'Ухаживайте за газонами вилл в Вексор-Хиллз: стрижка и полив.\nОплата: $140–180 за участок.',
+      gardener: G.world.gta ? 'Ухаживайте за газонами вилл Вайнвуда: стрижка и полив.\nОплата: $140–180 за участок.' : 'Ухаживайте за газонами вилл в Вексор-Хиллз: стрижка и полив.\nОплата: $140–180 за участок.',
     };
     if (G.job && G.job.type === type) {
       confirmBox(names[type], `Вы работаете: ${names[type]}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => ok && this.quitJob());
@@ -818,6 +818,7 @@ export class Gameplay {
     if (type === 'taxi' || type === 'courier' || type === 'bus') {
       const sp = type === 'taxi' ? w.taxiSpawn : type === 'bus' ? w.busSpawn : w.vanSpawn;
       const s = this.roadSpotNear(sp.x, sp.z);
+      if (!s) { notify('Парковка занята — подойдите чуть позже', 'err'); this.quitJob(); return; }
       const v = new Vehicle(type === 'taxi' ? 'taxi' : 'van', type === 'taxi' ? '#f5c518' : type === 'bus' ? '#f2c230' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
       G.job.vehicle = v;
       G.job.step = -1;
@@ -874,16 +875,17 @@ export class Gameplay {
         this.jobText(`Соберите мусор у бака (мешок ${j.count + 1})`);
       } else { this.setJobTarget(w.garbageDrop.x, w.garbageDrop.z); this.jobText('Отнесите мешок в контейнер на базе'); }
     } else if (j.type === 'gardener') {
-      const vill = w.houses.filter((h) => /Вексор/.test(h.cls || ''));
+      let vill = w.houses.filter((h) => /Вексор/.test(h.cls || ''));
+      if (w.gta) { const g = w.pois.find((x) => x.type === 'gardener'), dst = (h) => Math.hypot(h.x - g.x, h.z - g.z); vill = [...w.houses].sort((a, b) => dst(a) - dst(b)).slice(0, 8).filter((h) => h !== j.lawn); }
       const h = pick(vill.length ? vill : w.houses);
-      if (w.gta) this.setJobTarget(h.x, h.z);
+      if (w.gta) { j.lawn = h; this.setJobTarget(h.x, h.z); }
       else this.setJobTarget(h.x + rand(-3, 3), h.z + 4);
       this.jobText(`Подстригите газон у виллы (участок ${j.count + 1})`);
     }
   }
 
   randomSidewalk(minD, maxD) {
-    if (G.world.gta) return G.world.randomSidewalk(minD, maxD);
+    if (G.world.gta) return G.world.randomSidewalk(minD, maxD, true);
     const pl = G.player;
     for (let k = 0; k < 60; k++) {
       const bx = randi(0, N - 1), bz = randi(0, N - 1);

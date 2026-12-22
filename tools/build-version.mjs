@@ -11,7 +11,7 @@ const files = [];
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
     const st = statSync(p);
-    if (st.isDirectory()) walk(p);
+    if (st.isDirectory()) { if (relative(root, p).split('\\').join('/') !== 'assets/gtasa') walk(p); } // приватная карта GTA SA в список обновлений не входит
     else {
       const rel = relative(root, p).split('\\').join('/');
       if (!skip.has(rel) && !rel.endsWith('LICENSE')) files.push({ path: rel, size: st.size });
