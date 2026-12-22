@@ -49,18 +49,13 @@ export function parseIde(source) {
   return [...models.values()];
 }
 
-function gtaQuaternionToThree(x, y, z, w) {
+export function gtaQuaternionToThree(x, y, z, w) {
   const length = Math.hypot(x, y, z, w);
   if (!length) return [0, 0, 0, 1];
-  x /= length; y /= length; z /= length; w /= length;
-  const s = Math.SQRT1_2;
-  const ax = s * (w + x);
-  const ay = s * (y - z);
-  const az = s * (z + y);
-  const aw = s * (w - x);
-  const result = [s * (ax - aw), s * ay, s * az, s * (aw + ax)];
-  const norm = Math.hypot(...result) || 1;
-  return result.map((v) => v / norm);
+  // Basis transform [x, y, z] -> [x, z, -y] is a -90 degree rotation around X.
+  // Quaternion vector components undergo the same basis transform; scalar is unchanged.
+  const result = [x / length, z / length, -y / length, w / length];
+  return result;
 }
 
 export function parseIpl(source, modelIndex = new Map()) {
