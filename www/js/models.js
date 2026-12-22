@@ -232,6 +232,7 @@ function setHandProp(h, name) {
   const o = makeProp(name);
   if (!o) return;
   h.prop = o;
+  h.cycling = o.children.filter(part => part.name === 'cycle');
   h.group.add(o);
 }
 
@@ -287,7 +288,15 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   else if (h.running && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
-  if (h.recoil) h.recoil = Math.max(0, h.recoil - dt * 5);
+  // Fast impulse, then damped recovery. Repeated shots retain some shoulder motion.
+  if (h.recoil) {
+    h.shotAge = 0;
+    h.shotStrength = Math.min(1.15, h.recoil + (h.kick || 0) * 0.24);
+    h.recoil = 0;
+  }
+  h.shotAge = (h.shotAge ?? 1) + dt;
+  const age = h.shotAge;
+  h.kick = age < 0.45 ? h.shotStrength * (1 - Math.exp(-age * 110)) * Math.exp(-age * 13) : 0;
   if (h.pump) h.pump = Math.max(0, h.pump - dt * 1.4);
   h.root.position.y = 0;
   h.root.position.z = 0;
@@ -380,7 +389,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       arm(b, false, V(_a, 0.2, -0.7, -0.5), V(_b, 0.25, 1, 0.55));
       break;
     case 'aim': {
-      const kick = h.recoil > 0 ? h.recoil : 0;
+      const kick = h.kick;
       const long = LONG_GUNS.has(h.propName);
       const rp = h.reloadP ?? -1;
       // Устойчивая стойка при стрельбе на месте: короткий шаг и мягко согнутые колени.
@@ -456,7 +465,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
         aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.76 * reach);
       }
       h.root.position.y = -0.11 * lean - 0.19 * settle + 0.015 * handle;
-      h.root.position.z = 0.15 * lean + 0.24 * settle;
+      h.root.position.z = 0.12 * lean * (1 - settle);
       break;
     }
     case 'lie':
@@ -515,6 +524,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       arm(b, false, V(_a, 0.1 + e * 0.6, -1 + e * 0.6, -0.35 + k * 0.15), V(_b, 0.2 + e * 0.8, -0.6 + e * 0.7, 0.1));
     }
   }
+  h.wasAiming = state === 'aim' && (h.reloadP ?? -1) < 0;
   // позиционирование предмета по кисти
   if (h.prop) {
     const hand = b.RightHand;
@@ -523,14 +533,21 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     h.group.worldToLocal(_p1);
     h.prop.position.copy(_p1);
     h.prop.rotation.set(0, 0, 0);
+    if (GUN_MODELS[h.propName]) {
+      const kick = state === 'aim' ? h.kick : 0;
+      const pump = h.propName === 'shotgun' && h.pump > 0 ? Math.sin(h.pump * Math.PI) : 0;
+      for (const part of h.cycling || []) part.position.z = h.propName === 'shotgun' ? -0.073 * pump : -0.038 * kick;
+      h.prop.position.z -= 0.055 * kick;
+      h.prop.rotation.z = -0.048 * kick;
+    }
     if (h.propName === 'baton') h.prop.rotation.x = 1.2;
     if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
     if (state === 'aim' && (h.reloadP ?? -1) >= 0 && h.propName !== 'bat' && h.propName !== 'baton') h.prop.rotation.set(0.55, 0, 0.5 * Math.sin(h.reloadP * Math.PI));
-    else if (h.propName === 'pistol' || h.propName === 'taser') h.prop.rotation.x = -(h.recoil || 0) * 0.8;
+    else if (h.propName === 'pistol' || h.propName === 'taser') h.prop.rotation.x = state === 'aim' ? -h.kick * 0.46 : 0.75;
     else if (h.propName === 'bat') h.prop.rotation.x = 1.2;
     else if (WEAPON_PROPS[h.propName]) {
       // оружие в руке: при прицеливании — по линии взгляда, в покое — стволом вниз-вперёд
-      h.prop.rotation.x = state === 'aim' ? -(h.recoil || 0) * 0.35 : 0.9;
+      h.prop.rotation.x = state === 'aim' ? -h.kick * 0.24 : 0.9;
     }
   }
 }

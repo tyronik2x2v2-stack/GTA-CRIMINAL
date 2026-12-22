@@ -280,11 +280,11 @@ export class Net {
   removeRemote(id) {
     const r = G.remotes.get(id);
     if (!r) return;
-    if (r.vehicle && r.vehicleSeat > 0) r.vehicle.passengers?.delete(r.vehicleSeat);
+    if (r.vehicleSeat > 0 && r.vehicle?.passengers.get(r.vehicleSeat) === r) r.vehicle.passengers.delete(r.vehicleSeat);
     if (r.car) {
       const car = r.car;
       if (G.player.vehicle === car && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify('Водитель отключился — вы вышли из автомобиля', 'err'); }
-      for (const q of G.remotes.values()) if (q !== r && q.vehicle === car) { q.vehicle = null; q.vehicleSeat = null; q.x = car.x; q.z = car.z; q.tx = car.x; q.tz = car.z; }
+      for (const q of G.remotes.values()) if (q !== r && q.vehicle === car) { q.ride = null; q.vehicle = null; q.vehicleSeat = null; q.x = car.x; q.z = car.z; q.tx = car.x; q.tz = car.z; }
       car.dispose();
     }
     r.vehicle = null; r.vehicleSeat = null;
@@ -310,11 +310,14 @@ export class Net {
       }
       case 'st': {
         const list = Array.isArray(m.list) ? m.list : [];
-        // Сбрасываем сетевые места, но сохраняем NPC-пассажиров локальных заданий.
-        for (const car of G.vehicles) if (car.networkDriverId) {
-          for (const [seat, occupant] of car.passengers) if (occupant === G.player || occupant?.kind === 'remote') car.passengers.delete(seat);
+        // Relay sends single-player deltas. Only release seats for senders in this packet.
+        for (const s of list) {
+          const r = G.remotes.get(s.id);
+          if (!r) continue;
+          if (r.vehicleSeat > 0 && r.vehicle?.passengers.get(r.vehicleSeat) === r)
+            r.vehicle.passengers.delete(r.vehicleSeat);
+          r.ride = null;
         }
-        if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) G.player.vehicle.passengers.set(G.player.vehicleSeat, G.player);
         for (const s of list) {
           if (s.id === G.playerId) continue;
           const r = G.remotes.get(s.id);
@@ -328,31 +331,39 @@ export class Net {
             r.car = null; r.vehicle = null; r.vehicleSeat = null;
             continue;
           }
-          const seat = Number(s.v.seat) || 0;
-          if (seat === 0) {
+          const seat = Number(s.v.seat ?? 0);
+          const driverId = Number(s.v.d ?? s.id);
+          // A passenger never owns a renderable car, even if a legacy packet lost its seat.
+          if (seat === 0 && driverId === Number(s.id)) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
               r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote' });
             }
-            r.car.networkDriverId = Number(s.v.d) || s.id;
+            r.car.networkDriverId = driverId;
             r.car.driver = r; r.car.locked = !!s.v.lk;
+            r.car.braking = (s.v.sp ?? 0) >= 0 && r.car.speed - s.v.sp > 0.6;
             r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em; r.car.networkBlockedSeats = Number(s.v.occ) || 0;
             if (typeof s.v.dg === 'string') r.car.dmg?.importNet(s.v.dg);
             r.vehicle = r.car; r.vehicleSeat = 0;
           } else {
             if (r.car) r.car.dispose();
-            r.car = null; r.vehicle = null; r.vehicleSeat = seat;
+            r.car = null; r.vehicle = null; r.vehicleSeat = null;
+            if (Number.isInteger(seat) && seat > 0 && seat <= 4 && driverId !== Number(s.id))
+              r.ride = { driverId, seat, model: s.v.m };
           }
         }
-        for (const s of list) {
-          if (!s.v || (Number(s.v.seat) || 0) === 0) continue;
-          const r = G.remotes.get(s.id);
-          if (!r) continue;
-          const driverId = Number(s.v.d), seat = Number(s.v.seat);
-          const car = driverId === G.playerId
-            ? ((G.player.vehicleSeat || 0) === 0 ? G.player.vehicle : null)
+        // Revisit unresolved passengers when their driver's first packet arrives.
+        for (const r of G.remotes.values()) {
+          if (!r.ride) continue;
+          const { driverId, seat, model } = r.ride;
+          const car = driverId === Number(G.playerId)
+            ? (G.player.vehicle?.driver === G.player ? G.player.vehicle : null)
             : G.remotes.get(driverId)?.car;
-          if (car && car.model === s.v.m) { r.vehicle = car; r.vehicleSeat = seat; car.passengers.set(seat, r); }
+          if (!car || car.disposed || car.model !== model || seat >= car.spec.seats) continue;
+          const occupant = car.passengers.get(seat);
+          if (occupant && occupant !== r) continue;
+          r.vehicle = car; r.vehicleSeat = seat;
+          car.passengers.set(seat, r);
         }
         break;
       }
@@ -412,7 +423,7 @@ export class Net {
         const c = r.car;
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
         c.ry = angleLerp(c.ry, c.tr, k);
-        c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
+        c.wheelRot = (c.wheelRot + c.speed * dt / c.m.rollingRadius) % (Math.PI * 2);
         c.sync();
       }
       r.sync(dt);
@@ -423,11 +434,23 @@ export class Net {
     this.sendT = 0;
     const pl = G.player;
     const v = pl.vehicle;
+    let vehicleState = null;
+    if (v && !v.disposed) {
+      if (v.driver === pl && !pl.vehicleSeat && v.kind !== 'remote') {
+        const occ = [...v.passengers].reduce((mask, [seat, occupant]) =>
+          occupant?.kind === 'npc' ? mask | (1 << seat) : mask, 0);
+        vehicleState = { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1),
+          em: !!v.emergency, lk: !!v.locked, d: G.playerId, seat: 0, occ, ...this.dmgField(v) };
+      } else if (pl.vehicleSeat > 0 && v.networkDriverId && v.networkDriverId !== G.playerId) {
+        vehicleState = { m: v.model, d: v.networkDriverId, seat: pl.vehicleSeat };
+      }
+    }
+    const position = pl.vehicleAction && !v ? pl.group.position : pl;
     this.send({
-      t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
+      t: 'st', x: +position.x.toFixed(2), z: +position.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? this.dmgField(v) : {}) } : null,
+      v: vehicleState,
     });
   }
 

@@ -413,17 +413,102 @@ function alloy(source, spokes) {
   return geometry;
 }
 
+// Attachment points measured on the stock GLBs in body space (+Z forward).
+// Half-width, nose, sill, lamp centre, deck/roof and rear axle clearance.
+const fit = {
+  sport:  [1.04, 2.23, .20, .42, .87, 1.04],
+  muscle: [1.01, 2.43, .28, .60, .91, 1.08],
+  sedan:  [.95, 2.31, .31, .55, .95, 1.02],
+  taxi:   [.95, 2.31, .31, .55, .95, 1.02],
+  police: [.95, 2.31, .31, .55, .95, 1.02],
+  lux:    [.99, 2.58, .31, .59, 1.00, 1.18],
+  hatch:  [.91, 1.99, .30, .55, 1.44, .86],
+  suv:    [1.02, 2.41, .48, .74, 1.82, 1.06],
+  pickup: [1.03, 2.63, .52, .75, 1.79, 1.18],
+  van:    [1.05, 2.65, .38, .73, 2.36, 1.16],
+};
+const packages = new Map();
+const graphite = new THREE.MeshStandardMaterial({name:'Aero',color:0x252b32,metalness:0.45,roughness:0.32});
+const satin = new THREE.MeshStandardMaterial({name:'Brightwork',color:0xbac5cd,metalness:0.84,roughness:0.24});
+function bodyKit(model) {
+  if (packages.has(model)) return packages.get(model).clone();
+  const [w,z,y,lamp,deck,span] = fit[model];
+  const sport = model === 'sport' || model === 'muscle';
+  const utility = ['suv','pickup','van'].includes(model);
+  const dark = [], bright = [];
+  const box = (list,x,h,d,a,b,c,angle=0) =>
+    list.push(new THREE.BoxGeometry(a,b,c).rotateX(angle).translate(x,h,d));
+  const bar = (list,x,h,d,r,len) =>
+    list.push(new THREE.CylinderGeometry(r,r,len,12).rotateX(Math.PI/2).translate(x,h,d));
+  const lip = (h,d,width,depth) => {
+    const outline = new THREE.Shape();
+    outline.moveTo(-width,0);
+    outline.quadraticCurveTo(0,-depth*0.5,width,0);
+    outline.lineTo(width,depth*0.55);
+    outline.quadraticCurveTo(0,depth*1.45,-width,depth*0.55);
+    outline.closePath();
+    dark.push(new THREE.ExtrudeGeometry(outline,{depth:.025,bevelSize:.009,bevelThickness:.009,
+      bevelSegments:2,curveSegments:10}).rotateX(-Math.PI/2).translate(0,h,d));
+  };
+  // Recessed grille with individually modelled blades and a lower splitter.
+  const grille = model === 'lux' ? .91 : sport ? .69 : .78;
+  box(dark,0,lamp,z-.018,grille,.176,.115);
+  for (let i=-2;i<=2;i++) box(i===2 || !sport ? bright : dark,0,lamp+i*.034,z+.044,grille-.04,.009,.021);
+  lip(y-.035,z+.035,w*.87,.28);
+  for (const s of [-1,1]) {
+    box(dark,s*(w-.045),y,z*.005,.16,.105,span*2.02);
+    box(bright,s*(w+.028),y+.028,0,.024,.017,span*1.94);
+    // Twin-wall exhaust tips and lower rear valance.
+    for (let i=0;i<(sport || model==='lux' ? 2 : 1);i++) {
+      const x=s*(w*.61-i*.135);
+      bar(bright,x,y+.015,-z+.05,.061,.29);
+      bar(dark,x,y+.015,-z-.098,.049,.01);
+    }
+    if (utility) {
+      bar(bright,s*w,y-.065,0,.048,span*2.1);
+      for (const k of [-1,1]) box(dark,s*w*.89,y-.055,k*span*.72,.27,.048,.10);
+    }
+    if (model==='suv' || model==='van') {
+      const mid=model==='suv'?-.55:-.38;
+      for(const k of [-1,1]) box(dark,s*.59,deck,k*.93+mid,.085,.22,.16);
+      bar(bright,s*.59,deck+.105,mid,.034,2.19);
+    }
+  }
+  box(dark,0,y+.042,-z+.074,w*1.59,.138,.17);
+  if (sport || model==='hatch') {
+    const rear = -z*.87;
+    for (const s of [-1,1]) {
+      box(dark,s*.46,deck+.055,rear,.043,.25,.14,-.26);
+      box(dark,s*.813,deck+.17,rear-.055,.025,.125,.29,-.12);
+    }
+    lip(deck+.154,rear+.052,.80,.235);
+    for (let i=-2;i<=2;i++) box(dark,i*.173,y-.025,-z+.065,.029,.115,.31,.19);
+  } else if (!utility) lip(deck-.012,-z*.855,w*.76,.18);
+  if (model==='pickup') {
+    for(const s of [-1,1]) box(dark,s*.76,1.32,-.68,.09,.88,.12,.30);
+    box(dark,0,1.74,-.55,1.6,.09,.125);
+  }
+  const kit = new THREE.Group();
+  for (const [parts, material] of [[dark,graphite],[bright,satin]]) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g)), material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    kit.add(mesh);
+  }
+  packages.set(model,kit);
+  return kit.clone();
+}
+
 export function createCarModel(model, color) {
   const g = A.cars[model];
   if (!g) return null;
   const root = g.scene.clone(true);
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
-  const wheels = [], front = [], sirenMats = [];
+  const wheels = [], front = [], sirenMats = [], brakeLights = [];
   root.traverse((o) => {
     // Generic damage bakes a private copy on first impact. BMW damage edits in place.
     if (o.isMesh && model === 'm5f90') o.geometry = o.geometry.clone();
-    if (o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
+    if (o.isMesh && o.material?.name === 'Rim' && fit[model]) {
       o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
     }
     if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
@@ -441,6 +526,11 @@ export function createCarModel(model, color) {
         const humveeBeacon = model === 'humvee' && m?.name === 'MediumBlue';
         if (/Siren/i.test(m?.name || '') || humveeBeacon) { const own = m.clone(); if (humveeBeacon) { own.name = 'SirenBlue'; own.emissive?.set(0x185bff); own.emissiveIntensity = 0; } sirenMats.push(own); return own; }
         if (/HeadLight|TailLight|TaxiSign/i.test(m?.name || '')) A.lightMats.add(m);
+        if (m?.name === 'TailLight') {
+          const own = m.clone();
+          brakeLights.push({own, base: m});
+          return own;
+        }
         return m;
       });
       if (Array.isArray(o.material)) o.material = ownMats; else if (ownMats[0] !== o.material) o.material = ownMats[0];
@@ -451,6 +541,7 @@ export function createCarModel(model, color) {
       if (/^wheel_F/.test(o.name)) front.push(o);
     }
   });
+  if (fit[model]) root.add(bodyKit(model));
   // автомобильная эмаль: металлик под лаком (clearcoat) с отражениями окружения
   paint.clearcoat = 1;
   paint.clearcoatRoughness = 0.06;
@@ -465,5 +556,5 @@ export function createCarModel(model, color) {
   group.add(body);
   const radius = wheels[0]?.parent?.position.y;
   const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
-  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius };
+  return { group, body, root, wheels, front, sirenMats, brakeLights, paint, rollingRadius };
 }

@@ -291,6 +291,7 @@ export class Gameplay {
   // ---------- Транспорт ----------
   tryEnter(target = null) {
     const pl = G.player;
+    if (pl.vehicleAction) return;
     if (this.dead || this.arrested || pl.anim === 'cuffed' || (G.police?.jailT > 0)) return;
     if (pl.vehicle) { this.exitVehicle(); return; }
     if (G.duel?.active || G.interior) return;
@@ -303,7 +304,6 @@ export class Gameplay {
     const v = best;
     if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
     const mine = v.owner === this.p.name;
-    if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
     let stolen = false;
     if (v.kind === 'traffic') {
       // угон с водителем
@@ -325,15 +325,11 @@ export class Gameplay {
     }
     // Персонаж подходит к водительской двери и садится с плавной анимацией.
     if (v.entering && v.entering !== pl) { notify('Кто-то уже садится в эту машину', 'err'); return; }
-    const [doorX, doorZ] = v.exitPoint();
     v.entering = pl;
-    pl.x = doorX; pl.z = doorZ;
-    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
     pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.4, duration: 1.4, stolen };
     pl.anim = 'enterCar';
     pl.busy = 1.4;
     pl.h.actionP = 0;
-    sfx.door('open');
     v.onDamage = () => {};
     if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
   }
@@ -343,7 +339,9 @@ export class Gameplay {
     if (this.dead || this.arrested || pl.anim === 'cuffed' || G.police?.jailT > 0 || G.duel?.active || G.interior || pl.carry) {
       notify('Сейчас нельзя садиться в транспорт', 'err'); return false;
     }
-    if (!v || !v.driver || v.driver === pl || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
+    if (pl.vehicle || pl.vehicleAction) return false;
+    if (!v || v.disposed || !v.networkDriverId || v.driver?.kind !== 'remote' || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
+    if (Math.abs(v.speed) > 4) { notify('Дождитесь остановки автомобиля', 'err'); return false; }
     if (v.locked) { notify('Машина закрыта', 'err'); return false; }
     if (v.spec.kind === 'bike' || v.spec.seats <= 1) { notify('В этом транспорте нет пассажирских мест', 'err'); return false; }
     if (Math.hypot(v.x - pl.x, v.z - pl.z) > 7) { notify('Подойдите ближе к пассажирской двери', 'err'); return false; }
@@ -355,13 +353,9 @@ export class Gameplay {
       if ((!occupant || occupant === pl) && !remoteOccupied && !reserved) { seat = n; break; }
     }
     if (!seat) { notify('Все пассажирские места заняты', 'err'); return false; }
-    const [doorX, doorZ] = v.exitPoint(seat);
-    pl.x = doorX; pl.z = doorZ;
-    pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
     pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 1.25, duration: 1.25 };
     pl.anim = 'enterCar'; pl.busy = 1.25; pl.h.actionP = 0;
     v.passengers.set(seat, pl);
-    sfx.door('open');
     return true;
   }
 
@@ -377,7 +371,7 @@ export class Gameplay {
     pl.vehicle = null; pl.vehicleSeat = null;
     pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
     if (!force) {
-      pl.vehicleAction = { type: 'exit', vehicle: v, time: 1.2, duration: 1.2 };
+      pl.vehicleAction = { type: 'exit', vehicle: v, seat, time: 1.2, duration: 1.2 };
       pl.anim = 'exitCar'; pl.busy = 1.2; pl.h.actionP = 0;
       if (seat === 0) engineSound(false);
       sfx.door('open');
