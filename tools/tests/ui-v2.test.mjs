@@ -17,6 +17,13 @@ test('menu and auth share a single real game-character canvas', () => {
   assert.match(main, /\$\('menu-character-stage'\)\.appendChild\(\$\('skin-canvas'\)\)/);
 });
 
+test('main menu exposes play, settings and a platform-aware exit action', () => {
+  assert.match(html, /id="btn-play"/);
+  assert.match(html, /id="btn-settings"/);
+  assert.match(html, /id="btn-exit"/);
+  assert.match(main, /window\.Capacitor\?\.Plugins\?\.App\?\.exitApp/);
+});
+
 test('registration validates the password confirmation before server auth', () => {
   assert.match(html, /id="reg-pass-confirm"/);
   assert.match(main, /pass !== \$\('reg-pass-confirm'\)\.value/);
