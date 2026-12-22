@@ -23,6 +23,8 @@ export class GtaSaMapStreamer {
     this.enabled = false;
     this.lastCenter = null;
     this.failed = new Set();
+    this.currentPosition = { x: 0, z: 0 };
+    this.waterGroup = null;
     this.maxConcurrent = quality === "low" ? 2 : quality === "high" ? 5 : 3;
   }
 
@@ -59,6 +61,10 @@ export class GtaSaMapStreamer {
       }
       this.roadGraph = roads;
       this.collisionData = collisions;
+      if (manifest.externalData.waterData) {
+        const water = await this.fetchJson(manifest.externalData.waterData);
+        this.buildWater(water);
+      }
       this.enabled = true;
       this.onStatus({ type: "ready", tiles: manifest.tiles.length });
       return { ready: true };
@@ -74,6 +80,40 @@ export class GtaSaMapStreamer {
     return response.json();
   }
 
+  buildWater(data) {
+    const areas = Array.isArray(data) ? data : Array.isArray(data?.areas) ? data.areas : [];
+    if (!areas.length) return;
+    const group = new THREE.Group();
+    group.name = "GTA SA water surfaces";
+    const material = new THREE.MeshStandardMaterial({
+      color: "#277fa8", roughness: 0.18, metalness: 0.04,
+      transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide,
+    });
+    for (const area of areas) {
+      const points = area.points || area.pts || area.poly;
+      if (!Array.isArray(points) || points.length < 3) continue;
+      const shape = new THREE.Shape();
+      points.forEach((point, index) => {
+        const x = Array.isArray(point) ? Number(point[0]) : Number(point.x);
+        const z = Array.isArray(point) ? Number(point[1]) : Number(point.z);
+        if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+        if (index === 0) shape.moveTo(x, z); else shape.lineTo(x, z);
+      });
+      shape.closePath();
+      const geometry = new THREE.ShapeGeometry(shape);
+      geometry.rotateX(Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.y = Number.isFinite(Number(area.height)) ? Number(area.height) : 0;
+      mesh.renderOrder = 1;
+      mesh.frustumCulled = true;
+      group.add(mesh);
+    }
+    if (group.children.length) {
+      this.scene.add(group);
+      this.waterGroup = group;
+    } else material.dispose();
+  }
+
   tileRadius() {
     const qualityRadius = this.quality === "low" ? 1 : this.quality === "high" ? 3 : 2;
     const distanceRadius = Math.max(1, Math.ceil(this.drawDistance / this.manifest.tileSize));
@@ -83,6 +123,8 @@ export class GtaSaMapStreamer {
   update(x, z) {
     if (!this.enabled || !Number.isFinite(x) || !Number.isFinite(z)) return;
     const size = this.manifest.tileSize;
+    this.currentPosition.x = x;
+    this.currentPosition.z = z;
     const cx = Math.floor(x / size), cz = Math.floor(z / size);
     const radius = this.tileRadius();
     const centerKey = cx + ":" + cz + ":" + radius;
@@ -123,19 +165,21 @@ export class GtaSaMapStreamer {
     }
   }
 
-  async getModel(model) {
-    if (!model || typeof model.glb !== "string") throw new Error("Map manifest contains a model without a GLB path.");
-    let record = this.models.get(model.id);
+  async getModel(model, useLod = false) {
+    const path = useLod && model?.lodGlb ? model.lodGlb : model?.glb;
+    if (!model || typeof path !== "string") throw new Error("Map manifest contains a model without a GLB path.");
+    const key = String(model.id) + (useLod && model.lodGlb ? ":lod" : ":base");
+    let record = this.models.get(key);
     if (!record) {
       record = { refs: 0, root: null, promise: null };
-      record.promise = this.loader.loadAsync(new URL(model.glb, this.baseUrl).href).then((gltf) => {
+      record.promise = this.loader.loadAsync(new URL(path, this.baseUrl).href).then((gltf) => {
         record.root = gltf.scene;
         return record.root;
       }).catch((error) => {
-        if (this.models.get(model.id) === record) this.models.delete(model.id);
+        if (this.models.get(key) === record) this.models.delete(key);
         throw error;
       });
-      this.models.set(model.id, record);
+      this.models.set(key, record);
     }
     record.refs++;
     try {
@@ -161,12 +205,16 @@ export class GtaSaMapStreamer {
       for (let i = 0; i < instances.length; i++) {
         const item = instances[i];
         const model = this.modelIndex.get(item.modelId);
-        if (!model || !model.glb) continue;
+        if (!model || !model.glb || !Array.isArray(item.position) || item.position.length < 3) continue;
+        const distance = Math.hypot(item.position[0] - this.currentPosition.x, item.position[2] - this.currentPosition.z);
+        if (Number.isFinite(model.drawDistance) && model.drawDistance > 0 && distance > model.drawDistance) continue;
+        const useLod = !!model.lodGlb && distance > (Number(model.lodStart) || model.drawDistance * 0.55);
+        const modelKey = String(model.id) + (useLod ? ":lod" : ":base");
         let cached;
-        if (!usedModels.has(model.id)) {
-          cached = await this.getModel(model);
-          usedModels.add(model.id);
-        } else cached = this.models.get(model.id);
+        if (!usedModels.has(modelKey)) {
+          cached = await this.getModel(model, useLod);
+          usedModels.add(modelKey);
+        } else cached = this.models.get(modelKey);
         const object = cached.root.clone(true);
         object.position.fromArray(item.position);
         object.quaternion.fromArray(item.quaternion || [0, 0, 0, 1]);
@@ -223,6 +271,11 @@ export class GtaSaMapStreamer {
     this.queue.length = 0;
     this.wanted.clear();
     for (const [key, tile] of [...this.loaded]) this.releaseTile(key, tile);
+    if (this.waterGroup) {
+      this.scene.remove(this.waterGroup);
+      for (const mesh of this.waterGroup.children) mesh.geometry?.dispose?.();
+      this.waterGroup = null;
+    }
     this.models.clear();
     this.pending.clear();
   }
