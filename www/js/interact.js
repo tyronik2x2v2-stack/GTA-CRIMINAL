@@ -11,30 +11,40 @@ import { FACTIONS, isLaw } from './factions.js';
 const _v = new THREE.Vector3();
 
 const CSS = `
-#ia{position:absolute;inset:0;z-index:45;background:radial-gradient(ellipse at 70% 50%,rgba(0,0,0,.15),rgba(0,0,0,.6));display:flex;align-items:center;justify-content:flex-end;padding-right:max(18px,env(safe-area-inset-right));animation:iaIn .16s ease-out}
+#ia{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:radial-gradient(ellipse at 50% 42%,rgba(18,20,30,.34),rgba(0,0,0,.78));backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);animation:iaIn .16s ease-out;overflow:auto;overscroll-behavior:contain}
 @keyframes iaIn{from{opacity:0}to{opacity:1}}
-#ia .ia-box{width:min(330px,88vw);max-height:92%;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(18,20,30,.96),rgba(10,11,18,.96));border:1px solid rgba(255,255,255,.12);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden;color:#fff;font-family:system-ui,sans-serif;animation:iaSl .2s ease-out}
-@keyframes iaSl{from{transform:translateX(40px)}to{transform:none}}
-#ia .ia-hd{display:flex;align-items:center;gap:10px;padding:12px 14px 8px}
-#ia .ia-av{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(135deg,#e03131,#862e9c);flex:none}
-#ia .ia-nm{font-weight:800;font-size:15px;line-height:1.15}
-#ia .ia-sub{font-size:11.5px;color:#adb5bd}
-#ia .ia-x{margin-left:auto;width:32px;height:32px;border-radius:10px;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:16px}
-#ia .ia-tabs{display:flex;gap:6px;padding:4px 12px 8px}
-#ia .ia-tab{flex:1;border:0;border-radius:10px;padding:8px 4px;font:700 12.5px system-ui;color:#ced4da;background:rgba(255,255,255,.06)}
-#ia .ia-tab.on{color:#fff;background:linear-gradient(135deg,#e03131,#c2255c)}
-#ia .ia-list{overflow-y:auto;touch-action:pan-y;padding:2px 12px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#ia .ia-it{border:1px solid rgba(255,255,255,.08);border-radius:13px;padding:10px 8px;background:rgba(255,255,255,.05);color:#fff;font:700 12.5px system-ui;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-height:64px;justify-content:center}
-#ia .ia-it i{font-style:normal;font-size:22px}
-#ia .ia-it:active{transform:scale(.96);background:rgba(224,49,49,.35)}
-#ia .ia-empty{grid-column:1/-1;color:#adb5bd;font-size:12.5px;text-align:center;padding:16px 6px}
-#ia-ring{position:absolute;z-index:44;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;pointer-events:none;border:3px solid rgba(255,255,255,.25)}
+#ia .ia-box{width:min(94vw,480px);max-height:96vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;font-family:system-ui,sans-serif;overflow:visible}
+#ia .ia-hd{width:min(100%,390px);display:flex;align-items:center;gap:10px;padding:8px 8px 10px}
+#ia .ia-av{width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(135deg,#e03131,#862e9c);flex:none;box-shadow:0 5px 18px rgba(224,49,49,.24)}
+#ia .ia-nm{font-weight:850;font-size:14px;line-height:1.15;max-width:290px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ia .ia-sub{font-size:11px;color:#adb5bd;margin-top:4px}
+#ia .ia-x{margin-left:auto;width:36px;height:36px;border-radius:12px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.09);color:#fff;font-size:17px;display:grid;place-items:center}
+#ia .ia-x:active{background:rgba(224,49,49,.38);transform:scale(.94)}
+#ia .ia-tabs{width:min(100%,390px);display:flex;gap:7px;padding:0 8px 8px}
+#ia .ia-tab{flex:1;min-height:34px;border:1px solid rgba(255,255,255,.09);border-radius:11px;padding:7px 5px;font:750 11.5px system-ui;color:#cbd0da;background:rgba(255,255,255,.055);transition:background .16s,border-color .16s,transform .16s}
+#ia .ia-tab.on{color:#fff;border-color:rgba(255,91,105,.65);background:linear-gradient(135deg,rgba(224,49,49,.92),rgba(160,25,74,.92));box-shadow:0 5px 16px rgba(190,30,55,.24)}
+#ia .ia-tab:active{transform:scale(.97)}
+#ia .ia-list{position:relative;display:block;flex:none;width:min(88vw,390px,68vh);height:min(88vw,390px,68vh);min-height:220px;max-height:390px;margin:0 auto 6px;overflow:visible;isolation:isolate;touch-action:manipulation}
+#ia .ia-list::before{content:'';position:absolute;left:50%;top:50%;width:76%;height:76%;transform:translate(-50%,-50%);border:1px solid rgba(255,255,255,.1);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.025) 0 55%,rgba(255,48,69,.045) 72%,transparent 73%);box-shadow:0 0 38px rgba(0,0,0,.22),inset 0 0 28px rgba(255,255,255,.025);pointer-events:none;z-index:-1}
+#ia .ia-center{position:absolute;left:50%;top:50%;width:44%;height:44%;transform:translate(-50%,-50%);border:1px solid rgba(255,255,255,.16);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:radial-gradient(circle at 35% 28%,rgba(47,49,65,.96),rgba(11,12,20,.98) 72%);box-shadow:0 8px 30px rgba(0,0,0,.5),inset 0 0 24px rgba(255,255,255,.055);pointer-events:none}
+#ia .ia-center-mark{font-size:clamp(20px,5vw,28px);line-height:1;color:#ff6875;text-shadow:0 0 16px rgba(255,65,85,.65)}
+#ia .ia-center b{font-size:clamp(9px,2.5vw,11px);letter-spacing:1.2px;color:#fff}
+#ia .ia-center small{font-size:8px;letter-spacing:.8px;color:#9299aa}
+#ia .ia-it{position:absolute;left:50%;top:50%;width:clamp(62px,18vw,84px);height:clamp(62px,18vw,84px);min-height:0;padding:7px 5px;border:1px solid rgba(255,255,255,.15);border-radius:20px;background:linear-gradient(150deg,rgba(40,42,55,.96),rgba(13,14,22,.98));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;box-shadow:0 7px 20px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.07);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transform:translate(-50%,-50%) rotate(var(--angle)) translateY(calc(-1 * var(--orbit))) rotate(calc(-1 * var(--angle)));animation:iaPop .24s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--index)*22ms);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@keyframes iaPop{from{opacity:0;filter:blur(4px)}to{opacity:1;filter:blur(0)}}
+#ia .ia-it i{font-style:normal;font-size:clamp(20px,5.3vw,25px);line-height:1.05}
+#ia .ia-it span{font:750 clamp(9px,2.4vw,11px)/1.13 system-ui,sans-serif;max-height:2.3em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#ia .ia-it:active{border-color:rgba(255,105,120,.85);background:linear-gradient(145deg,rgba(190,35,55,.96),rgba(78,14,30,.98));box-shadow:0 0 20px rgba(255,48,69,.35);transform:translate(-50%,-50%) rotate(var(--angle)) translateY(calc(-1 * var(--orbit))) rotate(calc(-1 * var(--angle))) scale(.94)}
+#ia .ia-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54%;font-size:11px;line-height:1.4;color:#adb5bd;text-align:center}
 #ia-siren-toggle{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));z-index:12;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(20,20,28,.82);color:#fff;font-size:23px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 #ia-siren-toggle.on{background:rgba(190,20,35,.9);border-color:#ff6b6b;box-shadow:0 0 16px rgba(255,40,55,.65)}
+#ia-ring{position:absolute;z-index:44;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;pointer-events:none;border:3px solid rgba(255,255,255,.25)}
 #ia-ring::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:3px solid #ff4d4f;clip-path:inset(0 0 0 0);animation:iaRing var(--d) linear forwards}
 @keyframes iaRing{from{transform:scale(.4);opacity:.3}to{transform:scale(1);opacity:1}}
 #ia-hint{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(10,12,20,.75);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:10px;padding:5px 12px;font:700 12px system-ui;white-space:nowrap;transition:opacity .3s}
 #ia-hint.hidden{opacity:0}
+@media (orientation:landscape) and (max-height:520px){#ia .ia-list{width:min(68vh,330px);height:min(68vh,330px);min-height:210px}#ia .ia-hd{padding-top:3px;padding-bottom:5px}#ia .ia-tabs{padding-bottom:5px}}
+@media (prefers-reduced-motion:reduce){#ia,#ia .ia-it{animation:none!important;transition:none!important}}
 `;
 
 export class Interact {
@@ -149,6 +159,44 @@ export class Interact {
     this.open(t);
   }
 
+  renderRadial(list, actions, emptyText = 'Нет доступных действий') {
+    list.replaceChildren();
+    const center = document.createElement('div');
+    center.className = 'ia-center';
+    center.innerHTML = '<span class="ia-center-mark">✦</span><b>VEXORIUM</b><small>МЕНЮ ДЕЙСТВИЙ</small>';
+    list.appendChild(center);
+
+    if (!actions.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ia-empty';
+      empty.textContent = emptyText;
+      list.appendChild(empty);
+      return;
+    }
+
+    const rect = list.getBoundingClientRect();
+    const orbit = Math.min(rect.width, rect.height) * 0.39;
+    actions.forEach(([icon, label, action], index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ia-it';
+      button.style.setProperty('--angle', String(-90 + (360 * index) / actions.length) + 'deg');
+      button.style.setProperty('--orbit', String(orbit) + 'px');
+      button.style.setProperty('--index', String(index));
+      button.setAttribute('aria-label', label);
+      button.innerHTML = '<i aria-hidden="true"></i><span></span>';
+      button.children[0].textContent = icon;
+      button.children[1].textContent = label;
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        sfx.click?.();
+        action();
+      });
+      list.appendChild(button);
+    });
+  }
+
   openVehicle(v) {
     this.close();
     const d = Math.round(Math.hypot(v.x - this.pl.x, v.z - this.pl.z));
@@ -166,10 +214,14 @@ export class Interact {
       if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
     }
     actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${v.spec?.name || v.model || 'Транспорт'} · ${v.hp > 0 ? 'исправен' : 'повреждён'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
-    for (const [ic, name, fn] of actions) { const b = document.createElement('button'); b.className = 'ia-it'; b.innerHTML = '<i></i><span></span>'; b.children[0].textContent = ic; b.children[1].textContent = name; b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); fn(); }; list.appendChild(b); }
-    el.querySelector('.ia-x').onclick = () => this.close(); el.onclick = (e) => { if (e.target === el) this.close(); };
+    el.querySelector('.ia-x').type = 'button';
+    el.querySelector('.ia-x').setAttribute('aria-label', 'Закрыть меню');
+    el.querySelector('.ia-x').onclick = () => this.close();
+    el.onclick = (e) => { if (e.target === el) this.close(); };
     el.querySelector('.ia-box').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-    (document.getElementById('game') || document.body).appendChild(el); input.enabled = false; input.mx = input.my = 0; sfx.open?.();
+    (document.getElementById('game') || document.body).appendChild(el);
+    this.renderRadial(list, actions);
+    input.enabled = false; input.mx = input.my = 0; sfx.open?.();
   }
 
   openNearest() {
@@ -235,34 +287,32 @@ export class Interact {
     const el = document.createElement('div');
     el.id = 'ia';
     const F = FACTIONS[t.faction || t.f];
-    el.innerHTML = `<div class="ia-box"><div class="ia-hd"><div class="ia-av">👤</div><div><div class="ia-nm"></div><div class="ia-sub"></div></div><button class="ia-x">✕</button></div>
-      <div class="ia-tabs"><button class="ia-tab on" data-k="common">Общее</button><button class="ia-tab" data-k="fac">Фракция</button><button class="ia-tab" data-k="other">Другое</button></div><div class="ia-list"></div></div>`;
-    el.querySelector('.ia-nm').textContent = t.kind === 'npc' ? (t.name || 'Гражданин') : `${t.name} [${t.id}]`;
-    el.querySelector('.ia-sub').textContent = `${Math.round(Math.hypot(t.x - pl.x, t.z - pl.z))} м${F ? ' · ' + F.name : ''}${t.kind === 'remote' ? ' · игрок' : ''}`;
+    el.innerHTML = '<div class="ia-box"><div class="ia-hd"><div class="ia-av">👤</div><div><div class="ia-nm"></div><div class="ia-sub"></div></div><button class="ia-x" type="button" aria-label="Закрыть меню">✕</button></div>' +
+      '<div class="ia-tabs"><button class="ia-tab on" type="button" data-k="common">Общее</button><button class="ia-tab" type="button" data-k="fac">Фракция</button><button class="ia-tab" type="button" data-k="other">Другое</button></div><div class="ia-list"></div></div>';
+    el.querySelector('.ia-nm').textContent = t.kind === 'npc' ? (t.name || 'Гражданин') : (t.name + ' [' + t.id + ']');
+    el.querySelector('.ia-sub').textContent = Math.round(Math.hypot(t.x - pl.x, t.z - pl.z)) + ' м' + (F ? ' · ' + F.name : '') + (t.kind === 'remote' ? ' · игрок' : '');
     const A = this.actions(t);
     const list = el.querySelector('.ia-list');
-    const show = (k) => {
-      el.querySelectorAll('.ia-tab').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
-      list.innerHTML = '';
-      const arr = A[k];
-      if (!arr.length) {
-        const e = document.createElement('div'); e.className = 'ia-empty';
-        e.textContent = k === 'fac' ? (this.p.faction ? 'Для вашей фракции нет действий с этим человеком' : 'Вы не состоите во фракции') : 'Нет доступных действий';
-        list.appendChild(e);
-      }
-      for (const [ic, name, fn] of arr) {
-        const b = document.createElement('button'); b.className = 'ia-it';
-        b.innerHTML = '<i></i><span></span>'; b.children[0].textContent = ic; b.children[1].textContent = name;
-        b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); fn(); };
-        list.appendChild(b);
-      }
+    const show = (key) => {
+      el.querySelectorAll('.ia-tab').forEach((button) => button.classList.toggle('on', button.dataset.k === key));
+      const emptyText = key === 'fac'
+        ? (this.p.faction ? 'Для вашей фракции нет действий с этим человеком' : 'Вы не состоите во фракции')
+        : 'Нет доступных действий';
+      this.renderRadial(list, A[key], emptyText);
     };
-    el.querySelectorAll('.ia-tab').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sfx.click?.(); show(b.dataset.k); }));
-    if (!A.common.length) show('fac'); else show('common');
+    el.querySelectorAll('.ia-tab').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        sfx.click?.();
+        show(button.dataset.k);
+      });
+    });
     el.querySelector('.ia-x').onclick = () => this.close();
-    el.onclick = (e) => { if (e.target === el) this.close(); };
-    el.querySelector('.ia-box').addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    el.onclick = (event) => { if (event.target === el) this.close(); };
+    el.querySelector('.ia-box').addEventListener('touchstart', (event) => event.stopPropagation(), { passive: true });
     (document.getElementById('game') || document.body).appendChild(el);
+    show(A.common.length ? 'common' : 'fac');
     input.enabled = false; input.mx = input.my = 0;
     sfx.open?.();
   }
