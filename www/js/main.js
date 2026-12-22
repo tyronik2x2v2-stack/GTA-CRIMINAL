@@ -116,15 +116,20 @@ async function checkUpdates(manual = false) {
   status.textContent = installed ? `Найдено обновление v${installed} → v${remote.version}` : `Установка игры v${remote.version}`;
   const cache = await caches.open(cacheName);
   let done = 0;
-  for (const f of remote.files) {
-    sub.textContent = `${f.path} · ${fmtSize(done)} / ${fmtSize(total)}`;
-    try {
-      const res = await fetch(f.path + '?v=' + remote.version, { cache: 'no-store' });
-      if (res.ok) await cache.put(f.path, res);
-    } catch { /* пропуск, догрузится из сети */ }
-    done += f.size;
-    bar.style.width = (5 + (done / total) * 95).toFixed(1) + '%';
-  }
+  // 4 файла одновременно: на медленной сети заметно быстрее, чем по одному
+  const queue = [...remote.files];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (queue.length) {
+      const f = queue.shift();
+      try {
+        const res = await fetch(f.path + '?v=' + remote.version, { cache: 'no-store' });
+        if (res.ok) await cache.put(f.path, res);
+      } catch { /* пропуск, догрузится из сети */ }
+      done += f.size;
+      sub.textContent = `${f.path} · ${fmtSize(done)} / ${fmtSize(total)}`;
+      bar.style.width = (5 + (done / total) * 95).toFixed(1) + '%';
+    }
+  }));
   sub.textContent = `Загружено ${fmtSize(total)}`;
   // удалить старые версии
   for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
