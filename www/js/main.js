@@ -18,6 +18,11 @@ G.settings = settings;
 const CACHE_PREFIX = 'crp-v';
 const INSTALLED_KEY = 'crp_installed_version';
 
+function syncViewportHeight() {
+  const height = window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight;
+  document.documentElement.style.setProperty('--vx-vh', Math.max(1, height) + 'px');
+}
+
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
@@ -30,7 +35,11 @@ function applyCutout() {
     if (c) for (const k of ['l', 'r', 't', 'b']) document.documentElement.style.setProperty('--cut-' + k, (c[k] || 0) + 'px');
   } catch {}
 }
-window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
+window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout();
+syncViewportHeight();
+window.addEventListener('resize', syncViewportHeight, { passive: true });
+window.visualViewport?.addEventListener('resize', syncViewportHeight, { passive: true });
+window.visualViewport?.addEventListener('scroll', syncViewportHeight, { passive: true }); };
 applyCutout();
 
 // летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
@@ -363,40 +372,153 @@ let skinIdx = 0;
 let preview = null;
 
 function startPreview() {
+  if (preview) return preview;
   const canvas = $('skin-canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const mobile = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|Android/i.test(navigator.userAgent);
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas, antialias: !mobile, alpha: true, powerPreference: 'low-power',
+      stencil: false, depth: true, preserveDrawingBuffer: false,
+    });
+  } catch (e) {
+    console.warn('3D-превью меню недоступно:', e);
+    return null;
+  }
+  renderer.setPixelRatio(Math.min(mobile ? 1.15 : 1.5, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setClearColor(0x000000, 0);
+
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#ffffff', '#554466', 1.6));
-  const d = new THREE.DirectionalLight('#ffe0c0', 2.2); d.position.set(2, 3, 4); scene.add(d);
-  const rim = new THREE.DirectionalLight('#ff3045', 1.6); rim.position.set(-3, 2, -3); scene.add(rim);
-  const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-  cam.position.set(0, 1.25, 5.4); cam.lookAt(0, 0.95, 0);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff3045', transparent: true, opacity: 0.22 }));
-  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  scene.fog = new THREE.FogExp2('#11101d', 0.035);
+  scene.add(new THREE.HemisphereLight('#d9d8ff', '#191629', 1.7));
+  const key = new THREE.DirectionalLight('#fff0df', 2.1);
+  key.position.set(2.8, 5, 4);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight('#a855f7', 2.4);
+  rim.position.set(-3, 3.2, -2.5);
+  scene.add(rim);
+  const fill = new THREE.PointLight('#6d28d9', 1.4, 12);
+  fill.position.set(2, 1.5, 2);
+  scene.add(fill);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshStandardMaterial({ color: '#151321', roughness: 0.92, metalness: 0.08 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.045;
+  scene.add(floor);
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(1.18, 0.012, 6, 72),
+    new THREE.MeshBasicMaterial({ color: '#a855f7', transparent: true, opacity: 0.72 })
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = -0.015;
+  scene.add(halo);
+
+  // Компактный трёхмерный силуэт ночного города — без тяжёлых текстур и постобработки.
+  const city = new THREE.Group();
+  const buildingMat = new THREE.MeshStandardMaterial({ color: '#242238', roughness: 0.82, metalness: 0.12 });
+  const windowMat = new THREE.MeshBasicMaterial({ color: '#a78bfa', transparent: true, opacity: 0.5 });
+  const blocks = [
+    [-3.5, -3.6, 1.15, 2.8, 0.9], [-2.25, -4.2, 0.9, 3.8, 0.8],
+    [2.4, -4.1, 1.1, 3.4, 0.85], [3.65, -3.4, 0.85, 2.3, 0.8],
+    [-4.2, -1.8, 0.75, 1.8, 0.75], [4.35, -1.7, 0.8, 2.1, 0.75],
+  ];
+  for (const [x, z, width, height, depth] of blocks) {
+    const building = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), buildingMat);
+    building.position.set(x, height / 2 - 0.05, z);
+    city.add(building);
+    const rows = Math.max(2, Math.floor(height * 1.4));
+    for (let row = 0; row < rows; row++) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.055, 0.012), windowMat);
+      window.position.set(x, 0.3 + row * 0.42, z + depth / 2 + 0.008);
+      city.add(window);
+    }
+  }
+  scene.add(city);
+
   let human = null;
   const setSkin = (i) => {
+    const skin = SKINS[i] || SKINS[0];
     if (human) scene.remove(human.group);
-    human = makeHuman(i);
+    human = makeHuman(skin.id);
+    human.group.position.set(0, 0, 0);
     scene.add(human.group);
-    $('skin-name').textContent = SKINS[i].name;
+    $('skin-name').textContent = skin.name;
   };
   setSkin(skinIdx);
-  let t = 0, alive = true;
-  const loop = () => {
+
+  const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+  cam.position.set(0.12, 1.28, 5.2);
+  cam.lookAt(0, 0.94, 0);
+  let time = 0, last = 0, lastW = 0, lastH = 0, frame = 0, drag = 0;
+  let pointer = null, pointerX = 0;
+  const onDown = (event) => {
+    pointer = event.pointerId;
+    pointerX = event.clientX;
+    try { canvas.setPointerCapture(pointer); } catch {}
+  };
+  const onMove = (event) => {
+    if (pointer !== event.pointerId) return;
+    drag += (event.clientX - pointerX) * 0.009;
+    pointerX = event.clientX;
+  };
+  const onUp = (event) => {
+    if (pointer !== event.pointerId) return;
+    pointer = null;
+  };
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+
+  let alive = true;
+  const loop = (now) => {
     if (!alive) return;
-    requestAnimationFrame(loop);
-    t += 0.016;
+    frame = requestAnimationFrame(loop);
+    if (document.hidden || (!$('menu').classList.contains('active') && !$('auth').classList.contains('active'))) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
-    animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
+    if (w < 2 || h < 2) return;
+    const interval = mobile ? 1000 / 30 : 1000 / 60;
+    if (now - last < interval) return;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 30;
+    last = now;
+    if (w !== lastW || h !== lastH) {
+      lastW = w; lastH = h;
+      renderer.setSize(w, h, false);
+      cam.aspect = w / h;
+      cam.updateProjectionMatrix();
+    }
+    time += dt;
+    animateHuman(human, dt, time, 0, 'idle');
+    human.group.rotation.y = Math.sin(time * 0.34) * 0.16 + drag;
+    cam.position.x = Math.sin(time * 0.19) * 0.13;
+    cam.position.y = 1.27 + Math.sin(time * 0.55) * 0.025;
+    cam.lookAt(0, 0.92, 0);
+    halo.rotation.z = time * 0.12;
+    fill.intensity = 1.2 + Math.sin(time * 1.5) * 0.18;
     renderer.render(scene, cam);
   };
-  loop();
-  preview = { setSkin, stop: () => { alive = false; renderer.dispose(); renderer.forceContextLoss(); } };
+  frame = requestAnimationFrame(loop);
+  preview = {
+    setSkin,
+    stop: () => {
+      if (!alive) return;
+      alive = false;
+      cancelAnimationFrame(frame);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+  return preview;
 }
 
 // сетевой сервер (не оффлайн-режим): в него не пускаем устаревшее приложение
@@ -411,12 +533,12 @@ async function openAuth() {
   }
   localStorage.setItem('crp_last_server', s.id);
   show('auth');
+  $('auth-stage').appendChild($('skin-canvas'));
   $('auth-server').textContent = 'Сервер: ' + s.name;
   $('auth-err').textContent = '';
   const last = lastAccount();
   if (last && last.server === s.id) { $('login-name').value = last.name; switchTab('login'); }
   else switchTab(last ? 'login' : 'reg');
-  if (!preview) startPreview();
   // «Запомнить меня»: входим сразу, без пароля
   const rem = getRemember(s.id);
   if (rem) {
@@ -432,6 +554,11 @@ async function openAuth() {
 }
 
 const rememberOn = (mode) => $(mode === 'reg' ? 'reg-remember' : 'login-remember').checked;
+function setAuthBusy(button, busy) {
+  button.disabled = busy;
+  button.classList.toggle('is-loading', busy);
+  button.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
 
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
@@ -448,16 +575,26 @@ async function doRegister() {
   const s = servers[selected];
   const name = $('reg-name').value.trim();
   const pass = $('reg-pass').value;
+  if (pass !== $('reg-pass-confirm').value) { err('Пароли не совпадают. Проверьте повторный ввод.'); $('reg-pass-confirm').focus(); return; }
   const age = Math.max(18, Math.min(70, Number($('reg-age').value) || 21));
   if (!NAME_RE.test(name)) { err('Ник должен быть в формате Имя_Фамилия латиницей (Ivan_Petrov)'); return; }
   if (pass.length < 4) { err('Пароль должен быть не короче 4 символов'); return; }
   const gender = $('reg-gender').value;
   if (SKINS[skinIdx].gender !== gender) { err('Выберите скин, подходящий по полу'); return; }
   if (isAccountServer(s)) { serverAuth(s, 'reg', name, pass, { gender, skin: skinIdx, age }); return; }
-  const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
-  if (!r.ok) { err(r.error); return; }
-  if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  const button = $('btn-reg');
+  setAuthBusy(button, true);
+  try {
+    const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
+    if (!r.ok) { err(r.error); return; }
+    if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
+    launch(r.profile, s);
+  } catch (e) {
+    err('Не удалось создать аккаунт. Проверьте соединение и попробуйте снова.');
+    console.error('Local registration failed:', e);
+  } finally {
+    setAuthBusy(button, false);
+  }
 }
 
 // сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
@@ -465,7 +602,7 @@ const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
 
 async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
-  btn.disabled = true;
+  setAuthBusy(btn, true);
   $('auth-err').style.color = '#ccc';
   $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключаемся к серверу…';
   const pendingHint = setTimeout(() => {
@@ -477,9 +614,20 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
     location.reload();
   };
   const remember = mode !== 'token' && rememberOn(mode);
-  const r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  let r;
+  try {
+    r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  } catch (e) {
+    clearTimeout(pendingHint);
+    net.close();
+    setAuthBusy(btn, false);
+    $('auth-err').style.color = '';
+    err('Не удалось связаться с сервером. Попробуйте ещё раз.');
+    console.error('Server authentication failed:', e);
+    return;
+  }
   clearTimeout(pendingHint);
-  btn.disabled = false;
+  setAuthBusy(btn, false);
   $('auth-err').style.color = '';
   if (!r.ok) {
     net.close();
@@ -498,10 +646,19 @@ async function doLogin() {
   const s = servers[selected];
   if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
   const name = $('login-name').value.trim();
-  const r = await loginAccount(s.id, name, $('login-pass').value);
-  if (!r.ok) { err(r.error); return; }
-  if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  const button = $('btn-login');
+  setAuthBusy(button, true);
+  try {
+    const r = await loginAccount(s.id, name, $('login-pass').value);
+    if (!r.ok) { err(r.error); return; }
+    if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
+    launch(r.profile, s);
+  } catch (e) {
+    err('Не удалось выполнить вход. Попробуйте ещё раз.');
+    console.error('Local login failed:', e);
+  } finally {
+    setAuthBusy(button, false);
+  }
 }
 
 async function accountApi(s, path, data) {
@@ -559,6 +716,7 @@ async function boot() {
   });
   $('boot-sub').textContent = '';
   $('menu-ver').textContent = 'Версия ' + ver;
+  startPreview();
   renderNews();
   show('menu');
   offerNotificationPermission();
@@ -577,6 +735,21 @@ async function boot() {
 
   $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
+  $('btn-exit').onclick = () => {
+    sfx.click();
+    if (typeof window.Capacitor?.Plugins?.VxExit?.exitApp === 'function') {
+      window.Capacitor.Plugins.VxExit.exitApp();
+      return;
+    }
+    if (typeof window.Capacitor?.Plugins?.App?.exitApp === 'function') {
+      window.Capacitor.Plugins.App.exitApp();
+      return;
+    }
+    window.close();
+    setTimeout(() => {
+      if (document.visibilityState === 'visible') toast('Чтобы выйти, закройте окно или приложение средствами устройства.', 4500);
+    }, 120);
+  };
   $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
   $('news-backdrop').onclick = () => toggleNews(false);
   $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
@@ -595,8 +768,9 @@ async function boot() {
     $(id).onchange = (e) => { localStorage.setItem('crp_remember_pref', e.target.checked ? '1' : '0'); $('login-remember').checked = $('reg-remember').checked = e.target.checked; sfx.click(); };
   }
   $('btn-reg').onclick = doRegister;
+  $('reg-pass-confirm').onkeydown = (e) => { if (e.key === 'Enter') doRegister(); };
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
-  $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
+  $('btn-auth-back').onclick = () => { $('menu-character-stage').appendChild($('skin-canvas')); show('menu'); };
   const genderSeg = () => document.querySelectorAll('#gender-seg button').forEach((b) => b.classList.toggle('on', b.dataset.g === $('reg-gender').value));
   const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; genderSeg(); };
   document.querySelectorAll('#gender-seg button').forEach((b) => (b.onclick = () => { sfx.click(); $('reg-gender').value = b.dataset.g; $('reg-gender').onchange(); }));

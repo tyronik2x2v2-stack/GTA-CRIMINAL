@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(VxUpdatePlugin.class);
+    registerPlugin(VxExitPlugin.class);
     super.onCreate(savedInstanceState);
     // игра: экран не гаснет
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

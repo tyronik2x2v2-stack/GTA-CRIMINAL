@@ -57,8 +57,13 @@
       <div class="online-badge" id="online-badge"><i></i><span id="online-total">—</span><small>онлайн</small></div>
       <button class="icon-btn" id="btn-news" title="Новости"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h5M8 12h5M8 16h3"/></svg></button>
       <button class="icon-btn" id="btn-settings" title="Настройки"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="icon-btn exit-btn" id="btn-exit" title="Выход" aria-label="Выход"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg></button>
     </div>
   </header>
+  <div class="menu-character-stage" id="menu-character-stage" aria-hidden="true">
+    <canvas id="skin-canvas"></canvas>
+    <div class="menu-character-copy"><span>VEXORIUM ROLEPLAY · LIVE CITY</span><strong>ТВОЯ ИСТОРИЯ<br>НАЧИНАЕТСЯ ЗДЕСЬ</strong><small>Открытый город · Реальные игроки · Свой путь</small></div>
+  </div>
   <div class="menu-body">
     <div class="servers">
       <div class="sec-title"><span>Выбор сервера</span><a href="#" id="btn-add-srv">+ Добавить</a></div>
@@ -81,13 +86,12 @@
     <div class="auth-stage">
       <div class="auth-server" id="auth-server"></div>
       <div class="auth-hero" id="auth-hero">
-        <img src="img/logo.jpg" alt="">
+        <div class="auth-brandline">VEXORIUM <i>ROLEPLAY</i></div>
         <h2>С возвращением!</h2>
-        <p>Войдите в аккаунт, чтобы продолжить свою историю в городе.</p>
+        <p>Войдите в аккаунт и продолжите свою историю в городе.</p>
         <div class="hero-chips"><span>Работы</span><span>Фракции</span><span>Бизнесы</span><span>Дуэли</span></div>
       </div>
       <div class="skin-panel hidden" id="skin-panel">
-        <canvas id="skin-canvas"></canvas>
         <button class="skin-arr l" id="skin-prev" aria-label="Предыдущий"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button class="skin-arr r" id="skin-next" aria-label="Следующий"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
         <div class="skin-cap"><small>Стартовый образ</small><div id="skin-name">Скин</div></div>
@@ -109,6 +113,7 @@
       <div class="tab-body hidden" id="tab-reg">
         <label class="fld"><span>Никнейм · Имя_Фамилия латиницей</span><div class="inp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input id="reg-name" placeholder="Ivan_Petrov" maxlength="24" autocomplete="off"></div></label>
         <label class="fld"><span>Пароль · от 4 символов</span><div class="inp"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="reg-pass" type="password" placeholder="••••••" autocomplete="new-password" maxlength="32"><button type="button" class="eye" data-for="reg-pass" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
+        <label class="fld"><span>Повторите пароль</span><div class="inp"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="reg-pass-confirm" type="password" placeholder="Повторите пароль" autocomplete="new-password" maxlength="32"><button type="button" class="eye" data-for="reg-pass-confirm" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
         <div class="row2">
           <div class="fld"><span>Пол</span><div class="seg" id="gender-seg"><button type="button" data-g="m">♂ Муж.</button><button type="button" data-g="f">♀ Жен.</button></div><select id="reg-gender" class="hidden"><option value="m">Мужской</option><option value="f">Женский</option></select></div>
           <label class="fld age"><span>Возраст</span><div class="inp"><input id="reg-age" type="number" min="18" max="70" value="21"></div></label>
@@ -116,7 +121,7 @@
         <label class="chk"><input type="checkbox" id="reg-remember"><i></i>Запомнить меня</label>
         <button class="btn primary big" id="btn-reg">Создать персонажа</button>
       </div>
-      <div class="auth-err" id="auth-err"></div>
+      <div class="auth-err" id="auth-err" role="status" aria-live="polite"></div>
     </div>
   </div>
 </section>
