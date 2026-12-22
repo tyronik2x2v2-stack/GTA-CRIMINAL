@@ -1,18 +1,40 @@
 {
- "version": "3.8.1",
+ "version": "3.9.0",
  "date": "2026-12-23",
  "notes": [
-  "Полностью переработано радиальное меню взаимодействия с игроками и транспортом.",
-  "Действия расположены по окружности; добавлены подписи, плавное появление и адаптивный размер для сенсорного управления и ПК."
+  "Добавлен локальный импортёр IDE/IPL: перевод координат GTA SA 1:1, индекс моделей DFF/TXD/COL и разбиение объектов на потоковые тайлы.",
+  "Добавлен batch-экспорт моделей карты DFF/TXD в GLB через Blender и DragonFF; оригинальные игровые файлы остаются в локальном приватном пакете и не попадают в GitHub.",
+  "Добавлены потоковый загрузчик тайлов, поддержка LOD и водных полигонов, а также настройка дальности загрузки карты. Включение карты заблокировано до готовности дорог, коллизий и адаптера игрового мира.",
+  "Сглажены переходы движения и камеры; добавлена вкладка «Об игре» с указанием Rockstar Games и соответствующих правообладателей."
  ],
  "files": [
   {
    "path": "index.html",
-   "size": 27276
+   "size": 28982
   },
   {
    "path": "account-email.html",
    "size": 2262
+  },
+  {
+   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
+   "size": 23231620
+  },
+  {
+   "path": "assets/cars/car-destruction 2.patch",
+   "size": 80023
+  },
+  {
+   "path": "assets/cars/car-destruction 2.zip",
+   "size": 67837
+  },
+  {
+   "path": "assets/cars/car-destruction.patch",
+   "size": 80023
+  },
+  {
+   "path": "assets/cars/car-destruction.zip",
+   "size": 67837
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -229,6 +251,22 @@
   {
    "path": "assets/city/props.glb",
    "size": 749612
+  },
+  {
+   "path": "assets/csgo_blue_fbi_skinned.glb",
+   "size": 2428476
+  },
+  {
+   "path": "assets/csgo_blue_fbi.glb",
+   "size": 9114740
+  },
+  {
+   "path": "assets/fbi_humvee_mobile.glb",
+   "size": 3909764
+  },
+  {
+   "path": "assets/fbi_humvee.glb",
+   "size": 6299868
   },
   {
    "path": "assets/hdr/day.hdr",
@@ -644,7 +682,7 @@
   },
   {
    "path": "js/ai.js",
-   "size": 21043
+   "size": 21580
   },
   {
    "path": "js/assets.js",
@@ -684,19 +722,27 @@
   },
   {
    "path": "js/game.js",
-   "size": 20406
+   "size": 21274
   },
   {
    "path": "js/gameplay.js",
-   "size": 64979
+   "size": 65001
+  },
+  {
+   "path": "js/gtasa-map.js",
+   "size": 11448
+  },
+  {
+   "path": "js/gunmodels.js",
+   "size": 4914
   },
   {
    "path": "js/input.js",
-   "size": 9152
+   "size": 9236
   },
   {
    "path": "js/interact.js",
-   "size": 20408
+   "size": 24678
   },
   {
    "path": "js/interiors.js",
@@ -708,7 +754,7 @@
   },
   {
    "path": "js/main.js",
-   "size": 32542
+   "size": 34813
   },
   {
    "path": "js/map.js",
@@ -720,7 +766,11 @@
   },
   {
    "path": "js/net.js",
-   "size": 22961
+   "size": 22962
+  },
+  {
+   "path": "js/notifications.js",
+   "size": 5464
   },
   {
    "path": "js/pause.js",
@@ -732,7 +782,7 @@
   },
   {
    "path": "js/player.js",
-   "size": 14866
+   "size": 14933
   },
   {
    "path": "js/police.js",
@@ -740,7 +790,7 @@
   },
   {
    "path": "js/relay.js",
-   "size": 16873
+   "size": 17279
   },
   {
    "path": "js/rp.js",
@@ -748,7 +798,7 @@
   },
   {
    "path": "js/settings.js",
-   "size": 9311
+   "size": 9441
   },
   {
    "path": "js/state.js",
@@ -756,7 +806,7 @@
   },
   {
    "path": "js/storage.js",
-   "size": 5636
+   "size": 5659
   },
   {
    "path": "js/street.js",
@@ -780,7 +830,7 @@
   },
   {
    "path": "js/updater.js",
-   "size": 7080
+   "size": 7158
   },
   {
    "path": "js/vehicledamage.js",
@@ -788,7 +838,7 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 40495
+   "size": 41394
   },
   {
    "path": "js/world.js",
