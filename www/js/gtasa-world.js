@@ -72,15 +72,19 @@ export class GtaWorld {
   }
   // Дальний перенос игрока: затемнение, пока грузится район
   async travel(x, z, yh = null) {
+    if (this.going) return; this.going = true;
     const pl = G.player, d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:60;background:#0b0f14;color:#dee2e6;display:flex;align-items:center;justify-content:center;font:700 18px Arial'; d.textContent = 'Загрузка района…'; document.body.append(d);
-    try { const y = this.resolveY(x, z, yh); pl.x = x; pl.z = z; pl.y = y; pl._sx = x; pl._sz = z; pl._hold = true; pl.hintY = y; pl.camInit = false; await this.map.preload(x, y, z, 15000); } finally { d.remove(); }
+    try { const y = this.resolveY(x, z, yh); pl.x = x; pl.z = z; pl.y = y; pl._sx = x; pl._sz = z; pl._hold = true; pl.hintY = y; pl.camInit = false; await this.map.preload(x, y, z, 15000); } finally { d.remove(); this.going = false; }
   }
   loaded(x, z) { return this.col.has(x, z); }
 
   // Гравитация и опора для человека: возвращает новую высоту
   settle(e, dt = 0) {
     const far = e._sx == null || Math.hypot(e.x - e._sx, e.z - e._sz) > 6 || !(e.y > -200) || e._hold;
+    const jump = e === G.player && far && !e._hold && G.gp && (e._sx == null || Math.hypot(e.x - e._sx, e.z - e._sz) > 120 || !this.loaded(e.x, e.z));
     e._sx = e.x; e._sz = e.z;
+    // перенос игрока далеко (КПЗ, больница, дуэль, команды админа): догрузить район за экраном загрузки
+    if (jump && !this.going && !this.map.ready?.(e.x, e.z)) this.travel(e.x, e.z, e.hintY);
     if (!this.loaded(e.x, e.z)) { if (far) e.y = this.resolveY(e.x, e.z, e.hintY); e._hold = true; e.fall = 0; return e.y; }
     if (far) { e.y = this.resolveY(e.x, e.z, e.hintY); e.hintY = null; e._hold = false; e.fall = 0; }
     const j = e.jumpY || 0, f = this.col.floor(e.x, e.z, e.y + j), w = this.col.waterY(e.x, e.z);

@@ -303,7 +303,7 @@ export class Player extends Ped {
     // простая проверка: камера не должна заходить в здания
     let k = 1;
     const sa = !G.interior && G.world.gta;
-    if (sa) k = Math.max(0.12, G.world.col.ray(tx2, ty2, tz2, cx, cy, cz) - 0.3 / Math.max(0.5, dist2));
+    if (sa) { const hit = G.world.col.ray(tx2, ty2, tz2, cx, cy, cz); if (hit < 1) k = Math.max(0.12, hit - 0.35 / Math.max(0.2, G.world.col.hitCos) / Math.max(0.5, dist2)); } // отступ 0,35 м от стены или потолка
     else for (let s = 0.2; s <= 1; s += 0.2) {
       const px = tx2 + (cx - tx2) * s, pz = tz2 + (cz - tz2) * s;
       const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
@@ -311,7 +311,7 @@ export class Player extends Ped {
     }
     const fx = tx2 + (cx - tx2) * k, fz = tz2 + (cz - tz2) * k;
     cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : sa ? -1e9 : 0.5);
-    if (sa) { const f = G.world.col.floor(fx, fz, cy + 0.5); if (f != null) cy = Math.max(cy, f + 0.3); const wy = G.world.col.waterY(fx, fz); if (wy != null && cy < wy + 0.3 && ty2 > wy) cy = wy + 0.3; }
+    if (sa) { const f = G.world.col.floor(fx, fz, cy, 0.1); if (f != null) cy = Math.max(cy, f + 0.3); const wy = G.world.col.waterY(fx, fz); if (wy != null && cy < wy + 0.3 && ty2 > wy) cy = wy + 0.3; }
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }

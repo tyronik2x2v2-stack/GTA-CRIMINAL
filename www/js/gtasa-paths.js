@@ -17,7 +17,7 @@ export class Paths {
     return -1;
   }
   // случайный узел на расстоянии a…b
-  random(x, z, a, b, car = true, y = null) { const l = []; for (const i of this.around(x, z, b)) { if (this.car(i) !== car) continue; const d = Math.hypot(this.x(i) - x, this.z(i) - z); if (d >= a && d <= b && (y == null || Math.abs(this.y(i) - y) < 40)) l.push(i); } return l.length ? l[Math.random() * l.length | 0] : -1; }
+  random(x, z, a, b, car = true, y = null) { const l = []; for (const i of this.around(x, z, b)) { if (this.car(i) !== car || this.f[i] & 8) continue; const d = Math.hypot(this.x(i) - x, this.z(i) - z); if (d >= a && d <= b && (y == null || Math.abs(this.y(i) - y) < 40)) l.push(i); } return l.length ? l[Math.random() * l.length | 0] : -1; }
   // точка на своей полосе связи k из узла i: доля u, вправо от оси
   lanePoint(i, k, u, want = 0) {
     const j = this.to[k], dx = this.x(j) - this.x(i), dz = this.z(j) - this.z(i), l = Math.hypot(dx, dz) || 1, L = this.lane[k], n = Math.max(1, L & 7), op = L >> 3, w = 5, off = op ? (this.p[i * 4 + 3] / 2 + (0.5 + Math.min(want, n - 1)) * w) : (Math.min(want, n - 1) - (n - 1) / 2) * w;

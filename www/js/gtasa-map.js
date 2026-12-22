@@ -247,6 +247,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   nearDist() { return Math.min(110, this.hdDist * 0.55); }
   pump() { while (this.flying < 6 && this.queue.length) { const c = this.queue.shift(); if (c.st) continue; this.flying++; this.loadCell(c).finally(() => { this.flying--; this.pump(); }); } }
 
+  ready(x, z) { return this.col.has(x, z) && !this.lists.hd.some((c) => c.st !== 2 && this.dist(c, x, z) < 60 && !(c.retry > performance.now())); }
   // Дождаться земли и ближних домов вокруг точки (старт игры, телепорт)
   async preload(x, y, z, ms = 20000) {
     const t0 = performance.now(); await this.col.ensure(x, z);

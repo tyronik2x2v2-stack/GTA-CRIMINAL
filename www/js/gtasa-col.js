@@ -92,7 +92,7 @@ export class Collision {
 
   // Луч: доля пути до первого препятствия (1 — свободно). Для камеры и видимости
   ray(ax, ay, az, bx, by, bz) {
-    const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 1.5)); let best = 1; const seen = new Set();
+    const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 1.5)); let best = 1; this.hitCos = 1; const seen = new Set();
     for (let s = 0; s <= n; s++) {
       const C = this.at(ax + dx * s / n, az + dz * s / n); if (!C) continue; const { v, t, N } = C;
       for (const [, i] of this.near(ax + dx * s / n, az + dz * s / n)) {
@@ -100,7 +100,7 @@ export class Collision {
         const nd = N[i * 3] * dx + N[i * 3 + 1] * dy + N[i * 3 + 2] * dz; if (Math.abs(nd) < 1e-6) continue;
         const a = t[i * 3] * 3, b = t[i * 3 + 1] * 3, c = t[i * 3 + 2] * 3, u = ((v[a] - ax) * N[i * 3] + (v[a + 1] - ay) * N[i * 3 + 1] + (v[a + 2] - az) * N[i * 3 + 2]) / nd; if (u < 0.001 || u >= best) continue;
         const p = [ax + dx * u, ay + dy * u, az + dz * u], side = (e, f) => { const ex = v[f] - v[e], ey = v[f + 1] - v[e + 1], ez = v[f + 2] - v[e + 2], qx = p[0] - v[e], qy = p[1] - v[e + 1], qz = p[2] - v[e + 2]; return (ey * qz - ez * qy) * N[i * 3] + (ez * qx - ex * qz) * N[i * 3 + 1] + (ex * qy - ey * qx) * N[i * 3 + 2]; };
-        if (side(a, b) >= -1e-4 && side(b, c) >= -1e-4 && side(c, a) >= -1e-4) best = u;
+        if (side(a, b) >= -1e-4 && side(b, c) >= -1e-4 && side(c, a) >= -1e-4) { best = u; this.hitCos = Math.abs(nd) / len; }
       }
       if (best < s / n) break;
     }
