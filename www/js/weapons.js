@@ -69,6 +69,8 @@ export function lineOfSight(x1, z1, x2, z2) {
   return true;
 }
 
+const SHELL_GEO = new THREE.BoxGeometry(0.03, 0.03, 0.08);
+const SHELL_MAT = new THREE.MeshBasicMaterial({ color: 0xd4a73a });
 const FLASH_GEO = new THREE.SphereGeometry(0.09, 8, 6);
 const FLASH_MAT = new THREE.MeshBasicMaterial({ color: '#ffd27a' });
 const BLOOD_MAT = new THREE.MeshBasicMaterial({ color: '#a3121c' });
@@ -344,6 +346,7 @@ body.in-duel #btn-weapon{display:none}
     pl.ry = pl.camYaw + Math.PI;
     pl.group.rotation.y = pl.ry;
     pl.h.recoil = 1;
+    pl.kick = Math.min(1, (pl.kick || 0) + (k === 'shotgun' ? 1 : k === 'pistol' ? 0.6 : 0.3));
     pl.shake = Math.min(1.2, (pl.shake || 0) + (k === 'shotgun' ? 1 : k === 'rifle' ? 0.45 : k === 'smg' ? 0.3 : 0.55));
     const t = this.findTarget(W);
     let hit = false, head = false, end;
@@ -455,6 +458,7 @@ body.in-duel #btn-weapon{display:none}
     if (d > 160) return;
     if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50);
     if (ped !== G.player) ped.h.recoil = 1;
+    if (k === 'shotgun') ped.h.pump = 1;
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;
     const from = new THREE.Vector3(ped.x + fx * m - fz * 0.15, (ped.y || 0) + 1.42, ped.z + fz * m + fx * 0.15);
@@ -462,7 +466,13 @@ body.in-duel #btn-weapon{display:none}
       const flash = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
       flash.position.copy(from);
       flash.scale.setScalar(k === 'shotgun' ? 1.8 : k === 'rifle' ? 1.3 : 1);
+      flash.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       G.scene.add(flash);
+      // Гильза — небольшой временный визуальный эффект с гравитацией.
+      const shell = new THREE.Mesh(SHELL_GEO, SHELL_MAT);
+      shell.position.set(ped.x + fx * 0.55 - fz * 0.2, (ped.y || 0) + 1.4, ped.z + fz * 0.55 + fx * 0.2);
+      G.scene.add(shell);
+      this.fx.push({ o: shell, t: 0.6, shared: true, v: new THREE.Vector3(-fz * rand(1.2, 2), rand(1.5, 2.5), fx * rand(1.2, 2)) });
       this.fx.push({ o: flash, t: 0.05, shared: true });
     }
     const to = end || from.clone().add(new THREE.Vector3(fx * W.range, 0, fz * W.range));
@@ -693,6 +703,7 @@ body.in-duel #btn-weapon{display:none}
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i];
       f.t -= dt;
+      if (f.v) { f.v.y -= 9.8 * dt; f.o.position.addScaledVector(f.v, dt); f.o.rotation.x += dt * 14; }
       if (f.t <= 0) { G.scene.remove(f.o); if (!f.shared) f.o.geometry.dispose(); this.fx.splice(i, 1); }
     }
     const pl = G.player, gp = this.gp, p = this.p;
