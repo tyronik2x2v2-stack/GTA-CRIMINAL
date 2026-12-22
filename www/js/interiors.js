@@ -797,6 +797,46 @@ const DEFS = {
     },
   },
   // ---------- Магазин 24/7 + бутик одежды ----------
+  school: {
+    H: 3.4, name: 'Автошкола', bounds: [-7, -6, 7, 6],
+    build(b) {
+      b.floor(-7, -6, 7, 6); b.ceil(-7, -6, 7, 6);
+      b.room(-7, -6, 7, 6); b.exitDoor(0, 6, true);
+      b.sign('АВТОШКОЛА   /   КАТЕГОРИЯ B', 0, 2.5, -5.85, 0, 6, 0.75, '#10475a');
+      F.counter(b, 0, -3.4, 0, 4, 0.8, 1, '#164854', '#e5bc84');
+      b.npc(0, -4.5, 0, 'civ');
+      b.pt(0, -2.1, 'Сдать экзамен', 'svc', 1.6);
+      for (const x of [-3.6, 3.6]) {
+        for (const z of [-0.5, 1.8]) {
+          F.desk(b, x, z, 0, 2.4);
+          F.chair(b, x, z + 0.8, Math.PI);
+        }
+        F.plantTall(b, x * 1.6, -4.8);
+      }
+      b.light(0, -3); b.light(0, 2);
+    },
+  },
+  casino: {
+    H: 3.8, name: 'Золотая фишка', bounds: [-8, -7, 8, 7],
+    mats: () => ({ floor: TX.carpet('#501d32', '#7b3643'), wall: TX.plaster('#342034', '#c79c50', '#241623') }),
+    build(b) {
+      b.floor(-8, -7, 8, 7); b.ceil(-8, -7, 8, 7);
+      b.room(-8, -7, 8, 7); b.exitDoor(0, 7);
+      b.sign('ЗОЛОТАЯ ФИШКА', 0, 2.65, -6.85, 0, 6, 1, '#321627', '#ffdd85');
+      for (const x of [-3.4, 3.4]) {
+        b.cyl('wood', x, 0, -2, 0.6, 0.8, 0.9, '#48261c', 16);
+        b.cyl('metal', x, 0.9, -2, 1.65, 1.65, 0.12, '#d7a755', 32);
+        b.cyl('furn', x, 1.02, -2, 1.56, 1.56, 0.04, '#136349', 32);
+        b.solid(x, -2, 3.2, 3.2);
+        b.npc(x, -4.2, 0, 'civ');
+        b.pt(x, 0.6, 'Выбрать игру', 'svc', 1.6);
+        F.sofa(b, x, 5.6, Math.PI, 3, '#9b3547');
+        F.plantTall(b, x * 2, 5.4);
+        b.light(x, -2);
+      }
+      b.light(0, 4);
+    },
+  },
   shop: {
     H: 3.2, name: 'Магазин 24/7', bounds: [-8, -6, 15, 6], bg: '#0b0b0d',
     mats: () => ({ floor: TX.tiles('#efefea', '#d9d9d2'), floor2: TX.wood('#c89a6a', '#b48858'), wall: TX.plaster('#f2f0ea', '#c0392b', '#7a1f17'), wall2: TX.plaster('#f3e8ec', null, '#c8a0b0') }),
@@ -1110,7 +1150,7 @@ DEFS.mafia = {
 };
 
 // тип точки (POI) → интерьер
-const TYPE2KEY = { police: 'police', cityhall: 'cityhall', hospital: 'hospital', bank: 'bank', shop: 'shop', gunshop: 'gunshop', dealer: 'dealer', fbi: 'fbi', gov: 'gov', news: 'news', army: 'army', fire: 'fire', gang_north: 'gang_north', gang_south: 'gang_south', gang_east: 'gang_east', mafia: 'mafia' };
+const TYPE2KEY = { casino: 'casino', school: 'school', police: 'police', cityhall: 'cityhall', hospital: 'hospital', bank: 'bank', shop: 'shop', gunshop: 'gunshop', dealer: 'dealer', fbi: 'fbi', gov: 'gov', news: 'news', army: 'army', fire: 'fire', gang_north: 'gang_north', gang_south: 'gang_south', gang_east: 'gang_east', mafia: 'mafia' };
 const NPC_SKIN = { police: 11, medic: 14, gov: 21, fbi: 17, army: 18, mafia: 19, news: 20, fire: 23, gang_north: 12, gang_south: 13, gang_east: 22 };
 
 // ================= Менеджер интерьеров =================

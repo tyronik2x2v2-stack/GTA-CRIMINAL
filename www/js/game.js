@@ -353,6 +353,8 @@ async function chooseSpawn(profile, pl, w) {
 
 const _sunDir = new THREE.Vector3();
 const C = (c) => new THREE.Color(c);
+const sunDay = C('#fff1dc'), sunset = C('#ff995c'), moon = C('#8fa8ff');
+const skyDay = C('#deedff'), skyNight = C('#6a7cb0'), twilight = C('#ffcfb1');
 const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#d9a080');
 let lightT = 0;
 
@@ -372,16 +374,16 @@ function updateSky() {
   sky.material.uniforms.sunPosition.value.copy(_sunDir);
   sky.visible = night < 0.97;
   renderer().toneMappingExposure = lerp(0.85, 0.55, night);
-  const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.35 * (1 - night));
+  const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.65 * (1 - night));
   G.scene.fog.color.copy(fogC);
   G.scene.background = fogC;
   const env = night > 0.6 && envNight ? envNight : envDay;
   if (env !== curEnv) { G.scene.environment = env; curEnv = env; }
   G.scene.environmentIntensity = night > 0.6 ? lerp(0.6, 1.2, (night - 0.6) / 0.4) : lerp(1, 0.3, night / 0.6);
   hemi.intensity = lerp(0.6, 0.25, night);
-  hemi.color.set(night > 0.5 ? '#6a7cb0' : '#dbe9ff');
-  sun.intensity = lerp(2.8, 0.25, night) * (elev > 0.05 || night > 0.5 ? 1 : 0.4);
-  sun.color.set(night > 0.5 ? '#8fa8ff' : dusk > 0.3 ? '#ffb27a' : '#fff1dc');
+  hemi.color.copy(skyDay).lerp(twilight, dusk * 0.45).lerp(skyNight, night);
+  sun.intensity = lerp(0.25, 2.8, THREE.MathUtils.smoothstep(elev, -0.08, 0.19) * (1 - night));
+  sun.color.copy(sunDay).lerp(sunset, dusk).lerp(moon, night);
   // ночью «солнце» — это луна сверху
   const pl = G.player;
   const L = night > 0.5 ? _sunDir.set(-0.3, 1, 0.4).normalize() : _sunDir;

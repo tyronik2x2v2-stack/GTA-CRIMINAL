@@ -860,3 +860,42 @@ body.in-duel #chat { opacity: 0.45; }
   background: radial-gradient(circle at 50% 35%, rgba(255, 185, 75, .9), rgba(150, 70, 15, .92));
   box-shadow: 0 0 16px rgba(255, 160, 45, .35);
 }
+
+/* Pacific dusk */
+#menu {
+  --vx: #ff805f;
+  --surf: #70ebd4;
+}
+#menu .vx-shade {
+  background: linear-gradient(110deg, #081722ed, #12172c88 58%, #59293766),
+              linear-gradient(0deg, #09131f, transparent 68%);
+}
+#menu .brand-t span, #menu .sec-title a, #menu .menu-footer a { color: var(--surf); }
+#menu .sec-title { letter-spacing: .12em; font-weight: 800; }
+#menu .srv, #menu .menu-acc, #menu .news-card {
+  border-radius: 16px;
+  background: linear-gradient(120deg, #142937f5, #101927ed);
+  border: 1px solid #c5ecff24;
+  box-shadow: 0 8px 22px #030a1438;
+}
+#menu .srv:hover { background: #1b3544; border-color: #70ebd477; }
+#menu .srv.sel {
+  border-color: var(--surf);
+  background: linear-gradient(105deg, #16464c, #101e30);
+  box-shadow: inset 4px 0 var(--surf), 0 6px 20px #05151e55;
+}
+#menu .srv.sel::before, #menu .play-btn::after, #menu .vx-embers { display: none; }
+#menu .srv-chk { background: var(--surf); color: #102032; }
+#menu .play-btn {
+  background: linear-gradient(110deg, #ffcb80, #ff8564);
+  border-radius: 16px;
+  color: #231726;
+  text-shadow: none;
+  box-shadow: 0 8px 22px #fa70472e;
+}
+#menu .play-btn .pl-t > * { color: inherit; text-shadow: none; opacity: 1; }
+#menu :focus-visible { outline: 3px solid var(--surf); outline-offset: 2px; }
+@media (max-height: 420px) and (orientation: landscape) {
+  #menu .play-btn { min-height: 50px; height: 54px; }
+  #menu .menu-side { gap: 7px; }
+}
