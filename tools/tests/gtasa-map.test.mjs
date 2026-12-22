@@ -75,6 +75,7 @@ test("CLI builds a private tiled manifest without copying source game assets", a
     ].join("\n"));
     await writeFile(join(input, "models", "test_building.dff"), "private source fixture");
     await writeFile(join(input, "models", "test_tx.txd"), "private source fixture");
+    await writeFile(join(input, "models", "world.col"), "private collision fixture");
     await execFileAsync("node", [
       join(projectRoot, "tools", "gtasa", "import-map.mjs"),
       "--input", input, "--output", output, "--tile-size", "512",
@@ -85,6 +86,7 @@ test("CLI builds a private tiled manifest without copying source game assets", a
     assert.equal(manifest.sourceInventory.ipl, 1);
     assert.equal(manifest.sourceInventory.dff, 1);
     assert.equal(manifest.sourceInventory.txd, 1);
+    assert.equal(manifest.sourceInventory.col, 1);
     assert.deepEqual(manifest.bounds, { minX: -20, maxX: -20, minY: 5, maxY: 5, minZ: -40, maxZ: -40 });
     assert.equal(manifest.tiles.length, 1);
     const tile = JSON.parse(await readFile(join(output, manifest.tiles[0].url), "utf8"));
