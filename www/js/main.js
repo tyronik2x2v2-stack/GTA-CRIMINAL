@@ -577,6 +577,9 @@ async function boot() {
 
   $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
+  $('btn-about').onclick = (e) => { e.preventDefault(); sfx.click(); $('about-modal').classList.remove('hidden'); };
+  $('about-close').onclick = () => $('about-modal').classList.add('hidden');
+  $('about-modal').onclick = (e) => { if (e.target === $('about-modal')) $('about-modal').classList.add('hidden'); };
   $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
   $('news-backdrop').onclick = () => toggleNews(false);
   $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
