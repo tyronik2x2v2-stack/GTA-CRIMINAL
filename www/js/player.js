@@ -259,13 +259,14 @@ export class Player extends Ped {
     const dx = -Math.sin(this.camYaw) * cp, dz = -Math.cos(this.camYaw) * cp, dy = -sp;
     p.x += dx * 0.14; p.z += dz * 0.14;
     cam.position.copy(p);
-    cam.lookAt(p.x + dx, p.y + dy, p.z + dz);
+    cam.lookAt(p.x + dx, p.y + dy + this.kick * 0.16, p.z + dz);
     // при ходьбе тело разворачивается туда, куда смотрим
     if (this.speed < 0.1 && !this.vehicle) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 3));
   }
 
   updateCamera(dt) {
     const inCar = !!this.vehicle;
+    this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
     const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
@@ -278,7 +279,6 @@ export class Player extends Ped {
     const fov = 65 + fast * (inCar ? 10 : 6);
     if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov += (fov - G.camera.fov) * Math.min(1, dt * 4); G.camera.updateProjectionMatrix(); }
     // прицеливание: камера уходит за правое плечо и приближается; отдача трясёт камеру
-    this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     const aiming = !inCar && this.anim === 'aim';
     this.aimK = (this.aimK || 0) + ((aiming ? 1 : 0) - (this.aimK || 0)) * Math.min(1, dt * 8);
     this.shake = Math.max(0, (this.shake || 0) - dt * 6);
