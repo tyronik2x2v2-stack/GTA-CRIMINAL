@@ -215,7 +215,7 @@ export class Net {
         finish(false);
         return;
       }
-      const to = setTimeout(() => { finish(false); try { this.ws.close(); } catch {} }, this.url.startsWith('relay:') ? 20000 : 5000);
+      const to = setTimeout(() => { finish(false); try { this.ws.close(); } catch {} }, this.url.startsWith('relay:') ? 20000 : 60000);
       this.ws.onopen = () => {
         this.ws.send(JSON.stringify({ t: 'join', name: profile.name, skin: profile.skin, level: profile.level, f: profile.faction || '', w: profile.wanted || 0 }));
       };
