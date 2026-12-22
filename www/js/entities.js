@@ -293,14 +293,15 @@ export class Vehicle {
     let nz = this.z + (fz * this.speed + this.slz) * dt;
     this.crashT = Math.max(0, this.crashT - dt);
     // Раздельное сцепление по продольной и поперечной осям.
+    const slipFx = Math.sin(this.ry), slipFz = Math.cos(this.ry);
     const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
-    const forwardSlip = this.slx * fx + this.slz * fz;
+    const forwardSlip = this.slx * slipFx + this.slz * slipFz;
     const sideSlip = this.slx * rightX + this.slz * rightZ;
     const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1);
     const forwardNext = forwardSlip * Math.exp(-dt * 0.45);
     const sideNext = sideSlip * Math.exp(-dt * sideGrip);
-    this.slx = fx * forwardNext + rightX * sideNext;
-    this.slz = fz * forwardNext + rightZ * sideNext;
+    this.slx = slipFx * forwardNext + rightX * sideNext;
+    this.slz = slipFz * forwardNext + rightZ * sideNext;
     if (Math.abs(this.slx) + Math.abs(this.slz) < 0.05) this.slx = this.slz = 0;
     // Пружинная подвеска кузова с демпфированием.
     const su = this.suspension;
