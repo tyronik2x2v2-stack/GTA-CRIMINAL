@@ -1530,6 +1530,8 @@ export class World {
   }
 
   setNight(k) {
+    // Не трогаем сотни материалов, если освещение почти не изменилось.
+    if (this.night != null && Math.abs(this.night - k) < 0.004) return;
     this.night = k;
     for (const m of this.nightMats) m.emissiveIntensity = k * 1.4;
     for (const m of this.lampMats || []) if (!/Fire/.test(m.name)) m.emissiveIntensity = 0.2 + k * 8;
