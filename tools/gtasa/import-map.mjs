@@ -76,8 +76,10 @@ const models = [...modelMap.values()].map((model) => ({
 }));
 const tiles = tileInstances(allInstances, tileSize);
 const bounds = getMapBounds(allInstances);
+const modelsRoot = join(outputRoot, "models");
 await mkdir(join(outputRoot, "tiles"), { recursive: true });
-await mkdir(join(outputRoot, "models"), { recursive: true });
+await mkdir(modelsRoot, { recursive: true });
+const exportedGlbNames = new Set((await readdir(modelsRoot)).filter((name) => extname(name).toLowerCase() === ".glb").map((name) => name.toLowerCase()));
 for (const tile of tiles) {
   await writeFile(join(outputRoot, "tiles", tile.id + ".json"), JSON.stringify({
     schema: "vexorium.gtasa.tile.v1",
@@ -90,7 +92,8 @@ for (const tile of tiles) {
 const roads = await readOptionalJson("--roads");
 const collisions = await readOptionalJson("--collisions");
 const water = await readOptionalJson("--water");
-const missingGlb = models.filter((model) => !model.sourceDffPresent || !model.sourceTxdPresent);
+const missingGlb = models.filter((model) => !exportedGlbNames.has(basename(model.glb).toLowerCase()));
+const missingSourceModels = models.filter((model) => !model.sourceDffPresent || !model.sourceTxdPresent);
 const report = {
   schema: "vexorium.gtasa.map.v1",
   status: "awaiting-conversion",
@@ -111,6 +114,7 @@ const report = {
     waterData: water ? "water.json" : null,
   },
   missingGlb: missingGlb.map(({ id, name, txd, glb }) => ({ id, name, txd, glb })),
+  missingSourceModels: missingSourceModels.map(({ id, name, txd, sourceDffPresent, sourceTxdPresent }) => ({ id, name, txd, sourceDffPresent, sourceTxdPresent })),
   note: "Original DFF/TXD/COL/IDE/IPL data is read from the user's local input folder and is never copied to this output package.",
 };
 if (roads) await writeFile(join(outputRoot, "road-graph.json"), JSON.stringify(roads));
@@ -122,7 +126,8 @@ await writeFile(join(outputRoot, "IMPORT-REPORT.txt"), [
   "VEXORIUM GTA SA map import report",
   "IDE: " + ideFiles.length + "; IPL: " + iplFiles.length + "; DFF: " + dffFiles.length + "; TXD: " + txdFiles.length + "; COL: " + colFiles.length,
   "Instances: " + allInstances.length + "; models indexed: " + models.length + "; tiles: " + tiles.length,
-  "Models missing an extracted DFF or TXD: " + missingGlb.length,
+  "Models not yet exported to GLB: " + missingGlb.length,
+  "IDE models missing source DFF or TXD: " + missingSourceModels.length,
   "Road graph: " + (roads ? "provided" : "not provided") + "; collision sidecar: " + (collisions ? "provided" : "not provided") + "; water sidecar: " + (water ? "provided" : "not provided"),
   "Status: awaiting model conversion and runtime collision/road data. This package is metadata only until validated.",
 ].join("\n") + "\n");
