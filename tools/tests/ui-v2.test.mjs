@@ -21,7 +21,8 @@ test('main menu exposes play, settings and a platform-aware exit action', () => 
   assert.match(html, /id="btn-play"/);
   assert.match(html, /id="btn-settings"/);
   assert.match(html, /id="btn-exit"/);
-  assert.match(main, /window\.Capacitor\?\.Plugins\?\.App\?\.exitApp/);
+  assert.match(main, /window\.Capacitor\?\.Plugins\?\.VxExit\?\.exitApp/);
+  assert.match(read('../../tools/android/java/VxExitPlugin.java'), /finishAndRemoveTask\(\)/);
 });
 
 test('registration validates the password confirmation before server auth', () => {
