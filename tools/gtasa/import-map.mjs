@@ -68,12 +68,14 @@ if (!allInstances.length) {
 
 const dffNames = new Set(dffFiles.map((p) => basename(p, extname(p)).toLowerCase()));
 const txdNames = new Set(txdFiles.map((p) => basename(p, extname(p)).toLowerCase()));
-const models = [...modelMap.values()].map((model) => ({
+const usedModelIds = new Set(allInstances.map((instance) => instance.modelId));
+const models = [...modelMap.values()].filter((model) => usedModelIds.has(model.id)).map((model) => ({
   ...model,
   sourceDffPresent: dffNames.has(model.name.toLowerCase()),
   sourceTxdPresent: txdNames.has(model.txd.toLowerCase()),
   glb: "models/" + model.name.replace(/[^a-z0-9_-]/gi, "_").toLowerCase() + ".glb",
 }));
+if (!models.length) throw new Error("No IDE model definitions were matched to the object placements.");
 const tiles = tileInstances(allInstances, tileSize);
 const bounds = getMapBounds(allInstances);
 const modelsRoot = join(outputRoot, "models");
