@@ -142,12 +142,13 @@ export class Player extends Ped {
       const dl = Math.hypot(dx, dz);
       dx /= dl; dz /= dl;
       target = (run ? 6.5 : 2.4) * Math.min(1, len) * (this.carry ? 0.8 : 1);
-      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
+      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
       this.mdx = dx; this.mdz = dz;
     }
     // плавный разгон и торможение (инерция шага)
-    const acc = target > (this.cur || 0) ? 7 : 10;
-    this.cur = (this.cur || 0) + (target - (this.cur || 0)) * Math.min(1, dt * acc);
+    const currentSpeed = this.cur || 0;
+    const blend = 1 - Math.exp(-dt * (target > currentSpeed ? 7 : 10));
+    this.cur = currentSpeed + (target - currentSpeed) * blend;
     if (this.cur < 0.05) this.cur = 0;
     if (this.cur > 0 && this.mdx != null) {
       this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
@@ -280,10 +281,13 @@ export class Player extends Ped {
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
     const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
     const fov = 65 + fast * (inCar ? 10 : 6);
-    if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov += (fov - G.camera.fov) * Math.min(1, dt * 4); G.camera.updateProjectionMatrix(); }
+    if (Math.abs(G.camera.fov - fov) > 0.05) {
+      G.camera.fov += (fov - G.camera.fov) * (1 - Math.exp(-dt * 4));
+      G.camera.updateProjectionMatrix();
+    }
     // прицеливание: камера уходит за правое плечо и приближается; отдача трясёт камеру
     const aiming = !inCar && this.anim === 'aim';
-    this.aimK = (this.aimK || 0) + ((aiming ? 1 : 0) - (this.aimK || 0)) * Math.min(1, dt * 8);
+    this.aimK = (this.aimK || 0) + ((aiming ? 1 : 0) - (this.aimK || 0)) * (1 - Math.exp(-dt * 8));
     this.shake = Math.max(0, (this.shake || 0) - dt * 6);
     const rx = Math.cos(this.camYaw), rz = -Math.sin(this.camYaw);
     const sh = this.shake * 0.06;
@@ -307,7 +311,7 @@ export class Player extends Ped {
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
-    this.camPos.lerp(want, Math.min(1, dt * 12));
+    this.camPos.lerp(want, 1 - Math.exp(-dt * 12));
     G.camera.position.copy(this.camPos);
     G.camera.lookAt(this.camTarget);
   }
