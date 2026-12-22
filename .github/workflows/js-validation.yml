@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "www/js/**"
+      - "www/index.html"
+      - "www/css/**"
+      - "tools/tests/**"
       - "server/**"
       - ".github/workflows/js-validation.yml"
   push:
@@ -32,4 +35,4 @@ jobs:
             node --input-type=module --check < "$file"
             echo "OK: $file"
           done < <(find www/js server -type f -name '*.js' -print0)
-          node tools/tests/gunmodels.test.mjs
+          node --test tools/tests/*.test.mjs
