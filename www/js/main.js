@@ -737,6 +737,10 @@ async function boot() {
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
   $('btn-exit').onclick = () => {
     sfx.click();
+    if (typeof window.Capacitor?.Plugins?.VxExit?.exitApp === 'function') {
+      window.Capacitor.Plugins.VxExit.exitApp();
+      return;
+    }
     if (typeof window.Capacitor?.Plugins?.App?.exitApp === 'function') {
       window.Capacitor.Plugins.App.exitApp();
       return;
