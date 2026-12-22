@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getMapBounds, parseIde, parseIpl, splitRecord, tileInstances } from "../gtasa/parse-map.mjs";
+import { getMapBounds, gtaQuaternionToThree, parseIde, parseIpl, splitRecord, tileInstances } from "../gtasa/parse-map.mjs";
 
 const execFileAsync = promisify(execFile);
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -39,6 +39,16 @@ test("parseIpl preserves 1:1 coordinates and maps Z-up to Y-up", () => {
   assert.deepEqual(records[0].position, [10, 30, -20]);
   assert.ok(Math.abs(Math.hypot(...records[0].quaternion) - 1) < 1e-9);
   assert.equal(records[0].lodIndex, -1);
+});
+
+test("GTA quaternion uses the same -90 degree X basis as the position transform", () => {
+  const source = [0, 0.2, 0.3, 0.9];
+  const converted = gtaQuaternionToThree(...source);
+  const length = Math.hypot(...source);
+  assert.ok(Math.abs(converted[0] - source[0] / length) < 1e-12);
+  assert.ok(Math.abs(converted[1] - source[2] / length) < 1e-12);
+  assert.ok(Math.abs(converted[2] + source[1] / length) < 1e-12);
+  assert.ok(Math.abs(converted[3] - source[3] / length) < 1e-12);
 });
 
 test("tileInstances handles negative coordinates and stable tile bounds", () => {
