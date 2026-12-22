@@ -35,7 +35,11 @@ function applyCutout() {
     if (c) for (const k of ['l', 'r', 't', 'b']) document.documentElement.style.setProperty('--cut-' + k, (c[k] || 0) + 'px');
   } catch {}
 }
-window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
+window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout();
+syncViewportHeight();
+window.addEventListener('resize', syncViewportHeight, { passive: true });
+window.visualViewport?.addEventListener('resize', syncViewportHeight, { passive: true });
+window.visualViewport?.addEventListener('scroll', syncViewportHeight, { passive: true }); };
 applyCutout();
 
 // летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
