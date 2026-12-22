@@ -7,6 +7,7 @@ export const input = {
   run: false,
   jump: false,
   brake: false,
+  handbrake: false,
   keys: new Set(),
   handlers: {},           // action -> fn
   enabled: true,
@@ -159,7 +160,7 @@ export function initInput(root) {
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const k = e.code;
     input.keys.add(k);
-    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'interact', KeyV: 'camera', KeyX: 'fire', KeyR: 'reload' };
+    const map = { KeyF: 'enter', KeyE: 'action', KeyT: 'chat', Enter: 'chat', KeyM: 'map', KeyP: 'phone', KeyH: 'horn', KeyL: 'lock', KeyN: 'engine', Escape: 'menu', KeyI: 'inventory', KeyY: 'yes', KeyQ: 'punch', KeyB: 'anim', KeyG: 'interact', KeyV: 'camera', KeyX: 'fire', KeyR: 'reload', KeyC: 'handbrake' };
     if (k === 'Slash') { fire('chatSlash'); e.preventDefault(); return; }
     if (map[k]) { fire(map[k]); e.preventDefault(); }
     if (k === 'Space') input.jump = true;
@@ -180,7 +181,7 @@ export function readMove() {
     if (kx || ky) { mx = kx; my = ky; }
     if (k.has('ShiftLeft') || k.has('ShiftRight')) run = true;
   }
-  return { mx, my, run, brake: input.brake || k.has('Space') };
+  return { mx, my, run, brake: input.brake || k.has('Space'), handbrake: input.handbrake || k.has('KeyC') };
 }
 
 export function consumeCam() {
