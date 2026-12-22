@@ -278,6 +278,7 @@ export class Player extends Ped {
     const fov = 65 + fast * (inCar ? 10 : 6);
     if (Math.abs(G.camera.fov - fov) > 0.05) { G.camera.fov += (fov - G.camera.fov) * Math.min(1, dt * 4); G.camera.updateProjectionMatrix(); }
     // прицеливание: камера уходит за правое плечо и приближается; отдача трясёт камеру
+    this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     const aiming = !inCar && this.anim === 'aim';
     this.aimK = (this.aimK || 0) + ((aiming ? 1 : 0) - (this.aimK || 0)) * Math.min(1, dt * 8);
     this.shake = Math.max(0, (this.shake || 0) - dt * 6);
@@ -285,7 +286,7 @@ export class Player extends Ped {
     const sh = this.shake * 0.06;
     const off = this.aimK * 0.75;
     const tx2 = tx + rx * off + (Math.random() - 0.5) * sh, tz2 = tz + rz * off + (Math.random() - 0.5) * sh;
-    const ty2 = ty + this.aimK * 0.05 + (Math.random() - 0.5) * sh;
+    const ty2 = ty + this.aimK * 0.05 + this.kick * 0.12 + (Math.random() - 0.5) * sh;
     const dist2 = dist * (1 - this.aimK * 0.38);
     this.camTarget.set(tx2, ty2, tz2);
     const cx = tx2 + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist2;
