@@ -45,8 +45,8 @@ export class GtaSaMapStreamer {
         return { ready: false, reason: "map-package-incomplete" };
       }
       if (!Array.isArray(manifest.tiles) || !Array.isArray(manifest.models) ||
-          !manifest.externalData?.roadGraph || !manifest.externalData?.collisionData) {
-        return { ready: false, reason: "map-package-needs-roads-and-collisions" };
+          !manifest.externalData?.roadGraph || !manifest.externalData?.collisionData || !manifest.externalData?.waterData) {
+        return { ready: false, reason: "map-package-needs-roads-collisions-and-water" };
       }
       this.manifest = manifest;
       this.baseUrl = new URL("./", url);
@@ -274,6 +274,7 @@ export class GtaSaMapStreamer {
     if (this.waterGroup) {
       this.scene.remove(this.waterGroup);
       for (const mesh of this.waterGroup.children) mesh.geometry?.dispose?.();
+      this.waterGroup.children[0]?.material?.dispose?.();
       this.waterGroup = null;
     }
     this.models.clear();
