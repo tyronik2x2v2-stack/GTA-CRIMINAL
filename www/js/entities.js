@@ -247,6 +247,8 @@ export class Vehicle {
     const pf = this.dmg.perf();
     this.dmg.tick(dt);
     const max = sp.maxSpeed * pf.top;
+    // Повреждённые/спущенные шины уменьшают сцепление в повороте.
+    this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
     if (!this.engine || this.fuel <= 0 || this.hp <= 0 || this.dmg.stalled) throttle = 0;
     if (brake) {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
@@ -294,7 +296,7 @@ export class Vehicle {
     const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
     const forwardSlip = this.slx * fx + this.slz * fz;
     const sideSlip = this.slx * rightX + this.slz * rightZ;
-    const sideGrip = this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10);
+    const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1);
     const forwardNext = forwardSlip * Math.exp(-dt * 0.45);
     const sideNext = sideSlip * Math.exp(-dt * sideGrip);
     this.slx = fx * forwardNext + rightX * sideNext;
