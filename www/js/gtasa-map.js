@@ -44,6 +44,9 @@ export class GtaSaMapStreamer {
       if (manifest.schema !== MAP_SCHEMA || manifest.ready !== true) {
         return { ready: false, reason: "map-package-incomplete" };
       }
+      if (manifest.worldAdapterVersion !== 1) {
+        return { ready: false, reason: "world-runtime-adapter-incomplete" };
+      }
       if (!Array.isArray(manifest.tiles) || !Array.isArray(manifest.models) ||
           !manifest.externalData?.roadGraph || !manifest.externalData?.collisionData || !manifest.externalData?.waterData) {
         return { ready: false, reason: "map-package-needs-roads-collisions-and-water" };
