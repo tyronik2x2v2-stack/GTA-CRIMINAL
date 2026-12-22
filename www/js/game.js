@@ -371,6 +371,7 @@ const skyDay = C('#deedff'), skyNight = C('#6a7cb0'), twilight = C('#ffcfb1');
 const FOG_DAY = C('#c3d3e2'), FOG_NIGHT = C('#0a1020'), FOG_DUSK = C('#d9a080');
 let lightT = 0;
 
+const moonGta = new THREE.Color('#8fa3cc');
 function updateSky() {
   const h = G.time / 60;
   // 0 = день, 1 = ночь
@@ -393,8 +394,8 @@ function updateSky() {
   const env = night > 0.6 && envNight ? envNight : envDay;
   if (env !== curEnv) { G.scene.environment = env; curEnv = env; }
   G.scene.environmentIntensity = night > 0.6 ? lerp(0.6, 1.2, (night - 0.6) / 0.4) : lerp(1, 0.3, night / 0.6);
-  hemi.intensity = lerp(0.6, 0.25, night);
-  hemi.color.copy(skyDay).lerp(twilight, dusk * 0.45).lerp(skyNight, night);
+  hemi.intensity = lerp(0.6, G.world?.gta ? 4.5 : 0.25, night); // на карте GTA SA ночью нет уличных источников — иначе люди и машины чёрные
+  hemi.color.copy(skyDay).lerp(twilight, dusk * 0.45).lerp(G.world?.gta ? moonGta : skyNight, night);
   sun.intensity = lerp(0.25, 2.8, THREE.MathUtils.smoothstep(elev, -0.08, 0.19) * (1 - night));
   sun.color.copy(sunDay).lerp(sunset, dusk).lerp(moon, night);
   // ночью «солнце» — это луна сверху
@@ -406,7 +407,7 @@ function updateSky() {
   stars.material.opacity = night;
   stars.visible = night > 0.05;
   stars.position.set(pl.x, sy, pl.z);
-  if (gta) { sky.position.set(pl.x, 0, pl.z); G.world.map.light(night, dusk, h, fogC, L); }
+  if (gta) { sky.position.set(pl.x, 0, pl.z); G.world.map.light(night, dusk, h, fogC, L); G.world.map.u.uPost.value = composer ? renderer().toneMappingExposure : 0; }
   G.world.setNight(night);
   // фары, стоп-сигналы и мигалки
   lightT += 1 / 60;

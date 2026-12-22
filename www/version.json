@@ -1,11 +1,12 @@
 {
- "version": "3.9.0",
- "date": "2026-12-23",
+ "version": "4.0.0",
+ "date": "2026-12-22",
  "notes": [
-  "Добавлен локальный импортёр IDE/IPL: перевод координат GTA SA 1:1, индекс моделей DFF/TXD/COL и разбиение объектов на потоковые тайлы.",
-  "Добавлен batch-экспорт моделей карты DFF/TXD в GLB через Blender и DragonFF; оригинальные игровые файлы остаются в локальном приватном пакете и не попадают в GitHub.",
-  "Добавлены потоковый загрузчик тайлов, поддержка LOD и водных полигонов, а также настройка дальности загрузки карты. Включение карты заблокировано до готовности дорог, коллизий и адаптера игрового мира.",
-  "Сглажены переходы движения и камеры; добавлена вкладка «Об игре» с указанием Rockstar Games и соответствующих правообладателей."
+  "Карта GTA San Andreas 1:1 из локального пакета: Лос-Сантос, Сан-Фиерро, Лас-Вентурас, сёла и пустыня",
+  "Автосалон, магазины, банки, работы, фракции и дома расставлены по новой карте",
+  "Подгрузка районов на ходу, дальние модели, настройка дальности",
+  "GPS и трафик по дорогам карты",
+  "Без пакета карты игра запускается в прежнем городе"
  ],
  "files": [
   {
@@ -682,7 +683,7 @@
   },
   {
    "path": "js/ai.js",
-   "size": 21580
+   "size": 24252
   },
   {
    "path": "js/assets.js",
@@ -706,31 +707,51 @@
   },
   {
    "path": "js/duel.js",
-   "size": 14453
+   "size": 14636
   },
   {
    "path": "js/entities.js",
-   "size": 23344
+   "size": 24215
   },
   {
    "path": "js/factions.js",
-   "size": 49276
+   "size": 49831
   },
   {
    "path": "js/fx.js",
-   "size": 15638
+   "size": 15709
   },
   {
    "path": "js/game.js",
-   "size": 21274
+   "size": 22046
   },
   {
    "path": "js/gameplay.js",
-   "size": 65001
+   "size": 66590
+  },
+  {
+   "path": "js/gtasa-col.js",
+   "size": 9961
   },
   {
    "path": "js/gtasa-map.js",
-   "size": 11448
+   "size": 20915
+  },
+  {
+   "path": "js/gtasa-names.js",
+   "size": 5296
+  },
+  {
+   "path": "js/gtasa-paths.js",
+   "size": 5387
+  },
+  {
+   "path": "js/gtasa-places.js",
+   "size": 19861
+  },
+  {
+   "path": "js/gtasa-world.js",
+   "size": 21727
   },
   {
    "path": "js/gunmodels.js",
@@ -758,7 +779,7 @@
   },
   {
    "path": "js/map.js",
-   "size": 38986
+   "size": 42825
   },
   {
    "path": "js/models.js",
@@ -766,7 +787,7 @@
   },
   {
    "path": "js/net.js",
-   "size": 22962
+   "size": 23548
   },
   {
    "path": "js/notifications.js",
@@ -778,19 +799,19 @@
   },
   {
    "path": "js/phone.js",
-   "size": 12366
+   "size": 12715
   },
   {
    "path": "js/player.js",
-   "size": 14933
+   "size": 15630
   },
   {
    "path": "js/police.js",
-   "size": 18653
+   "size": 19082
   },
   {
    "path": "js/relay.js",
-   "size": 17279
+   "size": 17407
   },
   {
    "path": "js/rp.js",
@@ -814,11 +835,11 @@
   },
   {
    "path": "js/territory.js",
-   "size": 18879
+   "size": 19656
   },
   {
    "path": "js/textures.js",
-   "size": 9330
+   "size": 9446
   },
   {
    "path": "js/tutorial.js",
@@ -838,7 +859,7 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 41394
+   "size": 41622
   },
   {
    "path": "js/world.js",
@@ -846,7 +867,7 @@
   },
   {
    "path": "js/zones.js",
-   "size": 4659
+   "size": 5886
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",

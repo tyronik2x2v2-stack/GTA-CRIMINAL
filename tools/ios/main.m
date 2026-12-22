@@ -3,6 +3,7 @@
 #import <WebKit/WebKit.h>
 
 @interface BundleSchemeHandler : NSObject <WKURLSchemeHandler>
+@property (nonatomic, strong) NSHashTable *active;
 - (NSString *)mimeFor:(NSString *)ext;
 @end
 
@@ -37,22 +38,27 @@
   NSString *root = [[[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"www"] stringByResolvingSymlinksInPath];
   NSString *file = [[root stringByAppendingPathComponent:path] stringByResolvingSymlinksInPath];
   BOOL safe = [file hasPrefix:root];
-  NSData *data = safe ? [NSData dataWithContentsOfFile:file] : nil;
-  NSString *type = [self mimeFor:file.pathExtension];
-  NSInteger code = 200;
-  if (!data) {
-    type = @"text/html";
-    code = 404;
-    data = [self errorPage:path];
-  }
-  NSDictionary *headers = @{ @"Content-Type": type, @"Content-Length": [NSString stringWithFormat:@"%lu", (unsigned long)data.length],
-                             @"Access-Control-Allow-Origin": @"*", @"Cache-Control": @"no-cache" };
-  NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:code HTTPVersion:@"HTTP/1.1" headerFields:headers];
-  [task didReceiveResponse:resp];
-  [task didReceiveData:data];
-  [task didFinish];
+  // Ячейки карты подгружаются на ходу: читаем в фоне, отвечаем в главном потоке.
+  // Остановленной задаче отвечать нельзя — WebKit бросает исключение, поэтому помним активные.
+  if (!self.active) self.active = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+  [self.active addObject:task];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSData *data = safe ? [NSData dataWithContentsOfFile:file] : nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (![self.active containsObject:task]) return;
+      [self.active removeObject:task];
+      NSData *body = data ?: [self errorPage:path];
+      NSString *type = data ? [self mimeFor:file.pathExtension] : @"text/html";
+      NSDictionary *headers = @{ @"Content-Type": type, @"Content-Length": [NSString stringWithFormat:@"%lu", (unsigned long)body.length],
+                                 @"Access-Control-Allow-Origin": @"*", @"Cache-Control": @"no-cache" };
+      NSHTTPURLResponse *resp = [[NSHTTPURLResponse alloc] initWithURL:url statusCode:(data ? 200 : 404) HTTPVersion:@"HTTP/1.1" headerFields:headers];
+      [task didReceiveResponse:resp];
+      [task didReceiveData:body];
+      [task didFinish];
+    });
+  });
 }
-- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task {}
+- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task { [self.active removeObject:task]; }
 @end
 
 // Слабая обёртка, чтобы WKUserContentController не удерживал контроллер навсегда

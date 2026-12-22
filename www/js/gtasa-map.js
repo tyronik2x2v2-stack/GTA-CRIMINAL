@@ -109,13 +109,20 @@ void main(){
   #include <fog_vertex>
 }`;
 const FS = `
-uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost; varying vec3 vC; varying vec4 vT; varying vec3 vP;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
+// обратное к sRGB + ACES из OutputPass: цвет карты уже экранный, постобработка не должна менять его второй раз
+vec3 unPost(vec3 c){
+  c=clamp(c,0.,.96); c=mix(pow(c*.9478672986+.0521327014,vec3(2.4)),c*.0773993808,vec3(lessThanEqual(c,vec3(.04045))));
+  const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+  c=clamp(inverse(B)*c,0.,.98); vec3 a=1.-.983729*c, b=.0245786-.432951*c, d=-(.000090537+.238081*c);
+  c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
+}
 void main(){
   vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
   #if KIND==1
@@ -132,6 +139,7 @@ void main(){
   L*=mix(.55,1.,getShadowMask()); // тени людей и машин
   gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
   #include <fog_fragment>
+  if(uPost>0.) gl_FragColor.rgb=unPost(gl_FragColor.rgb);
 }`;
 
 export class GtaMap {
@@ -149,7 +157,7 @@ export class GtaMap {
     this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
     const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
     this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
-    this.u = { uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.u = { uPost: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
     this.mats = {};
     this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
     this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
@@ -266,7 +274,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   light(k, dusk, hour, fog, dir) {
     this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;
     u.uTint.value.set(1.12 + dusk * 0.12, 1.12 - dusk * 0.04, 1.1 - dusk * 0.18);
-    u.uAmb.value.set(0.2 * d + 0.05 + dusk * 0.04, 0.2 * d + 0.055, 0.21 * d + 0.08);
+    u.uAmb.value.set(0.2 * d + 0.17 * k + 0.05 * d + dusk * 0.04, 0.2 * d + 0.19 * k + 0.055 * d, 0.21 * d + 0.26 * k + 0.08 * d); // ночью — лунный свет, чтобы дорогу было видно
     u.uSun.value.set(0.26, 0.24, 0.2 - dusk * 0.1).multiplyScalar(d); if (dir) u.uDir.value.copy(dir).normalize();
     this.waterU.uSky.value.copy(fog); this.waterU.uDeep.value.setRGB(0.012, 0.075, 0.1).multiplyScalar(1 - k * 0.85);
   }
