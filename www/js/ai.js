@@ -413,7 +413,17 @@ export class AI {
         const limit = Math.min(far, 120);
         const near = d2 < limit * limit;
         p.group.visible = near;
-        this.updatePed(p, dt, near);
+        // Дальние NPC не требуют полной логики каждый кадр.
+        // Накапливаем dt, чтобы скорость перемещения оставалась корректной.
+        const interval = d2 > 100 * 100 ? 0.2 : d2 > 45 * 45 ? 0.08 : 0;
+        let stepDt = dt;
+        if (interval > 0) {
+          p.aiUpdateAcc = (p.aiUpdateAcc || 0) + dt;
+          if (p.aiUpdateAcc < interval) continue;
+          stepDt = p.aiUpdateAcc;
+          p.aiUpdateAcc = 0;
+        }
+        this.updatePed(p, stepDt, near);
       }
     };
     updatePedList(this.peds);
