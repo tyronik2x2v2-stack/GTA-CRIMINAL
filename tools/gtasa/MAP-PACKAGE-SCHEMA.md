@@ -11,6 +11,8 @@
 - models: массив объектов id/glb (GLB-экспорт DFF/TXD)
 - externalData.roadGraph: путь к JSON с массивами nodes и edges
 - externalData.collisionData: путь к JSON с массивом colliders
+- externalData.waterData: путь к JSON с массивом areas
+- worldAdapterVersion: версия совместимого игрового адаптера (в текущем релизе он ещё не включается)
 
 Каждый тайл имеет schema vexorium.gtasa.tile.v1 и массив instances. Размещение содержит modelId, position=[x,y,z], quaternion=[x,y,z,w], interior и lodIndex. Ресурсная загрузка выполняется из локального каталога www/assets/gtasa/; сам каталог исключён из git и должен быть добавлен локально в приватную сборку.
 
