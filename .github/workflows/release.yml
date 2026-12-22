@@ -77,33 +77,11 @@ jobs:
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           node tools/build-version.mjs "$VERSION"
 
-      - name: Install project dependencies
-        run: npm install
-
-      - name: Create Android project
-        run: |
-          npx cap add android
-          npx cap sync android
-
-      - name: Android landscape and app icons
-        run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' "$MANIFEST"
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
-              [ -f "android/app/src/main/res/mipmap-$d/$f.png" ] && cp www/icons/icon-192.png "android/app/src/main/res/mipmap-$d/$f.png" || true
-            done
-          done
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
-
       - name: Build Android APK
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cd ..
+          WORK=$RUNNER_TEMP/apk tools/android/build-apk.sh
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Vexorium.apk
+          cp download/Vexorium.apk dist/Vexorium.apk
 
       - name: Build Windows PC version
         run: |
