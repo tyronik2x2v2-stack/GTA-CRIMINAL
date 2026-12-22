@@ -32,3 +32,4 @@ jobs:
             node --input-type=module --check < "$file"
             echo "OK: $file"
           done < <(find www/js server -type f -name '*.js' -print0)
+          node tools/tests/gunmodels.test.mjs
