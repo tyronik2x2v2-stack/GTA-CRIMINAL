@@ -1,286 +1,261 @@
-// On-demand renderer for a locally generated GTA SA tile package.
-// Copyrighted source assets remain in a private external package, never in this repository.
-import * as THREE from "../lib/three.module.min.js";
-import { GLTFLoader } from "../lib/addons/loaders/GLTFLoader.js";
+// Карта GTA San Andreas: потоковая загрузка ячеек из приватного пакета (tools/gtasa/build-package.mjs).
+// Исходные ресурсы в репозиторий не входят. Без пакета игра работает на встроенном городе.
+import * as THREE from '../lib/three.module.min.js';
+import { Collision } from './gtasa-col.js';
+import { Paths } from './gtasa-paths.js';
 
-const MAP_SCHEMA = "vexorium.gtasa.map.v1";
+const SCHEMA = 'vexorium.gtasa.map.v2';
+const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
+// слоёв в каждом пуле: [64, 128, 256, 512] без альфы и с альфой
+const LAYERS = {
+  low: [[1200, 900, 420, 32], [320, 420, 200, 12]],
+  medium: [[1800, 1300, 720, 64], [420, 560, 340, 20]],
+  high: [[2048, 1800, 1200, 128], [560, 800, 520, 40]],
+};
 
-export class GtaSaMapStreamer {
-  constructor(scene, { quality = "medium", drawDistance = 500, onStatus = () => {} } = {}) {
-    this.scene = scene;
-    this.quality = quality;
-    this.drawDistance = drawDistance;
-    this.onStatus = onStatus;
-    this.loader = new GLTFLoader();
-    this.manifest = null;
-    this.baseUrl = null;
-    this.models = new Map();
-    this.loaded = new Map();
-    this.pending = new Map();
-    this.queue = [];
-    this.wanted = new Set();
-    this.inFlight = 0;
-    this.enabled = false;
-    this.lastCenter = null;
-    this.failed = new Set();
-    this.currentPosition = { x: 0, z: 0 };
-    this.waterGroup = null;
-    this.maxConcurrent = quality === "low" ? 2 : quality === "high" ? 5 : 3;
+// ---------- запасная распаковка ETC для видеокарт без аппаратной поддержки (часть ПК) ----------
+const MOD = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
+const EAC = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12], [-2, -5, -8, -13, 1, 4, 7, 12], [-2, -4, -6, -13, 1, 3, 5, 12], [-3, -6, -8, -12, 2, 5, 7, 11], [-3, -7, -9, -11, 2, 6, 8, 10], [-4, -7, -8, -11, 3, 6, 7, 10], [-3, -5, -8, -11, 2, 4, 7, 10], [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9], [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
+const c8 = (v) => v < 0 ? 0 : v > 255 ? 255 : v;
+export function decodeEtc(src, o, s, alpha) {
+  const out = new Uint8Array(s * s * 4), q = new Uint8Array(6);
+  for (let by = 0; by < s; by += 4) for (let bx = 0; bx < s; bx += 4) {
+    const a = o; if (alpha) o += 8;
+    const f = src[o + 3];
+    for (let k = 0; k < 3; k++) {
+      const v = src[o + k];
+      if (f & 2) { const b = v >> 3; let d = v & 7; if (d > 3) d -= 8; const e = b + d; q[k] = b << 3 | b >> 2; q[k + 3] = e << 3 | e >> 2; } else { q[k] = (v >> 4) * 17; q[k + 3] = (v & 15) * 17; }
+    }
+    const t0 = MOD[f >> 5], t1 = MOD[f >> 2 & 7], msb = src[o + 4] << 8 | src[o + 5], lsb = src[o + 6] << 8 | src[o + 7]; o += 8;
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
+      const i = x * 4 + y, half = (f & 1 ? y : x) > 1 ? 1 : 0, t = half ? t1 : t0, m = t[lsb >> i & 1] * (msb >> i & 1 ? -1 : 1), p = ((by + y) * s + bx + x) * 4;
+      out[p] = c8(q[half * 3] + m); out[p + 1] = c8(q[half * 3 + 1] + m); out[p + 2] = c8(q[half * 3 + 2] + m); out[p + 3] = 255;
+      if (alpha) { const bit = i * 3 + 16, B = bit >> 3, w = (src[a + B] << 8 | (B < 7 ? src[a + B + 1] : 0)) >> (13 - (bit & 7)) & 7; out[p + 3] = c8(src[a] + EAC[src[a + 1] & 15][w] * (src[a + 1] >> 4)); }
+    }
+  }
+  return out;
+}
+
+// ---------- пулы текстур: один массив на размер, слои занимаются и освобождаются по мере движения ----------
+class Textures {
+  constructor(renderer, sizes, cls, base, quality) {
+    this.r = renderer; this.gl = renderer.getContext(); this.cls = cls; this.base = base; this.sizes = sizes;
+    this.etc = !localStorage.getItem('vx_noetc') && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
+    // если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc) localStorage.setItem('vx_noetc', '1'); });
+    this.slots = new Map(); this.pools = []; this.over = 0;
+    const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
+    for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
+  }
+  makePool(size, alpha, layers) {
+    const gl = this.gl, tex = gl.createTexture(), levels = Math.log2(size) - 1;
+    const fmt = this.etc ? (alpha ? 0x9278 : 0x9274) : alpha ? gl.RGBA8 : gl.RGB565;
+    this.r.state.activeTexture(gl.TEXTURE0); this.r.state.bindTexture(MAGIC, tex);
+    gl.texStorage3D(MAGIC, levels, fmt, size, size, layers);
+    gl.texParameteri(MAGIC, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(MAGIC, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    const t = new THREE.DataArrayTexture(null, 1, 1, 1), p = this.r.properties.get(t); p.__webglTexture = tex; p.__webglInit = true; // готовая GL-текстура внутри three
+    return { t, tex, size, alpha, levels, fmt, free: Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i), layers };
+  }
+  acquire(id) {
+    let s = this.slots.get(id);
+    if (s) { s.refs++; return s; }
+    const P = this.pools[this.cls[id]];
+    if (!P.free.length) { // вытесняем самую давнюю из неиспользуемых
+      let old = null, ok = -1; for (const [k, q] of this.slots) if (!q.refs && q.P === P && (!old || q.t < old.t)) { old = q; ok = k; }
+      if (old) { this.slots.delete(ok); P.free.push(old.layer); }
+    }
+    s = { P, refs: 1, layer: 0, t: 0, ready: null };
+    if (P.free.length) { s.layer = P.free.pop(); s.ready = this.load(id, s); } else { this.over++; s.ready = Promise.resolve(); s.none = true; }
+    this.slots.set(id, s); return s;
+  }
+  release(id) { const s = this.slots.get(id); if (!s) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(id); } }
+  async load(id, s) {
+    const r = await fetch(`${this.base}tex/${id >> 8}/${id}.bin`); if (!r.ok) throw new Error('texture ' + id);
+    const b = new Uint8Array(await r.arrayBuffer()), { P } = s, gl = this.gl, st = this.r.state;
+    st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, P.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(0x9243, 0);
+    let o = 0;
+    for (let l = 0, n = P.size; l < P.levels; l++, n >>= 1) {
+      const len = (n >> 2) * (n >> 2) * (P.alpha ? 16 : 8);
+      if (this.etc) gl.compressedTexSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, P.fmt, b, o, len);
+      else {
+        const px = decodeEtc(b, o, n, P.alpha);
+        if (P.alpha) gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        else { const q = new Uint16Array(n * n); for (let i = 0; i < q.length; i++) q[i] = px[i * 4] >> 3 << 11 | px[i * 4 + 1] >> 2 << 5 | px[i * 4 + 2] >> 3; gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, q); }
+      }
+      o += len;
+    }
+  }
+}
+
+const VS = `
+attribute float aL; attribute vec2 aU; attribute vec2 aC;
+uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+#include <common>
+#include <fog_pars_vertex>
+vec3 u565(float v){ float r=floor(v/2048.); v-=r*2048.; float g=floor(v/32.); return vec3(r/31.,g/63.,(v-g*32.)/31.); }
+void main(){
+  float a=floor(aL/4096.);
+  vT=vec4((aU-32768.)/1024., aL-a*4096., a/15.);
+  vC=mix(u565(aC.x),u565(aC.y),uNight);
+  vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+  vP=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+  gl_Position=projectionMatrix*mvPosition;
+  #include <fog_vertex>
+}`;
+const FS = `
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+  vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
+  #if KIND==1
+    if(t.a<.42) discard;
+  #endif
+  #if KIND==2
+    float al=t.a*vT.w; if(al<.02) discard;
+  #else
+    float al=1.;
+  #endif
+  // как в оригинале: запечённый свет вершин + общий свет, перемножение без линеаризации; солнце добавляет объём
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));
+  vec3 L=vC*uTint+uAmb+uSun*max(0.,dot(N,uDir));
+  gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
+  #include <fog_fragment>
+}`;
+
+export class GtaMap {
+  static async open(renderer, scene, quality, base = './assets/gtasa/') {
+    let m;
+    try { const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (!r.ok) return null; m = await r.json(); } catch { return null; }
+    if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
+    const map = new GtaMap(renderer, scene, quality, base, m);
+    const p = await fetch(base + 'paths.bin'); if (!p.ok) return null;
+    map.paths = new Paths(await p.arrayBuffer());
+    return map;
   }
 
-  configure({ quality = this.quality, drawDistance = this.drawDistance } = {}) {
-    this.quality = quality;
-    this.drawDistance = Math.max(120, Math.min(2000, Number(drawDistance) || 500));
-    this.maxConcurrent = quality === "low" ? 2 : quality === "high" ? 5 : 3;
+  constructor(renderer, scene, quality, base, m) {
+    this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
+    const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
+    this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
+    this.u = { uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.mats = {};
+    this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
+    this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
+    this.lists = {};
+    for (const n of ['hd', 'lod', 'int']) this.lists[n] = Object.entries(m.cells[n]).map(([k, b]) => ({ k, n, b, st: 0 }));
+    this.hdOf = new Map(this.lists.hd.map((c) => [c.k, c]));
+    for (const c of this.lists.lod) c.hd = this.hdOf.get(c.k) || null;
+    this.queue = []; this.flying = 0; this.t = 9; this.fails = 0;
+    this.col = new Collision(base, m.cell, new Set(m.col), m.water);
+    this.buildWater();
   }
 
-  async init(manifestUrl = "./assets/gtasa/manifest.json") {
-    let url;
+  mat(c, k) {
+    const key = c + '_' + k; let M = this.mats[key]; if (M) return M;
+    M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT: { value: this.tex.pools[c].t } }, fog: true, transparent: k === 2, depthWrite: k !== 2, side: k ? THREE.DoubleSide : THREE.FrontSide });
+    Object.assign(M.uniforms, this.u);
+    if (k === 2) { M.polygonOffset = true; M.polygonOffsetFactor = -1; M.polygonOffsetUnits = -2; }
+    return (this.mats[key] = M);
+  }
+
+  buildWater() {
+    const v = [], idx = [];
+    const add = (q) => { const s = v.length / 3; for (const p of q) v.push(...p); if (q.length === 4) idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2); else idx.push(s, s + 1, s + 2); };
+    for (const q of this.m.water) add(q);
+    const F = 9000; for (const [x0, z0, x1, z1] of [[-F, -F, F, -3000], [-F, 3000, F, F], [-F, -3000, -3000, 3000], [3000, -3000, F, 3000]]) add([[x0, 0, z0], [x1, 0, z0], [x0, 0, z1], [x1, 0, z1]]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx);
+    this.waterU = { uTime: { value: 0 }, uDeep: { value: new THREE.Color('#0d3a4d') }, uSky: { value: new THREE.Color('#9cc0d8') } };
+    const M = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.waterU }, fog: true, transparent: true, side: THREE.DoubleSide,
+      vertexShader: 'varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
+      fragmentShader: `uniform float uTime; uniform vec3 uDeep,uSky; varying vec3 vW;
+#include <common>
+#include <fog_pars_fragment>
+void main(){ vec2 p=vW.xz; float t=uTime;
+ vec2 n=vec2(sin(p.x*.35+t*1.1+sin(p.y*.21+t*.7)*1.6)+.6*sin(p.y*1.1-t*1.7+p.x*.5), cos(p.y*.31-t*.9+sin(p.x*.27-t*.5)*1.7)+.6*sin(p.x*1.3+t*1.5-p.y*.4));
+ vec3 V=cameraPosition-vW; float d=length(V); V/=d; vec3 N=normalize(vec3(n.x,14.+d*.08,n.y));
+ float f=pow(1.-clamp(abs(dot(N,V)),0.,1.),4.)*.6+.06; vec3 c=mix(uDeep,uSky,f)+pow(max(0.,dot(N,normalize(V+vec3(.5,.7,.3)))),260.)*uSky*.25;
+ gl_FragColor=vec4(c,mix(.82,.97,f));
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ #include <fog_fragment>
+}` });
+    M.uniforms.uTime = this.waterU.uTime; M.uniforms.uDeep = this.waterU.uDeep; M.uniforms.uSky = this.waterU.uSky;
+    this.water = new THREE.Mesh(g, M); this.water.frustumCulled = false; this.water.renderOrder = -1; this.group.add(this.water);
+  }
+
+  // ---------- загрузка ячейки ----------
+  async loadCell(c) {
+    c.st = 1; const ids = [];
     try {
-      url = new URL(manifestUrl, window.location.href);
-      const response = await fetch(url.href, { cache: "no-store" });
-      if (!response.ok) return { ready: false, reason: "private-map-package-missing" };
-      const manifest = await response.json();
-      if (manifest.schema !== MAP_SCHEMA || manifest.ready !== true) {
-        return { ready: false, reason: "map-package-incomplete" };
+      const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw new Error(c.n + '/' + c.k + ' ' + r.status);
+      const buf = await r.arrayBuffer(); if (c.drop) throw null;
+      const hl = new Uint32Array(buf, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
+      const slots = h.tex.map((id) => { if (id < 0) return null; ids.push(id); return this.tex.acquire(id); });
+      await Promise.all(slots.map((s) => s && s.ready)); if (c.drop) throw null;
+      const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [];
+      for (const g of h.g) {
+        const V = new Uint16Array(buf, base + g.v, g.n * 8); // номер текстуры ячейки → слой пула
+        for (let i = 3; i < V.length; i += 8) V[i] = V[i] & 0xf000 | layer[V[i] & 0xfff];
+        const G = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(V, 8);
+        G.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); G.setAttribute('aL', new THREE.InterleavedBufferAttribute(ib, 1, 3)); G.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 2, 4)); G.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 2, 6));
+        G.setIndex(new THREE.BufferAttribute(g.w === 4 ? new Uint32Array(buf, base + g.i, g.all) : new Uint16Array(buf, base + g.i, g.all), 1));
+        const e = [0, 1, 2].map((k) => (h.hi[k] - h.o[k]) / h.s / 2); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...e), Math.hypot(...e)); G.boundingBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(...e.map((x) => x * 2)));
+        const M = new THREE.Mesh(G, this.mat(g.c, g.k)); M.position.set(...h.o); M.scale.setScalar(h.s); M.updateMatrixWorld(); M.matrixAutoUpdate = false; M.userData = g; M.visible = false; M.renderOrder = g.k === 2 ? 1 : 0;
+        ib.onUpload(function () { this.array = null; }); G.index.onUpload(function () { this.array = null; }); // копия в RAM не нужна
+        meshes.push(M);
       }
-      if (manifest.worldAdapterVersion !== 1) {
-        return { ready: false, reason: "world-runtime-adapter-incomplete" };
-      }
-      if (!Array.isArray(manifest.tiles) || !Array.isArray(manifest.models) ||
-          !manifest.externalData?.roadGraph || !manifest.externalData?.collisionData || !manifest.externalData?.waterData) {
-        return { ready: false, reason: "map-package-needs-roads-collisions-and-water" };
-      }
-      this.manifest = manifest;
-      this.baseUrl = new URL("./", url);
-      this.tileIndex = new Map(manifest.tiles.map((tile) => [tile.id, tile]));
-      this.modelIndex = new Map(manifest.models.map((model) => [model.id, model]));
-      const [roads, collisions] = await Promise.all([
-        this.fetchJson(manifest.externalData.roadGraph),
-        this.fetchJson(manifest.externalData.collisionData),
-      ]);
-      if (!Array.isArray(roads.nodes) || !Array.isArray(roads.edges) || !Array.isArray(collisions.colliders)) {
-        return { ready: false, reason: "map-sidecar-schema-invalid" };
-      }
-      this.roadGraph = roads;
-      this.collisionData = collisions;
-      if (manifest.externalData.waterData) {
-        const water = await this.fetchJson(manifest.externalData.waterData);
-        this.buildWater(water);
-      }
-      this.enabled = true;
-      this.onStatus({ type: "ready", tiles: manifest.tiles.length });
-      return { ready: true };
-    } catch (error) {
-      this.onStatus({ type: "error", error });
-      return { ready: false, reason: "map-package-unreadable" };
+      c.meshes = meshes; c.ids = ids; c.st = 2; for (const M of meshes) this.group.add(M);
+    } catch (e) {
+      for (const id of ids) this.tex.release(id); c.st = 0;
+      if (e) { c.retry = performance.now() + 4000; if (this.fails++ < 5) console.warn('[GTA SA]', e.message || e); }
     }
+    c.drop = false;
   }
-
-  async fetchJson(path) {
-    const response = await fetch(new URL(path, this.baseUrl).href);
-    if (!response.ok) throw new Error("Map package request failed: " + path + " (" + response.status + ")");
-    return response.json();
+  unload(c) {
+    if (c.st === 1) { c.drop = true; return; }
+    if (c.st !== 2) return;
+    for (const M of c.meshes) { this.group.remove(M); M.geometry.dispose(); }
+    for (const id of c.ids) this.tex.release(id); c.meshes = null; c.st = 0;
   }
+  dist(c, x, z) { const b = c.b; return Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])); }
 
-  buildWater(data) {
-    const areas = Array.isArray(data) ? data : Array.isArray(data?.areas) ? data.areas : [];
-    if (!areas.length) return;
-    const group = new THREE.Group();
-    group.name = "GTA SA water surfaces";
-    const material = new THREE.MeshStandardMaterial({
-      color: "#277fa8", roughness: 0.18, metalness: 0.04,
-      transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide,
-    });
-    for (const area of areas) {
-      const points = area.points || area.pts || area.poly;
-      if (!Array.isArray(points) || points.length < 3) continue;
-      const shape = new THREE.Shape();
-      points.forEach((point, index) => {
-        const x = Array.isArray(point) ? Number(point[0]) : Number(point.x);
-        const z = Array.isArray(point) ? Number(point[1]) : Number(point.z);
-        if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-        if (index === 0) shape.moveTo(x, z); else shape.lineTo(x, z);
-      });
-      shape.closePath();
-      const geometry = new THREE.ShapeGeometry(shape);
-      geometry.rotateX(Math.PI / 2);
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.y = Number.isFinite(Number(area.height)) ? Number(area.height) : 0;
-      mesh.renderOrder = 1;
-      mesh.frustumCulled = true;
-      group.add(mesh);
+  update(dt, x, y, z) {
+    this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z);
+    if (this.t < 0.15) return; this.t = 0;
+    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside;
+    const night = this.hour >= 20 || this.hour < 6;
+    const show = (c, on, near) => { if (c.st !== 2) return; for (const M of c.meshes) { const g = M.userData, v = on && (!g.t || (g.t === 2) === night) && (near || g.far > 0); M.visible = v; if (v) M.geometry.setDrawRange(0, near ? g.all : g.far); } };
+    const want = (c, d, R, pr) => { c.d = d; if (d < R) { c.drop = false; if (!c.st && !(c.retry > now)) q.push([pr + d, c]); } else if (d > R + 90 && c.st) this.unload(c); };
+    for (const c of this.lists.hd) { const d = this.dist(c, x, z); want(c, inside ? 1e9 : d, this.hdDist + 50, 0); c.on = !inside && c.st === 2 && d < this.hdDist; show(c, c.on, d < this.nearDist()); }
+    for (const c of this.lists.lod) { const d = this.dist(c, x, z); want(c, inside ? 1e9 : d, this.lodDist, 150); show(c, !inside && d < this.lodDist && !c.hd?.on, true); }
+    for (const c of this.lists.int) { const d = this.dist(c, x, z), v = inside && Math.abs((c.b[1] + c.b[4]) / 2 - y) < 700; want(c, v ? d : 1e9, 60, 0); show(c, v && d < 60, true); }
+    q.sort((a, b) => a[0] - b[0]); this.queue = q.map((a) => a[1]); this.pump();
+  }
+  nearDist() { return Math.min(110, this.hdDist * 0.55); }
+  pump() { while (this.flying < 6 && this.queue.length) { const c = this.queue.shift(); if (c.st) continue; this.flying++; this.loadCell(c).finally(() => { this.flying--; this.pump(); }); } }
+
+  // Дождаться земли и ближних домов вокруг точки (старт игры, телепорт)
+  async preload(x, y, z, ms = 20000) {
+    const t0 = performance.now(); await this.col.ensure(x, z);
+    for (;;) {
+      this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
+      if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
+      await new Promise((r) => setTimeout(r, 60));
     }
-    if (group.children.length) {
-      this.scene.add(group);
-      this.waterGroup = group;
-    } else material.dispose();
+    this.t = 9; this.update(0, x, y, z);
   }
-
-  tileRadius() {
-    const qualityRadius = this.quality === "low" ? 1 : this.quality === "high" ? 3 : 2;
-    const distanceRadius = Math.max(1, Math.ceil(this.drawDistance / this.manifest.tileSize));
-    return Math.min(qualityRadius, distanceRadius);
+  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, col: this.col.cells.size, fails: this.fails }; }
+  // День/ночь: k 0…1, цвет солнца и неба
+  light(k, dusk, hour, fog, dir) {
+    this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;
+    u.uTint.value.set(1.12 + dusk * 0.12, 1.12 - dusk * 0.04, 1.1 - dusk * 0.18);
+    u.uAmb.value.set(0.2 * d + 0.05 + dusk * 0.04, 0.2 * d + 0.055, 0.21 * d + 0.08);
+    u.uSun.value.set(0.26, 0.24, 0.2 - dusk * 0.1).multiplyScalar(d); if (dir) u.uDir.value.copy(dir).normalize();
+    this.waterU.uSky.value.copy(fog); this.waterU.uDeep.value.setRGB(0.012, 0.075, 0.1).multiplyScalar(1 - k * 0.85);
   }
-
-  update(x, z) {
-    if (!this.enabled || !Number.isFinite(x) || !Number.isFinite(z)) return;
-    const size = this.manifest.tileSize;
-    this.currentPosition.x = x;
-    this.currentPosition.z = z;
-    const cx = Math.floor(x / size), cz = Math.floor(z / size);
-    const radius = this.tileRadius();
-    const centerKey = cx + ":" + cz + ":" + radius;
-    if (centerKey === this.lastCenter) return;
-    this.lastCenter = centerKey;
-    const wanted = new Set();
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dz = -radius; dz <= radius; dz++) {
-        const key = (cx + dx) + "_" + (cz + dz);
-        if (this.tileIndex.has(key)) wanted.add(key);
-      }
-    }
-    this.wanted = wanted;
-    this.queue = this.queue.filter((key) => wanted.has(key) && !this.loaded.has(key) && !this.pending.has(key));
-    for (const key of wanted) {
-      if (!this.loaded.has(key) && !this.pending.has(key) && !this.failed.has(key) && !this.queue.includes(key)) this.queue.push(key);
-    }
-    for (const [key, tile] of this.loaded) if (!wanted.has(key)) this.releaseTile(key, tile);
-    this.pump();
-  }
-
-  pump() {
-    while (this.enabled && this.inFlight < this.maxConcurrent && this.queue.length) {
-      const key = this.queue.shift();
-      if (!this.wanted.has(key) || this.loaded.has(key) || this.pending.has(key)) continue;
-      this.inFlight++;
-      const task = this.loadTile(key)
-        .catch((error) => {
-          this.failed.add(key);
-          this.onStatus({ type: "tile-error", tile: key, error });
-        })
-        .finally(() => {
-          this.pending.delete(key);
-          this.inFlight--;
-          this.pump();
-        });
-      this.pending.set(key, task);
-    }
-  }
-
-  async getModel(model, useLod = false) {
-    const path = useLod && model?.lodGlb ? model.lodGlb : model?.glb;
-    if (!model || typeof path !== "string") throw new Error("Map manifest contains a model without a GLB path.");
-    const key = String(model.id) + (useLod && model.lodGlb ? ":lod" : ":base");
-    let record = this.models.get(key);
-    if (!record) {
-      record = { refs: 0, root: null, promise: null };
-      record.promise = this.loader.loadAsync(new URL(path, this.baseUrl).href).then((gltf) => {
-        record.root = gltf.scene;
-        return record.root;
-      }).catch((error) => {
-        if (this.models.get(key) === record) this.models.delete(key);
-        throw error;
-      });
-      this.models.set(key, record);
-    }
-    record.refs++;
-    try {
-      await record.promise;
-      return record;
-    } catch (error) {
-      record.refs = Math.max(0, record.refs - 1);
-      throw error;
-    }
-  }
-
-  async loadTile(key) {
-    const descriptor = this.tileIndex.get(key);
-    const data = await this.fetchJson(descriptor.url);
-    if (data.schema !== "vexorium.gtasa.tile.v1" || !Array.isArray(data.instances)) {
-      throw new Error("Tile schema is invalid: " + key);
-    }
-    const root = new THREE.Group();
-    root.name = "GTA-SA tile " + key;
-    const usedModels = new Set();
-    const instances = data.instances;
-    try {
-      for (let i = 0; i < instances.length; i++) {
-        const item = instances[i];
-        const model = this.modelIndex.get(item.modelId);
-        if (!model || !model.glb || !Array.isArray(item.position) || item.position.length < 3) continue;
-        const distance = Math.hypot(item.position[0] - this.currentPosition.x, item.position[2] - this.currentPosition.z);
-        if (Number.isFinite(model.drawDistance) && model.drawDistance > 0 && distance > model.drawDistance) continue;
-        const useLod = !!model.lodGlb && distance > (Number(model.lodStart) || model.drawDistance * 0.55);
-        const modelKey = String(model.id) + (useLod ? ":lod" : ":base");
-        let cached;
-        if (!usedModels.has(modelKey)) {
-          cached = await this.getModel(model, useLod);
-          usedModels.add(modelKey);
-        } else cached = this.models.get(modelKey);
-        const object = cached.root.clone(true);
-        object.position.fromArray(item.position);
-        object.quaternion.fromArray(item.quaternion || [0, 0, 0, 1]);
-        if (Number.isFinite(item.scale) && item.scale > 0) object.scale.setScalar(item.scale);
-        object.traverse((node) => {
-          if (node.isMesh) {
-            node.castShadow = this.quality === "high";
-            node.receiveShadow = this.quality !== "low";
-            if (node.material) node.material.needsUpdate = false;
-          }
-        });
-        root.add(object);
-      }
-      if (!this.wanted.has(key)) {
-        for (const id of usedModels) this.releaseModel(id);
-        return;
-      }
-      this.scene.add(root);
-      this.loaded.set(key, { root, usedModels });
-    } catch (error) {
-      for (const id of usedModels) this.releaseModel(id);
-      throw error;
-    }
-    this.onStatus({ type: "tile-loaded", tile: key, instances: instances.length });
-  }
-
-  releaseTile(key, tile) {
-    this.scene.remove(tile.root);
-    for (const id of tile.usedModels) this.releaseModel(id);
-    this.loaded.delete(key);
-  }
-
-  releaseModel(id) {
-    const record = this.models.get(id);
-    if (!record) return;
-    record.refs = Math.max(0, record.refs - 1);
-    if (record.refs !== 0 || !record.root) return;
-    record.root.traverse((node) => {
-      if (node.isMesh) {
-        node.geometry?.dispose?.();
-        const materials = Array.isArray(node.material) ? node.material : [node.material];
-        for (const material of materials) {
-          if (!material) continue;
-          for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
-          material.dispose?.();
-        }
-      }
-    });
-    this.models.delete(id);
-  }
-
-  dispose() {
-    this.enabled = false;
-    this.queue.length = 0;
-    this.wanted.clear();
-    for (const [key, tile] of [...this.loaded]) this.releaseTile(key, tile);
-    if (this.waterGroup) {
-      this.scene.remove(this.waterGroup);
-      for (const mesh of this.waterGroup.children) mesh.geometry?.dispose?.();
-      this.waterGroup.children[0]?.material?.dispose?.();
-      this.waterGroup = null;
-    }
-    this.models.clear();
-    this.pending.clear();
-  }
+  zoneAt(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = q.n; } } } return r; }
 }
