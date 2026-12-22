@@ -215,7 +215,7 @@ export class Player extends Ped {
     const v = this.vehicle;
     const throttle = mv.my;
     const steer = mv.mx;
-    v.drive(dt, throttle, steer, mv.brake);
+    v.drive(dt, throttle, steer, mv.brake, mv.handbrake);
     this.x = v.x; this.z = v.z;
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed);
@@ -259,13 +259,14 @@ export class Player extends Ped {
     const dx = -Math.sin(this.camYaw) * cp, dz = -Math.cos(this.camYaw) * cp, dy = -sp;
     p.x += dx * 0.14; p.z += dz * 0.14;
     cam.position.copy(p);
-    cam.lookAt(p.x + dx, p.y + dy, p.z + dz);
+    cam.lookAt(p.x + dx, p.y + dy + this.kick * 0.16, p.z + dz);
     // при ходьбе тело разворачивается туда, куда смотрим
     if (this.speed < 0.1 && !this.vehicle) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 3));
   }
 
   updateCamera(dt) {
     const inCar = !!this.vehicle;
+    this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
     const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
@@ -285,7 +286,7 @@ export class Player extends Ped {
     const sh = this.shake * 0.06;
     const off = this.aimK * 0.75;
     const tx2 = tx + rx * off + (Math.random() - 0.5) * sh, tz2 = tz + rz * off + (Math.random() - 0.5) * sh;
-    const ty2 = ty + this.aimK * 0.05 + (Math.random() - 0.5) * sh;
+    const ty2 = ty + this.aimK * 0.05 + this.kick * 0.12 + (Math.random() - 0.5) * sh;
     const dist2 = dist * (1 - this.aimK * 0.38);
     this.camTarget.set(tx2, ty2, tz2);
     const cx = tx2 + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist2;

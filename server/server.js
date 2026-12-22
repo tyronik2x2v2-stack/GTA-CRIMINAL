@@ -6,6 +6,7 @@
 //   DATABASE_URL=postgres://... — хранить аккаунты в Postgres (иначе файл server/data/db.json)
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
@@ -279,6 +280,7 @@ async function accountAction(p, m) {
 }
 
 // ---------- HTTP: статика клиента и /status ----------
+const zipped = new Map();
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname.startsWith('/api/')) {
@@ -302,7 +304,9 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
     return;
   }
-  let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  let decoded;
+  try { decoded = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
+  let path = normalize(decoded).replace(/^([/\\])+/, '');
   if (path === '' || path.endsWith('/')) path += 'index.html';
   if (path.includes('..')) { res.writeHead(400); res.end(); return; }
   try {
@@ -312,7 +316,17 @@ const server = http.createServer(async (req, res) => {
     const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
     const headers = { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': path === 'version.json' ? 'no-store' : 'no-cache', 'access-control-allow-origin': '*', etag };
     if (req.headers['if-none-match'] === etag && path !== 'version.json') { res.writeHead(304, headers); res.end(); return; }
-    const data = await readFile(file);
+    let data = await readFile(file);
+    // сжимаем код и тексты: на медленной сети они загружаются в разы быстрее
+    if (/\.(html|js|css|json|webmanifest)$/.test(path)) {
+      headers.vary = 'accept-encoding';
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        let z = zipped.get(file);
+        if (z?.etag !== etag) zipped.set(file, (z = { etag, data: gzipSync(data) }));
+        data = z.data;
+        headers['content-encoding'] = 'gzip';
+      }
+    }
     res.writeHead(200, headers);
     res.end(data);
   } catch {
@@ -326,6 +340,8 @@ const freeIds = [];
 const pub = (p) => ({ id: p.id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w, adm: p.acc.admin > 0 ? 1 : 0 });
 
 wss.on('connection', (ws, req) => {
+  // без этого обработчика ошибка одного соединения роняет весь сервер
+  ws.on('error', (e) => console.warn('ws', e.message));
   let p = null;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   let authTries = 0;

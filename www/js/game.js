@@ -292,7 +292,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 
   // ---------- Главный цикл ----------
   const clock = new THREE.Clock();
-  let fpsT = 0, fpsN = 0, mmT = 0;
+  let fpsT = 0, fpsN = 0, mmT = 0, skyUpdateT = 0;
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -313,7 +313,12 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
-    updateSky();
+    // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
+    skyUpdateT += dt;
+    if (skyUpdateT >= 0.16) {
+      updateSky();
+      skyUpdateT %= 0.16;
+    }
     G.interiors.frame(dt);
     updateHud();
     mmT += dt;

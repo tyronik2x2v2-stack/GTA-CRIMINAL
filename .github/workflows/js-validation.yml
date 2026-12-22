@@ -1,0 +1,35 @@
+name: JavaScript syntax validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "www/js/**"
+      - "server/**"
+      - ".github/workflows/js-validation.yml"
+  push:
+    branches: [fix/crashes-and-loading]
+    paths:
+      - "www/js/**"
+      - "server/**"
+      - ".github/workflows/js-validation.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            node --input-type=module --check < "$file"
+            echo "OK: $file"
+          done < <(find www/js server -type f -name '*.js' -print0)
+          node tools/tests/gunmodels.test.mjs

@@ -74,6 +74,11 @@ function initBootUi() {
 initBootUi();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fetchTimeout = (url, options = {}, timeoutMs = 15000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+};
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.round(b / 1024) + ' КБ');
 
 // ================= ОБНОВЛЕНИЯ =================
@@ -85,7 +90,7 @@ async function checkUpdates(manual = false) {
   bar.style.width = '5%';
   let remote = null;
   try {
-    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const r = await fetchTimeout('version.json?t=' + Date.now(), { cache: 'no-store' }, 10000);
     if (r.ok) remote = await r.json();
   } catch { /* оффлайн */ }
   if (!remote) {
@@ -116,17 +121,32 @@ async function checkUpdates(manual = false) {
   status.textContent = installed ? `Найдено обновление v${installed} → v${remote.version}` : `Установка игры v${remote.version}`;
   const cache = await caches.open(cacheName);
   let done = 0;
-  for (const f of remote.files) {
-    sub.textContent = `${f.path} · ${fmtSize(done)} / ${fmtSize(total)}`;
-    try {
-      const res = await fetch(f.path + '?v=' + remote.version, { cache: 'no-store' });
-      if (res.ok) await cache.put(f.path, res);
-    } catch { /* пропуск, догрузится из сети */ }
-    done += f.size;
-    bar.style.width = (5 + (done / total) * 95).toFixed(1) + '%';
+  let failedFiles = 0;
+  // 4 файла одновременно: каждая загрузка ограничена по времени, чтобы сеть не зависала бесконечно.
+  const queue = [...remote.files];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (queue.length) {
+      const f = queue.shift();
+      try {
+        const res = await fetchTimeout(f.path + '?v=' + remote.version, { cache: 'no-store' }, 25000);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        await cache.put(f.path, res);
+      } catch {
+        failedFiles++;
+      }
+      done += Number(f.size) || 0;
+      sub.textContent = `${f.path} · ${fmtSize(done)} / ${fmtSize(total)}`;
+      bar.style.width = (total > 0 ? 5 + (done / total) * 95 : 100).toFixed(1) + '%';
+    }
+  }));
+  if (failedFiles) {
+    status.textContent = `Не удалось загрузить файлов: ${failedFiles}. Повторим при следующем запуске.`;
+    sub.textContent = installed ? `Оставлена установленная версия v${installed}` : 'Установка не завершена — проверьте соединение.';
+    // Не объявляем неполный кэш установленной версией и не удаляем рабочий старый кэш.
+    return installed || VERSION;
   }
   sub.textContent = `Загружено ${fmtSize(total)}`;
-  // удалить старые версии
+  // удалить старые версии только после успешной загрузки всех ресурсов
   for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
   const wasInstalled = !!installed;
   localStorage.setItem(INSTALLED_KEY, remote.version);

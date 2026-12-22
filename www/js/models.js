@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { nameTexture } from './textures.js';
 import { A, createCharacter, createCarModel, aimBone } from './assets.js';
+import { GUN_MODELS } from './gunmodels.js';
 import { randi, clamp } from './state.js';
 
 const matCache = new Map();
@@ -184,29 +185,8 @@ function signTexture() {
 }
 const PROP_CACHE = {};
 // Оружие (низкополигональные модели): ствол смотрит вперёд (+Z), начало координат — у рукояти
-const box = (w, h, d, m, x = 0, y = 0, z = 0, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; return o; };
 const WEAPON_PROPS = {
-  shotgun: () => {
-    const g = new THREE.Group(), steel = mat('#232427', { metalness: 0.7, roughness: 0.35 }), wood = mat('#6b4423', { roughness: 0.7 });
-    g.add(box(0.04, 0.05, 0.62, steel, 0, 0.04, 0.24), box(0.045, 0.035, 0.22, wood, 0, 0.0, 0.3), box(0.045, 0.1, 0.26, wood, 0, -0.02, -0.16, 0.2), box(0.03, 0.09, 0.04, wood, 0, -0.05, 0.0, -0.3));
-    return g;
-  },
-  rifle: () => {
-    const g = new THREE.Group(), dark = mat('#1d1f1c', { metalness: 0.6, roughness: 0.4 }), olive = mat('#3f4a2e', { roughness: 0.8 });
-    g.add(box(0.05, 0.08, 0.42, dark, 0, 0.04, 0.1), box(0.022, 0.022, 0.28, dark, 0, 0.05, 0.44), box(0.045, 0.06, 0.2, olive, 0, 0.03, 0.28),
-      box(0.035, 0.16, 0.06, dark, 0, -0.08, 0.14, 0.35), box(0.03, 0.1, 0.04, olive, 0, -0.05, -0.01, -0.3), box(0.045, 0.09, 0.22, olive, 0, 0.0, -0.2), box(0.03, 0.03, 0.1, dark, 0, 0.1, 0.08));
-    return g;
-  },
-  smg: () => {
-    const g = new THREE.Group(), dark = mat('#18191b', { metalness: 0.6, roughness: 0.35 });
-    g.add(box(0.045, 0.07, 0.3, dark, 0, 0.04, 0.08), box(0.02, 0.02, 0.12, dark, 0, 0.05, 0.28), box(0.03, 0.18, 0.04, dark, 0, -0.08, 0.1), box(0.03, 0.1, 0.045, dark, 0, -0.04, -0.01, -0.25), box(0.015, 0.05, 0.14, dark, 0, 0.03, -0.12));
-    return g;
-  },
-  taser: () => {
-    const g = new THREE.Group();
-    g.add(box(0.036, 0.05, 0.16, mat('#f2c200', { roughness: 0.5 }), 0, 0.035, 0.06), box(0.032, 0.1, 0.045, mat('#1c1c1c', { roughness: 0.8 }), 0, -0.02, 0, -0.25), box(0.03, 0.03, 0.02, mat('#222'), 0, 0.035, 0.15));
-    return g;
-  },
+  ...GUN_MODELS,
   bat: () => {
     const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.016, 0.85, 8), mat('#b8874d', { roughness: 0.6 }));
@@ -215,8 +195,8 @@ const WEAPON_PROPS = {
   },
 };
 function makeProp(name) {
-  // сначала ищем модель из handprops.glb
-  const src = A.city.handprops?.scene.getObjectByName(name);
+  // Для перечисленных видов оружия приоритет у новых процедурных моделей, а не у старых handprops.glb.
+  const src = GUN_MODELS[name] ? null : A.city.handprops?.scene.getObjectByName(name);
   if (src) {
     const o = src.clone(true);
     o.position.set(0, 0, 0);
@@ -234,14 +214,6 @@ function makeProp(name) {
     } else if (name === 'phone') {
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), mat('#151515', { metalness: 0.5, roughness: 0.3 }));
       const g = new THREE.Group(); g.add(m); PROP_CACHE[name] = g;
-    } else if (name === 'pistol') {
-      // пистолет: ствол смотрит вперёд (+Z), рукоять вниз
-      const g = new THREE.Group();
-      const dark = mat('#1c1d20', { metalness: 0.7, roughness: 0.35 });
-      const slide = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.2), dark); slide.position.set(0, 0.035, 0.07);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.05), mat('#2a2724', { roughness: 0.8 })); grip.position.set(0, -0.02, 0); grip.rotation.x = -0.25;
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.06), dark); guard.position.set(0, 0.0, 0.04);
-      g.add(slide, grip, guard); PROP_CACHE[name] = g;
     } else if (WEAPON_PROPS[name]) {
       PROP_CACHE[name] = WEAPON_PROPS[name]();
     } else if (name === 'bottle') {
@@ -311,6 +283,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
   if (h.recoil) h.recoil = Math.max(0, h.recoil - dt * 5);
+  if (h.pump) h.pump = Math.max(0, h.pump - dt * 1.4);
   h.root.position.y = 0;
   h.root.position.z = 0;
   h.root.rotation.x = 0;
@@ -405,6 +378,15 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       const kick = h.recoil > 0 ? h.recoil : 0;
       const long = LONG_GUNS.has(h.propName);
       const rp = h.reloadP ?? -1;
+      // Устойчивая стойка при стрельбе на месте: короткий шаг и мягко согнутые колени.
+      if (!moving) {
+        h.root.position.y = -0.05;
+        for (const s of [1, -1]) {
+          const L = s > 0;
+          aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, L ? 0.32 : -0.08, -1, s * 0.16), 0.9);
+          aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, L ? -0.02 : -0.28, -1, s * 0.08), 0.9);
+        }
+      }
       if (rp >= 0) {
         // перезарядка: оружие у груди стволом вниз, левая рука достаёт новый магазин, вставляет и передёргивает затвор
         const r = Math.sin(rp * Math.PI) * 0.12;
@@ -415,7 +397,9 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       } else if (long) {
         // винтовка/дробовик: приклад в плечо, правый локоть в сторону, левая рука держит цевьё
         arm(b, false, V(_a, 0.45, -0.25 + kick * 0.25, -0.62), V(_b, 1, 0.12 + kick * 0.5, 0.35));
-        arm(b, true, V(_a, 0.9, -0.15 + kick * 0.2, -0.05), V(_b, 1, 0.08 + kick * 0.45, -0.38));
+        // Помповое движение цевья дробовика после выстрела.
+        const pump = h.propName === 'shotgun' && h.pump > 0 ? Math.sin(clamp(1 - h.pump, 0, 1) * Math.PI) : 0;
+        arm(b, true, V(_a, 0.9 - pump * 0.55, -0.15 + kick * 0.2 - pump * 0.2, -0.05), V(_b, 1, 0.08 + kick * 0.45, -0.38 - pump * 0.2));
         aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.1 - kick * 0.25, 1, 0), 0.55);
         aimBone(b.Neck, b.Head, V(_a, 1, 0.05, -0.12), 0.55);
       } else {
