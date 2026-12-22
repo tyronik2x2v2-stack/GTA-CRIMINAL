@@ -28,5 +28,7 @@ jobs:
           node --check tools/gtasa/import-map.mjs
       - name: Test IDE/IPL parsing, coordinates and tiling
         run: node --test tools/tests/gtasa-map.test.mjs
+      - name: Check Blender script syntax
+        run: python3 -m py_compile tools/gtasa/blender-export.py
       - name: Check CLI help
         run: node tools/gtasa/import-map.mjs --help
