@@ -11,10 +11,10 @@ function arg(name, fallback = null) {
 const inputArg = arg("--input");
 const outputArg = arg("--output");
 const tileSize = Number(arg("--tile-size", "512"));
-if (!inputArg || !outputArg || args.includes("--help")) {
+if (args.includes("--help") || !inputArg || !outputArg) {
   console.log("Usage: node tools/gtasa/import-map.mjs --input <extracted-GTA-SA-data> --output <private-map-package> [--tile-size 512]");
   console.log("Optional: --roads road-graph.json --collisions collisions.json --water water.json");
-  if (!inputArg || !outputArg) process.exit(args.includes("--help") ? 0 : 2);
+  process.exit(args.includes("--help") ? 0 : 2);
 }
 const inputRoot = resolve(inputArg);
 const outputRoot = resolve(outputArg);
@@ -100,6 +100,7 @@ const report = {
   schema: "vexorium.gtasa.map.v1",
   status: "awaiting-conversion",
   ready: false,
+  worldAdapterVersion: 0,
   coordinateSystem: { source: "GTA San Andreas Z-up", target: "Three.js Y-up", units: "1 GTA world unit = 1 VEXORIUM world unit", transform: "[x, z, -y]" },
   tileSize,
   cities: ["Los Santos", "San Fierro", "Las Venturas"],
