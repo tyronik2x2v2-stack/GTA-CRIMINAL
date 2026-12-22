@@ -1373,9 +1373,14 @@ export class World {
     // фаза A: зелёный 0-10, жёлтый 10-12, красный 12-24; B наоборот
     const st = (t) => (t < 10 ? 'TL_Green' : t < 12 ? 'TL_Yellow' : 'TL_Red');
     const phase = [st(cyc), st((cyc + 12) % 24)];
-    this.tlMats.forEach((mats, gi) => {
-      for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
-    });
+    const phaseKey = phase.join('|');
+    // Материалы светофоров меняются только при смене сигнала, а не каждый кадр.
+    if (this.tlPhase !== phaseKey) {
+      this.tlPhase = phaseKey;
+      this.tlMats.forEach((mats, gi) => {
+        for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
+      });
+    }
     this.fireFxT = (this.fireFxT || 0) - dt;
     if (this.fireFxT <= 0) {
       this.fireFxT = 0.1;
@@ -1401,7 +1406,15 @@ export class World {
       for (const v of this.parked) v.group.visible = !!v.driver || v.kind !== 'parked' || (v.x - px) ** 2 + (v.z - pz) ** 2 < 200 * 200;
     }
     if (!this.pointLights.length) return;
-    if (this.night < 0.3) { for (const l of this.pointLights) l.intensity = 0; return; }
+    if (this.night < 0.3) {
+      // Днём выключаем фонари один раз при переходе в светлую фазу.
+      if (!this.pointLightsDayOff) {
+        for (const l of this.pointLights) l.intensity = 0;
+        this.pointLightsDayOff = true;
+      }
+      return;
+    }
+    this.pointLightsDayOff = false;
     this.plT = (this.plT || 0) - dt;
     if (this.plT > 0) return;
     this.plT = 0.5;
