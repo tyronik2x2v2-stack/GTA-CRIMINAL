@@ -211,6 +211,9 @@ export class Vehicle {
     this.hasSiren = !!this.m.sirenMats?.length;
     this.slx = 0; this.slz = 0; this.spin = 0; this.crashT = 0; this.scrapeT = 0;
     this.tilt = { p: 0, r: 0, vp: 0, vr: 0 }; this.tiltStatic = null;
+    // Упругая подвеска кузова: продольный клевок и крен сглаживаются пружиной.
+    this.suspension = { p: 0, r: 0, vp: 0, vr: 0, targetP: 0, targetR: 0 };
+    this.handbrake = false;
     this.dmg = new VehicleDamage(this);
     FX.init(G.scene);
     G.scene.add(this.group);
@@ -237,7 +240,9 @@ export class Vehicle {
   get radius() { return this.spec.wid / 2 + 0.15; }
 
   // Физика по вводу: throttle -1..1, steer -1..1, brake bool
-  drive(dt, throttle, steerIn, brake) {
+  drive(dt, throttle, steerIn, brake, handbrake = false) {
+    const oldSpeed = this.speed;
+    this.handbrake = !!handbrake;
     const sp = this.spec;
     const pf = this.dmg.perf();
     this.dmg.tick(dt);
@@ -245,6 +250,9 @@ export class Vehicle {
     if (!this.engine || this.fuel <= 0 || this.hp <= 0 || this.dmg.stalled) throttle = 0;
     if (brake) {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
+    } else if (handbrake) {
+      // Ручник блокирует заднюю ось, не останавливая машину мгновенно.
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt);
     } else if (throttle > 0) {
       if (this.speed < 0) this.speed += 25 * dt * throttle;
       else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7);
@@ -260,8 +268,19 @@ export class Vehicle {
     const steerFiltered = steerAbs < 0.10 ? 0 : Math.sign(steerIn) * ((steerAbs - 0.10) / 0.90);
     this.steer = angleLerp(this.steer, steerFiltered * 0.48 * pf.steer, 1 - Math.exp(-dt * 9));
     const turn = this.steer * clamp(this.speed / 6, -1, 1) * (1.6 - Math.min(1, Math.abs(this.speed) / 40) * 0.6);
-    this.ry -= turn * dt * 1.3;
+    this.ry -= turn * dt * (handbrake ? 1.48 : 1.3);
     if (pf.pull) this.ry += pf.pull * clamp(Math.abs(this.speed) / 20, 0, 1.2) * Math.sign(this.speed) * dt;
+    // Перенос веса при разгоне, торможении и повороте.
+    const safeDt = Math.max(dt, 1 / 240);
+    const longAccel = clamp((this.speed - oldSpeed) / safeDt, -18, 18);
+    const lateralAccel = clamp(turn * this.speed * (handbrake ? 1.2 : 1), -18, 18);
+    this.suspension.targetP = clamp(-longAccel * 0.006, -0.11, 0.11);
+    this.suspension.targetR = this.spec.kind === 'bike' ? 0 : clamp(lateralAccel * 0.0045, -0.09, 0.09);
+    if (handbrake && Math.abs(this.speed) > 3) {
+      const drift = clamp(this.steer * this.speed * 0.18, -4.5, 4.5) * dt;
+      this.slx += Math.cos(this.ry) * drift;
+      this.slz -= Math.sin(this.ry) * drift;
+    }
     if (this.engine) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
     this.integrate(dt);
   }
@@ -271,9 +290,22 @@ export class Vehicle {
     let nx = this.x + (fx * this.speed + this.slx) * dt;
     let nz = this.z + (fz * this.speed + this.slz) * dt;
     this.crashT = Math.max(0, this.crashT - dt);
-    const sm = Math.hypot(this.slx, this.slz);
-    if (sm > 0) { const f = Math.max(0, sm - 6 * dt) / sm * Math.exp(-dt * 0.6); this.slx *= f; this.slz *= f; }
+    // Раздельное сцепление по продольной и поперечной осям.
+    const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
+    const forwardSlip = this.slx * fx + this.slz * fz;
+    const sideSlip = this.slx * rightX + this.slz * rightZ;
+    const sideGrip = this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10);
+    const forwardNext = forwardSlip * Math.exp(-dt * 0.45);
+    const sideNext = sideSlip * Math.exp(-dt * sideGrip);
+    this.slx = fx * forwardNext + rightX * sideNext;
+    this.slz = fz * forwardNext + rightZ * sideNext;
     if (Math.abs(this.slx) + Math.abs(this.slz) < 0.05) this.slx = this.slz = 0;
+    // Пружинная подвеска кузова с демпфированием.
+    const su = this.suspension;
+    su.vp += ((su.targetP - su.p) * 42 - su.vp * 10) * dt;
+    su.vr += ((su.targetR - su.r) * 38 - su.vr * 9) * dt;
+    su.p += su.vp * dt;
+    su.r += su.vr * dt;
     if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     const off = this.spec.len * 0.28;
     let hit = false, px = 0, pz = 0;
@@ -417,7 +449,10 @@ export class Vehicle {
     for (const m of this.m.sirenMats || []) { const red = /Red/i.test(m.name || ''), blue = /Blue/i.test(m.name || ''); const active = this.emergency && (red ? flash : blue ? !flash : flash); if (m.emissive) m.emissiveIntensity = active ? 8 : 0; }
     for (const f of this.m.front) f.rotation.y = -this.steer;
     if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
-    else { const st = this.tiltStatic; this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0), 0, this.tilt.r + (st ? st.r : 0)); }
+    else {
+      const st = this.tiltStatic, su = this.suspension;
+      this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0) + su.p, 0, this.tilt.r + (st ? st.r : 0) + su.r);
+    }
   }
 
   // Точки выхода: водитель слева, пассажир справа, задний ряд — со смещением назад.
