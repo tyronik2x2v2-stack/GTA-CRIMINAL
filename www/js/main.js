@@ -550,6 +550,11 @@ async function openAuth() {
 }
 
 const rememberOn = (mode) => $(mode === 'reg' ? 'reg-remember' : 'login-remember').checked;
+function setAuthBusy(button, busy) {
+  button.disabled = busy;
+  button.classList.toggle('is-loading', busy);
+  button.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
 
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
@@ -573,10 +578,19 @@ async function doRegister() {
   const gender = $('reg-gender').value;
   if (SKINS[skinIdx].gender !== gender) { err('Выберите скин, подходящий по полу'); return; }
   if (isAccountServer(s)) { serverAuth(s, 'reg', name, pass, { gender, skin: skinIdx, age }); return; }
-  const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
-  if (!r.ok) { err(r.error); return; }
-  if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  const button = $('btn-reg');
+  setAuthBusy(button, true);
+  try {
+    const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
+    if (!r.ok) { err(r.error); return; }
+    if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
+    launch(r.profile, s);
+  } catch (e) {
+    err('Не удалось создать аккаунт. Проверьте соединение и попробуйте снова.');
+    console.error('Local registration failed:', e);
+  } finally {
+    setAuthBusy(button, false);
+  }
 }
 
 // сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
@@ -584,7 +598,7 @@ const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
 
 async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
-  btn.disabled = true;
+  setAuthBusy(btn, true);
   $('auth-err').style.color = '#ccc';
   $('auth-err').textContent = mode === 'token' ? `Вход как ${name}...` : 'Подключаемся к серверу…';
   const pendingHint = setTimeout(() => {
@@ -596,9 +610,20 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
     location.reload();
   };
   const remember = mode !== 'token' && rememberOn(mode);
-  const r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  let r;
+  try {
+    r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  } catch (e) {
+    clearTimeout(pendingHint);
+    net.close();
+    setAuthBusy(btn, false);
+    $('auth-err').style.color = '';
+    err('Не удалось связаться с сервером. Попробуйте ещё раз.');
+    console.error('Server authentication failed:', e);
+    return;
+  }
   clearTimeout(pendingHint);
-  btn.disabled = false;
+  setAuthBusy(btn, false);
   $('auth-err').style.color = '';
   if (!r.ok) {
     net.close();
@@ -617,10 +642,19 @@ async function doLogin() {
   const s = servers[selected];
   if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
   const name = $('login-name').value.trim();
-  const r = await loginAccount(s.id, name, $('login-pass').value);
-  if (!r.ok) { err(r.error); return; }
-  if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  const button = $('btn-login');
+  setAuthBusy(button, true);
+  try {
+    const r = await loginAccount(s.id, name, $('login-pass').value);
+    if (!r.ok) { err(r.error); return; }
+    if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
+    launch(r.profile, s);
+  } catch (e) {
+    err('Не удалось выполнить вход. Попробуйте ещё раз.');
+    console.error('Local login failed:', e);
+  } finally {
+    setAuthBusy(button, false);
+  }
 }
 
 async function accountApi(s, path, data) {
