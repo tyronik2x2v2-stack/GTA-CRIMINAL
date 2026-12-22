@@ -50,8 +50,9 @@ function segHitsBox(x1, z1, x2, z2, b) {
 }
 
 // прямая видимость: здания (сетка коллизий мира) и укрытия арены
-export function lineOfSight(x1, z1, x2, z2) {
+export function lineOfSight(x1, z1, x2, z2, y1 = null, y2 = null) {
   const w = G.world;
+  if (w?.gta) { const y = G.player.y; return w.free(x1, z1, (y1 ?? y) + 1.4, x2, z2, (y2 ?? y) + 1.2); }
   if (!w?.grid) return true;
   const cs = 24;
   const gx0 = Math.floor(Math.min(x1, x2) / cs), gx1 = Math.floor(Math.max(x1, x2) / cs);
@@ -387,7 +388,7 @@ body.in-duel #btn-weapon{display:none}
       const tol = Math.atan(0.6 / Math.max(d, 1)) + 0.07 + (W.wide || 0);
       if (ang > tol) continue;
       const score = ang / tol + d / W.range * 0.3;
-      if (score < bs && lineOfSight(pl.x, pl.z, q.x, q.z)) { bs = score; best = q; }
+      if (score < bs && lineOfSight(pl.x, pl.z, q.x, q.z, pl.y, q.y)) { bs = score; best = q; }
     }
     return best;
   }
@@ -515,7 +516,7 @@ body.in-duel #btn-weapon{display:none}
     c.fireT = (c.fireT ?? rand(0.4, 0.9)) - dt;
     if (c.fireT > 0) return true;
     c.fireT = c.swat ? rand(0.35, 0.6) : rand(0.8, 1.4);
-    const see = lineOfSight(c.x, c.z, pl.x, pl.z);
+    const see = lineOfSight(c.x, c.z, pl.x, pl.z, c.y, pl.y);
     if (!see) { c.aiming = false; c.gunPhase = rand(1.5, 2.5); return false; }
     const hit = Math.random() < clamp(0.55 - d * 0.012 - (pl.speed > 3 ? 0.15 : 0) - (pl.vehicle ? 0.2 : 0), 0.12, 0.5);
     this.shotFx(c, hit ? new THREE.Vector3(pl.x, (pl.y || 0) + 1.3, pl.z) : null, c.swat ? 'rifle' : 'pistol');
@@ -652,10 +653,12 @@ body.in-duel #btn-weapon{display:none}
       w.pois.push(poi);
     }
     this.shopPoi = poi;
-    this.gp.points.push({ x: poi.x, z: poi.z, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop(), type: 'gunshop', poi });
-    const m = makeMarker('#e8590c', 1);
-    m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
-    this.gp.markers.push(m);
+    for (const q of w.pois.filter((x) => x.type === 'gunshop')) {
+      this.gp.points.push({ x: q.x, z: q.z, y: q.y, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop(), type: 'gunshop', poi: q });
+      const m = makeMarker('#e8590c', 1);
+      m.position.set(q.x, w.groundY(q.x, q.z) + 0.6, q.z);
+      this.gp.markers.push(m);
+    }
   }
 
   gunShop() {

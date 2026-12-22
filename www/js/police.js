@@ -214,6 +214,11 @@ export class Police {
     // сначала патрульные из трафика рядом
     const free = G.ai.traffic.find((v) => v.model === 'police' && !v.pursuit && v.driver !== pl && v.kind === 'traffic' && Math.hypot(v.x - pl.x, v.z - pl.z) < 180);
     if (free) { free.pursuit = { borrowed: true, t: 0 }; this.cars.push(free); return; }
+    if (G.world.gta) {
+      const v = new Vehicle('police', '#1b1b1b', pl.x, pl.z + 120, 0, { kind: 'traffic' });
+      if (!G.world.placeCar(v, 80, 170)) { v.dispose(); return; }
+      v.engine = true; v.pursuit = { own: true, t: 0, swat: W >= 4 }; this.cars.push(v); return;
+    }
     // иначе — новый экипаж на перекрёстке в 80–140 м
     for (let k = 0; k < 40; k++) {
       const i = randi(0, N), j = randi(0, N);
@@ -252,8 +257,9 @@ export class Police {
     // цель: игрок; издалека — по сетке дорог
     let gx = pl.x, gz = pl.z;
     if (d > 40) {
-      if (!P.node || Math.hypot(roadLine(P.node[0]) - v.x, roadLine(P.node[1]) - v.z) < 9) P.node = this.nextNode(v, P.node);
-      gx = roadLine(P.node[0]); gz = roadLine(P.node[1]);
+      if (G.world.gta) [gx, gz] = G.world.chasePoint(v, P);
+      else if (!P.node || Math.hypot(roadLine(P.node[0]) - v.x, roadLine(P.node[1]) - v.z) < 9) P.node = this.nextNode(v, P.node);
+      if (!G.world.gta) { gx = roadLine(P.node[0]); gz = roadLine(P.node[1]); }
     } else P.node = null;
     const want = Math.atan2(gx - v.x, gz - v.z);
     const diff = ((want - v.ry + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -392,7 +398,7 @@ export class Police {
     const j = this.jailPos();
     // не выпускаем из камеры (если стены не сработали)
     const lim = j.virtual ? 3 : 4.5;
-    if (Math.hypot(pl.x - j.x, pl.z - j.z) > lim) { pl.x = j.x; pl.z = j.z; if (pl.vehicle) G.gp.exitVehicle(true); }
+    if (Math.hypot(pl.x - j.x, pl.z - j.z) > lim || (j.y != null && Math.abs(pl.y - j.y) > 4 && !pl._hold)) { pl.x = j.x; pl.z = j.z; if (pl.vehicle) G.gp.exitVehicle(true); }
     const s = Math.max(0, Math.ceil(this.jailT));
     $('jail-timer').textContent = `⛓ КПЗ: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const bb = $('jail-bail');

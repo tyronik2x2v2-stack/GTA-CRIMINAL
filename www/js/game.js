@@ -2,7 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
-import { GtaSaMapStreamer } from './gtasa-map.js';
+import { GtaWorld } from './gtasa-world.js';
+import { useZones } from './zones.js';
 import { Player } from './player.js';
 import { Vehicle, beginVehicleFrame } from './entities.js';
 import { AI } from './ai.js';
@@ -105,23 +106,12 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   scene.add(stars);
 
   await tick();
-  onLoad?.('Генерация города...', 0.3);
+  onLoad?.('Загрузка карты...', 0.3);
   await tick();
-  G.world = new World(scene, settings.graphics);
-  G.world.drawDistance = settings.drawDistance;
-  // The imported map is optional and lives in the user's private local package.
-  // Never switch away from the built-in world until models, roads and collisions validate.
-  G.gtaSaMap = new GtaSaMapStreamer(scene, {
-    quality: settings.graphics,
-    drawDistance: settings.streamDistance || settings.drawDistance,
-    onStatus: (status) => {
-      if (status.type === 'error' || status.type === 'tile-error') console.warn('[GTA SA map]', status);
-    },
-  });
-  const mapPackage = await G.gtaSaMap.init();
-  if (!mapPackage.ready && mapPackage.reason !== 'private-map-package-missing') {
-    console.info('[GTA SA map] Private package is not ready:', mapPackage.reason);
-  }
+  // Карта GTA San Andreas — из приватного локального пакета www/assets/gtasa/. Без пакета — встроенный город.
+  G.world = await GtaWorld.open(renderer, scene, settings).catch((e) => { console.error('[GTA SA]', e); return null; });
+  useZones(G.world ? 'sa' : 'v');
+  if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
   G.world.spawnParked(Vehicle);
 
   // ---------- Сеть ----------
@@ -144,12 +134,17 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   const w = G.world;
   const hqF = profile.faction && FACTIONS[profile.faction];
   const hq0 = hqF && w.pois.find((x) => x.type === hqF.poi);
-  if (hq0) { pl.x = hq0.x; pl.z = hq0.z + 4; } // сотрудник организации — у штаба
+  if (hq0) { pl.x = hq0.x; pl.z = hq0.z + (w.gta ? 0 : 4); } // сотрудник организации — у штаба
   else if (profile.house != null && w.houses[profile.house]) {
     const h = w.houses[profile.house];
     pl.x = h.x; pl.z = h.z;
   } else {
     pl.x = w.spawn.x; pl.z = w.spawn.z;
+  }
+  if (w.gta) {
+    onLoad?.('Загрузка района...', 0.75);
+    const y = w.resolveY(pl.x, pl.z); await w.map.preload(pl.x, y, pl.z, 25000);
+    pl.y = w.resolveY(pl.x, pl.z); pl.sync(0);
   }
   pl.ry = Math.PI; pl.camYaw = 0;
 
@@ -249,9 +244,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     camera.far = Math.max(4500, s.drawDistance + 400);
     camera.updateProjectionMatrix();
     scene.fog.far = s.drawDistance;
-    if (G.world) G.world.drawDistance = s.drawDistance;
-    G.gtaSaMap?.configure({ quality: s.graphics, drawDistance: s.streamDistance || s.drawDistance });
-    scene.fog.near = s.drawDistance * 0.25;
+    if (G.world.gta) { G.world.apply(s); scene.fog.far = G.world.fogFar; } else G.world.drawDistance = s.drawDistance;
+    scene.fog.near = scene.fog.far * 0.25;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);
     document.documentElement.style.setProperty('--joy', s.joystickSize);
@@ -326,7 +320,6 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
-    G.gtaSaMap?.update(pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
@@ -354,16 +347,20 @@ async function chooseSpawn(profile, pl, w) {
   const add = (label, x, z, right = '') => Number.isFinite(x) && Number.isFinite(z) && opts.push({ label, x, z, right });
   const F = profile.faction && FACTIONS[profile.faction];
   const hq = F && w.pois.find((x) => x.type === F.poi);
-  if (hq) add('🏢 ' + F.name, hq.x, hq.z + 4, 'штаб');
+  if (hq) add('🏢 ' + F.name, hq.x, hq.z + (w.gta ? 0 : 4), 'штаб');
   if (profile.house != null && w.houses[profile.house]) { const h = w.houses[profile.house]; add('🏠 Мой дом', h.x, h.z); }
-  if (!opts.length) add('🚉 Вокзал', w.spawn.x, w.spawn.z);
+  if (w.gta) { // большая карта: последнее место и главные точки городов
+    const p = profile.pos; if (p?.map === 'sa' && Number.isFinite(p.y) && p.y > -200 && !(profile.jailT > 0)) { w.addHint(p); add('📍 Последнее место', p.x, p.z, w.zoneName(p.x, p.z) || ''); }
+    for (const [label, s] of w.spawns) add(label, s.x, s.z);
+  } else if (!opts.length) add('🚉 Вокзал', w.spawn.x, w.spawn.z);
   let o = opts[0];
   if (opts.length > 1) {
     const r = await dialog({ title: 'Где появиться?', text: 'Выберите место появления персонажа', items: opts, ok: 'Появиться', cancel: '' });
     o = opts[r?.ok ? r.index : 0] || opts[0];
   }
   if (pl.vehicle || G.gp?.dead || G.gp?.arrested || G.interior) return;
-  pl.x = o.x; pl.z = o.z;
+  if (w.gta && Math.hypot(o.x - pl.x, o.z - pl.z) > 60) await w.travel(o.x, o.z);
+  else { pl.x = o.x; pl.z = o.z; }
   if (opts.length > 1 || hq) notify('Вы появились: ' + o.label.replace(/^\S+ /, ''), 'info');
 }
 
@@ -401,14 +398,15 @@ function updateSky() {
   sun.intensity = lerp(0.25, 2.8, THREE.MathUtils.smoothstep(elev, -0.08, 0.19) * (1 - night));
   sun.color.copy(sunDay).lerp(sunset, dusk).lerp(moon, night);
   // ночью «солнце» — это луна сверху
-  const pl = G.player;
+  const pl = G.player, gta = G.world.gta, sy = gta ? pl.y : 0;
   const L = night > 0.5 ? _sunDir.set(-0.3, 1, 0.4).normalize() : _sunDir;
-  sun.position.set(pl.x + L.x * 150, Math.max(30, L.y * 150), pl.z + L.z * 150);
-  sun.target.position.set(pl.x, 0, pl.z);
+  sun.position.set(pl.x + L.x * 150, Math.max(30, L.y * 150) + sy, pl.z + L.z * 150);
+  sun.target.position.set(pl.x, sy, pl.z);
   if (bloom) { bloom.strength = lerp(0.12, 0.9, night); bloom.threshold = lerp(0.92, 0.6, night); }
   stars.material.opacity = night;
   stars.visible = night > 0.05;
-  stars.position.set(pl.x, 0, pl.z);
+  stars.position.set(pl.x, sy, pl.z);
+  if (gta) { sky.position.set(pl.x, 0, pl.z); G.world.map.light(night, dusk, h, fogC, L); }
   G.world.setNight(night);
   // фары, стоп-сигналы и мигалки
   lightT += 1 / 60;

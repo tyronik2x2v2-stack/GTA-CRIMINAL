@@ -17,6 +17,8 @@ export async function initTerritory(c, wwwDir) {
   state = (await ctx.db.getKV('territory')) || null;
   if (!state || typeof state.owners !== 'object') state = { owners: Z.initialOwners(), cd: {} };
   state.cd ||= {};
+  // старая база знала только территории встроенного города — добавляем карту GTA SA
+  if (!Object.keys(state.owners).some((k) => Number(k) >= 1000)) for (const [k, g] of Object.entries(Z.initialOwners())) if (Number(k) >= 1000) state.owners[k] = g;
   // чистим мусор (зоны, которых больше нет, и неизвестные банды)
   for (const k of Object.keys(state.owners)) if (!Z.ZONE_BY_ID.has(Number(k)) || !Z.GANGS.includes(state.owners[k])) delete state.owners[k];
   save();
@@ -33,7 +35,7 @@ export function terrWelcome(p) { if (Z) ctx.send(p, snapshot()); }
 const alive = (q) => q.a !== 'lie' && !q.frozen;
 function countIn(zn, g) {
   let n = 0;
-  for (const q of ctx.players.values()) if (q.f === g && alive(q) && Z.inZone(zn, q.x, q.z)) n++;
+  for (const q of ctx.players.values()) if (q.f === g && alive(q) && (q.mp || 'v') === zn.map && Z.inZone(zn, q.x, q.z)) n++;
   return n;
 }
 
@@ -45,7 +47,7 @@ export function terrMsg(p, m) {
   const g = p.f;
   if (!Z.GANGS.includes(g)) return fail('Захватывать территории могут только банды и мафия');
   if (!GANG_RANK_OK(p)) return fail(`Начать захват можно с ${Z.CAPTURE.minRank} ранга`);
-  const zn = Z.zoneAt(p.x, p.z);
+  const zn = Z.zoneAt(p.x, p.z, p.mp || 'v');
   if (!zn) return fail('Здесь нет территории банд');
   if (state.owners[zn.id] === g) return fail('Это уже ваша территория');
   if (wars.has(zn.id)) return fail('За эту территорию уже идёт война');
@@ -85,14 +87,14 @@ function tick() {
     ctx.broadcast({ t: 'sys', text, color: win ? '#51cf66' : '#ff8787' });
     // награда участникам-победителям на территории (через allowance — античит учитывает)
     const winner = win ? w.att : w.def;
-    if (winner) for (const q of ctx.players.values()) if (q.f === winner && Z.inZone(zn, q.x, q.z)) { q.allowance = (q.allowance || 0) + 1500; ctx.send(q, { t: 'terr', a: 'reward', sum: 1500, zone: w.zone }); }
+    if (winner) for (const q of ctx.players.values()) if (q.f === winner && (q.mp || 'v') === zn.map && Z.inZone(zn, q.x, q.z)) { q.allowance = (q.allowance || 0) + 1500; ctx.send(q, { t: 'terr', a: 'reward', sum: 1500, zone: w.zone }); }
   }
 }
 
 function payIncome() {
-  const n = Z.countZones(state.owners);
+  const counts = { v: Z.countZones(state.owners, 'v'), sa: Z.countZones(state.owners, 'sa') };
   for (const q of ctx.players.values()) {
-    const k = n[q.f];
+    const k = counts[q.mp || 'v'][q.f];
     if (!k) continue;
     const sum = k * Z.CAPTURE.incomePerZone;
     q.allowance = (q.allowance || 0) + sum;

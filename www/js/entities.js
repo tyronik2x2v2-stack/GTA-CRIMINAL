@@ -71,7 +71,7 @@ export class Ped {
   constructor(skin, opts = {}) {
     this.h = makeHuman(skin, opts.look || { random: opts.kind === 'npc' });
     this.group = this.h.group;
-    this.x = opts.x || 0; this.z = opts.z || 0; this.y = 0;
+    this.x = opts.x || 0; this.z = opts.z || 0; this.y = opts.y || 0; if (opts.y != null) this.hintY = opts.y;
     this.ry = opts.ry || 0;
     this.speed = 0;
     this.anim = 'walk';
@@ -132,6 +132,7 @@ export class Ped {
     }
     if (this.vehicle) {
       const v = this.vehicle;
+      this.y = v.y; this._sx = this.x; this._sz = this.z; this.fall = 0;
       // на скутере водителя видно: сидит на седле
       if (v.spec?.kind === 'bike' && v.driver === this) {
         this.group.visible = true;
@@ -153,7 +154,7 @@ export class Ped {
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
     this.group.rotation.z = this.lean;
     this.group.visible = true;
-    this.y = this.floorY ?? G.world.groundY(this.x, this.z); // floorY — пол интерьера (interiors.js)
+    this.y = this.floorY ?? (G.world.gta ? G.world.settle(this, dt) : G.world.groundY(this.x, this.z)); // floorY — пол интерьера (interiors.js)
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     // дальние персонажи анимируются реже
@@ -168,7 +169,7 @@ export class Ped {
   }
   // Движение с коллизиями
   move(dx, dz) {
-    const r = G.world.collide(this.x + dx, this.z + dz, this.radius);
+    const r = G.world.collide(this.x + dx, this.z + dz, this.radius, this.y + (this.jumpY || 0));
     this.x = r.x; this.z = r.z;
     return r.hit;
   }
@@ -189,7 +190,7 @@ export class Vehicle {
     if (!this.m || !this.m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + model);
     this.group = this.m.group;
     this.braking = false;
-    this.x = x; this.z = z; this.ry = ry; this.y = 0;
+    this.x = x; this.z = z; this.ry = ry; this.y = opts.y || 0; if (opts.y != null) this.hintY = opts.y;
     this.speed = 0;
     this.steer = 0;
     this.wheelRot = 0;
@@ -264,6 +265,7 @@ export class Vehicle {
     } else {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
     }
+    if (G.world.gta && this.pitch && !this.air && this.driver) this.speed += Math.sin(this.pitch) * 5 * dt; // уклон дороги
     if (this.speed > max) this.speed -= (this.speed - max) * Math.min(1, dt * 2);
     else if (this.speed < -max * 0.35) this.speed = -max * 0.35;
     const steerAbs = Math.abs(steerIn);
@@ -312,7 +314,11 @@ export class Vehicle {
     if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     const off = this.spec.len * 0.28;
     let hit = false, px = 0, pz = 0, moment = 0, weight = 0;
-    for (const s of [1, -1]) {
+    if (G.world.gta) {
+      const w = G.world.sweep(this, nx, nz);
+      if (w.hold) { this.speed = 0; this.slx = this.slz = 0; nx = this.x; nz = this.z; }
+      else if (w.hit) { hit = true; nx = w.x; nz = w.z; this.wallHit(w.px, w.pz, dt, w.end); }
+    } else for (const s of [1, -1]) {
       const cx = nx + fx * off * s, cz = nz + fz * off * s;
       const r = G.world.collide(cx, cz, this.radius);
       if (r.hit) {
@@ -325,7 +331,7 @@ export class Vehicle {
       }
     }
     nx += px; nz += pz;
-    if (hit) this.wallHit(px, pz, dt, moment / (weight || 1));
+    if (hit && !G.world.gta) this.wallHit(px, pz, dt, moment / (weight || 1));
     moveVehicleInGrid(this, nx, nz);
     for (const o of nearbyVehicles(nx, nz, Math.max(18, this.spec.len * 0.6 + 8))) {
       // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
@@ -333,7 +339,7 @@ export class Vehicle {
       if (o === this || o.kind === 'remote' || this.kind === 'remote') continue;
       const dx = nx - o.x, dz = nz - o.z;
       const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
-      if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
+      if (Math.abs(dx) >= min || Math.abs(dz) >= min || Math.abs(this.y - o.y) > 2.5) continue;
       const d2 = dx * dx + dz * dz;
       if (d2 >= min * min || d2 <= 0.0001) continue;
       const d = Math.sqrt(d2);
@@ -366,7 +372,7 @@ export class Vehicle {
     t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
     t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
     this.wheelRot = (this.wheelRot + this.speed * dt / this.m.rollingRadius) % (Math.PI * 2);
-    this.sync();
+    this.sync(dt);
     return hit;
   }
 
@@ -456,9 +462,10 @@ export class Vehicle {
     if (this.driver === G.player && this.onDamage) this.onDamage(amount);
   }
 
-  sync() {
+  sync(dt = 0) {
     moveVehicleInGrid(this, this.x, this.z);
-    this.y = G.world.groundY(this.x, this.z);
+    if (G.world.gta) { G.world.settleCar(this, dt); this.group.rotation.order = 'YXZ'; this.group.rotation.x = this.pitch || 0; this.group.rotation.z = this.roll || 0; }
+    else this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;

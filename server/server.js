@@ -438,6 +438,7 @@ function handle(p, m) {
   switch (m.t) {
     case 'st':
       if (p.frozen) return;
+      p.mp = m.mp === 'sa' ? 'sa' : undefined; p.y = num(m.y); // карта и высота
       p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
       if (m.k != null) p.skin = skinNum(m.k);
       if (m.f != null) p.f = fac(m.f);
@@ -746,8 +747,8 @@ function command(p, c, a) {
     case 'a': for (const q of admins()) sys(q, `[A] ${p.name} (${lvl}): ${rest(0)}`, '#ffa8a8'); return;
     case 'admins': sys(p, 'Админы онлайн: ' + admins().map((q) => `${q.name}[${q.id}] (${q.acc.admin})`).join(', ')); return;
     case 'ans': { const t = target(t0); if (!t) return; sys(t, `[Ответ администратора ${p.name}]: ${rest(1)}`, '#ffd43b'); toAdmins(`[A] ${p.name} ответил ${t.name}: ${rest(1)}`, '#ffa8a8'); return; }
-    case 'goto': { const t = target(t0); if (!t) return; send(p, { t: 'adm', a: 'tp', x: t.x + 1.5, z: t.z }); return; }
-    case 'gethere': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'tp', x: p.x + 1.5, z: p.z }); sys(t, `Администратор ${p.name} телепортировал вас`); return; }
+    case 'goto': { const t = target(t0); if (!t) return; send(p, { t: 'adm', a: 'tp', x: t.x + 1.5, y: t.mp ? t.y : undefined, z: t.z }); return; }
+    case 'gethere': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'tp', x: p.x + 1.5, y: p.mp ? p.y : undefined, z: p.z }); sys(t, `Администратор ${p.name} телепортировал вас`); return; }
     case 'kick': { const t = target(t0); if (!t) return; broadcast({ t: 'sys', text: `Администратор ${p.name} кикнул ${t.name}. Причина: ${rest(1) || 'не указана'}`, color: '#ff6b6b' }); setTimeout(() => t.ws.close(4000, 'admin-kick'), 300); return; }
     case 'mute': case 'unmute': {
       const t = target(t0); if (!t) return;
@@ -843,7 +844,7 @@ async function banCmd(p, c, a) {
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
   if (!players.size) return;
-  const list = [...players.values()].map((p) => ({ id: p.id, x: p.x, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined, i: p.i || undefined }));
+  const list = [...players.values()].map((p) => ({ id: p.id, mp: p.mp, x: p.x, y: p.y, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined, i: p.i || undefined }));
   broadcast({ t: 'st', list });
 }, 100);
 

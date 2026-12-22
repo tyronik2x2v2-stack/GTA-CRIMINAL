@@ -9,7 +9,9 @@ import { input } from './input.js';
 import { notify } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
-const EXT = HALF + 110;                 // половина размера статичной карты в метрах
+const SA = () => !!G.world?.gta;       // карта GTA SA: 6000×6000 м, фон — радар из пакета
+const ext = () => (SA() ? 3000 : HALF + 110); // половина размера статичной карты в метрах
+const EXT = HALF + 110;
 const TAU = Math.PI * 2;
 
 // ---------- Палитра ----------
@@ -127,10 +129,32 @@ function paintBase(g, w, px, view = null, detail = false) {
   }
 }
 
+// ---------- Карта GTA SA ----------
+let radar = null;
+function loadRadar() { if (!radar) { radar = new Image(); radar.onload = () => { staticCv = null; }; radar.src = G.world.map.base + 'radar.png'; } return radar.complete && radar.naturalWidth > 0; }
+// дороги из графа поверх радара: при приближении он размыт
+function paintRoads(g, k, view) {
+  const P = G.world.paths, x = (view[0] + view[2]) / 2, z = (view[1] + view[3]) / 2, R = Math.max(view[2] - view[0], view[3] - view[1]) / 2 + 60, by = new Map();
+  for (const i of P.around(x, z, R)) {
+    if (!P.car(i)) continue;
+    for (let q = P.s[i]; q < P.s[i + 1]; q++) { const j = P.to[q]; if (!P.car(j) || P.f[j] & 2 || (j < i && P.lane[q] >> 3)) continue; const L = P.lane[q], w = Math.max(1, (L & 7) + (L >> 3)) * 4.6 + (L >> 3 && L & 7 ? P.p[i * 4 + 3] : 0) + 1; const key = Math.round(w); let a = by.get(key); if (!a) by.set(key, a = new Path2D()); a.moveTo(P.x(i), P.z(i)); a.lineTo(P.x(j), P.z(j)); }
+  }
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(20,24,30,0.75)'; for (const [w, a] of by) { g.lineWidth = w + 3 / k; g.stroke(a); }
+  for (const [w, a] of by) { g.strokeStyle = w > 18 ? '#c9ced6' : '#9aa2ad'; g.lineWidth = w; g.stroke(a); }
+}
+function saRoute(sx, sz, tx, tz) { const p = G.player, w = G.world, th = w.hint(tx, tz, 12)?.y ?? null; return w.paths.route(sx, sz, tx, tz, Math.hypot(p.x - sx, p.z - sz) < 5 && p.y > -200 ? p.y : null, th); }
+
 let staticCv = null, staticScale = 1, staticFor = null;
 function getStatic() {
   const w = G.world;
   if (staticCv && staticFor === w) return staticCv;
+  if (w.gta) {
+    const c = document.createElement('canvas'), S = c.width = c.height = 1536, g = c.getContext('2d'); staticScale = S / 6000;
+    g.fillStyle = '#55719b'; g.fillRect(0, 0, S, S);
+    if (loadRadar()) g.drawImage(radar, 0, 0, S, S);
+    staticCv = c; staticFor = w; return c;
+  }
   const S = 2048;
   staticScale = S / (EXT * 2);
   const c = document.createElement('canvas');
@@ -143,7 +167,7 @@ function getStatic() {
 }
 // blit статичного слоя: участок [x0..x1]×[z0..z1] в текущие мировые координаты g
 function blitStatic(g, x0, z0, x1, z1) {
-  const c = getStatic(), s = staticScale;
+  const c = getStatic(), s = staticScale, EXT = ext();
   x0 = Math.max(x0, -EXT); z0 = Math.max(z0, -EXT); x1 = Math.min(x1, EXT); z1 = Math.min(z1, EXT);
   if (x1 <= x0 || z1 <= z0) return;
   g.drawImage(c, (x0 + EXT) * s, (z0 + EXT) * s, (x1 - x0) * s, (z1 - z0) * s, x0, z0, x1 - x0, z1 - z0);
@@ -168,6 +192,7 @@ function project(x, z) {
 const dirBetween = (fx, fz, tx, tz) => (Math.abs(tx - fx) > Math.abs(tz - fz) ? (tx > fx ? 0 : 1) : (tz > fz ? 2 : 3));
 
 export function computeRoute(sx, sz, tx, tz) {
+  if (SA()) return saRoute(sx, sz, tx, tz);
   const S = project(sx, sz), T = project(tx, tz);
   if (S.seg === T.seg) return [[sx, sz], [S.x, S.z], [T.x, T.z], [tx, tz]];
   const K = NN * NN * 4;
@@ -217,6 +242,12 @@ function updateRoute() {
   if (!t || !pl) { route.pts = null; return null; }
   const now = performance.now();
   const moved = Math.hypot(pl.x - route.px, pl.z - route.pz);
+  if (SA()) { // длинный маршрут считаем один раз и пересчитываем, только если игрок с него съехал
+    const same = t.x === route.tx && t.z === route.tz && route.pts;
+    if (same) { let bi = 0, bd = 1e9; for (let i = 0; i < Math.min(route.pts.length - 1, 30); i++) { const [ax, az] = route.pts[i], [bx, bz] = route.pts[i + 1], dx = bx - ax, dz = bz - az, u = clamp(((pl.x - ax) * dx + (pl.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(ax + dx * u - pl.x, az + dz * u - pl.z); if (d < bd - 0.5) { bd = d; bi = i; } } if (bi > 0) route.pts.splice(1, bi); route.off = bd > 35; }
+    if (!same || (route.off && now - route.t > 1500)) { route.pts = saRoute(pl.x, pl.z, t.x, t.z); route.t = now; }
+    route.tx = t.x; route.tz = t.z;
+  } else
   if (t.x !== route.tx || t.z !== route.tz || (moved > 6 && now - route.t > 250) || now - route.t > 3000) {
     route.pts = computeRoute(pl.x, pl.z, t.x, t.z);
     route.tx = t.x; route.tz = t.z; route.px = pl.x; route.pz = pl.z; route.t = now;
@@ -245,7 +276,7 @@ export const fmtDist = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',
 function strokeRoute(g, pts, wPx, k) {
   if (!pts) return;
   g.lineJoin = 'round'; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+  g.setLineDash([]); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
   for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
   g.strokeStyle = C.routeCase; g.lineWidth = (wPx + 3) / k; g.stroke();
   g.strokeStyle = G.job?.target ? '#ffd43b' : C.route; g.lineWidth = wPx / k; g.stroke();
@@ -363,8 +394,9 @@ export function drawMinimap() {
   }
   const span = mm.zoom * 1.45;
   const view = [pl.x - span, pl.z - span, pl.x + span, pl.z + span];
-  g.fillStyle = C.bg; g.fillRect(view[0], view[1], span * 2, span * 2);
+  g.fillStyle = SA() ? '#55719b' : C.bg; g.fillRect(view[0], view[1], span * 2, span * 2);
   blitStatic(g, view[0], view[1], view[2], view[3]);
+  if (SA()) paintRoads(g, k, view);
   paintZones(g, k, view, false);
   strokeRoute(g, updateRoute(), 4.5 * dpr, k);
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -489,7 +521,7 @@ function bmLayout(cv) {
   bm.ox = lw / 2; bm.oy = 20;
   return [cv.clientWidth - lw - 20, cv.clientHeight - 56];
 }
-function bmFitK(cv) { const [aw, ah] = bmLayout(cv); return Math.min(aw, ah) / ((HALF + 30) * 2); }
+function bmFitK(cv) { const [aw, ah] = bmLayout(cv); return Math.min(aw, ah) / ((SA() ? 3000 : HALF + 30) * 2); }
 
 function buildBigMap() {
   const wrap = $('bigmap');
@@ -573,12 +605,13 @@ function tap(sx, sy) {
   let hit = null;
   for (const p of visiblePois()) { const [px, py] = worldToScreenCss(p.x, p.z); if (Math.hypot(px - lx, py - ly) < 14) { hit = p; break; } }
   const [wx, wz] = hit ? [hit.x, hit.z] : screenToWorld(sx, sy);
-  if (Math.abs(wx) > EXT || Math.abs(wz) > EXT) return;
+  if (Math.abs(wx) > ext() || Math.abs(wz) > ext()) return;
   G.waypoint = { x: wx, z: wz };
+  const zName = SA() ? G.world.zoneName(wx, wz) : null;
   const zn = ZONES.find((q) => wx >= q.x0 && wx < q.x1 && wz >= q.z0 && wz < q.z1);
   const own = zn && terr.owners[zn.id];
   const d = computeRoute(G.player.x, G.player.z, wx, wz).reduce((s, p, i, a) => s + (i ? Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) : 0), 0);
-  notify(`Метка GPS: ${hit ? hit.name : zn ? zn.code + (own ? ' · ' + gangName(own) : '') : 'точка на карте'} · ${fmtDist(d)}`, 'info');
+  notify(`Метка GPS: ${hit ? hit.name : zName ? zName : zn ? zn.code + (own ? ' · ' + gangName(own) : '') : 'точка на карте'} · ${fmtDist(d)}`, 'info');
   bm.dirty = true;
 }
 
@@ -610,13 +643,14 @@ function drawBig() {
   const g = cv.getContext('2d');
   const k = bm.k * dpr;                           // device px / м
   // не даём улететь далеко за карту
-  bm.cx = clamp(bm.cx, -EXT, EXT); bm.cz = clamp(bm.cz, -EXT, EXT);
+  const EXT = ext(); bm.cx = clamp(bm.cx, -EXT, EXT); bm.cz = clamp(bm.cz, -EXT, EXT);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = '#0d1216'; g.fillRect(0, 0, cv.width, cv.height);
   g.setTransform(k, 0, 0, k, (cw / 2 + bm.ox) * dpr - bm.cx * k, (ch / 2 + bm.oy) * dpr - bm.cz * k);
   const hw = cw / 2 / bm.k, hh = ch / 2 / bm.k, ow = bm.ox / bm.k, oh = bm.oy / bm.k;
   const view = [bm.cx - hw - ow, bm.cz - hh - oh, bm.cx + hw - ow, bm.cz + hh - oh];
-  if (k <= staticScale * 1.25) { getStatic(); g.fillStyle = C.bg; g.fillRect(view[0], view[1], view[2] - view[0], view[3] - view[1]); blitStatic(g, view[0], view[1], view[2], view[3]); }
+  if (SA()) { g.fillStyle = '#55719b'; g.fillRect(view[0], view[1], view[2] - view[0], view[3] - view[1]); blitStatic(g, view[0], view[1], view[2], view[3]); if (bm.k > 0.35) paintRoads(g, k, view); }
+  else if (k <= staticScale * 1.25) { getStatic(); g.fillStyle = C.bg; g.fillRect(view[0], view[1], view[2] - view[0], view[3] - view[1]); blitStatic(g, view[0], view[1], view[2], view[3]); }
   else paintBase(g, w, 1 / k, view, k > 2.2);
   if (opts.zones) paintZones(g, k, view, true);
   strokeRoute(g, updateRoute(), 5 * dpr, k);
@@ -624,7 +658,7 @@ function drawBig() {
   const S = (x, z) => [(x - bm.cx) * bm.k + cw / 2 + bm.ox, (z - bm.cz) * bm.k + ch / 2 + bm.oy];
   // подписи территорий
   if (opts.zones) {
-    const zpx = 156 * bm.k;
+    const zpx = (SA() ? 200 : 156) * bm.k;
     if (zpx > 34) {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `800 ${Math.round(clamp(zpx * 0.13, 9, 15))}px Arial, sans-serif`;
@@ -640,10 +674,16 @@ function drawBig() {
   }
   // районы
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const fs = Math.round(clamp(bm.k * 45, 10, 22));
+  const fs = SA() ? Math.round(clamp(10 + bm.k * 6, 11, 17)) : Math.round(clamp(bm.k * 45, 10, 22));
   g.font = `900 ${fs}px Arial, sans-serif`;
-  for (const [name, x, z] of w.districtLabels || []) {
+  const placed = [];
+  for (const [name, x, z, area] of w.districtLabels || []) {
     const [sx, sy] = S(x, z);
+    if (area) { // много районов: сначала крупные, подписи не накладываются
+      if (sx < -60 || sy < -20 || sx > cw + 60 || sy > ch + 20 || Math.sqrt(area) * bm.k < 26) continue;
+      const hw = g.measureText(name).width / 2 + 5; if (placed.some((q) => Math.abs(q[0] - sx) < q[2] + hw && Math.abs(q[1] - sy) < fs + 5)) continue;
+      placed.push([sx, sy, hw]);
+    }
     g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.strokeText(name, sx, sy);
     g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText(name, sx, sy);
   }
@@ -706,6 +746,7 @@ export function openBigMap(o = {}) {
     // открываем с центром на игроке, с умеренным приближением
     // весь город целиком
     bm.k = fit; bm.cx = 0; bm.cz = 0;
+    if (SA()) { bm.k = fit * 3; bm.cx = G.player.x; bm.cz = G.player.z; } // штат большой — открываем свой город
     bm.dirty = true;
     renderLegend();
     if (!bm.open) { bm.open = true; loop(); }

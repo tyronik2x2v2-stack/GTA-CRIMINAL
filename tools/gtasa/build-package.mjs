@@ -73,6 +73,8 @@ for (const [k, f] of listed) {
   for (const i of a) i.root = i.lod >= 0 ? a[i.lod] : null;
   for (const l of all) for (const i of l) { if (i.root) i.root.isLod = true; inst.push(i); }
 }
+// мусорные баки: координаты для игровых действий
+const bins = inst.filter((i) => !i.interior && [1235, 1300, 1328, 1329, 1330, 1331, 1332, 1333, 1334, 1335, 1336, 1337, 1339, 1344, 1345, 1347, 1358, 1359, 1365, 1371, 1372, 1415, 1439, 1549, 1574].includes(i.id)).map((i) => [+i.p[0].toFixed(1), +i.p[2].toFixed(1), +(-i.p[1]).toFixed(1)]);
 const missing = { defs: new Set(), dff: new Set(), tex: new Set() };
 const exterior = (i) => (i.interior === 0 || i.interior === 13) && i.p[2] < 850;
 const work = inst.filter((i) => { i.d = defs.get(i.id); if (!i.d) { missing.defs.add(i.id); return false; } if (!img.has(i.d.name + '.dff')) { missing.dff.add(i.d.name); return false; } if (/^lod|_lod$|^_lod/.test(i.d.name)) i.isLod = true; return true; });
@@ -223,10 +225,10 @@ if (files.has('text/american.gxt')) { const b = fs.readFileSync(need('text/ameri
 const CYR = { A: 'А', B: 'В', C: 'С', D: 'Д', E: 'Е', F: 'Г', G: 'Ж', H: 'Н', I: 'И', J: 'Ь', K: 'К', L: 'Л', M: 'М', N: 'И', O: 'О', P: 'Р', Q: 'Ц', R: 'Я', S: 'Ы', T: 'Т', U: 'Ю', V: 'Ф', W: 'Ш', X: 'Х', Y: 'У', Z: 'П', 4: 'Ч', 6: 'Б', 3: 'З' };
 const cyr = (s) => { let r = [...s.trim().replace(/\s+/g, ' ')].map((c) => CYR[c] || c).join(''); r = r.replace(/([ОЕЫИ])И(?=$|[ -])/g, '$1Й').replace(/(^|[ -])З(?=[БВГКЛМНПРСТФХЦЧШ])/g, '$1Э'); return r.toLowerCase().replace(/(^|[ -])(\S)/g, (_, a, b) => a + b.toUpperCase()); };
 const jam = (s) => (zlib.crc32(Buffer.from(s.toUpperCase())) ^ 0xffffffff) >>> 0, zones = [];
-for (const f of ['data/map.zon', 'data/info.zon']) for (const [s, r] of section(text(f))) if (s === 'zone') { const n = r.slice(2, 8).map(Number); if (gxt.get(jam(r[9])) !== 'UNUSED') zones.push({ n: gxt.has(jam(r[9])) ? cyr(gxt.get(jam(r[9]))) : r[9], k: r[9], b: [Math.min(n[0], n[3]), Math.min(-n[1], -n[4]), Math.max(n[0], n[3]), Math.max(-n[1], -n[4])] }); }
+for (const f of ['data/map.zon', 'data/info.zon']) for (const [s, r] of section(text(f))) if (s === 'zone') { const n = r.slice(2, 8).map(Number); if (r[9] !== 'UNUSED') zones.push({ n: gxt.has(jam(r[9])) ? cyr(gxt.get(jam(r[9]))) : r[9], k: r[9], b: [Math.min(n[0], n[3]), Math.min(-n[1], -n[4]), Math.max(n[0], n[3]), Math.max(-n[1], -n[4])] }); }
 
 fs.writeFileSync(path.join(output, 'manifest.json'), JSON.stringify({
-  schema: 'vexorium.gtasa.map.v2', ready: true, worldAdapterVersion: 1, cell: CELL, texSizes: SIZES, texClass: Buffer.from(cls).toString('base64'), cells, col: colKeys, water, enex, rails, zones, cars: carGens,
+  schema: 'vexorium.gtasa.map.v2', ready: true, worldAdapterVersion: 1, cell: CELL, texSizes: SIZES, texClass: Buffer.from(cls).toString('base64'), cells, col: colKeys, water, enex, rails, zones, cars: carGens, bins,
   report: { instances: work.length, textures: jobs.length, vertices: verts, triangles: tris, missingDefinitions: [...missing.defs], missingModels: [...missing.dff], missingTextures: [...missing.tex], borrowedTextures: [...borrowed], noCollision: [...noCol] },
 }));
 log('готово; нет текстур', missing.tex.size, [...missing.tex].slice(0, 12), 'машин', carGens.length, 'районов', zones.length, zones.slice(0, 3).map((z) => z.n));

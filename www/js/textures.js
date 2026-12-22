@@ -1,10 +1,10 @@
 // Процедурные текстуры на canvas.
 import * as THREE from '../lib/three.module.min.js';
 
-function canvas(w, h) {
+function canvas(w, h, read = false) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  return [c, c.getContext('2d')];
+  return [c, c.getContext('2d', { willReadFrequently: read })];
 }
 
 function tex(c, repeat = true) {
@@ -175,7 +175,7 @@ export function gradeTexture(texture, name) {
   const scale = Math.min(1, (soft && !compact ? 1024 : 512) / Math.max(src.width, src.height));
   const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale));
   try {
-    const [c, ctx] = canvas(w, h);
+    const [c, ctx] = canvas(w, h, true); // чтение пикселей без обращения к GPU
     ctx.drawImage(src, 0, 0, w, h);
     const pixels = ctx.getImageData(0, 0, w, h), data = pixels.data;
     const step = soft ? 3 : 7;

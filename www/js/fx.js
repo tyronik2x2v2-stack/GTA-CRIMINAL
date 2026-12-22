@@ -118,7 +118,7 @@ class Debris {
       p.vy -= 9.8 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.rx += p.ax * dt; p.ry += p.ay * dt; p.rz += p.az * dt;
-      const floor = (w ? w.groundY(p.x, p.z) : 0) + p.sy * 0.5;
+      const floor = (w ? w.groundY(p.x, p.z, w.gta ? p.y + 0.3 : undefined) : 0) + p.sy * 0.5;
       if (p.y < floor) {
         p.y = floor;
         if (p.vy < -1.5) p.vy *= -0.32; else p.vy = 0;
@@ -270,7 +270,7 @@ export const FX = {
       const p = this.parts[i], g = p.g;
       p.age += dt;
       if (p.age > 50) { this.dropPart(i); continue; }
-      const gy = w ? w.groundY(g.position.x, g.position.z) : 0;
+      const gy = w ? w.groundY(g.position.x, g.position.z, w.gta ? g.position.y + 0.3 : undefined) : 0;
       const rest = p.wheel ? p.r : 0.06;
       const air = g.position.y > gy + rest + 0.02;
       if (air) p.vy -= 9.8 * dt;

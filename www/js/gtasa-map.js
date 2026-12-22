@@ -3,6 +3,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { Collision } from './gtasa-col.js';
 import { Paths } from './gtasa-paths.js';
+import { ZONE_NAMES } from './gtasa-names.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -94,6 +95,7 @@ attribute float aL; attribute vec2 aU; attribute vec2 aC;
 uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP;
 #include <common>
 #include <fog_pars_vertex>
+#include <shadowmap_pars_vertex>
 vec3 u565(float v){ float r=floor(v/2048.); v-=r*2048.; float g=floor(v/32.); return vec3(r/31.,g/63.,(v-g*32.)/31.); }
 void main(){
   float a=floor(aL/4096.);
@@ -102,12 +104,18 @@ void main(){
   vec4 mvPosition=modelViewMatrix*vec4(position,1.);
   vP=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
   gl_Position=projectionMatrix*mvPosition;
+  vec4 worldPosition=modelMatrix*vec4(position,1.); vec3 transformedNormal=normalize(viewMatrix[1].xyz);
+  #include <shadowmap_vertex>
   #include <fog_vertex>
 }`;
 const FS = `
 uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; varying vec3 vC; varying vec4 vT; varying vec3 vP;
 #include <common>
+#include <packing>
 #include <fog_pars_fragment>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
 void main(){
   vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
   #if KIND==1
@@ -121,6 +129,7 @@ void main(){
   // как в оригинале: запечённый свет вершин + общий свет, перемножение без линеаризации; солнце добавляет объём
   vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));
   vec3 L=vC*uTint+uAmb+uSun*max(0.,dot(N,uDir));
+  L*=mix(.55,1.,getShadowMask()); // тени людей и машин
   gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
   #include <fog_fragment>
 }`;
@@ -155,7 +164,7 @@ export class GtaMap {
 
   mat(c, k) {
     const key = c + '_' + k; let M = this.mats[key]; if (M) return M;
-    M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT: { value: this.tex.pools[c].t } }, fog: true, transparent: k === 2, depthWrite: k !== 2, side: k ? THREE.DoubleSide : THREE.FrontSide });
+    M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), uT: { value: this.tex.pools[c].t } }, fog: true, lights: true, transparent: k === 2, depthWrite: k !== 2, side: k ? THREE.DoubleSide : THREE.FrontSide });
     Object.assign(M.uniforms, this.u);
     if (k === 2) { M.polygonOffset = true; M.polygonOffsetFactor = -1; M.polygonOffsetUnits = -2; }
     return (this.mats[key] = M);
@@ -204,7 +213,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
         G.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); G.setAttribute('aL', new THREE.InterleavedBufferAttribute(ib, 1, 3)); G.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 2, 4)); G.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 2, 6));
         G.setIndex(new THREE.BufferAttribute(g.w === 4 ? new Uint32Array(buf, base + g.i, g.all) : new Uint16Array(buf, base + g.i, g.all), 1));
         const e = [0, 1, 2].map((k) => (h.hi[k] - h.o[k]) / h.s / 2); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...e), Math.hypot(...e)); G.boundingBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(...e.map((x) => x * 2)));
-        const M = new THREE.Mesh(G, this.mat(g.c, g.k)); M.position.set(...h.o); M.scale.setScalar(h.s); M.updateMatrixWorld(); M.matrixAutoUpdate = false; M.userData = g; M.visible = false; M.renderOrder = g.k === 2 ? 1 : 0;
+        const M = new THREE.Mesh(G, this.mat(g.c, g.k)); M.position.set(...h.o); M.scale.setScalar(h.s); M.updateMatrixWorld(); M.matrixAutoUpdate = false; M.userData = g; M.visible = false; M.receiveShadow = true; M.renderOrder = g.k === 2 ? 1 : 0;
         ib.onUpload(function () { this.array = null; }); G.index.onUpload(function () { this.array = null; }); // копия в RAM не нужна
         meshes.push(M);
       }
@@ -257,5 +266,5 @@ void main(){ vec2 p=vW.xz; float t=uTime;
     u.uSun.value.set(0.26, 0.24, 0.2 - dusk * 0.1).multiplyScalar(d); if (dir) u.uDir.value.copy(dir).normalize();
     this.waterU.uSky.value.copy(fog); this.waterU.uDeep.value.setRGB(0.012, 0.075, 0.1).multiplyScalar(1 - k * 0.85);
   }
-  zoneAt(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = q.n; } } } return r; }
+  zoneAt(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (q.k !== 'UNUSED' && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = ZONE_NAMES[q.k] || q.n; } } } return r; }
 }

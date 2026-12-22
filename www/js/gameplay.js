@@ -84,7 +84,7 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
@@ -99,7 +99,7 @@ export class Gameplay {
       m.position.set(h.x, w.groundY(h.x, h.z) + 0.6, h.z);
       m.visible = false;
       h.marker = m;
-      this.points.push({ x: h.x, z: h.z, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
+      this.points.push({ x: h.x, z: h.z, y: h.y, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
     }
     this.jobMarker = makeMarker('#ff3b3b', 1.4);
     this.jobMarker.visible = false;
@@ -141,6 +141,7 @@ export class Gameplay {
     const here = G.interior?.id;
     for (const pt of this.points) {
       if (inCar && !pt.car) continue;
+      if (pt.y != null && !here && Math.abs(pt.y - pl.y) > 3.5) continue; // другой этаж или мост над точкой
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
       const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
       if (d2 < pt.r * pt.r && d2 < bd2) { bd2 = d2; best = pt; }
@@ -221,7 +222,8 @@ export class Gameplay {
 
   save() {
     const pl = G.player;
-    this.p.pos = pl.vehicle ? { x: pl.vehicle.x, z: pl.vehicle.z } : { x: pl.x, z: pl.z };
+    this.p.pos = pl.vehicle ? { x: pl.vehicle.x, y: pl.vehicle.y, z: pl.vehicle.z } : { x: pl.x, y: pl.y, z: pl.z };
+    this.p.pos.map = G.world.gta ? 'sa' : 'v';
     if (this.ownedVeh) this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
     G.saveProfile?.();
   }
@@ -276,8 +278,8 @@ export class Gameplay {
     setTimeout(() => G.interiors?.leave(true, false), 3900);
     setTimeout(() => {
       $('death').classList.add('hidden');
-      const hosp = G.world.pois.find((x) => x.type === 'hospital');
-      pl.x = hosp.x; pl.z = hosp.z + 4;
+      const hosp = G.world.pois.filter((x) => x.type === 'hospital').sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z))[0];
+      pl.x = hosp.x; pl.z = hosp.z + (G.world.gta ? 0 : 4);
       const fee = Math.min(this.p.cash, 100);
       this.p.cash -= fee;
       this.p.health = 100;
@@ -371,7 +373,7 @@ export class Gameplay {
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
     const seat = pl.vehicleSeat || 0;
     const [x, z] = v.exitPoint(seat);
-    const r = G.world.collide(x, z, 0.4);
+    const r = G.world.collide(x, z, 0.4, v.y);
     if (seat === 0) { v.driver = null; v.speed = 0; }
     else v.passengers.delete(seat);
     pl.vehicle = null; pl.vehicleSeat = null;
@@ -415,6 +417,7 @@ export class Gameplay {
 
   // точка на дороге рядом с (x,z)
   roadSpotNear(x, z) {
+    if (G.world.gta) return G.world.roadSpotNear(x, z);
     let best = null, bd = 1e9;
     for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) {
       const cands = [[roadLine(i) + 3.4, blockCenter(j), 0], [blockCenter(j), roadLine(i) + 3.4, Math.PI / 2]];
@@ -861,6 +864,7 @@ export class Gameplay {
       else { this.setJobTarget(w.mineDrop.x, w.mineDrop.z); this.jobText('Отнесите руду к вагонетке'); }
     } else if (j.type === 'garbage') {
       if (j.step === 0) {
+        if (w.gta) { const l = w.trashBins.filter((b) => { const d = Math.hypot(b.x - w.garbageBase.x, b.z - w.garbageBase.z); return d > 15 && d < 260; }); const b = l.length ? pick(l) : w.garbageBase; w.note(b); this.setJobTarget(b.x, b.z); this.jobText(`Соберите мусор у бака (мешок ${j.count + 1})`); return; }
         // мусорный бак на тротуаре соседних кварталов
         const b = w.garbageBase, o = LOT / 2 - 1.5;
         const k = randi(0, 3), t = rand(-18, 18);
@@ -872,12 +876,14 @@ export class Gameplay {
     } else if (j.type === 'gardener') {
       const vill = w.houses.filter((h) => /Вексор/.test(h.cls || ''));
       const h = pick(vill.length ? vill : w.houses);
-      this.setJobTarget(h.x + rand(-3, 3), h.z + 4);
+      if (w.gta) this.setJobTarget(h.x, h.z);
+      else this.setJobTarget(h.x + rand(-3, 3), h.z + 4);
       this.jobText(`Подстригите газон у виллы (участок ${j.count + 1})`);
     }
   }
 
   randomSidewalk(minD, maxD) {
+    if (G.world.gta) return G.world.randomSidewalk(minD, maxD);
     const pl = G.player;
     for (let k = 0; k < 60; k++) {
       const bx = randi(0, N - 1), bz = randi(0, N - 1);
@@ -1009,7 +1015,8 @@ export class Gameplay {
       } else {
         const shops = G.world.pois.filter((x) => ['shop', 'gas', 'bank', 'hospital', 'cityhall', 'dealer', 'police'].includes(x.type));
         const pool = [...shops.map((x) => ({ x: x.x, z: x.z })), ...G.world.houses.map((h) => ({ x: h.x, z: h.z }))];
-        const p = pick(pool);
+        const close = G.world.gta ? pool.filter((q) => { const d = Math.hypot(q.x - j.vehicle.x, q.z - j.vehicle.z); return d > 120 && d < 1100; }) : pool;
+        const p = pick(close.length ? close : pool);
         const sp = this.roadSpotNear(p.x, p.z) || p;
         j.dest = { x: sp.x, z: sp.z };
       }

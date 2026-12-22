@@ -169,6 +169,7 @@ export class Player extends Ped {
     this.vy -= 15 * dt;
     const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
+    if (this.swim) { this.jumpY = 0; this.cur = Math.min(this.cur, 2.2); }
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
     this.h.air = this.jumpY > 0;
     this.h.jumpHeight = this.jumpY;
@@ -179,12 +180,12 @@ export class Player extends Ped {
       const dx = this.x - v.x, dz = this.z - v.z;
       const d = Math.hypot(dx, dz);
       const r = v.spec.len * 0.45;
-      if (d < r && d > 0.01) {
+      if (d < r && d > 0.01 && Math.abs(v.y - this.y) < 2.2) {
         if (Math.abs(v.speed) > 8 && v.driver !== this) {
           this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
-          this.x += (dx / d) * 3; this.z += (dz / d) * 3;
+          this.move((dx / d) * 3, (dz / d) * 3);
         } else {
-          this.x += (dx / d) * (r - d) * 0.5; this.z += (dz / d) * (r - d) * 0.5;
+          this.move((dx / d) * (r - d) * 0.5, (dz / d) * (r - d) * 0.5);
         }
       }
     }
@@ -301,17 +302,21 @@ export class Player extends Ped {
     let cy = ty2 + Math.sin(this.camPitch) * dist2;
     // простая проверка: камера не должна заходить в здания
     let k = 1;
-    for (let s = 0.2; s <= 1; s += 0.2) {
+    const sa = !G.interior && G.world.gta;
+    if (sa) k = Math.max(0.12, G.world.col.ray(tx2, ty2, tz2, cx, cy, cz) - 0.3 / Math.max(0.5, dist2));
+    else for (let s = 0.2; s <= 1; s += 0.2) {
       const px = tx2 + (cx - tx2) * s, pz = tz2 + (cz - tz2) * s;
       const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
       if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
     }
     const fx = tx2 + (cx - tx2) * k, fz = tz2 + (cz - tz2) * k;
-    cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : 0.5);
+    cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : sa ? -1e9 : 0.5);
+    if (sa) { const f = G.world.col.floor(fx, fz, cy + 0.5); if (f != null) cy = Math.max(cy, f + 0.3); const wy = G.world.col.waterY(fx, fz); if (wy != null && cy < wy + 0.3 && ty2 > wy) cy = wy + 0.3; }
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
-    this.camPos.lerp(want, 1 - Math.exp(-dt * 12));
+    if (sa && this.camPos.distanceToSquared(want) > 1600) this.camPos.copy(want);
+    this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 12)));
     G.camera.position.copy(this.camPos);
     G.camera.lookAt(this.camTarget);
   }

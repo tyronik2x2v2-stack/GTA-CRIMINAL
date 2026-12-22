@@ -9,7 +9,7 @@ import { chat } from './chat.js';
 import { sfx } from './audio.js';
 
 export { ZONES, ZONE_COLORS, GANG_SHORT, GANGS, zoneAt, countZones };
-const LS = 'vx_territory_v1';
+const LS = () => (G.world?.gta ? 'vx_territory_sa_v1' : 'vx_territory_v1');
 
 // общее состояние (читает карта). rev растёт при любой смене владельцев/войн.
 export const terr = { owners: {}, wars: new Map(), cd: {}, rev: 0 };
@@ -20,6 +20,7 @@ const myGang = () => (isGangF(G.profile?.faction) ? G.profile.faction : null);
 const bump = () => { terr.rev++; };
 
 export function districtName(zn) {
+  if (G.world?.gta) return G.world.zoneName(zn.cx, zn.cz) || 'Лос-Сантос';
   const L = G.world?.districtLabels || [];
   let best = '', bd = 1e9;
   for (const [n, x, z] of L) { const d = Math.hypot(x - zn.cx, z - zn.cz); if (d < bd) { bd = d; best = n; } }
@@ -28,12 +29,12 @@ export function districtName(zn) {
 
 function loadLocal() {
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { s = null; }
+  try { s = JSON.parse(localStorage.getItem(LS()) || 'null'); } catch { s = null; }
   terr.owners = s?.owners && typeof s.owners === 'object' ? s.owners : initialOwners();
   terr.cd = s?.cd || {};
   bump();
 }
-function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ owners: terr.owners, cd: terr.cd })); } catch { /* нет места */ } }
+function saveLocal() { try { localStorage.setItem(LS(), JSON.stringify({ owners: terr.owners, cd: terr.cd })); } catch { /* нет места */ } }
 
 // ---------- Сообщения сервера ----------
 export function onTerrNet(m) {
@@ -124,7 +125,7 @@ export class Territory {
     const zn = zoneAt(pl.x, pl.z);
     const id = zn ? zn.id : null;
     const own = this.owner(zn);
-    const key = id + ':' + own + ':' + terr.wars.has(id) + ':' + (G.interior ? 1 : 0);
+    const key = id + ':' + own + ':' + terr.wars.has(id) + ':' + (G.interior ? 1 : 0) + (G.world?.gta ? ':' + G.world.zoneName(pl.x, pl.z) : '');
     if (key !== this.cur) {
       const enterNew = !this.cur || this.cur.split(':')[0] !== String(id);
       this.cur = key;
@@ -149,6 +150,13 @@ export class Territory {
   showLabel(zn, own, pulse) {
     const el = $('zone-label');
     if (!el) return;
+    if (!zn && G.world?.gta && !G.interior) { // вне территорий банд — только название района
+      const n = G.world.zoneName(G.player.x, G.player.z);
+      el.classList.toggle('hidden', !n); el.classList.remove('war');
+      el.style.setProperty('--zc', '#adb5bd'); el.querySelector('i').style.background = '#adb5bd';
+      el.querySelector('b').textContent = n || ''; el.querySelector('b').style.color = '#dee2e6'; el.querySelector('span').textContent = '';
+      return;
+    }
     if (!zn || G.interior) { el.classList.add('hidden'); return; }
     el.classList.remove('hidden');
     const war = terr.wars.get(zn.id);
@@ -157,7 +165,7 @@ export class Territory {
     el.querySelector('i').style.background = col;
     el.querySelector('b').textContent = war ? '⚔ Война за район' : own ? gangName(own) : 'Ничья территория';
     el.querySelector('b').style.color = war ? '' : own ? col : '#dee2e6';
-    el.querySelector('span').textContent = `${zn.code} · ${districtName(zn)}`;
+    el.querySelector('span').textContent = `${zn.code} · ${G.world?.gta ? G.world.zoneName(G.player.x, G.player.z) || '' : districtName(zn)}`;
     el.classList.toggle('war', !!war);
     if (pulse) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
   }
