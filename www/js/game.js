@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
+import { GtaSaMapStreamer } from './gtasa-map.js';
 import { Player } from './player.js';
 import { Vehicle, beginVehicleFrame } from './entities.js';
 import { AI } from './ai.js';
@@ -108,6 +109,19 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   await tick();
   G.world = new World(scene, settings.graphics);
   G.world.drawDistance = settings.drawDistance;
+  // The imported map is optional and lives in the user's private local package.
+  // Never switch away from the built-in world until models, roads and collisions validate.
+  G.gtaSaMap = new GtaSaMapStreamer(scene, {
+    quality: settings.graphics,
+    drawDistance: settings.streamDistance || settings.drawDistance,
+    onStatus: (status) => {
+      if (status.type === 'error' || status.type === 'tile-error') console.warn('[GTA SA map]', status);
+    },
+  });
+  const mapPackage = await G.gtaSaMap.init();
+  if (!mapPackage.ready && mapPackage.reason !== 'private-map-package-missing') {
+    console.info('[GTA SA map] Private package is not ready:', mapPackage.reason);
+  }
   G.world.spawnParked(Vehicle);
 
   // ---------- Сеть ----------
@@ -236,6 +250,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     camera.updateProjectionMatrix();
     scene.fog.far = s.drawDistance;
     if (G.world) G.world.drawDistance = s.drawDistance;
+    G.gtaSaMap?.configure({ quality: s.graphics, drawDistance: s.streamDistance || s.drawDistance });
     scene.fog.near = s.drawDistance * 0.25;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);
@@ -311,6 +326,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.territory.update(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
+    G.gtaSaMap?.update(pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
