@@ -137,8 +137,14 @@ export class GtaSaMapStreamer {
       });
       this.models.set(model.id, record);
     }
-    await record.promise;
-    return record;
+    record.refs++;
+    try {
+      await record.promise;
+      return record;
+    } catch (error) {
+      record.refs = Math.max(0, record.refs - 1);
+      throw error;
+    }
   }
 
   async loadTile(key) {
@@ -156,11 +162,11 @@ export class GtaSaMapStreamer {
         const item = instances[i];
         const model = this.modelIndex.get(item.modelId);
         if (!model || !model.glb) continue;
-        const cached = await this.getModel(model);
+        let cached;
         if (!usedModels.has(model.id)) {
-          cached.refs++;
+          cached = await this.getModel(model);
           usedModels.add(model.id);
-        }
+        } else cached = this.models.get(model.id);
         const object = cached.root.clone(true);
         object.position.fromArray(item.position);
         object.quaternion.fromArray(item.quaternion || [0, 0, 0, 1]);
