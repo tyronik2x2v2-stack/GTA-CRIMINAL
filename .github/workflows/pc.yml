@@ -2,7 +2,7 @@ name: Build Windows PC package
 
 on:
   push:
-    branches: [claude/happy-euler-evrbgb]
+    branches: [claude/happy-euler-evrbgb, fix/crashes-and-loading]
     tags: ['v*']
     paths:
       - 'www/**'
