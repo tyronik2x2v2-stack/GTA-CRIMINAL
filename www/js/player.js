@@ -215,7 +215,7 @@ export class Player extends Ped {
     const v = this.vehicle;
     const throttle = mv.my;
     const steer = mv.mx;
-    v.drive(dt, throttle, steer, mv.brake);
+    v.drive(dt, throttle, steer, mv.brake, mv.handbrake);
     this.x = v.x; this.z = v.z;
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed);
