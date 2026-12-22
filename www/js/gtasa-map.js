@@ -131,6 +131,9 @@ export class GtaSaMapStreamer {
       record.promise = this.loader.loadAsync(new URL(model.glb, this.baseUrl).href).then((gltf) => {
         record.root = gltf.scene;
         return record.root;
+      }).catch((error) => {
+        if (this.models.get(model.id) === record) this.models.delete(model.id);
+        throw error;
       });
       this.models.set(model.id, record);
     }
@@ -148,54 +151,65 @@ export class GtaSaMapStreamer {
     root.name = "GTA-SA tile " + key;
     const usedModels = new Set();
     const instances = data.instances;
-    for (let i = 0; i < instances.length; i++) {
-      const item = instances[i];
-      const model = this.modelIndex.get(item.modelId);
-      if (!model || !model.glb) continue;
-      const cached = await this.getModel(model);
-      const object = cached.root.clone(true);
-      object.position.fromArray(item.position);
-      object.quaternion.fromArray(item.quaternion || [0, 0, 0, 1]);
-      if (Number.isFinite(item.scale) && item.scale > 0) object.scale.setScalar(item.scale);
-      object.traverse((node) => {
-        if (node.isMesh) {
-          node.castShadow = this.quality === "high";
-          node.receiveShadow = this.quality !== "low";
-          if (node.material) node.material.needsUpdate = false;
+    try {
+      for (let i = 0; i < instances.length; i++) {
+        const item = instances[i];
+        const model = this.modelIndex.get(item.modelId);
+        if (!model || !model.glb) continue;
+        const cached = await this.getModel(model);
+        if (!usedModels.has(model.id)) {
+          cached.refs++;
+          usedModels.add(model.id);
         }
-      });
-      root.add(object);
-      usedModels.add(model.id);
+        const object = cached.root.clone(true);
+        object.position.fromArray(item.position);
+        object.quaternion.fromArray(item.quaternion || [0, 0, 0, 1]);
+        if (Number.isFinite(item.scale) && item.scale > 0) object.scale.setScalar(item.scale);
+        object.traverse((node) => {
+          if (node.isMesh) {
+            node.castShadow = this.quality === "high";
+            node.receiveShadow = this.quality !== "low";
+            if (node.material) node.material.needsUpdate = false;
+          }
+        });
+        root.add(object);
+      }
+      if (!this.wanted.has(key)) {
+        for (const id of usedModels) this.releaseModel(id);
+        return;
+      }
+      this.scene.add(root);
+      this.loaded.set(key, { root, usedModels });
+    } catch (error) {
+      for (const id of usedModels) this.releaseModel(id);
+      throw error;
     }
-    if (!this.wanted.has(key)) return;
-    for (const id of usedModels) this.models.get(id).refs++;
-    this.scene.add(root);
-    this.loaded.set(key, { root, usedModels });
     this.onStatus({ type: "tile-loaded", tile: key, instances: instances.length });
   }
 
   releaseTile(key, tile) {
     this.scene.remove(tile.root);
-    for (const id of tile.usedModels) {
-      const record = this.models.get(id);
-      if (!record) continue;
-      record.refs = Math.max(0, record.refs - 1);
-      if (record.refs === 0 && record.root) {
-        record.root.traverse((node) => {
-          if (node.isMesh) {
-            node.geometry?.dispose?.();
-            const materials = Array.isArray(node.material) ? node.material : [node.material];
-            for (const material of materials) {
-              if (!material) continue;
-              for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
-              material.dispose?.();
-            }
-          }
-        });
-        this.models.delete(id);
-      }
-    }
+    for (const id of tile.usedModels) this.releaseModel(id);
     this.loaded.delete(key);
+  }
+
+  releaseModel(id) {
+    const record = this.models.get(id);
+    if (!record) return;
+    record.refs = Math.max(0, record.refs - 1);
+    if (record.refs !== 0 || !record.root) return;
+    record.root.traverse((node) => {
+      if (node.isMesh) {
+        node.geometry?.dispose?.();
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          if (!material) continue;
+          for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+          material.dispose?.();
+        }
+      }
+    });
+    this.models.delete(id);
   }
 
   dispose() {
