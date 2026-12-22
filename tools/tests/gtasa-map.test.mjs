@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getMapBounds, parseIde, parseIpl, splitRecord, tileInstances } from "../gtasa/parse-map.mjs";
+
+const execFileAsync = promisify(execFile);
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 test("splitRecord keeps quoted commas together", () => {
   assert.deepEqual(splitRecord('12, "building, name", txd, 80, 0'), ["12", "building, name", "txd", "80", "0"]);
@@ -48,4 +57,43 @@ test("getMapBounds returns null for no placements and exact bounds otherwise", (
     { position: [-4, 1, 9] },
     { position: [10, 3, -2] },
   ]), { minX: -4, maxX: 10, minY: 1, maxY: 3, minZ: -2, maxZ: 9 });
+});
+
+
+test("CLI builds a private tiled manifest without copying source game assets", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "vexorium-gtasa-"));
+  const input = join(temp, "source");
+  const output = join(temp, "private-package");
+  try {
+    await mkdir(join(input, "data", "maps"), { recursive: true });
+    await mkdir(join(input, "models"), { recursive: true });
+    await writeFile(join(input, "data", "maps", "test.ide"), [
+      "objs", "100, test_building, test_tx, 120, 0", "end",
+    ].join("\n"));
+    await writeFile(join(input, "data", "maps", "test.ipl"), [
+      "inst", "100, test_building, 0, -20, 40, 5, 0, 0, 0, 1, -1", "end",
+    ].join("\n"));
+    await writeFile(join(input, "models", "test_building.dff"), "private source fixture");
+    await writeFile(join(input, "models", "test_tx.txd"), "private source fixture");
+    await execFileAsync("node", [
+      join(projectRoot, "tools", "gtasa", "import-map.mjs"),
+      "--input", input, "--output", output, "--tile-size", "512",
+    ]);
+    const manifest = JSON.parse(await readFile(join(output, "manifest.json"), "utf8"));
+    assert.equal(manifest.schema, "vexorium.gtasa.map.v1");
+    assert.equal(manifest.ready, false);
+    assert.equal(manifest.sourceInventory.ipl, 1);
+    assert.equal(manifest.sourceInventory.dff, 1);
+    assert.equal(manifest.sourceInventory.txd, 1);
+    assert.deepEqual(manifest.bounds, { minX: -20, maxX: -20, minY: 5, maxY: 5, minZ: -40, maxZ: -40 });
+    assert.equal(manifest.tiles.length, 1);
+    const tile = JSON.parse(await readFile(join(output, manifest.tiles[0].url), "utf8"));
+    assert.deepEqual(tile.instances[0].position, [-20, 5, -40]);
+    assert.equal(manifest.missingGlb.length, 1);
+    assert.equal(manifest.missingSourceModels.length, 0);
+    const outputFiles = await (await import("node:fs/promises")).readdir(join(output, "models"));
+    assert.deepEqual(outputFiles, []);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 });
