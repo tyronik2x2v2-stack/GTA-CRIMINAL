@@ -22,6 +22,14 @@ export const SIDEWALK_H = 0.2;
 export const roadLine = (i) => -HALF + i * CELL;
 export const blockCenter = (i) => -HALF + i * CELL + CELL / 2;
 
+// The western and northern routes share coordinates with the map and physics.
+const coast = z => -HALF - 21 - 4 * Math.sin(z / 53) - 2 * Math.cos(z / 24);
+const shore = z => -HALF - 43 - 4 * Math.cos(z / 64) - 3 * Math.sin(z / 31);
+const canyon = t => -HALF - 30 - 10 * Math.sin(t / 62) - 5 * Math.sin(t / 32);
+const routes = [{ at: coast, north: false }, { at: canyon, north: true }];
+const exits = [-HALF, -312, 0, 312, HALF];
+const piers = [-312, 0, 312];
+
 // ---------- Слияние геометрий ----------
 function mergeGeos(list) {
   let vCount = 0, iCount = 0;
@@ -281,6 +289,11 @@ export class World {
         }
       }
     const lim = HALF + 60;
+    if (x < -HALF - 30) {
+      const onPier = piers.some(p => Math.abs(z - p) <= 4.8 - r);
+      const edge = onPier ? -lim + r : shore(z) + r;
+      if (x < edge) { x = edge; hit = true; }
+    }
     if (x < -lim) { x = -lim; hit = true; } if (x > lim) { x = lim; hit = true; }
     if (z < -lim) { z = -lim; hit = true; } if (z > lim) { z = lim; hit = true; }
     return { x, z, hit };
@@ -296,7 +309,14 @@ export class World {
     return 0;
   }
 
-  isOnRoad(x, z) { return this.groundY(x, z) === 0 && Math.abs(x) < HALF + 7 && Math.abs(z) < HALF + 7; }
+  isOnRoad(x, z) {
+    if (Math.abs(x) < HALF + 7 && Math.abs(z) < HALF + 7) return this.groundY(x, z) === 0;
+    return routes.some(({ at, north }) => {
+      const t = north ? -x : z, u = north ? z : x;
+      return (Math.abs(t) <= HALF && Math.abs(u - at(t)) <= 5) ||
+        (u <= -HALF && exits.some(e => Math.abs(t - e) <= 5 && u >= at(e)));
+    });
+  }
 
   district(bx, bz) {
     const key = bx + ',' + bz;
@@ -317,6 +337,7 @@ export class World {
       for (let bz = 0; bz < N; bz++) this.buildBlock(bx, bz);
     this.buildLamps();
     this.buildTrees();
+    this.buildOutskirts();
     this.buildHills();
     this.buildLandmark();
     this.flushBuckets();
@@ -355,6 +376,8 @@ export class World {
     this.mats.dirt = std({ map: T.dirt, roughness: 1 });
     this.mats.concrete = std({ map: T.concrete, roughness: 0.9 });
     this.mats.plaza = std({ map: T.sidewalk, normalMap: T.sidewalk_n, color: '#efe6d6', roughness: 0.8 });
+    this.mats.court = std({ color: '#277d80', roughness: 0.85 });
+    this.mats.clay = std({ color: '#bc573d', roughness: 0.85 });
     this.mats.metal = std({ color: '#9aa2a8', roughness: 0.45, metalness: 0.7 });
     this.mats.parkLine = std({ color: '#e8e8e0', roughness: 0.7 });
     this.mats.hangar = std({ color: '#7d8a94', roughness: 0.6, metalness: 0.4 });
@@ -864,8 +887,7 @@ export class World {
       }
       case 'park2': {
         this.lotBase(cx, cz, 'grass');
-        for (let i = 0; i < 12; i++) this.trees.push([cx + rand(-26, 26), cz + rand(-26, 26)]);
-        for (const a of [0, 2]) this.bench(cx + Math.cos(a) * 6, cz + Math.sin(a) * 6, a);
+        this.buildCourt(cx, cz);
         break;
       }
       case 'fbi': {
@@ -1284,12 +1306,123 @@ export class World {
     }
   }
 
+  buildOutskirts() {
+    const flat = (name, x, z, w, d, y) => this.bucket(name, groundPlane(x, z, w, d, y, w / 8, d / 8));
+    const box = (name, ...args) => this.bucket(name, boxGeo(...args));
+    // The ocean covers the grass plane. The sand ribbon overlaps its inner edge.
+    const sea = new THREE.Mesh(groundPlane(-HALF - 1008, 0, 2000, 4000, -0.085, 1, 1), this.mats.water);
+    this.scene.add(sea);
+    this.mats.beach = new THREE.MeshStandardMaterial({ map: TX.terrainTexture(false), color: '#ffdc9e', roughness: 1 });
+    this.mats.foam = new THREE.MeshStandardMaterial({ color: '#98e2d7', roughness: 0.34 });
+    this.mats.mesa = new THREE.MeshStandardMaterial({ map: TX.terrainTexture(true), color: '#c9754e', flatShading: true });
+    // Build strips in short sections so city chunk culling still works.
+    const strip = (name, start, end, left, right, y, north = false) => {
+      for (let a = start; a < end; a += 156) {
+        const b = Math.min(end, a + 156);
+        const rows = Math.ceil((b - a) / 6);
+        const g = new THREE.PlaneGeometry(1, 1, 1, rows);
+        g.rotateX(-Math.PI / 2);
+        const { position, uv } = g.attributes;
+        for (let i = 0; i <= rows; i++) {
+          const t = a + (b - a) * i / rows;
+          for (let j = 0; j < 2; j++) {
+            const u = j ? right(t) : left(t);
+            const k = i * 2 + j;
+            if (north) position.setXYZ(k, -t, y, u);
+            else position.setXYZ(k, u, y, t);
+            uv.setXY(k, j, -t / 8);
+          }
+        }
+        this.bucket(name, g);
+      }
+    };
+    strip('beach', -900, 900, shore, () => -HALF - 6.9, -0.028);
+    strip('foam', -900, 900, z => shore(z) - 1.8 - Math.sin(z * 0.45), shore, -0.05);
+    flat('beach', 0, -HALF - 132, HALF * 2 + 14, 250, -0.04);
+    for (const route of routes) {
+      const { at, north } = route;
+      const lane = (m, offset, width, y) => strip(m, -HALF, HALF,
+        t => at(t) + offset - width / 2, t => at(t) + offset + width / 2, y, north);
+      lane('inter', 0, 10, 0.008);
+      lane('yellowLine', 0, 0.14, 0.028);
+      for (const s of [-1, 1]) lane('parkLine', s * 4.6, 0.16, 0.025);
+      for (const t of exits) {
+        const length = -HALF - at(t);
+        const mid = -HALF - length / 2;
+        if (north) flat('inter', -t, mid, 10, length, 0.038);
+        else flat('inter', mid, t, length, 10, 0.038);
+      }
+    }
+    for (let z = -610; z < 620; z += 19) {
+      if (piers.some(p => Math.abs(z - p) < 8)) continue;
+      const x = coast(z) - 7;
+      this.prop('palm', x, -0.03, z, z, 0.95 + 0.18 * Math.sin(z), 0.32);
+      if (Math.abs(z % 95) < 10) this.bench(x - 3, z, Math.PI / 2);
+    }
+    for (const z of piers) {
+      const edge = -HALF - 60;
+      box('sleeper', edge + 14, -0.09, z, 28, 0.21, 10);
+      for (const s of [-1, 1]) {
+        box('metal', edge + 10, 0.86, z + s * 4.8, 20, 0.12, 0.14);
+        this.addCollider(edge, z + s * 4.8 - 0.1, edge + 20, z + s * 4.8 + 0.1, 'prop');
+        for (let k = 0; k <= 20; k += 4) box('sleeper', edge + k, 0.36, z + s * 4.8, 0.22, 1.2, 0.22);
+      }
+      box('metal', edge, 0.5, z, 0.16, 1, 10);
+      if (z !== 0) continue;
+      const x = edge + 5;
+      for (let i = 0; i < 5; i++) {
+        const r = 2.5 - i * 0.24;
+        this.bucket(i % 2 ? 'clay' : 'parkLine', new THREE.CylinderGeometry(r - 0.24, r, 3, 16).translate(x, 1.5 + i * 3, z));
+      }
+      this.addCollider(x - 2.4, z - 2.4, x + 2.4, z + 2.4, 'prop');
+      this.bucket('metal', new THREE.CylinderGeometry(2, 2, 0.35, 16).translate(x, 15, z));
+      this.bucket('stGlass', new THREE.CylinderGeometry(1.15, 1.15, 2, 12).translate(x, 16, z));
+      this.bucket('clay', new THREE.ConeGeometry(1.8, 1.65, 12).translate(x, 17.8, z));
+    }
+    // Stacked sandstone outcrops flank the northern highway.
+    for (let x = -590; x < 600; x += 29) {
+      const z = canyon(-x) - 18;
+      const h = 9 + 6 * Math.sin(x * 0.11);
+      for (let i = 0; i < 3; i++) {
+        const r = 10 - 2 * i;
+        this.bucket('mesa', new THREE.CylinderGeometry(r - 1, r, h / 3, 7)
+          .rotateY(x).translate(x, (i + 0.5) * h / 3, z));
+      }
+      this.addCollider(x - 9, z - 9, x + 9, z + 9, 'prop');
+    }
+  }
+
+  buildCourt(x, z) {
+    const y = SIDEWALK_H + 0.03;
+    const slab = (m, dx, dz, w, d, dy) =>
+      this.bucket(m, groundPlane(x + dx, z + dz, w, d, y + dy, 1, 1));
+    slab('court', 0, 0, 18, 32, 0);
+    slab('cornice', 0, 0, 15, 0.13, 0.02);
+    for (const s of [-1, 1]) {
+      slab('clay', 0, s * 11, 5, 6, 0.01);
+      slab('cornice', 0, s * 14, 15, 0.13, 0.02);
+      slab('cornice', s * 7.5, 0, 0.13, 28, 0.02);
+      this.bucket('metal', boxGeo(x, y + 1.9, z + s * 14, 0.18, 3.8, 0.18));
+      this.bucket('cornice', boxGeo(x, y + 3.5, z + s * 13.8, 1.8, 1.1, 0.15));
+      const rim = new THREE.TorusGeometry(0.24, 0.035, 5, 16);
+      rim.rotateX(Math.PI / 2).translate(x, y + 3.05, z + s * 13.5);
+      this.bucket('clay', rim);
+      this.addCollider(x - 0.2, z + s * 14 - 0.2, x + 0.2, z + s * 14 + 0.2, 'prop');
+      this.bench(x + s * 11, z, s * Math.PI / 2);
+      for (let i = -2; i <= 2; i++) this.prop('palm', x + s * 16, y, z + i * 11, i, 1.12, 0.32);
+    }
+    // Keep the original random sequence for the following city blocks.
+    for (let i = 0; i < 12; i++) this.trees.push([x + (i % 2 ? 1 : -1) * rand(20, 26), z + rand(-26, 26)]);
+  }
+
   buildTrees() {
     // деревья по краям тротуаров в жилых/средних районах
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const d = this.district(i, j);
       const cx = blockCenter(i), cz = blockCenter(j);
-      if (d === 'residential' || d === 'midrise') {
+      if (i < 4 && d === 'residential') {
+        for (const k of [-1, 0, 1]) this.prop('palm', cx + k * 16, SIDEWALK_H, cz + LOT / 2 - 1.5, j + k, 1.15, 0.3);
+      } else if (d === 'residential' || d === 'midrise') {
         for (let k = -1; k <= 1; k++) this.trees.push([cx + k * 12 - 4, cz + LOT / 2 - 1.5]);
       } else if (d === 'downtown') {
         for (const k of [-1, 1]) this.prop('palm', cx + k * 10, SIDEWALK_H, cz + LOT / 2 - 1.5, rand(0, 6), rand(0.9, 1.1), 0.3);
@@ -1300,7 +1433,9 @@ export class World {
     const forest = this.trees.length;
     for (let i = 0; i < 420; i++) {
       const a = Math.random() * Math.PI * 2, r = HALF + rand(25, 260);
-      this.prop(pick(['tree1', 'tree2', 'tree3', 'tree1']), Math.cos(a) * r, 0, Math.sin(a) * r, rand(0, 6), rand(0.9, 1.6));
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const tree = pick(['tree1', 'tree2', 'tree3', 'tree1']), angle = rand(0, 6), size = rand(0.9, 1.6);
+      if (x > -HALF && z > -HALF && (x > HALF + 8 || z > HALF + 8)) this.prop(tree, x, 0, z, angle, size);
     }
     this.forestCount = forest;
   }
@@ -1394,10 +1529,10 @@ export class World {
       const far = (this.drawDistance || 600) + 40;
       for (const m of this.chunks) {
         const bs = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere;
-        m.visible = Math.hypot(bs.center.x - px, bs.center.z - pz) - bs.radius < far;
+        m.visible = (bs.center.x - px) ** 2 + (bs.center.z - pz) ** 2 < (far + bs.radius) ** 2;
       }
       // отдельные объекты города (машины-декорации, вывески, двери)
-      for (const o of this.props.children) o.visible = Math.hypot(o.position.x - px, o.position.z - pz) < far;
+      for (const o of this.props.children) o.visible = (o.position.x - px) ** 2 + (o.position.z - pz) ** 2 < far * far;
     }
     // дальние припаркованные машины не рисуем
     this.parkT = (this.parkT || 0) - dt;
@@ -1454,7 +1589,7 @@ export class World {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.computeVertexNormals();
       g.translate(Math.cos(a) * r, -2, Math.sin(a) * r);
-      parts.push(g.toNonIndexed ? g : g);
+      if (Math.cos(a) * r - R > -HALF) parts.push(g);
     }
     for (const g of parts) {
       const h = new THREE.Mesh(g, m);
@@ -1524,8 +1659,9 @@ export class World {
     }
     this.landmark = { hillM, letterM };
     this.districtLabels = [
+      ['МАЯК', -659, 0], ['КРАСНЫЙ ПЕРЕВАЛ', 240, -650],
       ['ДАУНТАУН', 0, 0], ['ВЕКСОР-ХИЛЛЗ', 468, 468], ['ПРОМЗОНА', -468, 450], ['ПРОМЗОНА', 470, -470],
-      ['СТАРЫЙ ГОРОД', -420, -420], ['СПАЛЬНЫЙ РАЙОН', -440, 60], ['ЗАРЕЧЬЕ', 440, 40], ['СЕВЕРНЫЙ КВАРТАЛ', 0, -470], ['ЮЖНЫЙ КВАРТАЛ', -60, 470],
+      ['СТАРЫЙ ГОРОД', -420, -420], ['ПАЛЬМОВЫЙ БУЛЬВАР', -440, 60], ['ЗАРЕЧЬЕ', 440, 40], ['СЕВЕРНЫЙ КВАРТАЛ', 0, -470], ['ЮЖНЫЙ КВАРТАЛ', -60, 470],
     ];
   }
 
@@ -1565,6 +1701,26 @@ export class World {
     const g = c.getContext('2d');
     const P = (v) => (v + HALF + 60) * scale;
     g.fillStyle = '#4a6b3a'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#daae73';
+    g.fillRect(0, 0, S, P(-HALF));
+    g.fillRect(0, 0, P(-HALF), S);
+    g.fillStyle = '#2785a4';
+    for (let row = 0; row < S; row++) g.fillRect(0, row, P(shore(row / scale - HALF - 60)), 1);
+    g.fillStyle = '#b17d55';
+    for (const z of piers) g.fillRect(0, P(z - 5), 28 * scale, 10 * scale);
+    g.strokeStyle = '#2d2f33'; g.lineWidth = 10 * scale;
+    for (const { at, north } of routes) {
+      g.beginPath();
+      for (let t = -HALF; t <= HALF; t += 6) {
+        if (north) g.lineTo(P(-t), P(at(t)));
+        else g.lineTo(P(at(t)), P(t));
+      }
+      for (const t of exits) {
+        if (north) { g.moveTo(P(-t), P(at(t))); g.lineTo(P(-t), P(-HALF)); }
+        else { g.moveTo(P(at(t)), P(t)); g.lineTo(P(-HALF), P(t)); }
+      }
+      g.stroke();
+    }
     g.fillStyle = '#2d2f33';
     for (let i = 0; i <= N; i++) {
       g.fillRect(P(roadLine(i) - ROAD / 2), P(-HALF - 7), ROAD * scale, (HALF * 2 + 14) * scale);
@@ -1574,6 +1730,10 @@ export class World {
       const d = this.district(i, j);
       g.fillStyle = ['residential', 'park', 'park2', 'villa', 'mafia'].includes(d) ? '#6f9a52' : ['mine', 'army', 'camp'].includes(d) || d.startsWith('gang') ? '#8a7356' : '#9d9a92';
       g.fillRect(P(blockCenter(i) - LOT / 2), P(blockCenter(j) - LOT / 2), LOT * scale, LOT * scale);
+    }
+    g.fillStyle = '#277d80';
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      if (this.district(i, j) === 'park2') g.fillRect(P(blockCenter(i) - 9), P(blockCenter(j) - 16), 18 * scale, 32 * scale);
     }
     g.fillStyle = '#5d636b';
     for (const c2 of this.colliders) {

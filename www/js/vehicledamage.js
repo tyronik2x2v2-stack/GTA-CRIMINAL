@@ -352,7 +352,8 @@ export class VehicleDamage {
     const m = this.v.m;
     (m.wheels || []).forEach((spin, i) => {
       const node = spin.parent && spin.parent !== m.root ? spin.parent : spin;
-      this.tires.push({ spin, node, base: node.position.clone(), R: Math.max(0.22, node.position.y), flat: false, gone: false, left: node.position.x >= 0, front: node.position.z >= 0 });
+      const local = m.root.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
+      this.tires.push({ spin, node, local, base: node.position.clone(), R: Math.max(0.22, node.position.y), flat: false, gone: false, left: local.x >= 0, front: local.z >= 0 });
     });
   }
 
@@ -416,7 +417,7 @@ export class VehicleDamage {
     // шины и колёса
     this.tires.forEach((t, i) => {
       if (t.gone) return;
-      const d = t.base.distanceTo(ip);
+      const d = t.local.distanceTo(ip);
       if (ev.scrape || ev.sev < 0.22 || d > 1.05 * this.S) return;
       if (ev.sev > 0.85 && d < 0.95 * this.S && R() < 0.4 * ev.sev) this.detachWheel(i, ev, R);
       else if (!t.flat && R() < (ev.sev - 0.12) * 1.1 * (1.25 - d)) this.flatten(i);
@@ -483,7 +484,7 @@ export class VehicleDamage {
     t.flat = true; this.netDirty = true;
     t.spin.scale.set(1, 0.8, 0.8);
     t.node.position.y = t.base.y - 0.2 * t.R;
-    if (FX.ready) { const w = this.world(t.base.x, t.base.y, t.base.z); FX.sparks(w.x, w.y, w.z, 6, 0, 0, 2); }
+    if (FX.ready) { const w = this.world(t.local.x, t.local.y, t.local.z); FX.sparks(w.x, w.y, w.z, 6, 0, 0, 2); }
     G.sfx?.tire?.();
   }
   detachWheel(i, ev, R) {

@@ -239,9 +239,9 @@ const _fwd = new THREE.Vector3(), _d = new THREE.Vector3(), _up = new THREE.Vect
 const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3();
 
 // Направить руку: плечо → направление d1, предплечье → d2 (s: 1 = левая, -1 = правая)
-function arm(b, L, d1, d2) {
-  aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, d1);
-  aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, d2);
+function arm(b, L, d1, d2, weight = 1) {
+  aimBone(L ? b.LeftArm : b.RightArm, L ? b.LeftForeArm : b.RightForeArm, d1, weight);
+  aimBone(L ? b.LeftForeArm : b.RightForeArm, L ? b.LeftHand : b.RightHand, d2, weight);
 }
 const LONG_GUNS = new Set(['rifle', 'shotgun', 'smg']);
 // ключевые позы левой руки при перезарядке: [доля, плечо(f,u,sd), предплечье(f,u,sd)]
@@ -275,11 +275,16 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
-  const moving = speed > 0.2;
+  // Keep footfalls stable when input fluctuates around the walk/run threshold.
+  h.gaitSpeed = (h.gaitSpeed ?? speed) + (speed - (h.gaitSpeed ?? speed)) * (1 - Math.exp(-14 * dt));
+  speed = h.gaitSpeed;
+  const moving = speed > (h.walking ? 0.12 : 0.24);
+  h.walking = moving;
+  h.running = speed > (h.running ? 3.65 : 4.15);
   const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'enterCar' || state === 'exitCar' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
   if (still) h.play('idle', 0.3, state === 'lie' ? 0.2 : 0.6);
   else if (!moving) h.play('idle', 0.3, 1);
-  else if (speed > 4 && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
+  else if (h.running && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
   if (h.recoil) h.recoil = Math.max(0, h.recoil - dt * 5);
@@ -438,19 +443,20 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       const handle = reach * (1 - ease((phase - 0.2) / 0.18));
       const lean = ease((phase - 0.16) / 0.56);
       const settle = ease((phase - 0.66) / 0.34);
-      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.2 + 0.78 * lean, 1, 0), 0.92);
-      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.42 + 0.52 * lean, 1, 0), 0.92);
-      aimBone(b.Neck, b.Head, V(_a, 0.2 + 0.15 * handle, 1, 0), 0.65);
+      aimBone(b.Spine || b.Hips, b.Spine1 || b.Spine2, V(_a, 0.2 + 0.78 * lean, 1, 0), 0.92 * reach);
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.42 + 0.52 * lean, 1, 0), 0.92 * reach);
+      aimBone(b.Neck, b.Head, V(_a, 0.2 + 0.15 * handle, 1, 0), 0.65 * reach);
       // Сначала рука ищет ручку, затем обе руки переходят в положение опоры на салон.
-      arm(b, false, V(_a, 0.3 + 0.5 * handle + 0.25 * lean, -0.48, -0.3), V(_b, 0.78 + 0.12 * lean, 0.35, -0.12));
-      arm(b, true, V(_a, 0.22 + 0.3 * handle + 0.5 * lean, -0.62, 0.3), V(_b, 0.86, 0.28, 0.12));
+      arm(b, false, V(_a, 0.3 + 0.5 * handle + 0.25 * lean, -0.48, -0.3), V(_b, 0.78 + 0.12 * lean, 0.35, -0.12), reach);
+      arm(b, true, V(_a, 0.22 + 0.3 * handle + 0.5 * lean, -0.62, 0.3), V(_b, 0.86, 0.28, 0.12), reach);
       for (const s of [1, -1]) {
         const L = s > 0;
-        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.78 * lean + 0.18 * settle, -0.28, s * 0.08), 0.82);
-        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.76);
+        const step = ease((phase - (L ? 0.24 : 0.49)) / 0.42);
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, 0.78 * step + 0.18 * settle, -1 + 0.77 * step, s * 0.08), 0.87 * reach);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, 0, -1, 0), 0.76 * reach);
       }
-      h.root.position.y = -0.1 * lean + 0.015 * handle;
-      h.root.position.z = 0.1 * lean;
+      h.root.position.y = -0.11 * lean - 0.19 * settle + 0.015 * handle;
+      h.root.position.z = 0.15 * lean + 0.24 * settle;
       break;
     }
     case 'lie':
@@ -461,21 +467,44 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0, -0.3, s * 1), V(_b, 0.3, -0.3, s * 1));
       break;
   }
-  // ---- поверх клипов: наклон корпуса при беге и поза прыжка ----
-  if (state === 'walk' || state === 'carry' || state === '') {
-    if (h.air) {
-      // в воздухе: колени подтянуты, руки чуть в стороны
+  // Keep procedural motion on top of the retargeted locomotion clips.
+  const groundState = state === 'walk' || state === '' || state === 'carry';
+  const yaw = h.group.rotation.y;
+  const delta = yaw - (h.previousYaw ?? yaw);
+  h.previousYaw = yaw;
+  const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) / Math.max(dt, 0.001), -5, 5);
+  h.turn = (h.turn || 0) + (turn - (h.turn || 0)) * (1 - Math.exp(-10 * dt));
+  if (groundState) {
+    const lift = clamp((h.verticalSpeed ?? 0) / 5.5, -1, 1);
+    const air = h.air ? clamp((h.jumpHeight ?? 1) / 0.32, 0, 1) : 0;
+    const land = h.landing > 0 ? Math.sin(Math.PI * clamp(h.landing / 0.25, 0, 1)) : 0;
+    const sprint = clamp((speed - 3.5) / 3, 0, 1);
+    if (air > 0 || land > 0) {
+      const tuck = air * (1 - Math.abs(lift) * 0.55);
+      h.root.position.y = -0.105 * land;
+      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.4, 1, 0), 0.65 * land + 0.32 * tuck);
       for (const s of [1, -1]) {
         const L = s > 0;
-        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg, V(_a, L ? 0.75 : 0.35, -0.75, s * 0.08), 0.85);
-        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot, V(_b, -0.35, -1, 0), 0.85);
-        if (state !== 'carry') arm(b, L, V(_a, 0.25, -0.35, s * 0.9), V(_b, 0.5, 0.3, s * 0.6));
+        const bend = tuck * (L ? 0.92 : 0.53) + 0.54 * land;
+        const weight = Math.min(1, air + land);
+        aimBone(L ? b.LeftUpLeg : b.RightUpLeg, L ? b.LeftLeg : b.RightLeg,
+          V(_a, bend, -1 + tuck * 0.42, s * 0.08), weight);
+        aimBone(L ? b.LeftLeg : b.RightLeg, L ? b.LeftFoot : b.RightFoot,
+          V(_b, -0.48 * (tuck + land), -1, 0), weight);
+        if (state !== 'carry') arm(b, L, V(_a, 0.14 - s * lift * 0.4, -0.52, s * (0.45 + tuck * 0.5)),
+          V(_b, 0.62, lift * 0.55, s * 0.32), weight);
       }
-    } else if (moving && speed > 4) {
-      // бег: корпус подаётся вперёд, голова смотрит по ходу
-      const k = clamp((speed - 4) / 3, 0, 1);
-      aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.22 * k, 1, 0), 0.55);
-      aimBone(b.Neck, b.Head, V(_a, 0.05, 1, 0), 0.5);
+    } else {
+      const glance = h.turn * 0.075;
+      if (moving) {
+        if (sprint > 0) aimBone(b.Spine1 || b.Spine, b.Spine2 || b.Neck, V(_a, 0.28 * sprint, 1, 0), 0.62);
+        if (sprint > 0 || Math.abs(glance) > 0.015) aimBone(b.Neck, b.Head, V(_a, 0.06, 1, glance), 0.5);
+      } else if (state !== 'carry') {
+        // Offset idle cycles so a crowd does not breathe in unison.
+        const phase = t * 2.45 + h.group.id * 1.73;
+        h.root.position.y = Math.sin(phase) * 0.005;
+        h.root.rotation.y += 0.025 * Math.sin(phase * 0.48);
+      }
     }
   }
   // смена оружия: рука идёт от кобуры/спины вверх

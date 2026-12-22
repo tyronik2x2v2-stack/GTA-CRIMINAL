@@ -311,14 +311,21 @@ export class Vehicle {
     su.r += su.vr * dt;
     if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     const off = this.spec.len * 0.28;
-    let hit = false, px = 0, pz = 0;
+    let hit = false, px = 0, pz = 0, moment = 0, weight = 0;
     for (const s of [1, -1]) {
       const cx = nx + fx * off * s, cz = nz + fz * off * s;
       const r = G.world.collide(cx, cz, this.radius);
-      if (r.hit) { hit = true; px += r.x - cx; pz += r.z - cz; }
+      if (r.hit) {
+        hit = true;
+        const dx = r.x - cx, dz = r.z - cz;
+        px += dx; pz += dz;
+        const depth = Math.hypot(dx, dz);
+        moment += s * depth;
+        weight += depth;
+      }
     }
     nx += px; nz += pz;
-    if (hit) this.wallHit(px, pz, dt);
+    if (hit) this.wallHit(px, pz, dt, moment / (weight || 1));
     moveVehicleInGrid(this, nx, nz);
     for (const o of nearbyVehicles(nx, nz, Math.max(18, this.spec.len * 0.6 + 8))) {
       // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
@@ -348,8 +355,7 @@ export class Vehicle {
           const dvA = j / mA, dvB = j / mB;
           if (this.crashT <= 0) { this.impact(ux, uz, dvA, dt, o); this.crashT = 0.2; } else this.addVel(ux * dvA, uz * dvA);
           if (o.kind !== 'remote') {
-            o.addVel(-ux * dvB, -uz * dvB);
-            if (o.crashT <= 0) { o.impact(-ux, -uz, dvB, dt, this); o.crashT = 0.2; }
+            if (o.crashT <= 0) { o.impact(-ux, -uz, dvB, dt, this); o.crashT = 0.2; } else o.addVel(-ux * dvB, -uz * dvB);
           }
         }
       hit = true;
@@ -359,7 +365,7 @@ export class Vehicle {
     const t = this.tilt;
     t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
     t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
-    this.wheelRot = (this.wheelRot + this.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
+    this.wheelRot = (this.wheelRot + this.speed * dt / this.m.rollingRadius) % (Math.PI * 2);
     this.sync();
     return hit;
   }
@@ -379,7 +385,7 @@ export class Vehicle {
     if (!this.driver && this.kind !== 'traffic' && this.kind !== 'remote') FX.movers.add(this);
   }
 
-  wallHit(px, pz, dt) {
+  wallHit(px, pz, dt, end = 0) {
     const l = Math.hypot(px, pz);
     if (l < 1e-5) return;
     const ux = px / l, uz = pz / l;
@@ -389,7 +395,7 @@ export class Vehicle {
       const j = 1.25 * vn;
       const tx = vx + ux * vn, tz = vz + uz * vn, tl = Math.hypot(tx, tz);
       const ft = Math.min(tl, 0.35 * j);
-      if (this.crashT <= 0) { this.impact(ux, uz, j, dt, null); this.crashT = 0.2; } else this.addVel(ux * j, uz * j);
+      if (this.crashT <= 0) { this.impact(ux, uz, j, dt, null, end); this.crashT = 0.2; } else this.addVel(ux * j, uz * j);
       if (tl > 0.01) this.addVel(-tx / tl * ft, -tz / tl * ft);
     } else if (this.scrapeT <= 0) {
       const ts = Math.hypot(vx + ux * vn, vz + uz * vn);
@@ -412,11 +418,19 @@ export class Vehicle {
     return { x: lx * t, y: this.spec.h * 0.5, z: lz * t, dx: -lx / dl, dz: -lz / dl };
   }
 
-  impact(ux, uz, dv, dt, other) {
+  impact(ux, uz, dv, dt, other, end = 0) {
     const dvx = ux * dv, dvz = uz * dv;
     this.addVel(dvx, dvz);
     const c = this.localContact(-ux, -uz);
     const cs = Math.cos(this.ry), sn = Math.sin(this.ry);
+    // Contact on the swept capsule, not a radial line through the centre of mass.
+    // For vehicle pairs project the opposite centre onto our longitudinal axis.
+    const offset = this.spec.len * 0.28;
+    const along = other
+      ? clamp((other.x - this.x) * sn + (other.z - this.z) * cs, -offset, offset)
+      : end * offset;
+    c.x = -c.dx * this.spec.wid * 0.49;
+    c.z = along - c.dz * (this.spec.len * 0.49 - offset);
     const rx = cs * c.x + sn * c.z, rz = -sn * c.x + cs * c.z, k = this.spec.len * 0.3;
     this.spin = clamp(this.spin + clamp((rz * dvx - rx * dvz) / (k * k) * 0.5, -2.5, 2.5), -3, 3);
     const sev = clamp((dv - 3.5) / 18, 0, 1.45);

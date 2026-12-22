@@ -1,5 +1,7 @@
 // Загрузка 3D-ресурсов (GLB-модели, текстуры, HDR) и создание экземпляров.
 import * as THREE from '../lib/three.module.min.js';
+import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
+import { gradeTexture } from './textures.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
@@ -62,11 +64,17 @@ export async function loadAssets(onProgress, renderer) {
         t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-        set(t);
+        set(gradeTexture(t, url.split('/').pop().split('.')[0]));
       } else if (kind === 'hdr') {
         set(await loadRetry((u) => new RGBELoader().loadAsync(u), url));
       } else {
-        set(await loadRetry((u) => loader.loadAsync(u), url));
+        const gltf = await loadRetry((u) => loader.loadAsync(u), url);
+        gltf.scene?.traverse(o => {
+          if (!o.isMesh) return;
+          const materials = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of materials) if (m?.map) m.map = gradeTexture(m.map, kind);
+        });
+        set(gltf);
       }
     } catch (e) {
       failed++;
@@ -255,13 +263,17 @@ export function createCharacter(type = 'man', look = null) {
   const clips = A.clips[type] || A.clips[sourceKey] || A.clips.man || {};
   const actions = {};
   for (const [k, c] of Object.entries(clips)) actions[k] = mixer.clipAction(c);
-  let current = null;
+  let current = null, currentName;
   const play = (name, fade = 0.25, speed = 1) => {
     const a = actions[name];
     if (!a) return;
     a.timeScale = speed;
     if (current === a) return;
     a.reset().setEffectiveWeight(1).fadeIn(fade).play();
+    if ((name === 'walk' && currentName === 'run') || (name === 'run' && currentName === 'walk')) {
+      a.time = current.time / current.getClip().duration * a.getClip().duration;
+    }
+    currentName = name;
     if (current) current.fadeOut(fade);
     current = a;
   };
@@ -372,6 +384,35 @@ function plateTexture() {
   return plateCache[Math.floor(Math.random() * plateCache.length)];
 }
 
+// Build one machined alloy per source rim. Keep the tyre, hub bolts, brakes and
+// steering hierarchy from the GLB, including its mirrored local axle direction.
+const alloys = new WeakMap();
+function alloy(source, spokes) {
+  if (alloys.has(source)) return alloys.get(source);
+  source.computeBoundingBox();
+  const { min, max } = source.boundingBox;
+  const r = (max.z - min.z) / 2;
+  if (r < 0.12 || r > 0.4) return source;
+  const side = max.x > -min.x ? 1 : -1;
+  const face = side > 0 ? max.x : min.x;
+  const parts = [];
+  const ring = (radius, thickness, x) => new THREE.TorusGeometry(radius, thickness, 6, 32)
+    .rotateY(Math.PI / 2).translate(x, 0, 0);
+  parts.push(ring(r * 0.96, r * 0.04, face - side * 0.01));
+  parts.push(new THREE.CylinderGeometry(r * 0.26, r * 0.26, 0.04, 20)
+    .rotateZ(Math.PI / 2).translate(face - side * 0.024, 0, 0));
+  for (let i = 0; i < spokes; i++) {
+    for (const split of [-1, 1]) {
+      parts.push(new THREE.BoxGeometry(0.022, r * 0.8, r * 0.085)
+        .rotateX(split * 0.17).translate(face - side * 0.015, r * 0.59, split * r * 0.09)
+        .rotateX(i * Math.PI * 2 / spokes));
+    }
+  }
+  const geometry = mergeGeometries(parts);
+  alloys.set(source, geometry);
+  return geometry;
+}
+
 export function createCarModel(model, color) {
   const g = A.cars[model];
   if (!g) return null;
@@ -380,7 +421,11 @@ export function createCarModel(model, color) {
   let paintSet = false, plateMat = null;
   const wheels = [], front = [], sirenMats = [];
   root.traverse((o) => {
-    if (o.isMesh && o.geometry) o.geometry = o.geometry.clone();
+    // Generic damage bakes a private copy on first impact. BMW damage edits in place.
+    if (o.isMesh && model === 'm5f90') o.geometry = o.geometry.clone();
+    if (o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
+      o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
+    }
     if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
     if (o.isMesh && o.material?.name === 'Paint') {
       if (!paintSet) { paint.copy(o.material); paintSet = true; }
@@ -409,7 +454,7 @@ export function createCarModel(model, color) {
   // автомобильная эмаль: металлик под лаком (clearcoat) с отражениями окружения
   paint.clearcoat = 1;
   paint.clearcoatRoughness = 0.06;
-  paint.roughness = 0.34;
+  paint.roughness = 0.25;
   paint.envMapIntensity = 1.15;
   if (color) paint.color.set(color);
   const hsl = paint.color.getHSL({});
@@ -418,5 +463,7 @@ export function createCarModel(model, color) {
   const body = new THREE.Group();
   body.add(root);
   group.add(body);
-  return { group, body, root, wheels, front, sirenMats, paint };
+  const radius = wheels[0]?.parent?.position.y;
+  const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
+  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius };
 }
