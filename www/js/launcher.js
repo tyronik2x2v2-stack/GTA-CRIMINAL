@@ -30,13 +30,17 @@ function paint(k = 0, text = '') {
 }
 
 // сверка SHA-256 всех файлов игры и карты — только в приложении, которое это умеет
-function verify(token) {
+let checking = null;
+async function verify(token) {
   if (!window.vxVerify) return null;
-  return new Promise((done) => {
-    window.vxVerifyProgress = (k) => { if (token === run) paint(k, `Проверяю файлы игры: ${Math.floor(k * 100)}%`); };
+  while (checking) await checking; // прежняя проверка ещё идёт: её ответ нельзя принять за ответ новой
+  if (token !== run) return null;
+  checking = new Promise((done) => {
+    window.vxVerifyProgress = (k) => { if (token === run && busy) paint(k, `Проверяю файлы игры: ${Math.floor(k * 100)}%`); };
     window.vxVerifyDone = done;
     post('verify');
   });
+  try { return await checking; } finally { checking = null; }
 }
 
 export async function runChecks() {

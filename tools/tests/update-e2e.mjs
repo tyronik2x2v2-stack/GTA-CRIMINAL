@@ -52,6 +52,8 @@ const shell = kind === 'android' ? {
 
 const peek = (s) => new Promise((ok) => { s.onmessage = (m) => ok(JSON.parse(m.data).result?.result?.value); setTimeout(ok, 5000); s.send(JSON.stringify({ id: 2, method: 'Runtime.evaluate', params: { expression: "document.querySelector('.screen.active')?.innerText.slice(0, 300)", returnByValue: true } })); });
 
+// Службы Google на свежем эмуляторе падают и закрывают программы, которые к ним обращались. Любая другая причина — ошибка игры.
+const googleDied = () => { try { return /DEPENDENCY DIED/.test(adb('shell', `dumpsys activity exit-info ${PKG} | grep 'process=${PKG} ' | head -1`)); } catch { return false; } };
 // выполнить код в странице игры
 async function js(code, wait = 90000) {
   const end = Date.now() + wait;
@@ -71,7 +73,7 @@ async function js(code, wait = 90000) {
         js.seen = JSON.stringify(await peek(s));
         why = 'условие не выполнено';
       } finally { s.onclose = null; s.close(); }
-    } catch (e) { why = e.message; if (kind === 'android' && /pidof/.test(why) && !fell++) { steps.push('система закрыла игру, открыта снова'); shell.start(); } }
+    } catch (e) { why = e.message; if (kind === 'android' && /pidof/.test(why) && googleDied() && fell++ < 4) { steps.push('эмулятор: упали службы Google и закрыли игру, открыта снова'); shell.start(); } }
     if (Date.now() > end) throw new Error(`${why}\n  код: ${code}\n  запросы: ${hits.slice(-12).join(', ')}\n  лаунчер: ${js.seen}`);
     await sleep(500);
   }
