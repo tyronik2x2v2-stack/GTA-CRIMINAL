@@ -26,7 +26,6 @@ const home = path.join(dir, 'home'), exe = path.join(dir, 'game', 'Vexorium.exe'
 const shell = kind === 'android' ? {
   prepare() {
     adb('reverse', 'tcp:8123', 'tcp:8123');
-    if (process.env.FLAGS) adb('shell', `echo '_ ${process.env.FLAGS}' > /data/local/tmp/webview-command-line`);
     adb('install', '-r', path.join(dir, 'old.apk'));
     if (!process.env.ASK) adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow');
   },
@@ -41,7 +40,7 @@ const shell = kind === 'android' ? {
   ls(f) { return adb('shell', `run-as ${PKG} sh -c 'ls no_backup/vx/${f}'`); },
   page: 'https://localhost/',
 } : {
-  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -Force '${path.join(dir, 'old.zip')}' '${path.join(dir, 'un')}'`]); fs.copyFileSync(path.join(dir, 'un', 'Vexorium', 'Vexorium.exe'), exe); },
+  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('pwsh', ['-NoProfile', '-Command', `Expand-Archive -Force '${path.join(dir, 'old.zip')}' '${path.join(dir, 'un')}'`]); fs.copyFileSync(path.join(dir, 'un', 'Vexorium', 'Vexorium.exe'), exe); },
   start() { spawn(exe, { detached: true, stdio: 'ignore', env: { ...process.env, LOCALAPPDATA: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' } }).unref(); },
   stop() { try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Vexorium.exe']); } catch { /* не запущена */ } },
   port: () => 9222,

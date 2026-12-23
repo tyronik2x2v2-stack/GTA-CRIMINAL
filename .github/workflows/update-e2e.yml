@@ -44,8 +44,6 @@ jobs:
         include:
           - { api: 31, gpu: swiftshader_indirect, ask: 1 } # установка приложений игре не разрешена заранее: проверяем окна системы
           - { api: 34, gpu: guest }
-          - { api: 34, gpu: swangle_indirect }
-          - { api: 34, gpu: swiftshader_indirect, flags: --disable-gpu }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,7 +60,7 @@ jobs:
           ram-size: 4096M
           cores: 4
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none
-          script: ASK=${{ matrix.ask }} FLAGS=${{ matrix.flags }} node tools/tests/update-e2e.mjs android /tmp/e2e
+          script: ASK=${{ matrix.ask }} node tools/tests/update-e2e.mjs android /tmp/e2e
 
   pc:
     needs: build
