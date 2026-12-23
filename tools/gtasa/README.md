@@ -24,6 +24,16 @@
 
 Нужны clang и lld либо `pip install ziglang pillow` (интерпретатор задаёт `PYTHON`). Перед установкой IPA нужно подписать.
 
+## IPA с картой на своём ПК (Windows, Mac, Linux)
+
+Нужны Node.js 20+, ваш архив игры и IPA без карты версии 4.0.0 (артефакт `Vexorium-ios` из GitHub Actions). Около 3 ГБ на диске.
+
+    node tools/gtasa/make-private.mjs --game "GTA San Andreas.zip" --ipa Vexorium-ios.zip --out private
+
+Результат: `private/Vexorium-gtasa-PRIVATE.ipa` без подписи. Игра с картой в браузере на ПК:
+
+    node tools/gtasa/serve.mjs --package private/map
+
 ## Известные пробелы
 
 - 90 текстур не найдены, ещё 148 взяты из других архивов TXD (`report` в `manifest.json`).
