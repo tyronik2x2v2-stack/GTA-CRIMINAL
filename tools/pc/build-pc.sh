@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${WORK:-$(mktemp -d)}"
 VER="$(node -e "console.log(require('$ROOT/www/version.json').version)")"
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
-cp "$ROOT"/tools/pc/{main,pack,patch,delta,packs,selfupdate}.go "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
+cp "$ROOT"/tools/pc/{main,pack,patch,delta,packs,selfupdate,why}.go "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
 # VXKEY=ключ — личная сборка: сама скачает карту и машины GTA SA по списку www/assets/private.enc (не публиковать)
 printf %s "${VXKEY:-}" > "$WORK/src/key.txt"
 # DELTA=файл из delta.mjs — вместе с NEED_MAP: exe соберёт новую версию из старых vex*.bin

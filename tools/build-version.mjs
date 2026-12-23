@@ -9,12 +9,12 @@ import { createHash } from 'node:crypto';
 // SHELL — общая: увеличивать вместе с patchShell (tools/pc/patch.go), SHELL (tools/android/java/VxCore.java) и kPatchShell (tools/ios/main.m).
 // SHELLS — отдельно для ПК и Android: они заменят себя сами сборкой из последнего релиза, iPhone это не затронет.
 const SHELL = 1;
-const SHELLS = { pc: 2, android: 2 };
+const SHELLS = { pc: 3, android: 3 };
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 const skip = new Set(['version.json', 'sw.js']);
 // исходники разработчика: игра их не читает, игрокам не нужны
-const dev = /^assets\/cars\/(bmw_f90_m5_mobile_24mb\.glb|car-destruction.*\.(patch|zip))$/;
+const dev = /^(?:assets\/cars\/(?:bmw_f90_m5_mobile_24mb\.glb|car-destruction.*\.(?:patch|zip))|assets\/city\/(?:building_japanese|building_nyc|car_black)\.glb)$/;
 const prev = (() => { try { return JSON.parse(readFileSync(join(root, 'version.json'), 'utf8')); } catch { return null; } })();
 const version = process.argv[2] || prev?.version || '1.0.0';
 const notes = process.argv[3] ? process.argv[3].split(';').map((s) => s.trim()).filter(Boolean) : prev?.notes || [];

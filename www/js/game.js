@@ -17,7 +17,8 @@ import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, 
 import { FACTIONS } from './factions.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { updateGtaSound, muteWorld } from './gtasound.js';
-import { watchInGame } from './updater.js';
+import { watchInGame, isNative } from './updater.js';
+import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
@@ -29,9 +30,9 @@ import { RP } from './rp.js';
 import { Territory } from './territory.js'; // территории банд
 import { Interiors } from './interiors.js'; // интерьеры зданий
 import { Interact } from './interact.js'; // меню взаимодействия с игроками
-import { makeHuman } from './models.js';
 import { saveSettings } from './storage.js';
-import { A } from './assets.js';
+import { A, loadCity, trimChars, charsInScene } from './assets.js';
+import { explain, kindOf } from './errors.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
 import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
@@ -66,7 +67,11 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   const camera = new THREE.PerspectiveCamera(65, 1, 0.25, 4500);
   G.camera = camera;
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.webglLost = true; notify('Графический контекст потерян. Ожидаем восстановления…', 'err', 5000); });
-  renderer.domElement.addEventListener('webglcontextrestored', () => { G.webglLost = false; renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); notify('Графика восстановлена', 'ok', 1800); });
+  // Видеопамять пуста, а копий карты и моделей в оперативной памяти нет: сохраняем игру и открываем её заново
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    try { G.gp?.save(); sessionStorage.setItem('vx_lobby_notice', 'Система забрала видеопамять, пока игра была свёрнута или занята. Прогресс сохранён, нажмите «Играть».'); } catch { /* без сообщения */ }
+    setTimeout(() => location.reload(), 300);
+  });
   window.addEventListener('pageshow', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -76,6 +81,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   const pm = new THREE.PMREMGenerator(renderer);
   if (A.hdr.day) envDay = pm.fromEquirectangular(A.hdr.day).texture;
   if (A.hdr.night) envNight = pm.fromEquirectangular(A.hdr.night).texture;
+  for (const k of ['day', 'night']) { A.hdr[k]?.dispose(); A.hdr[k] = null; } // дальше нужна только готовая карта отражений
   pm.dispose();
   scene.environment = envDay || null;
 
@@ -113,8 +119,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   onLoad?.('Загрузка карты...', 0.3);
   await tick();
   // Карта GTA San Andreas — из приватного локального пакета www/assets/gtasa/. Без пакета — встроенный город.
-  G.world = await GtaWorld.open(renderer, scene, settings).catch((e) => { console.error('[GTA SA]', e); return null; });
+  let mapError = null;
+  G.world = await GtaWorld.open(renderer, scene, settings).catch((e) => { console.error('[GTA SA]', e); mapError = e; return null; });
   useZones(G.world ? 'sa' : 'v');
+  if (!G.world) await loadCity((k) => onLoad?.('Загрузка города...', 0.3 + k * 0.2), renderer);
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
   G.world.spawnParked(Vehicle);
   if (G.world.gta) await loadSky();
@@ -173,13 +181,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.saveProfile = () => saveProfile(profile);
   G.onHurt = (reason) => { if (reason) notify(reason, 'err', 1500); if (settings.vibration && navigator.vibrate) navigator.vibrate(60); };
   G.rebuildPlayer = () => {
-    G.scene.remove(pl.group);
-    pl.carryMesh = null;
-    pl.h = makeHuman(profile.skin);
-    if (pl.tag) pl.h.group.add(pl.tag);
-    pl.group = pl.h.group;
-    G.scene.add(pl.group);
-    pl.setCarry(pl.carry);
+    pl.setSkin(profile.skin);
   };
   G.renameProfile = (name) => {
     chat.sys(`Имя изменено: ${profile.name} → ${name}`);
@@ -305,6 +307,13 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); muteWorld(true); ambience(false); } });
 
   onLoad?.('Готово!', 1);
+  if (mapError) {
+    const spoiled = isNative() && ['data', 'missing'].includes(kindOf(mapError));
+    if (spoiled) askDeepCheck();
+    const text = 'Карта GTA San Andreas не открылась: ' + explain(mapError) + '. Пока открыт встроенный город.' + (spoiled ? ' Выйдите в меню: файлы карты будут проверены и восстановлены.' : '');
+    chat.err(text); setTimeout(() => notify(text, 'err', 12000), 3500); // после приветственных уведомлений, иначе они его вытеснят
+  }
+  setInterval(() => trimChars(charsInScene()), 15000); // модели, которых давно нет рядом
 
   // ---------- Главный цикл ----------
   const clock = new THREE.Clock();

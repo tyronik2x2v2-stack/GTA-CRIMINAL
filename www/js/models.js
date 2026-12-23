@@ -80,6 +80,12 @@ const residents = new Map(Object.entries(RESIDENTS).map(([n, [id, gender, anim]]
 export const residentSkin = (id) => residents.get(Number(id)) || null;
 const GAIT = { gang1: 'walk_gang1', gang2: 'walk_gang2', oldman: 'walk_old', oldfatman: 'walk_old', oldwoman: 'walk_old', oldfatwoman: 'walk_old' };
 
+// какая модель нужна скину, если она ещё не прочитана: тогда на персонаже пока замена (null — всё на месте)
+export function missingModel(skinId) {
+  if (residentSkin(skinId)) return null;
+  const n = Number(skinId), s = SKINS[Number.isFinite(n) ? ((Math.trunc(n) % SKINS.length) + SKINS.length) % SKINS.length : 0];
+  return s && !A.chars[s.model] ? s.model : null;
+}
 export function makeHuman(skinId = 0, overrides = {}) {
   const rawSkin = Number(skinId);
   const normalizedSkin = Number.isFinite(rawSkin) ? ((Math.trunc(rawSkin) % SKINS.length) + SKINS.length) % SKINS.length : 0;

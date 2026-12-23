@@ -1,7 +1,9 @@
 // Загрузка 3D-ресурсов (GLB-модели, текстуры, HDR) и создание экземпляров.
 import * as THREE from '../lib/three.module.min.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
-import { gradeTexture } from './textures.js';
+import { gradeTexture, compactDevice } from './textures.js';
+import { G } from './state.js';
+import { kindOf, GameError } from './errors.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import { loadGtaAnims, setRig, dropRig } from './gtaanim.js';
@@ -11,110 +13,185 @@ import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
 
-const MANIFEST = {
-  chars: ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'],
-  cars: ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'],
-  // Большие импортированные модели пропускаются на устройствах с крайне малым запасом памяти.
-  city: ['props', 'handprops', 'building_nyc', 'building_japanese', 'car_black'],
-};
+// Персонажи. Раскрытые текстуры одной модели — до 18 МБ, всех тридцати семи — 576 МБ: на iPhone и Android этого хватает,
+// чтобы система закрыла страницу игры при свободной памяти устройства. Поэтому на старте читаются только нужные модели,
+// остальные — когда персонаж появился рядом, а давно не нужные выгружаются.
+const CHARS = ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'];
+// сколько моделей: прохожих на старте, всего в памяти
+export const CHAR_BUDGET = { low: { civil: 3, total: 11 }, medium: { civil: 6, total: 18 }, high: { civil: 22, total: 37 } };
+const budget = () => CHAR_BUDGET[G.settings?.graphics] || CHAR_BUDGET.medium;
+const CARS = ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'];
+// модели и текстуры встроенного города: с картой GTA San Andreas не нужны и не читаются
+const CITY = ['props', 'building_nyc', 'building_japanese', 'car_black'];
+const BIG_CITY = ['building_nyc', 'building_japanese', 'car_black'];
 
 const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function loadRetry(load, url) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await load(attempt ? url + (url.includes('?') ? '&' : '?') + 'retry=' + attempt : url);
+    } catch (e) {
+      lastError = e;
+      const k = kindOf(e); if (k === 'missing' || k === 'memory') break; // повтор не поможет, а память займёт
+      if (attempt < 2) await wait(500 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+// Ограниченная параллельность защищает загрузку на нестабильной сети и не раскрывает много картинок разом
+async function runJobs(jobs, onProgress, step) {
+  const failedUrls = [], queue = [...jobs]; let done = 0, error = null;
+  const memory = typeof navigator !== 'undefined' ? Number(navigator.deviceMemory) || 4 : 4;
+  const cores = typeof navigator !== 'undefined' ? Number(navigator.hardwareConcurrency) || 4 : 4;
+  const concurrency = memory <= 2 ? 1 : memory <= 4 || cores <= 4 ? 2 : 4;
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (queue.length) {
+      const job = queue.shift(), url = job[1];
+      try { await step(job); } catch (e) { failedUrls.push(url); error ||= e; console.warn('Не загружен ресурс', url, kindOf(e), e); }
+      done++; onProgress?.(done / jobs.length, url);
+    }
+  }));
+  if (failedUrls.length) console.warn('Не удалось загрузить ресурсов:', failedUrls.length, 'из', jobs.length, failedUrls);
+  return { failed: failedUrls.length, total: jobs.length, failedUrls, error };
+}
+
+// ---------- картинки моделей ----------
+const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'specularIntensityMap', 'specularColorMap'];
+const matsOf = (root) => { const s = new Set(); root?.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m) s.add(m); }); return s; };
+export const texturesOf = (root) => { const s = new Set(); for (const m of matsOf(root)) for (const k of SLOTS) if (m[k]?.isTexture) s.add(m[k]); return s; };
+let inGame = false; // окно регистрации рисует другой WebGL: до города картинки ещё понадобятся
+const opts = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+// Цветокоррекция и размер под устройство. Исходный снимок и рабочий холст освобождаются сразу;
+// при release картинка закрывается, как только попала в видеопамять, — вторая копия в памяти не нужна.
+export async function fitModel(root, kind, release = false) {
+  const low = G.settings?.graphics === 'low', compact = compactDevice(), swap = new Map(), live = new Map();
+  for (const m of matsOf(root)) for (const k of SLOTS) {
+    const t = m[k]; if (!t?.isTexture) continue;
+    if (!swap.has(t)) swap.set(t, await fitTexture(t, k === 'map' ? kind : null, k === 'map' ? (compact ? 512 : 1024) : low ? 256 : compact ? 512 : 1024));
+    m[k] = swap.get(t);
+  }
+  const out = new Set(swap.values()); for (const t of out) live.set(t.source, (live.get(t.source) || 0) + 1);
+  const keep = new Set([...out].map((t) => t.image));
+  for (const t of swap.keys()) if (!keep.has(t.image)) t.image?.close?.();
+  if (release) for (const t of out) t.onUpdate = () => {
+    if (!inGame) return; t.onUpdate = null;
+    const n = live.get(t.source) - 1; live.set(t.source, n); if (n <= 0) t.image?.close?.();
+  };
+}
+async function fitTexture(t, kind, max) {
+  const g = kind ? gradeTexture(t, kind) : t, img = g.image;
+  if (!img?.width || typeof createImageBitmap !== 'function') return g;
+  const k = Math.min(1, max / Math.max(img.width, img.height)), canvas = g !== t;
+  if (k === 1 && !canvas) return g;
+  try {
+    const o = k < 1 ? { ...opts, resizeWidth: Math.max(1, Math.round(img.width * k)), resizeHeight: Math.max(1, Math.round(img.height * k)), resizeQuality: 'medium' } : opts;
+    const b = await createImageBitmap(img, o), r = canvas ? g : t.clone();
+    r.source = new THREE.Source(b); r.needsUpdate = true;
+    if (canvas) img.width = img.height = 0; // память холстов на iPhone ограничена отдельно
+    return r;
+  } catch (e) { if (kindOf(e) === 'memory') throw e; return g; }
+}
+// модель прочитана: разобранный файл и копии картинок загрузчика больше не нужны
+async function openModel(url, kind, release) {
+  let gltf;
+  try { gltf = await loadRetry((u) => loader.loadAsync(u), url); }
+  catch (e) { if (!url.startsWith('assets/gta/')) throw e; gltf = await loader.loadAsync(url.replace('gta/', '')); }
+  delete gltf.parser;
+  if (gltf.scene?.children[0]?.userData.gta) shareTextures(gltf.scene); else await fitModel(gltf.scene, kind, release);
+  return gltf;
+}
+function freeModel(g) {
+  for (const t of texturesOf(g.scene)) { t.onUpdate = null; t.dispose(); t.image?.close?.(); }
+  g.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material)) m.dispose(); } });
+}
 
 // Стартовые скины для окна регистрации: до «Играть» остальные модели не загружаются, чтобы лаунчер был лёгким
 export const loadPreview = () => loadAssets(null, null, ['bomzh', 'w_homeless']);
 
-export async function loadAssets(onProgress, renderer, onlyChars = null) {
-  let jobs = [];
-  jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
-  for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
-  // машины GTA San Andreas, если они есть в сборке; остальные — свои
-  const gtaCars = onlyChars ? [] : await fetch('assets/gta/cars/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  for (const c of MANIFEST.cars) jobs.push(['car', `assets/${gtaCars.includes(c) ? 'gta/' : ''}cars/${c}.glb`, (g) => (A.cars[c] = g)]);
-  const lowMemoryDevice = typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 2;
-  const lowCoreDevice = typeof navigator !== 'undefined' && (Number(navigator.hardwareConcurrency) || 4) <= 2;
-  const skipLargeCityAssets = lowMemoryDevice || lowCoreDevice;
-  for (const c of MANIFEST.city) {
-    if (skipLargeCityAssets && ['building_nyc', 'building_japanese', 'car_black'].includes(c)) continue;
-    jobs.push(['city', `assets/city/${c}.glb`, (g) => (A.city[c] = g)]);
+const shuffle = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+// модели на старте: основа, свой скин и (без сервера) прохожие в пределах бюджета, вперемешку мужские и женские
+export function startChars(skin, civil = true) {
+  const l = ['man', 'woman']; if (CHARS.includes(skin)) l.push(skin);
+  if (civil) {
+    const m = shuffle(CHARS.filter((c) => c.startsWith('civ_'))), w = shuffle(CHARS.filter((c) => c.startsWith('w_') && c !== 'w_homeless')), n = budget().civil;
+    for (let i = 0; i < n && (m.length || w.length); i++) l.push((i % 4 === 1 && w.length ? w : m.length ? m : w).pop());
   }
-  const texList = ['asphalt', 'asphalt_n', 'asphalt_plain', 'crosswalk', 'sidewalk', 'sidewalk_n', 'grass', 'dirt', 'concrete', 'roof'];
-  for (const t of texList) jobs.push(['tex', `assets/tex/${t}.jpg`, (x) => (A.tex[t] = x)]);
-  for (const f of ['facade0', 'facade1', 'facade2', 'facade3', 'facade4', 'facade5', 'house0', 'house1', 'house2', 'store']) {
-    jobs.push(['tex', `assets/tex/${f}.jpg`, (x) => (A.tex[f] = x)]);
-    jobs.push(['tex', `assets/tex/${f}_e.jpg`, (x) => (A.tex[f + '_e'] = x)]);
+  return [...new Set(l)];
+}
+
+export async function loadAssets(onProgress, renderer, onlyChars = null, startSkin = null, civil = true) {
+  const jobs = [];
+  if (!onlyChars) inGame = true;
+  if (!A.animsGltf) jobs.push(['anims', 'assets/chars/anims.glb', async (u) => { A.animsGltf = await openModel(u, 'anims'); }]);
+  for (const c of onlyChars || startChars(startSkin, civil)) jobs.push(['char', `assets/chars/${c}.glb`, () => readChar(c)]);
+  if (!onlyChars) {
+    // машины GTA San Andreas, если они есть в сборке; остальные — свои
+    const gtaCars = await fetch('assets/gta/cars/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    for (const c of CARS) jobs.push(['car', `assets/${gtaCars.includes(c) ? 'gta/' : ''}cars/${c}.glb`, async (u) => { A.cars[c] = await openModel(u, 'car'); }]);
+    jobs.push(['city', 'assets/city/handprops.glb', async (u) => { A.city.handprops = await openModel(u, 'city'); }]);
+    for (const k of ['day', 'night']) jobs.push(['hdr', `assets/hdr/${k}.hdr`, async (u) => { A.hdr[k] = await loadRetry((x) => new RGBELoader().loadAsync(x), u); }]);
   }
-  for (let k = 0; k < 4; k++) jobs.push(['tex', `assets/tex/graffiti${k}.png`, (x) => (A.tex['graffiti' + k] = x)]);
-  jobs.push(['hdr', 'assets/hdr/day.hdr', (x) => (A.hdr.day = x)]);
-  jobs.push(['hdr', 'assets/hdr/night.hdr', (x) => (A.hdr.night = x)]);
-
-  if (onlyChars) jobs = jobs.filter(([kind, url]) => kind === 'anims' || onlyChars.some((c) => url === `assets/chars/${c}.glb`));
-  // уже загруженное (окно регистрации) второй раз не читаем
-  jobs = jobs.filter(([kind, url]) => !(kind === 'anims' && A.animsGltf) && !(kind === 'char' && A.chars[url.slice(13, -4)]));
-
-  let done = 0;
-  let failed = 0;
-  const failedUrls = [];
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const loadRetry = async (load, url) => {
-    let lastError;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const target = attempt ? url + (url.includes('?') ? '&' : '?') + 'retry=' + attempt : url;
-        return await load(target);
-      } catch (e) {
-        lastError = e;
-        if (attempt < 2) await wait(500 * (attempt + 1));
-      }
-    }
-    throw lastError;
-  };
   const gta = loadGtaAnims();
-  const step = async ([kind, url, set]) => {
-    try {
-      if (kind === 'tex') {
-        const t = await loadRetry((u) => texLoader.loadAsync(u), url);
-        t.colorSpace = /_n\.(jpg|png)$/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-        set(gradeTexture(t, url.split('/').pop().split('.')[0]));
-      } else if (kind === 'hdr') {
-        set(await loadRetry((u) => new RGBELoader().loadAsync(u), url));
-      } else {
-        let gltf;
-        try { gltf = await loadRetry((u) => loader.loadAsync(u), url); }
-        catch (e) { if (!url.startsWith('assets/gta/')) throw e; gltf = await loader.loadAsync(url.replace('gta/', '')); }
-        if (gltf.scene?.children[0]?.userData.gta) { shareTextures(gltf.scene); set(gltf); done++; onProgress?.(done / jobs.length, url); return; }
-        gltf.scene?.traverse(o => {
-          if (!o.isMesh) return;
-          const materials = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of materials) if (m?.map) m.map = gradeTexture(m.map, kind);
-        });
-        set(gltf);
-      }
-    } catch (e) {
-      failed++;
-      failedUrls.push(url);
-      console.warn('Не загружен ресурс после 3 попыток', url, e);
-    }
-    done++;
-    onProgress?.(done / jobs.length, url);
-  };
-  // Ограниченная параллельность + повторные попытки защищают загрузку на нестабильной сети.
-  const queue = [...jobs];
-  const memory = typeof navigator !== 'undefined' ? Number(navigator.deviceMemory) || 4 : 4;
-  const cores = typeof navigator !== 'undefined' ? Number(navigator.hardwareConcurrency) || 4 : 4;
-  const concurrency = memory <= 2 ? 1 : memory <= 4 || cores <= 4 ? 2 : 4;
-  await Promise.all(Array.from({ length: concurrency }, async () => { while (queue.length) await step(queue.shift()); }));
-  if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length, failedUrls);
+  const res = await runJobs(jobs, onProgress, ([, url, run]) => run(url));
   await gta;
   try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
-  if (!onlyChars && !A.guns) A.guns = await new GLTFLoader().loadAsync('assets/gta/guns.glb').then((g) => g.scene).catch(() => null);
-  A.fleet = onlyChars ? A.fleet : new Set(await fetch('assets/gta/fleet/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
-  A.residents = onlyChars ? A.residents : new Set(await fetch('assets/gta/peds/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
+  if (!A.chars.man && !A.chars.woman && !onlyChars) throw res.error || new GameError('missing', 'модели персонажей');
+  if (onlyChars) return res;
+  if (!A.guns) A.guns = await new GLTFLoader().loadAsync('assets/gta/guns.glb').then((g) => g.scene).catch(() => null);
+  A.fleet = new Set(await fetch('assets/gta/fleet/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
+  A.residents = new Set(await fetch('assets/gta/peds/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
   try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
-  return { failed, total: jobs.length, failedUrls };
+  return res;
 }
+
+// Встроенный город: читается, только если карты GTA San Andreas нет
+export async function loadCity(onProgress, renderer) {
+  const lowMemoryDevice = typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 2;
+  const lowCoreDevice = typeof navigator !== 'undefined' && (Number(navigator.hardwareConcurrency) || 4) <= 2;
+  const skipBig = lowMemoryDevice || lowCoreDevice || G.settings?.graphics === 'low', jobs = [];
+  for (const c of CITY) if (!A.city[c] && !(skipBig && BIG_CITY.includes(c))) jobs.push(['city', `assets/city/${c}.glb`, async (u) => { A.city[c] = await openModel(u, 'city'); }]);
+  const tex = (name, ext = 'jpg') => { if (!A.tex[name]) jobs.push(['tex', `assets/tex/${name}.${ext}`, async (url) => {
+    const t = await loadRetry((u) => texLoader.loadAsync(u), url);
+    t.colorSpace = /_n$/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+    A.tex[name] = gradeTexture(t, name);
+  }]); };
+  for (const t of ['asphalt', 'asphalt_n', 'asphalt_plain', 'crosswalk', 'sidewalk', 'sidewalk_n', 'grass', 'dirt', 'concrete', 'roof']) tex(t);
+  for (const f of ['facade0', 'facade1', 'facade2', 'facade3', 'facade4', 'facade5', 'house0', 'house1', 'house2', 'store']) { tex(f); tex(f + '_e'); }
+  for (let k = 0; k < 4; k++) tex('graffiti' + k, 'png');
+  return runJobs(jobs, onProgress, ([, url, run]) => run(url));
+}
+
+// ---------- персонажи по мере надобности ----------
+const charWait = new Map(), charUsed = new Map();
+export const charKnown = (key) => CHARS.includes(key);
+function readChar(key) {
+  charUsed.set(key, performance.now());
+  if (A.chars[key]) return Promise.resolve(A.chars[key]);
+  if (!charWait.has(key)) charWait.set(key, openModel(`assets/chars/${key}.glb`, 'char', true).then((g) => (A.chars[key] = g)).finally(() => charWait.delete(key)));
+  return charWait.get(key);
+}
+// must — модель нужна обязательно (сам игрок); остальные сверх бюджета остаются в замене
+export async function loadChar(key, must = false) {
+  if (A.chars[key]) { charUsed.set(key, performance.now()); return A.chars[key]; }
+  if (!charKnown(key)) throw new Error('Нет модели ' + key);
+  const room = () => CHARS.filter((c) => A.chars[c] || charWait.has(c)).length < budget().total;
+  if (!must && !charWait.has(key) && !room()) { trimChars(charsInScene(), 0); if (!room()) throw Object.assign(new Error('Бюджет моделей занят: ' + key), { busy: true }); }
+  const g = await readChar(key); prepareCharacters(); return g;
+}
+// модели, которые сейчас есть в сцене (и сотрудники закрытых интерьеров): их выгружать нельзя
+export function charsInScene() { const s = new Set(); G.scene?.traverse((o) => { if (o.userData.char) s.add(o.userData.char); }); return s; }
+export function trimChars(inUse, spare = 1) {
+  const now = performance.now(), base = (k) => k === 'man' || k === 'woman';
+  const l = [...charUsed].filter(([k, t]) => A.chars[k] && !base(k) && !inUse.has(k) && now - t > 5000).sort((a, b) => a[1] - b[1]);
+  let n = CHARS.filter((c) => A.chars[c]).length - budget().total + 1 - spare;
+  for (const [k] of l) { if (n-- <= 0) break; dropChar(k); }
+}
+function dropChar(k) { const g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; charUsed.delete(k); dropRig(k); freeModel(g); }
 
 // Общие текстуры машин GTA (кузов, фары, шины) — одна копия в памяти на все модели
 const shared = new Map();
@@ -184,8 +261,7 @@ export function loadResident(n) {
 export function trimResidents(inUse, limit = 34) {
   const l = [...resUsed].filter(([k]) => A.chars[k] && !inUse.has(k)).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < l.length + inUse.size - limit && i < l.length; i++) {
-    const [k] = l[i], g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; resUsed.delete(k); dropRig(k);
-    g.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); } } });
+    const [k] = l[i], g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; resUsed.delete(k); dropRig(k); freeModel(g);
   }
 }
 
@@ -359,7 +435,7 @@ export function createCharacter(type = 'man', look = null) {
       else if (/Wolf3D_(Skin|Body)/.test(n)) c = look.skin != null ? SKIN_TONES[look.skin % SKIN_TONES.length] : null;
       else if (/Ch03_Body/.test(n)) c = look.top ? new THREE.Color(look.top).lerp(new THREE.Color('#ffffff'), 0.6) : null;
       else if (/Vanguard/.test(n) && look.top) c = new THREE.Color(look.top).lerp(new THREE.Color('#ffffff'), 0.5);
-      if (c) { o.material = o.material.clone(); o.material.color.set(c); }
+      if (c) { o.material = o.material.clone(); o.material.userData.own = true; o.material.color.set(c); }
     });
   }
   const mixer = new THREE.AnimationMixer(root);
@@ -391,8 +467,14 @@ export function createCharacter(type = 'man', look = null) {
     if (l.x < r.x) root.rotation.y = Math.PI;
   }
   const group = new THREE.Group();
-  group.add(root);
+  group.add(root); group.userData.char = sourceKey;
   return { group, root, mixer, actions, play, type, bones, rigKey: sourceKey, woman: /^(woman|w_)/.test(sourceKey) || RESIDENTS[sourceKey.slice(2)]?.[1] === 'f' && sourceKey.startsWith('p_') };
+}
+
+// Персонаж ушёл или переоделся: свои материалы и текстуры костей освобождаются, модель остаётся для остальных
+export function freeCharacter(ch) {
+  ch.mixer.stopAllAction(); ch.mixer.uncacheRoot(ch.root);
+  ch.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh && o.material?.userData?.own) o.material.dispose(); });
 }
 
 // Направить кость (bone → child) в заданном мировом направлении (после обновления микшера)

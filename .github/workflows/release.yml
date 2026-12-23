@@ -77,7 +77,16 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Карта GTA San Andreas скачивается без кода;Кнопка «Обновить» проверяет и устанавливает карту;Старые версии показывают уведомление о новой версии"
+          node tools/build-version.mjs "$VERSION" "Игра занимает заметно меньше памяти: модели персонажей загружаются по мере надобности;Нехватка памяти, места, сбой сети и повреждённый файл больше не путаются — показывается настоящая причина;Скачанные части карты второй раз не загружаются;После сбоя игра открывается сама и не сбрасывает графику"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'www'], { encoding: 'utf8' }).split('\0').filter(Boolean));
+          const manifest = JSON.parse(fs.readFileSync('www/version.json', 'utf8'));
+          const missing = manifest.files.filter((f) => !tracked.has('www/' + f.path)).map((f) => f.path);
+          if (missing.length) { console.error('Update manifest contains files unavailable from raw GitHub:', missing.join(', ')); process.exit(1); }
+          console.log('Update manifest paths verified:', manifest.files.length);
+          JS
 
       - name: Build Android APK
         run: |
@@ -93,7 +102,7 @@ jobs:
 
       - name: Build unsigned iOS IPA
         run: |
-          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" MAPSUMS="$GITHUB_WORKSPACE/tools/ios/map.sum" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
           cp "dist/Vexorium-${{ steps.version.outputs.value }}-map-PRIVATE.ipa" dist/Vexorium.ipa
 
       - name: Publish release with Windows and mobile builds
@@ -106,6 +115,10 @@ jobs:
             VEXORIUM v${{ steps.version.outputs.value }}
 
             Что нового — в окне обновления игры.
+
+            Исправлено ложное сообщение о нехватке памяти и сама причина: игра держала в памяти модели всех персонажей сразу.
+
+            Android и Windows обновятся кнопкой «Обновить». На iPhone она обновит игру, но исправления самого приложения (причина закрытия, установка и восстановление карты) приходят только с новой сборкой Vexorium.ipa: установите её поверх, карта и сохранения останутся.
 
             Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned). Карта GTA San Andreas загружается отдельно кнопкой «Обновить» без кода доступа.
           files: |

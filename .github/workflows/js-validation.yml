@@ -6,12 +6,14 @@ on:
     paths:
       - "www/js/**"
       - "server/**"
+      - "tools/**"
       - ".github/workflows/js-validation.yml"
   push:
     branches: [fix/crashes-and-loading]
     paths:
       - "www/js/**"
       - "server/**"
+      - "tools/**"
       - ".github/workflows/js-validation.yml"
 
 jobs:
@@ -32,4 +34,4 @@ jobs:
             node --input-type=module --check < "$file"
             echo "OK: $file"
           done < <(find www/js server -type f -name '*.js' -print0)
-          node tools/tests/gunmodels.test.mjs
+          node --test tools/tests/*.test.mjs
