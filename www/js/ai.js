@@ -1,9 +1,11 @@
 // ИИ: трафик, пешеходы и «игроки»-боты, которые общаются в чате.
 import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
+import { gtaReady } from './gtaanim.js';
 import { Ped, Vehicle, nearbyVehicles } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
+import { aiAngle } from './gtasa-world.js';
 
 // скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
 export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
@@ -57,7 +59,8 @@ export class AI {
   placeCar(v, anywhere) {
     const p = G.player;
     v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null;
-    if (v.hp < 400) v.hp = 1000;
+    if (v.hp < 1000 || v.dmg.count) v.repair();
+    if (G.world.gta) { G.world.placeCar(v, anywhere ? 30 : 80, anywhere ? 200 : 220); return; }
     for (let tries = 0; tries < 30; tries++) {
       const i = randi(0, N), j = randi(0, N);
       const [x, z] = [roadLine(i), roadLine(j)];
@@ -92,6 +95,7 @@ export class AI {
   updateCar(v, dt) {
     if (v.driver === G.player || !v.ai || v.pursuit) return;
     const a = v.ai;
+    if (G.world.gta) { this.updateGtaCar(v, dt); return; }
     const di = Math.sign(a.ti - a.fi), dj = Math.sign(a.tj - a.fj);
     // полоса: правая сторона дороги
     const tx = roadLine(a.ti) + (-dj) * 4.2;
@@ -135,6 +139,23 @@ export class AI {
     v.drive(dt, throttle, steer, brake);
   }
 
+  // Движение по полосам дорожного графа GTA SA
+  updateGtaCar(v, dt) {
+    const a = v.ai, w = G.world, t = w.steer(v);
+    if (!t) { w.placeCar(v, 80, 220); return; }
+    const diff = aiAngle(v, t), fx = Math.sin(v.ry), fz = Math.cos(v.ry), sp = Math.abs(v.speed), range = 7 + sp * 0.75;
+    const ahead = (o, half, extra = 0) => { const rx = o.x - v.x, rz = o.z - v.z, f = rx * fx + rz * fz; return f > 0 && f < range + extra && Math.abs(rx * fz - rz * fx) < half && Math.abs((o.y || 0) - v.y) < 3; };
+    let blocked = ahead(G.player, 1.9);
+    if (!blocked) for (const o of nearbyVehicles(v.x, v.z, 30)) if (o !== v && ahead(o, 1.9, o.spec.len / 2)) { blocked = true; break; }
+    if (!blocked) for (const r of G.peds) if (ahead(r, 1.5) && (r.down > 0 || sp < 14)) { blocked = true; break; }
+    const next = Math.abs(diff) > 0.35 || a.turn > 0.5 ? 7 : v.spec.maxSpeed * 0.4, target = Math.abs(diff) > 0.9 ? 4 : next;
+    if (a.turn && Math.abs(diff) < 0.15) a.turn = 0;
+    a.wait = blocked || sp < 0.7 ? a.wait + dt : 0;
+    if (a.wait > 4 && a.wait < 4.6 && Math.random() < 0.02) this.honk(v);
+    if (a.wait > 10 || v.sunk) { const near = Math.hypot(v.x - G.player.x, v.z - G.player.z) < 45; if (!near || a.wait > 25) { a.wait = 0; w.placeCar(v, 80, 220); return; } }
+    v.drive(dt, !blocked && v.speed < target ? 1 : 0, clamp(-diff * 2.2, -1, 1), blocked || v.speed > target + 3);
+  }
+
   honk(v) {
     if (G.player && Math.hypot(v.x - G.player.x, v.z - G.player.z) < 25) G.sfx?.horn();
   }
@@ -158,11 +179,12 @@ export class AI {
     const [x, z] = this.corner(bx, bz, k);
     p.x = x; p.z = z;
     p.ai = { bx, bz, k, dir: Math.random() < 0.5 ? 1 : -1, idle: 0, walkSpeed: rand(1.2, 1.7), tx: x, tz: z };
+    if (G.world.gta) G.world.placePed(p, 8, isBot ? 260 : 110);
     p.level = opts.level || 1;
     if (beggar) { p.beggar = true; p.anim = 'beg'; }
     // часть «игроков» в розыске — работа для полиции
     if (isBot && Math.random() < 0.15) { p.wanted = randi(1, 3); p.crime = pick(CRIMES); }
-    this.nextTarget(p);
+    if (!G.world.gta) this.nextTarget(p);
     (isBot ? this.bots : this.peds).push(p);
     G.peds.push(p);
     return p;
@@ -176,6 +198,7 @@ export class AI {
 
   nextTarget(p) {
     const a = p.ai;
+    if (G.world.gta) { G.world.nextPed(p); return; }
     if (Math.random() < 0.3) {
       // перейти через дорогу к соседнему кварталу
       const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]][a.k];
@@ -249,6 +272,8 @@ export class AI {
       p.down -= dt;
       p.speed = 0;
       p.anim = 'lie';
+      // последние полторы секунды персонаж поднимается с земли
+      if (p.down < 1.4 && !p.act && gtaReady()) { p.anim = 'getup'; p.h.upP = 1 - p.down / 1.4; }
       if (p.down <= 0) {
         p.down = 0; p.health = 100; p.anim = 'walk';
         if (!p.cuffed && p.kind !== 'cop' && p.kind !== 'gang') { p.flee = rand(8, 12); p.fleeFrom = G.player; }
@@ -319,6 +344,7 @@ export class AI {
   reroute(p) {
     const C = LOT + 14;
     const a = p.ai;
+    if (G.world.gta) { a.node = -1; G.world.nextPed(p); return; }
     a.bx = clamp(Math.floor((p.x + (N * C) / 2) / C), 0, N - 1);
     a.bz = clamp(Math.floor((p.z + (N * C) / 2) / C), 0, N - 1);
     let best = 0, bd = 1e9;
@@ -351,8 +377,14 @@ export class AI {
         if (Math.random() < 0.15) { a.idle = rand(2, 8); if (p.kind === 'bot' && Math.random() < 0.3) p.anim = 'wave'; }
       } else {
         const sp = a.walkSpeed;
-        p.x += (dx / d) * sp * dt;
-        p.z += (dz / d) * sp * dt;
+        if (G.world.gta) {
+          const st = Math.min(d, sp * dt), ox = p.x, oz = p.z; p.move((dx / d) * st, (dz / d) * st);
+          a.stuck = Math.hypot(p.x - ox, p.z - oz) < st * 0.3 ? (a.stuck || 0) + dt : 0;
+          if (a.stuck > 1.5) { a.stuck = 0; const n = a.node; a.node = a.prev >= 0 ? a.prev : n; a.prev = n; a.tx = G.world.paths.x(a.node); a.tz = G.world.paths.z(a.node); }
+        } else {
+          p.x += (dx / d) * sp * dt;
+          p.z += (dz / d) * sp * dt;
+        }
         p.ry = angleLerp(p.ry, Math.atan2(dx, dz), Math.min(1, dt * 8));
         p.speed = sp;
       }
@@ -374,7 +406,7 @@ export class AI {
   carHit(p) {
     if (p.vehicle) return;
     for (const v of nearbyVehicles(p.x, p.z, 12)) {
-      if (Math.abs(v.speed) < 2) continue;
+      if (Math.abs(v.speed) < 2 || Math.abs(v.y - p.y) > 2.5) continue;
       const vx = p.x - v.x, vz = p.z - v.z, vd = Math.hypot(vx, vz);
       if (vd < v.spec.len / 2 && vd > 0.01) {
         p.x += (vx / vd) * 2; p.z += (vz / vd) * 2; p.speed = 0;
@@ -393,16 +425,17 @@ export class AI {
     const far = G.settings.drawDistance;
     for (const v of this.traffic) {
       const d = Math.hypot(v.x - pl.x, v.z - pl.z);
-      if (d > 260 && v.driver !== pl && !v.pursuit) { this.placeCar(v, false); continue; }
+      if (d > 260 && v.driver !== pl && !v.pursuit) { if (G.world.gta) { if (G.interior || (v.moveT || 0) > performance.now()) { v.group.visible = false; continue; } v.moveT = performance.now() + 1200; } this.placeCar(v, false); continue; }
       this.updateCar(v, dt);
       v.group.visible = d < far;
     }
     const updatePedList = (list) => {
       for (const p of list) {
         const dx = p.x - pl.x, dz = p.z - pl.z, d2 = dx * dx + dz * dz;
-        if (d2 > 170 * 170 && p.kind === 'npc' && !p.cuffed) {
+        if (d2 > 170 * 170 && (p.kind === 'npc' || (G.world.gta && p.kind === 'bot' && !p.special && d2 > 330 * 330)) && !p.cuffed) {
           p.down = 0; p.flee = 0; p.fight = 0; p.health = 100; if (!p.beggar) p.anim = 'walk';
           // перенести ближе к игроку
+          if (G.world.gta) { if (G.interior || (p.moveT || 0) > performance.now()) continue; p.moveT = performance.now() + 1500; G.world.placePed(p, 35, 120); continue; }
           const bx = clamp(Math.floor((pl.x + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
           const bz = clamp(Math.floor((pl.z + (N * (LOT + 14)) / 2) / (LOT + 14)) + randi(-2, 2), 0, N - 1);
           p.ai.bx = bx; p.ai.bz = bz; p.ai.k = randi(0, 3);

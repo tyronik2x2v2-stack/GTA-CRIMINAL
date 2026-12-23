@@ -1,0 +1,97 @@
+// Лаунчер после входа в аккаунт: проверка обновлений → проверка файлов игры → «ОБНОВИТЬ» (если чего-то не хватает) → «ИГРАТЬ».
+// Качает и сверяет файлы оболочка приложения (tools/ios/main.m, tools/pc/patch.go); готовое второй раз не скачивается.
+import { $ } from './ui.js';
+import { sfx } from './audio.js';
+import { checkLatest, needsUpdate, canPatch, hasMap, patchSize, startUpdate, setUpdateUi, fmtMb } from './updater.js';
+
+const post = (a, x) => window.webkit?.messageHandlers?.vx?.postMessage({ a, ...x });
+// отметка для отчёта о вылете: на каком шаге была игра
+export const step = (text) => post('step', { text });
+
+let needMap = false, needPatch = false, badMap = 0, blocked = '', busy = false, updating = false, checked = false, failed = '', size = 0;
+let run = 0;
+const pill = { acc: 'ok', upd: '', files: '' };
+
+export const canPlay = () => checked && !busy && !blocked && !needMap && !needPatch;
+
+function paint(k = 0, text = '') {
+  const b = $('btn-play'), upd = needMap || needPatch, plain = checked && !busy && !upd && !blocked;
+  b.classList.toggle('upd', !plain);
+  b.classList.toggle('busy', busy || !!blocked);
+  b.style.setProperty('--k', busy ? Math.max(0.02, k) : 0);
+  b.querySelector('.pl-t > span').textContent = blocked ? 'СТОП' : busy ? (updating ? Math.floor(k * 100) + '%' : 'ПРОВЕРКА') : upd ? (failed ? 'ПОВТОРИТЬ' : 'ОБНОВИТЬ') : 'ИГРАТЬ';
+  $('play-sub').classList.toggle('hidden', !plain);
+  $('play-upd').classList.toggle('hidden', plain);
+  $('play-upd').textContent = blocked || text || (failed ? 'Не получилось: ' + failed
+    : badMap ? `Восстановить файлы карты: ${badMap}`
+    : needMap ? `Скачать карту · ${fmtMb(window.vxMapSize)}`
+    : needPatch ? `Новая версия${size ? ' · ' + fmtMb(size) : ''}` : '');
+  $('map-files').classList.toggle('hidden', !(needMap && !badMap && failed && !busy && window.webkit));
+  for (const [id, st] of Object.entries(pill)) $('ck-' + id).className = 'ck ' + st;
+}
+
+// сверка SHA-256 всех файлов игры и карты — только в приложении, которое это умеет
+function verify(token) {
+  if (!window.vxVerify) return null;
+  return new Promise((done) => {
+    window.vxVerifyProgress = (k) => { if (token === run) paint(k, `Проверяю файлы игры: ${Math.floor(k * 100)}%`); };
+    window.vxVerifyDone = done;
+    post('verify');
+  });
+}
+
+export async function runChecks() {
+  if (updating) return;
+  const token = ++run;
+  busy = true; checked = false; failed = ''; blocked = ''; badMap = 0; needMap = needPatch = false;
+  pill.upd = 'wait'; pill.files = '';
+  step('проверка обновлений');
+  paint(0.03, 'Проверяю обновления...');
+  await checkLatest(true);
+  needPatch = needsUpdate() && canPatch();
+  size = needPatch ? await patchSize() : 0;
+  if (token !== run) return;
+  pill.upd = needPatch ? 'warn' : 'ok'; pill.files = 'wait';
+  step('проверка файлов');
+  paint(0.05, 'Проверяю файлы игры...');
+  needMap = !!window.vxMapSize && !(await hasMap());
+  const r = await verify(token);
+  if (token !== run) return;
+  if (r?.game) blocked = 'Файлы изменены, переустановите игру';
+  if (r?.map) { needMap = true; badMap = r.map; }
+  pill.files = blocked ? 'bad' : needMap ? 'warn' : 'ok';
+  busy = false; checked = true;
+  step('меню');
+  paint();
+}
+// другой аккаунт или выход: незаконченная проверка больше не нужна
+export function resetChecks() { run++; if (!updating) { busy = false; checked = false; } }
+
+export function runUpdate() {
+  if (busy || blocked) return;
+  sfx.click();
+  busy = updating = true; failed = '';
+  step(needMap ? 'скачивание карты' : 'скачивание обновления');
+  if (needMap) { paint(0, 'Подключаюсь...'); post('map', { repair: badMap ? 1 : 0 }); } else { paint(0, 'Проверяю файлы...'); startUpdate(); }
+}
+const stop = (e) => { busy = updating = false; failed = e; step('меню'); paint(); };
+setUpdateUi((k, text) => { if (!updating) return; if (k === null) stop(text); else paint(k, text); });
+window.vxMapProgress = (k, text) => { if (updating) paint(k, text); };
+window.vxMapError = stop;
+window.vxMapDone = async () => {
+  busy = updating = false;
+  const more = needPatch;
+  await runChecks();
+  if (more && needPatch && !needMap) runUpdate(); // после карты сразу докачиваем новую версию
+};
+
+// раз в несколько минут: вышла ли новая версия, пока открыто меню
+export async function pollUpdate() {
+  if (busy || !checked || blocked) return;
+  await checkLatest(true);
+  if (busy || needPatch || !needsUpdate() || !canPatch()) return;
+  size = await patchSize();
+  if (busy) return;
+  needPatch = true; pill.upd = 'warn'; paint();
+}
+export function initLauncher() { $('map-files').onclick = (e) => { e.preventDefault(); sfx.click(); post('mapfiles'); }; }

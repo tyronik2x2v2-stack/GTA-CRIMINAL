@@ -50,8 +50,9 @@ function segHitsBox(x1, z1, x2, z2, b) {
 }
 
 // прямая видимость: здания (сетка коллизий мира) и укрытия арены
-export function lineOfSight(x1, z1, x2, z2) {
+export function lineOfSight(x1, z1, x2, z2, y1 = null, y2 = null) {
   const w = G.world;
+  if (w?.gta) { const y = G.player.y; return w.free(x1, z1, (y1 ?? y) + 1.4, x2, z2, (y2 ?? y) + 1.2); }
   if (!w?.grid) return true;
   const cs = 24;
   const gx0 = Math.floor(Math.min(x1, x2) / cs), gx1 = Math.floor(Math.max(x1, x2) / cs);
@@ -69,6 +70,17 @@ export function lineOfSight(x1, z1, x2, z2) {
   return true;
 }
 
+// край ствола в координатах модели оружия
+function muzzle(o) {
+  const inv = new THREE.Matrix4(), v = new THREE.Vector3();
+  let z = -1e9, y = 0;
+  o.updateWorldMatrix(true, true); inv.copy(o.matrixWorld).invert();
+  o.traverse((m) => {
+    const p = m.isMesh && m.geometry.attributes.position;
+    if (p) for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (v.z > z) { z = v.z; y = v.y; } }
+  });
+  o.userData.mz = z > -1e8 ? z : 0.3; o.userData.my = y;
+}
 const SHELL_GEO = new THREE.BoxGeometry(0.03, 0.03, 0.08);
 const SHELL_MAT = new THREE.MeshBasicMaterial({ color: 0xd4a73a });
 const FLASH_GEO = new THREE.SphereGeometry(0.09, 8, 6);
@@ -279,7 +291,7 @@ body.in-duel #btn-weapon{display:none}
       chat.me(p.name, `достал ${WEAPONS[k].name.toLowerCase()}`);
       G.net?.chat('me', `достал ${WEAPONS[k].name.toLowerCase()}`);
       sfx.reload?.();
-      if (this.isGun(k)) notify('Огонь — красная кнопка с прицелом (X), перезарядка — /reload (R)', 'info', 2500);
+      if (this.isGun(k)) notify('Прицел — кнопка с рамкой (Z или правая кнопка мыши), огонь — красная (X), перезарядка — R', 'info', 2500);
     } else chat.me(p.name, 'убрал оружие');
     G.net?.sendNow?.();
   }
@@ -341,23 +353,30 @@ body.in-duel #btn-weapon{display:none}
     this.loaded[k]--;
     p.weapons[k] = Math.max(0, (p.weapons[k] || 0) - 1);
     this.cd = W.cd;
-    this.aimT = 2.2;
+    this.aimT = Math.max(this.aimT, 1.6);
     pl.anim = 'aim';
-    pl.ry = pl.camYaw + Math.PI;
-    pl.group.rotation.y = pl.ry;
+    if (!this.aiming) { pl.ry = pl.camYaw + Math.PI; pl.group.rotation.y = pl.ry; }
     pl.h.recoil = 1;
     pl.kick = Math.min(1, (pl.kick || 0) + (k === 'shotgun' ? 1 : k === 'pistol' ? 0.6 : 0.3));
     pl.shake = Math.min(1.2, (pl.shake || 0) + (k === 'shotgun' ? 1 : k === 'rifle' ? 0.45 : k === 'smg' ? 0.3 : 0.55));
-    const t = this.findTarget(W);
+    const ray = this.aiming ? this.aimRay(W) : null;
+    const t = ray ? ray.ped : this.findTarget(W);
     let hit = false, head = false, end;
     const fx = -Math.sin(pl.camYaw), fz = -Math.cos(pl.camYaw);
     if (t) {
       const d = Math.hypot(t.x - pl.x, t.z - pl.z);
       const moving = (t.speed || 0) > 2.5 ? 0.15 : 0;
       const far = d / W.range;
-      hit = Math.random() < clamp(W.acc - far * 0.35 - moving - (pl.speed > 3 ? 0.1 : 0), 0.25, 0.97);
-      head = hit && !W.stun && Math.random() < 0.12;
+      // из прицела пуля летит точно в точку, навскидку — как повезёт
+      hit = Math.random() < clamp(W.acc - far * (ray ? 0.15 : 0.35) - moving * (ray ? 0.4 : 1) - (pl.speed > 3 ? 0.1 : 0), ray ? 0.55 : 0.25, 0.98);
+      head = hit && !W.stun && (ray ? ray.head : Math.random() < 0.12);
       end = hit ? new THREE.Vector3(t.x, (t.y || 0) + 1.3 + (head ? 0.35 : 0), t.z) : null;
+    }
+    if (!end && ray) {
+      end = ray.point.clone();
+      if (t) end.add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.3, 0.6), rand(-0.6, 0.6)));
+      else if (ray.solid) this.spark(end);
+      if (ray.car && !W.stun) this.hitCar(ray.car, W, ray.point);
     }
     if (!end) end = new THREE.Vector3(pl.x + fx * W.range + rand(-1, 1), (pl.y || 0) + 1.4 + rand(-0.4, 0.4), pl.z + fz * W.range + rand(-1, 1));
     this.shotFx(pl, end, k);
@@ -370,6 +389,124 @@ body.in-duel #btn-weapon{display:none}
     if (!hit) this.scare(pl.x, pl.z, 22);
     if (!t || !hit) this.discharge();
     if (this.loaded[k] <= 0 && p.weapons[k] > 0) this.reload();
+  }
+
+  // Куда смотрит прицел: луч из камеры через перекрестие до человека, машины или стены
+  aimRay(W) {
+    const pl = G.player, cam = G.camera, w = G.world;
+    cam.updateMatrixWorld();
+    const o = cam.position, d = new THREE.Vector3(0, 0.16, 0.5).unproject(cam).sub(o).normalize();
+    const near = Math.max(0, (pl.x - o.x) * d.x + (pl.z - o.z) * d.z) + 0.3; // то, что между камерой и стрелком, не цель
+    const far = near + W.range;
+    const at = (t) => new THREE.Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
+    let best = far, ped = null, head = false, car = null, solid = false;
+    if (w.gta && !G.interior) {
+      const a = at(near), b = at(far), h = w.col.ray(a.x, a.y, a.z, b.x, b.y, b.z);
+      if (h < 1) { best = near + (far - near) * h; solid = true; }
+    } else {
+      const fl = pl.y; if (d.y < 0) { const t = (fl - o.y) / d.y; if (t > near && t < best) { best = t; solid = true; } }
+    }
+    const hh = d.x * d.x + d.z * d.z || 1e-6;
+    for (const q of [...G.peds, ...G.remotes.values()]) {
+      if (q === pl || q.vehicle || q.down > 0 || q.act || q.disposed || (G.sameSpace && !G.sameSpace(q))) continue;
+      if (q.kind === 'remote' && (q.anim === 'lie' || q.car)) continue;
+      const t = ((q.x - o.x) * d.x + (q.z - o.z) * d.z) / hh;
+      if (t < near || t > best) continue;
+      const side = Math.hypot(o.x + d.x * t - q.x, o.z + d.z * t - q.z), y = o.y + d.y * t - (q.y || 0);
+      if (side > 0.38 + (W.wide || 0) * t * 0.25 || y < -0.1 || y > 1.92) continue;
+      if (!w.gta && !lineOfSight(pl.x, pl.z, q.x, q.z, pl.y, q.y)) continue;
+      best = t; ped = q; head = y > 1.5 && side < 0.24; solid = false; car = null;
+    }
+    for (const v of G.vehicles) {
+      if (Math.abs(v.x - o.x) + Math.abs(v.z - o.z) > far + 8) continue;
+      const s = Math.sin(v.ry), c = Math.cos(v.ry), rx = o.x - v.x, rz = o.z - v.z;
+      const O = [rx * c - rz * s, o.y - v.y - 0.2, rx * s + rz * c], D = [d.x * c - d.z * s, d.y, d.x * s + d.z * c], lo = [-v.spec.wid / 2, 0, -v.spec.len / 2], hi = [v.spec.wid / 2, v.spec.h - 0.2, v.spec.len / 2];
+      let t0 = near, t1 = best;
+      for (let k = 0; k < 3 && t0 <= t1; k++) {
+        if (Math.abs(D[k]) < 1e-9) { if (O[k] < lo[k] || O[k] > hi[k]) t0 = 1e9; continue; }
+        const a = (lo[k] - O[k]) / D[k], b = (hi[k] - O[k]) / D[k];
+        t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+      }
+      if (t0 <= t1 && t0 < best) { best = t0; car = v; ped = null; solid = true; }
+    }
+    return { point: at(best), dist: best - near, ped, head, car, solid };
+  }
+
+  hitCar(v, W, at) {
+    if (v.kind === 'remote') return;
+    if (!v.dmg.shot(at)) v.damage(randi(W.dmg[0], W.dmg[1]));
+    if (v.kind === 'traffic' || v.kind === 'owned') this.discharge();
+  }
+
+  spark(p) {
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
+      m.position.copy(p); m.scale.setScalar(rand(0.15, 0.3));
+      G.scene.add(m);
+      this.fx.push({ o: m, t: rand(0.12, 0.25), shared: true, v: new THREE.Vector3(rand(-2, 2), rand(0.5, 2.5), rand(-2, 2)) });
+    }
+  }
+
+  // Прицеливание как в GTA San Andreas: захват цели, стрелка над ней, шаг боком
+  aimMode(dt, W, k) {
+    const pl = G.player, touch = input.touch ??= matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
+    if (!this.aiming) {
+      this.aiming = true; this.lock = null; this.level = 0.45;
+      if (touch) this.lock = this.findTarget({ ...W, wide: 0.45 });
+    }
+    pl.anim = 'aim'; this.aimT = Math.max(this.aimT, 0.2);
+    pl.aimZoom = k === 'rifle' ? 22 : 13;
+    // камера опускается на уровень глаз
+    if (this.level > 0) { this.level -= dt; if (pl.lastCamInput > 0.1) pl.camPitch += (0.04 - pl.camPitch) * Math.min(1, dt * 7); }
+    const L = this.lock;
+    if (L) {
+      const d = Math.hypot(L.x - pl.x, L.z - pl.z), lost = L.disposed || L.down > 0 || L.vehicle || L.anim === 'lie' || d > W.range * 1.1;
+      this.losT = (this.losT || 0) - dt;
+      if (this.losT <= 0) { this.losT = 0.3; this.seen = lineOfSight(pl.x, pl.z, L.x, L.z, pl.y, L.y) ? 0 : (this.seen || 0) + 1; }
+      // точка плеча смещена вправо от стрелка — учитываем, чтобы перекрестие стояло на цели
+      const rx = Math.cos(pl.camYaw) * 0.75, rz = -Math.sin(pl.camYaw) * 0.75, dx = L.x - pl.x - rx, dz = L.z - pl.z - rz;
+      const dy = Math.atan2(Math.sin(Math.atan2(-dx, -dz) - pl.camYaw), Math.cos(Math.atan2(-dx, -dz) - pl.camYaw));
+      if (lost || this.seen > 3) { this.lock = null; if (lost) this.lock = this.findTarget({ ...W, wide: 0.45 }); }
+      else if (pl.lastCamInput < 0.1) { if (Math.abs(dy) > 0.3) this.lock = null; } else {
+        pl.camYaw += dy * Math.min(1, dt * 10);
+        const up = Math.atan2((L.y || 0) + 1.2 - (pl.y + 1.65), Math.max(1, d)); // грудь цели
+        pl.camPitch += (0.105 * (G.camera.fov / 65) - up - pl.camPitch) * Math.min(1, dt * 8);
+      }
+    } else if (touch && pl.lastCamInput > 0.35) {
+      // после свайпа ближайший к перекрестию человек снова захватывается
+      this.seekT = (this.seekT || 0) - dt;
+      if (this.seekT <= 0) { this.seekT = 0.35; this.lock = this.findTarget({ ...W, wide: 0.06 }); }
+    }
+    const ray = this.aimRay(W), p = ray.point, d = Math.hypot(p.x - pl.x, p.z - pl.z);
+    pl.ry = d > 2 ? Math.atan2(p.x - pl.x, p.z - pl.z) : pl.camYaw + Math.PI;
+    pl.group.rotation.y = pl.ry;
+    const want = d > 1.5 ? clamp(Math.atan2(p.y - (pl.y + 1.45), d), -0.8, 0.8) : clamp(-pl.camPitch, -0.8, 0.8);
+    pl.h.aimPitch = (pl.h.aimPitch || 0) + (want - (pl.h.aimPitch || 0)) * Math.min(1, dt * 14);
+    const mark = this.lock || ray.ped;
+    $('xhair')?.classList.toggle('lock', !!mark);
+    this.marker(mark, dt);
+  }
+
+  // стрелка над целью: зелёная у здорового, красная у раненого
+  marker(q, dt = 0) {
+    if (!q) { if (this.arrow) this.arrow.visible = false; return; }
+    if (!this.arrow) {
+      this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 3), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthTest: false }));
+      this.arrow.rotation.x = Math.PI; this.arrow.renderOrder = 12;
+      G.scene.add(this.arrow);
+    }
+    this.arrow.visible = true;
+    this.arrow.position.set(q.x, (q.y || 0) + 2.12, q.z);
+    this.arrow.rotation.y += dt * 2.5;
+    this.arrow.material.color.setHSL(clamp((q.health ?? 100) / 100, 0, 1) * 0.33, 1, 0.5);
+  }
+
+  endAim() {
+    if (!this.aiming) return;
+    this.aiming = false; this.lock = null;
+    G.player.aimZoom = 0;
+    this.marker(null);
+    $('xhair')?.classList.remove('lock', 'scope');
   }
 
   // ближайшая к прицелу цель (с автонаведением для телефонов)
@@ -387,7 +524,7 @@ body.in-duel #btn-weapon{display:none}
       const tol = Math.atan(0.6 / Math.max(d, 1)) + 0.07 + (W.wide || 0);
       if (ang > tol) continue;
       const score = ang / tol + d / W.range * 0.3;
-      if (score < bs && lineOfSight(pl.x, pl.z, q.x, q.z)) { bs = score; best = q; }
+      if (score < bs && lineOfSight(pl.x, pl.z, q.x, q.z, pl.y, q.y)) { bs = score; best = q; }
     }
     return best;
   }
@@ -462,6 +599,14 @@ body.in-duel #btn-weapon{display:none}
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;
     const from = new THREE.Vector3(ped.x + fx * m - fz * 0.15, (ped.y || 0) + 1.42, ped.z + fz * m + fx * 0.15);
+    // вспышка — у дула той модели, что в руке
+    const gunObj = ped.h.prop;
+    if (gunObj && ped.anim === 'aim' && ped.group.visible) {
+      if (gunObj.userData.mz == null) muzzle(gunObj);
+      ped.group.updateWorldMatrix(true, true);
+      const tip = gunObj.localToWorld(new THREE.Vector3(0, gunObj.userData.my, gunObj.userData.mz));
+      if (Math.hypot(tip.x - ped.x, tip.z - ped.z) < 2) from.copy(tip);
+    }
     if (!W.stun) {
       const flash = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
       flash.position.copy(from);
@@ -515,7 +660,7 @@ body.in-duel #btn-weapon{display:none}
     c.fireT = (c.fireT ?? rand(0.4, 0.9)) - dt;
     if (c.fireT > 0) return true;
     c.fireT = c.swat ? rand(0.35, 0.6) : rand(0.8, 1.4);
-    const see = lineOfSight(c.x, c.z, pl.x, pl.z);
+    const see = lineOfSight(c.x, c.z, pl.x, pl.z, c.y, pl.y);
     if (!see) { c.aiming = false; c.gunPhase = rand(1.5, 2.5); return false; }
     const hit = Math.random() < clamp(0.55 - d * 0.012 - (pl.speed > 3 ? 0.15 : 0) - (pl.vehicle ? 0.2 : 0), 0.12, 0.5);
     this.shotFx(c, hit ? new THREE.Vector3(pl.x, (pl.y || 0) + 1.3, pl.z) : null, c.swat ? 'rifle' : 'pistol');
@@ -652,10 +797,12 @@ body.in-duel #btn-weapon{display:none}
       w.pois.push(poi);
     }
     this.shopPoi = poi;
-    this.gp.points.push({ x: poi.x, z: poi.z, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop(), type: 'gunshop', poi });
-    const m = makeMarker('#e8590c', 1);
-    m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
-    this.gp.markers.push(m);
+    for (const q of w.pois.filter((x) => x.type === 'gunshop')) {
+      this.gp.points.push({ x: q.x, z: q.z, y: q.y, r: 2.2, label: 'Оружейный магазин', fn: () => this.gunShop(), type: 'gunshop', poi: q });
+      const m = makeMarker('#e8590c', 1);
+      m.position.set(q.x, w.groundY(q.x, q.z) + 0.6, q.z);
+      this.gp.markers.push(m);
+    }
   }
 
   gunShop() {
@@ -722,8 +869,10 @@ body.in-duel #btn-weapon{display:none}
       r.h.userProp = W && !r.car ? W.prop : null;
     }
     const duel = G.duel?.active;
+    pl.h.aimPitch = this.aiming ? pl.h.aimPitch : (pl.h.aimPitch || 0) * Math.max(0, 1 - dt * 8);
     const k = this.cur, W = WEAPONS[k];
     if (duel) {
+      this.endAim(); input.armed = false;
       pl.h.weapon = 'pistol'; pl.h.userProp = null;
       this.hud.classList.add('hidden');
       return;
@@ -733,7 +882,13 @@ body.in-duel #btn-weapon{display:none}
     pl.h.userProp = W && onFoot && pl.anim !== 'cuffed' && !pl.carry ? W.prop : null;
     const gun = !!W && W.type === 'gun' && onFoot && pl.anim !== 'cuffed';
     $('btn-fire')?.classList.toggle('hidden', !gun);
-    $('xhair')?.classList.toggle('hidden', !gun);
+    $('btn-aim')?.classList.toggle('hidden', !gun);
+    input.armed = gun;
+    if (!gun && input.aimBtn) { input.aimBtn = false; $('btn-aim')?.classList.remove('on', 'pressed'); }
+    const want = gun && input.enabled && !!(input.aimBtn || input.aimMouse || input.keys.has('KeyZ')) && this.canShoot();
+    if (want) this.aimMode(dt, W, k); else this.endAim();
+    $('xhair')?.classList.toggle('hidden', !gun || !(this.aimT > 0));
+    $('xhair')?.classList.toggle('scope', want);
     // перезарядка
     if (this.reloadT > 0) {
       this.reloadT -= dt;
@@ -758,15 +913,15 @@ body.in-duel #btn-weapon{display:none}
       return;
     }
     // автоматический огонь: удержание кнопки или X
-    const held = this.trigger || (input.enabled && input.keys.has('KeyX'));
+    const held = this.trigger || (input.fireMouse && this.aiming) || (input.enabled && input.keys.has('KeyX'));
     if (held) {
       this.aimT = Math.max(this.aimT, 0.4);
-      if (W.auto || this.trigger) this.shoot();
+      if (W.auto || this.trigger || input.fireMouse) this.shoot();
     }
     // прицеливание: корпус смотрит туда же, куда камера; мягкое автонаведение
     if (this.aimT > 0) {
       this.aimT -= dt;
-      if (this.canShoot()) {
+      if (this.canShoot() && !this.aiming) {
         pl.anim = 'aim';
         const t = this.findTarget(W);
         if (t && pl.lastCamInput > 0.25) {

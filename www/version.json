@@ -1,874 +1,1178 @@
 {
- "version": "3.8.1",
+ "version": "4.5.0",
  "date": "2026-12-23",
  "notes": [
-  "Полностью переработано радиальное меню взаимодействия с игроками и транспортом.",
-  "Действия расположены по окружности; добавлены подписи, плавное появление и адаптивный размер для сенсорного управления и ПК."
+  "Повреждения как в GTA San Andreas: детали бьются, болтаются и отрываются",
+  "Прочность машин по данным GTA: пар, чёрный дым, пожар и взрыв через 5 секунд",
+  "Открытые двери, капот и бампер качаются на ходу",
+  "Можно прострелить колесо, выстрел в лючок бака взрывает машину"
  ],
+ "shell": 1,
  "files": [
   {
    "path": "index.html",
-   "size": 27276
+   "size": 29708,
+   "hash": "0e919bc45d55ffcd3c4fffe2a0fa603393a1f9f442c58c7c451df2186b78cb30"
   },
   {
    "path": "account-email.html",
-   "size": 2262
+   "size": 2262,
+   "hash": "efa0fa5567b66f605f94ae5dbfaab4467ee53074c1b6e760c64601ecec918a8d"
   },
   {
    "path": "assets/cars/hatch.glb",
-   "size": 451744
+   "size": 451744,
+   "hash": "4464fabb46985da14b55c860522caa8e21cf60b14d9f6ec3ef63e63e04ec561c"
   },
   {
    "path": "assets/cars/humvee.glb",
-   "size": 3909764
+   "size": 3909764,
+   "hash": "fc07a4214fa2c0959761906fd1d008b4e8f6df9eee56eb2aab8c97f00c029e87"
   },
   {
    "path": "assets/cars/lux.glb",
-   "size": 449580
+   "size": 449580,
+   "hash": "e27555c37e73af094a39c0f18364039639c6e3878d8a76089743fed226250071"
   },
   {
    "path": "assets/cars/m5f90.glb",
-   "size": 1243472
+   "size": 1970492,
+   "hash": "65427ae4a5330d9cb683228f0bb511176b4f197441b2edab76c6afb11725eec1"
   },
   {
    "path": "assets/cars/moto.glb",
-   "size": 225336
+   "size": 225336,
+   "hash": "8ac5cf1d08fe73f776cefeba76f9521264b9069662f2753cc867ef8ce16a66c8"
   },
   {
    "path": "assets/cars/muscle.glb",
-   "size": 467704
+   "size": 467704,
+   "hash": "faa348b2b1610877aba55d416f08f61ce04b17a312e8b9faff0b862b4fda9131"
   },
   {
    "path": "assets/cars/pickup.glb",
-   "size": 450820
+   "size": 450820,
+   "hash": "2fde2088990f67789a4cfc21f6ffe5a666daa38286c64af5edda870c063d7cd5"
   },
   {
    "path": "assets/cars/police.glb",
-   "size": 482672
+   "size": 482672,
+   "hash": "1172ada41cc3e6dcd561a795ad474ef6d52af03e7976e7c34cf3b3e51b2243b9"
   },
   {
    "path": "assets/cars/scooter.glb",
-   "size": 228076
+   "size": 228076,
+   "hash": "a365984e61058912aefd2fdc39ae90d75cd7c1e9640949ddc7d4aa2dd0165916"
   },
   {
    "path": "assets/cars/sedan.glb",
-   "size": 435224
+   "size": 435224,
+   "hash": "e46790aca3c76cf6e3d8340d748bff1aa04d41fdb13f1222c48b7888aea8b076"
   },
   {
    "path": "assets/cars/sport.glb",
-   "size": 432280
+   "size": 432280,
+   "hash": "11b81ec69eb479e0c5664a71acd18f09acfd0db737bd390771324fd0fe5725c6"
   },
   {
    "path": "assets/cars/suv.glb",
-   "size": 474308
+   "size": 474308,
+   "hash": "b27946523ec7d00563c3434f4b0ac2776558108819aacb9fc976c01512cd59d6"
   },
   {
    "path": "assets/cars/taxi.glb",
-   "size": 455872
+   "size": 455872,
+   "hash": "2a758bcd524559ffcb58eb9c402422b80e419f0b895167336b8737aaf4c6438f"
   },
   {
    "path": "assets/cars/van.glb",
-   "size": 407168
+   "size": 407168,
+   "hash": "54ff9e7b632a447dd7f68d76064b11308539f992f9f129cf9b4ed521a4e44f40"
   },
   {
    "path": "assets/chars/anims.glb",
-   "size": 159952
+   "size": 159952,
+   "hash": "90ccbc90c30cd63088426e06e7c9c4234d1534a4b80574e6b055d1f9d6509385"
   },
   {
    "path": "assets/chars/army.glb",
-   "size": 683412
+   "size": 683412,
+   "hash": "71643fc166de2d2d1badc843f4924104ac9751e8954ba03084af81b0e667b34e"
   },
   {
    "path": "assets/chars/bomzh.glb",
-   "size": 565596
+   "size": 565596,
+   "hash": "4cabc708afd4d04bb89d17cc48a99dafce527dea2739857dad65d35f70dfc69d"
   },
   {
    "path": "assets/chars/civ_biz.glb",
-   "size": 608760
+   "size": 608760,
+   "hash": "ab47b5629413f113bfd50949f2178ebbb7cfe25c3544cb861631baad2117a647"
   },
   {
    "path": "assets/chars/civ_bomber.glb",
-   "size": 634968
+   "size": 634968,
+   "hash": "c673b0ffac351224119226a5a521db774f381e037b40eafd61d9cba1caef8adc"
   },
   {
    "path": "assets/chars/civ_brownleather.glb",
-   "size": 622332
+   "size": 622332,
+   "hash": "99996d74d442c674de68a5a82b4eebe4b1e45b4d4c228dd8582ee64552ecf268"
   },
   {
    "path": "assets/chars/civ_dandy.glb",
-   "size": 603964
+   "size": 603964,
+   "hash": "cadf71c25c21de59546d00a0cef7c94d5246739e25355e60f56bf67bb907a17b"
   },
   {
    "path": "assets/chars/civ_denim.glb",
-   "size": 640204
+   "size": 640204,
+   "hash": "c770c4cd630cad4a22c167517c84c3ae97e3be2467e7ecfeca1cc6b38323a629"
   },
   {
    "path": "assets/chars/civ_flannel.glb",
-   "size": 751796
+   "size": 751796,
+   "hash": "0fde2693d4e689242b8ab69baf32ef3a2b1eaa05e1593d9e9edb4483f467fb1e"
   },
   {
    "path": "assets/chars/civ_hoodie.glb",
-   "size": 611048
+   "size": 611048,
+   "hash": "eb1e92b03f50abddfbad8e4a4a2ed8ce5b3eb12e86935a7b9ec27b5504da946b"
   },
   {
    "path": "assets/chars/civ_leather.glb",
-   "size": 627752
+   "size": 627752,
+   "hash": "ab36cbb00668bffa92e4549834cc0e0080a9c729b961956b325f3f79f14b4f90"
   },
   {
    "path": "assets/chars/civ_plaid.glb",
-   "size": 681864
+   "size": 681864,
+   "hash": "38de41a151c10955f33bcec7fb7b75d217eccacd939bfda0f003f21a3009f0dd"
   },
   {
    "path": "assets/chars/civ_polo.glb",
-   "size": 681164
+   "size": 681164,
+   "hash": "b0f829fa1e9158e6941fdecfc15c10203e57eb66ea6577b5815524fe5f676b5a"
   },
   {
    "path": "assets/chars/civ_sport.glb",
-   "size": 644016
+   "size": 644016,
+   "hash": "e66a35b02c2796369f50d3b59679d5e55e2f48eb249014d1b9b44db1e8c871c9"
   },
   {
    "path": "assets/chars/civ_street.glb",
-   "size": 609544
+   "size": 609544,
+   "hash": "7649cd03a585e410e78fd781baeb877b9db2e3ee0a88c613919820963960918e"
   },
   {
    "path": "assets/chars/civ_suit.glb",
-   "size": 648872
+   "size": 648872,
+   "hash": "2669336c71ba0e3aa2c5dfc111773d89ea1a49739a45c87e0597f24577646d32"
   },
   {
    "path": "assets/chars/civ_summer.glb",
-   "size": 688680
+   "size": 688680,
+   "hash": "4f5b08240c7c0b43428b3ac2386f97c7330f244d62de0d5b0f6e1ecc2fb2e7b8"
   },
   {
    "path": "assets/chars/civ_track.glb",
-   "size": 643504
+   "size": 643504,
+   "hash": "f33696704c89092ff0fd4c27f1033bd69cb93220f1359baf150a7623bfd9c4f9"
   },
   {
    "path": "assets/chars/civ_trackjkt.glb",
-   "size": 655936
+   "size": 655936,
+   "hash": "c8568b89751f6529623d64ad44179cf6dfd74d421be7d8490038278ac0b9957a"
   },
   {
    "path": "assets/chars/civ_worker.glb",
-   "size": 657040
+   "size": 657040,
+   "hash": "1243232d2282f294704c6c66420f211036094aa724328106dfbd8fc2dba2efd8"
   },
   {
    "path": "assets/chars/cop.glb",
-   "size": 605592
+   "size": 605592,
+   "hash": "cdd23b981fef4da8333dd4951d9846c69bfce02e0f4e27a3598ec2a5adb44993"
   },
   {
    "path": "assets/chars/fbi.glb",
-   "size": 647480
+   "size": 647480,
+   "hash": "9f0a36c7abc7a843f962d8fdbcd2e252e04e81fa9c68c45ca3235e050aa96ee3"
   },
   {
    "path": "assets/chars/fire.glb",
-   "size": 646096
+   "size": 646096,
+   "hash": "25b18874bac0d3a413251bd0ed497192c6675efb3ff7b35a1390c3f58a3d8579"
   },
   {
    "path": "assets/chars/gang_east.glb",
-   "size": 659932
+   "size": 659932,
+   "hash": "08e3b3aad6ad525a2372d11e4e490270b220f664417782e403999f37193a488e"
   },
   {
    "path": "assets/chars/gang_north.glb",
-   "size": 642792
+   "size": 642792,
+   "hash": "9a8b4e773b78b80cf970f0ee28bcbcd566379920405748de56b8d2c650f62637"
   },
   {
    "path": "assets/chars/gang_south.glb",
-   "size": 636488
+   "size": 636488,
+   "hash": "d3e5a4ba737dc9bdfe0c851f8d37f17d16d9314c0840a4e0cd60fcfc952630af"
   },
   {
    "path": "assets/chars/gov.glb",
-   "size": 639804
+   "size": 639804,
+   "hash": "658c1c819a29d1eace048b69e63ab8a47bcef3e728b887e54603d03459d6dfc1"
   },
   {
    "path": "assets/chars/mafia.glb",
-   "size": 645644
+   "size": 645644,
+   "hash": "e6ae6f82276e0b35c398dd5f740b1f3f16701501d78270f39b1bce6217533229"
   },
   {
    "path": "assets/chars/man.glb",
-   "size": 698568
+   "size": 698568,
+   "hash": "07181d05cd4cd65a175f35088478ac32de4a3638cb58d8e4d5ab0bb8e31d2ad5"
   },
   {
    "path": "assets/chars/medic.glb",
-   "size": 656032
+   "size": 656032,
+   "hash": "bee106a561933b56a05f2170b72d6df8298a883936fa1ce734c242ffbd5d007b"
   },
   {
    "path": "assets/chars/police.glb",
-   "size": 681872
+   "size": 681872,
+   "hash": "5e3dad1f017cca226276f42a1246eed0134ac0a96f71da737b0e6865369663dd"
   },
   {
    "path": "assets/chars/reporter.glb",
-   "size": 707036
+   "size": 707036,
+   "hash": "204502f284f2cac8f1f48d23d4f8e9e77898b73293f4411b76b115c755907577"
   },
   {
    "path": "assets/chars/w_business.glb",
-   "size": 447956
+   "size": 447956,
+   "hash": "69fc3030a3bf557edc676a2a7aae6d922b1224c54133e8698258157affdf3ac2"
   },
   {
    "path": "assets/chars/w_fashion.glb",
-   "size": 476668
+   "size": 476668,
+   "hash": "f89b962303f010b1717b8d17dc9441c8f4e7b40e77d8d84c38fde5516dc953fa"
   },
   {
    "path": "assets/chars/w_homeless.glb",
-   "size": 457636
+   "size": 457636,
+   "hash": "5a92da8c20618840418ba9577df39c69c32ef8538d8c5c7b4559719ea5e14b2e"
   },
   {
    "path": "assets/chars/w_student.glb",
-   "size": 508844
+   "size": 508844,
+   "hash": "9823ba666c3341ec6b491eb1f525b923a0ed7d95cd47b687b813738a47c45377"
   },
   {
    "path": "assets/chars/w_surfer.glb",
-   "size": 494644
+   "size": 494644,
+   "hash": "d60fca3e7990df753d16a1deb9655dda6335fb21396d8f94470b55cad7d08f6b"
   },
   {
    "path": "assets/chars/woman.glb",
-   "size": 1847632
+   "size": 1847632,
+   "hash": "b3200b35eeed76217ef53924f140231cc3ef45e2f10c5491fc11ae162a53ed50"
   },
   {
    "path": "assets/city/handprops.glb",
-   "size": 61332
+   "size": 61332,
+   "hash": "29edb645d65851380189568b0099dd3ea32bd2cb844e5a615123a95765d3df23"
   },
   {
    "path": "assets/city/props.glb",
-   "size": 749612
+   "size": 749612,
+   "hash": "35cbca07e307947f2c9e970c6d24b8d6f95eed5f72edd706ee41280b48c43047"
+  },
+  {
+   "path": "assets/csgo_blue_fbi_skinned.glb",
+   "size": 2428476,
+   "hash": "cbda98ac99ba7f44c7296d05a6c4cfdde9cca6058412c74e050b7d8c974416fc"
+  },
+  {
+   "path": "assets/csgo_blue_fbi.glb",
+   "size": 9114740,
+   "hash": "4fac00c4f379394bdab7e46cfb5ce8189e3548130d6085527cd86b147abca020"
+  },
+  {
+   "path": "assets/fbi_humvee_mobile.glb",
+   "size": 3909764,
+   "hash": "fc07a4214fa2c0959761906fd1d008b4e8f6df9eee56eb2aab8c97f00c029e87"
+  },
+  {
+   "path": "assets/fbi_humvee.glb",
+   "size": 6299868,
+   "hash": "cd19f0587e5331fe2f0db2b85547fa688cb57d594e9959ca147b72b2bfad2184"
   },
   {
    "path": "assets/hdr/day.hdr",
-   "size": 1513980
+   "size": 1513980,
+   "hash": "3d2c4068676cfead5dce9a12896cf1ebcac4e97914938e3c2987b70cad4e4c4a"
   },
   {
    "path": "assets/hdr/night.hdr",
-   "size": 1672754
+   "size": 1672754,
+   "hash": "4f597078024bd81429431e872d466d8808653ad62a8bc8c61d8052af7466c3aa"
   },
   {
    "path": "assets/sfx/amb_city.m4a",
-   "size": 248956
+   "size": 248956,
+   "hash": "b830bcca72d1d3f2b2a1f57ea606cb8cad588af054704083401c3dfeedb874c7"
   },
   {
    "path": "assets/sfx/amb_night.m4a",
-   "size": 155962
+   "size": 155962,
+   "hash": "36b695d8eaf6743a6725db436c32888408cfe009be3331e999fc84625ed9d947"
   },
   {
    "path": "assets/sfx/car_door_close.m4a",
-   "size": 3289
+   "size": 3289,
+   "hash": "94db5bc9b2f2eaa19d97be07cd9d7510e1cbd3be0544fc10d373445e93943b13"
   },
   {
    "path": "assets/sfx/car_door_open.m4a",
-   "size": 4914
+   "size": 4914,
+   "hash": "74d871286b182051e17a2e7fe998a8d216009c2a19fe1a5132853b86cb9c7027"
   },
   {
    "path": "assets/sfx/car_start.m4a",
-   "size": 20030
+   "size": 20030,
+   "hash": "62b8818d86dfd86e4f5b1a92e179ae456bdfca140a99d4b7cff0338fddb5f39d"
   },
   {
    "path": "assets/sfx/checkpoint.m4a",
-   "size": 2816
+   "size": 2816,
+   "hash": "5d9c7dd8ae91e8da800e3c94c7d5368ba60e9d30b5f030c0bad043a869889dfc"
   },
   {
    "path": "assets/sfx/click_1.m4a",
-   "size": 1595
+   "size": 1595,
+   "hash": "2ee022bd531af3a34577727767d72d256ee4388079637fdf3779a48e1529cf94"
   },
   {
    "path": "assets/sfx/click_2.m4a",
-   "size": 1092
+   "size": 1092,
+   "hash": "1187feb3829411016c608e1414c0ceeaf53c00d095d525689a454706d90ddbba"
   },
   {
    "path": "assets/sfx/coin_drop.m4a",
-   "size": 4281
+   "size": 4281,
+   "hash": "38891030f56686b3608969cabf84f06cd92a62ea61a59f37029a3d9b5984cf83"
   },
   {
    "path": "assets/sfx/coins_1.m4a",
-   "size": 5631
+   "size": 5631,
+   "hash": "b5a73d294976a613a7ca281f84a5165db5d1af0a40b8255f6fd0e6a1c0d08a03"
   },
   {
    "path": "assets/sfx/coins_2.m4a",
-   "size": 2686
+   "size": 2686,
+   "hash": "ff303854075844d30ea69827c9d41d256c09df80b6eeb11dca859d905f7c8d51"
   },
   {
    "path": "assets/sfx/confirm.m4a",
-   "size": 3657
+   "size": 3657,
+   "hash": "70b77e468aaa1959b130d834220506f5bda47021c1014eed18fe041ae6d6518c"
   },
   {
    "path": "assets/sfx/crash_1.m4a",
-   "size": 5874
+   "size": 5874,
+   "hash": "7eaff5c603a8fdec7e6fc11174d6fc7b6cf1fb22e20b00104c75a0fbc9dd3390"
   },
   {
    "path": "assets/sfx/crash_2.m4a",
-   "size": 2439
+   "size": 2439,
+   "hash": "3268793d1ae5a48a8d49c68e06b987567ba00b7320a3e35afee0d96f6d5ade88"
   },
   {
    "path": "assets/sfx/CREDITS.md",
-   "size": 3579
+   "size": 3579,
+   "hash": "030a538d53ba1a40a26aae2031b1c64e303afe9ca64ef6e52965e4f14cf02fe5"
   },
   {
    "path": "assets/sfx/empty.m4a",
-   "size": 3009
+   "size": 3009,
+   "hash": "965250986850491d37823fb2aebb8f0cb0272749c2735c953d5d78a859c455c1"
   },
   {
    "path": "assets/sfx/engine_high.m4a",
-   "size": 33483
+   "size": 33483,
+   "hash": "919b3ae9458618197da99a9894b07f2968035e517a41d0ff285e6313d4074b8f"
   },
   {
    "path": "assets/sfx/engine_idle.m4a",
-   "size": 35187
+   "size": 35187,
+   "hash": "bcf7d651517e10a9d3110361c9a43bacee7dd0a250d482cee987e5b6aff2b996"
   },
   {
    "path": "assets/sfx/error.m4a",
-   "size": 2507
+   "size": 2507,
+   "hash": "8a7832f342c05717ffce85c237fb952591a8873793918456b56f8bcf97485485"
   },
   {
    "path": "assets/sfx/glass.m4a",
-   "size": 6702
+   "size": 6702,
+   "hash": "bf17d22b06d0f845189c83acf0a6f351400c9e54b035449251577e7a3856ec15"
   },
   {
    "path": "assets/sfx/levelup.m4a",
-   "size": 15292
+   "size": 15292,
+   "hash": "3f2283a842bfd0a41b010f56c2a888782aa77b5f9aaa00830f91bf77b7ef6848"
   },
   {
    "path": "assets/sfx/lock.m4a",
-   "size": 6032
+   "size": 6032,
+   "hash": "08513a76e10f3076784650c7d1827a17a7d9e62bb288f2203923612c1d45f90d"
   },
   {
    "path": "assets/sfx/mine_1.m4a",
-   "size": 5114
+   "size": 5114,
+   "hash": "c95d48714f0580d83aadc114b4c64a7b4fad4ed3e93564af4c60ae499506d70b"
   },
   {
    "path": "assets/sfx/mine_2.m4a",
-   "size": 4642
+   "size": 4642,
+   "hash": "0575b0136d56a88be5e03872d1bd6e9816105e68f83d363ef8d76979f5ac89c4"
   },
   {
    "path": "assets/sfx/mine_3.m4a",
-   "size": 4418
+   "size": 4418,
+   "hash": "6a0a0930d11a11eac878da243502e2cf6737fd0d0b8388ac79e7b753a365952a"
   },
   {
    "path": "assets/sfx/msg.m4a",
-   "size": 1844
+   "size": 1844,
+   "hash": "1cc70213721027738dae5f405813be0b48c2051f416c96d6e627615e4664667f"
   },
   {
    "path": "assets/sfx/music_menu.m4a",
-   "size": 633426
+   "size": 633426,
+   "hash": "b8a39530066e74b44014743be433c6af2d9c6c17b894379d08ac14446c1ee79e"
   },
   {
    "path": "assets/sfx/open.m4a",
-   "size": 3092
+   "size": 3092,
+   "hash": "f911a351fddd1bc2a61d4cc472c09b1fc3316d890acdb9554ac90cfb0aa0a22e"
   },
   {
    "path": "assets/sfx/phone.m4a",
-   "size": 1723
+   "size": 1723,
+   "hash": "8975a362272a5331251a91c5605284cb2e801049d05b357799d641f2eb3f15bd"
   },
   {
    "path": "assets/sfx/punch_1.m4a",
-   "size": 4822
+   "size": 4822,
+   "hash": "c5919bb3043501634200351cdfc1ab2bff68d5c60606083158becfa2a14b96d0"
   },
   {
    "path": "assets/sfx/punch_2.m4a",
-   "size": 4284
+   "size": 4284,
+   "hash": "fd31c8af4806c9179ece6ec84702843de5087629748dcb4950877547b40215f8"
   },
   {
    "path": "assets/sfx/punch_3.m4a",
-   "size": 3834
+   "size": 3834,
+   "hash": "e63002d0d2936bb0d20beb38a524b1dd99b7ef12338496cda8fc30c5c4e546ef"
   },
   {
    "path": "assets/sfx/punch_4.m4a",
-   "size": 4609
+   "size": 4609,
+   "hash": "ab6a02501304e03ab08d396d05a4be42a31fa5cbcb0b8ab55e99e72b387e4b40"
   },
   {
    "path": "assets/sfx/punch_hard_1.m4a",
-   "size": 4276
+   "size": 4276,
+   "hash": "c07906db2a19f91d210c22e849e674ac5faeb59f3fd28a9b94d45eb5c6eb6c82"
   },
   {
    "path": "assets/sfx/punch_hard_2.m4a",
-   "size": 4292
+   "size": 4292,
+   "hash": "957379232a5db5f58b84b02bb84786afa388527f953908bfb8d69b3f0b055673"
   },
   {
    "path": "assets/sfx/reload.m4a",
-   "size": 4637
+   "size": 4637,
+   "hash": "d8033bcaed407f552fce34f9e0a608587b171baa19ac527f14ac01dd3c0d2421"
   },
   {
    "path": "assets/sfx/shell_1.m4a",
-   "size": 4801
+   "size": 4801,
+   "hash": "2c7ba636d00211a352c47267d83ae56b9d0bed20fad081cf31e99b0d0e7fada7"
   },
   {
    "path": "assets/sfx/shell_2.m4a",
-   "size": 4904
+   "size": 4904,
+   "hash": "baa83abad224c0d28b893a755f6f3e2b66c4bb65249dbd6ef346b242e95e6894"
   },
   {
    "path": "assets/sfx/shot_pistol_1.m4a",
-   "size": 3401
+   "size": 3401,
+   "hash": "9062df2b8f377e15e09013bcee0745d75c14b8421413bcdb64d271cdb424c854"
   },
   {
    "path": "assets/sfx/shot_pistol_2.m4a",
-   "size": 4244
+   "size": 4244,
+   "hash": "4c898205834ec063fda519a2d3de16b09fdad65be00a8fc4b495b4f429e617d9"
   },
   {
    "path": "assets/sfx/shot_pistol_3.m4a",
-   "size": 3246
+   "size": 3246,
+   "hash": "e8834126befa5ef9289a45f2b87c7e3bf90688ad8bdc31c149d21a916186c662"
   },
   {
    "path": "assets/sfx/shot_rifle_1.m4a",
-   "size": 6812
+   "size": 6812,
+   "hash": "1c211dadadf2e2d232f59c27bf9802309dd8780348bf355be78b6d3136de3888"
   },
   {
    "path": "assets/sfx/shot_rifle_2.m4a",
-   "size": 6128
+   "size": 6128,
+   "hash": "4e797bee6a7a1e2d5fcb65711327369997d7c0efc4bd8c2bd18699604e4b4faf"
   },
   {
    "path": "assets/sfx/shot_shotgun_1.m4a",
-   "size": 7574
+   "size": 7574,
+   "hash": "b78eae4a2d1c4091451ffce4bfafef0f1b98621c4af8a7da65f9bb6ea32efa33"
   },
   {
    "path": "assets/sfx/shot_shotgun_2.m4a",
-   "size": 6905
+   "size": 6905,
+   "hash": "692ffa3a80a9234738022595d285131e932809be0bd9c9ea8bd77d2d436edea0"
   },
   {
    "path": "assets/sfx/shot_smg_1.m4a",
-   "size": 3244
+   "size": 3244,
+   "hash": "2f814f1cfb4a1da5b44afd5c4155ae2c9d103be4f39a49663293329013ac31e7"
   },
   {
    "path": "assets/sfx/step_run_1.m4a",
-   "size": 2296
+   "size": 2296,
+   "hash": "97b440264b5c3eedb4aa5a69bfaf43ef684f98c080fca52ca5624cae0604234e"
   },
   {
    "path": "assets/sfx/step_run_2.m4a",
-   "size": 1927
+   "size": 1927,
+   "hash": "56760a3231cffdf0622b088270e4e4ba1248bbb0b4f5cbbfa6d243c03a86b044"
   },
   {
    "path": "assets/sfx/step_run_3.m4a",
-   "size": 2151
+   "size": 2151,
+   "hash": "da4affbdcdf67c21f40ffd85094fdf0f1e28fcadd6489b1a224c86277f506e91"
   },
   {
    "path": "assets/sfx/step_run_4.m4a",
-   "size": 2096
+   "size": 2096,
+   "hash": "0173cde1bb392059148b1aeb40ae80e71e23fb94a8d2d8316dcd7a51c5650455"
   },
   {
    "path": "assets/sfx/step_run_5.m4a",
-   "size": 2155
+   "size": 2155,
+   "hash": "c26f0e72651c46a594a8e9d10bdb976d1d36d457f100e158f79f44a79b54c6e1"
   },
   {
    "path": "assets/sfx/step_walk_1.m4a",
-   "size": 2261
+   "size": 2261,
+   "hash": "5962ae2331cd6adc1ab1f1746e149831149df4bf9e72007afc6cecef12951f91"
   },
   {
    "path": "assets/sfx/step_walk_2.m4a",
-   "size": 2223
+   "size": 2223,
+   "hash": "5d1264a097867cbe39745205497cead64b7c27418dc4691700f40ac8ec9280c3"
   },
   {
    "path": "assets/sfx/step_walk_3.m4a",
-   "size": 2552
+   "size": 2552,
+   "hash": "0ef4ff21afb24f1c17c156f4d58d66864359aa6dce40015e822cd913aa328693"
   },
   {
    "path": "assets/sfx/step_walk_4.m4a",
-   "size": 2339
+   "size": 2339,
+   "hash": "2c25e9a7f1febb2de7d16a6732a73c16255397712f174c2f54857f8aeeb57778"
   },
   {
    "path": "assets/sfx/step_walk_5.m4a",
-   "size": 1942
+   "size": 1942,
+   "hash": "f02763f0f8bc22c652a92d23d620ef0e716d92fa66a5590d21ac6add469bb221"
   },
   {
    "path": "assets/sfx/swing_1.m4a",
-   "size": 2038
+   "size": 2038,
+   "hash": "7899dc923eea55b68aa37ed9e2cda682a0a41ec414d9c60024c254ebfe9d4c11"
   },
   {
    "path": "assets/sfx/swing_2.m4a",
-   "size": 2128
+   "size": 2128,
+   "hash": "77074c0f83d3b61145d9c40a4cb2456c1b8930fdd7aa246e170b64bf0de0253d"
   },
   {
    "path": "assets/sfx/swing_3.m4a",
-   "size": 2229
+   "size": 2229,
+   "hash": "0948bd1f81ccca9d223bc0e9f4b346682ded47e2bee4c6718a9781f1d97c8e2a"
   },
   {
    "path": "assets/sfx/swing_4.m4a",
-   "size": 2535
+   "size": 2535,
+   "hash": "741c19adbe5e2f6584eb2701a969649ebbf080ce20b6c59bd9801df001e56c53"
   },
   {
    "path": "assets/tex/asphalt_n.jpg",
-   "size": 284832
+   "size": 284832,
+   "hash": "7ec1d9c25c516a8dbd80839b266dea5ffd46a966f9294c62301e8510b3da6c65"
   },
   {
    "path": "assets/tex/asphalt_plain.jpg",
-   "size": 49555
+   "size": 49555,
+   "hash": "21d73f27f30069178bc81918d73be8c4aa9768f0cd5dc067eca117f9fa22336e"
   },
   {
    "path": "assets/tex/asphalt.jpg",
-   "size": 105212
+   "size": 105212,
+   "hash": "69dfa9c776324e712f1492a423450ab89a4a5025d869bed50927e6492cffa1cf"
   },
   {
    "path": "assets/tex/concrete.jpg",
-   "size": 32864
+   "size": 32864,
+   "hash": "30e1288c8d09f83d20219962a4e1322972ec7c7f6f58ab0b3d990f9411b6df44"
   },
   {
    "path": "assets/tex/crosswalk.jpg",
-   "size": 38349
+   "size": 38349,
+   "hash": "b11a483e89de00e7030800b416dcf60a7d51252c02ff47761100a0edffa0736d"
   },
   {
    "path": "assets/tex/dirt.jpg",
-   "size": 48229
+   "size": 48229,
+   "hash": "11b15158d49a5a4dd287c3bdb76ef54575eb75b705ca72cf62500e31f4e7a5d9"
   },
   {
    "path": "assets/tex/facade0_e.jpg",
-   "size": 13047
+   "size": 13047,
+   "hash": "97015fb8483ee69261ef59f3bee7ca0ebd1b5abbce719dc24b8071c23144bc65"
   },
   {
    "path": "assets/tex/facade0.jpg",
-   "size": 58469
+   "size": 58469,
+   "hash": "770e218f2833901cfa536b972ecea40fd10fab93f534f32d122642fd10c9c3d9"
   },
   {
    "path": "assets/tex/facade1_e.jpg",
-   "size": 9115
+   "size": 9115,
+   "hash": "236d3d68a3badb8902346e56eec6b425d6d94d4ffe11c671a80cac93c7951194"
   },
   {
    "path": "assets/tex/facade1.jpg",
-   "size": 135460
+   "size": 135460,
+   "hash": "cfa90c08318cfeeca36ba6d375d970cb892987e3b77767ad04e61d1e9634d7c9"
   },
   {
    "path": "assets/tex/facade2_e.jpg",
-   "size": 16082
+   "size": 16082,
+   "hash": "a48ef4e1c3f7353f35da092c8304fbab64cd47795b1ca45b3ee84980edef1e03"
   },
   {
    "path": "assets/tex/facade2.jpg",
-   "size": 127041
+   "size": 127041,
+   "hash": "07ef052933b422eef81581fa405733054a87dba0eca4c68d084390dc4b52cc73"
   },
   {
    "path": "assets/tex/facade3_e.jpg",
-   "size": 19892
+   "size": 19892,
+   "hash": "608467ba39e97e7cae4746198b9dd97e26d214918721ba8f7009952773341d2e"
   },
   {
    "path": "assets/tex/facade3.jpg",
-   "size": 39786
+   "size": 39786,
+   "hash": "f48726210fc64df11f3e0eda32df0fc6160c8e731b753052ffc4c41247528f6b"
   },
   {
    "path": "assets/tex/facade4_e.jpg",
-   "size": 16016
+   "size": 16016,
+   "hash": "dd0ba79d70585c78e345db8f43451562afb05e3d7d7f5e852640b6b5b7f6b258"
   },
   {
    "path": "assets/tex/facade4.jpg",
-   "size": 119642
+   "size": 119642,
+   "hash": "fdd384ead4c27000b99df3c8f7b0eca4b1f4c293a1689b36269d76376b836cee"
   },
   {
    "path": "assets/tex/facade5_e.jpg",
-   "size": 15133
+   "size": 15133,
+   "hash": "6b8780d48cc412932aa900ec8cb5b828698e0a3bbedf5695f472e5b0f212a8fa"
   },
   {
    "path": "assets/tex/facade5.jpg",
-   "size": 103343
+   "size": 103343,
+   "hash": "a45a73d40ebe50be9e282f0116bbb0a7b337525af369aa1c44ba3483f7dd583e"
   },
   {
    "path": "assets/tex/graffiti0.png",
-   "size": 41450
+   "size": 41450,
+   "hash": "e4fbd752b347b090ea79547d55568c89d6446175ab5e9e7360483f8c5dd5f93e"
   },
   {
    "path": "assets/tex/graffiti1.png",
-   "size": 46006
+   "size": 46006,
+   "hash": "d5a4101b41f061a0003c01a63ff9323591d67633f84758a1c0678adb80a3854f"
   },
   {
    "path": "assets/tex/graffiti2.png",
-   "size": 38097
+   "size": 38097,
+   "hash": "74e65a5ef70b1174e2b9b724066132ec51bd527f4f08769ff3761655dd4e4c41"
   },
   {
    "path": "assets/tex/graffiti3.png",
-   "size": 43889
+   "size": 43889,
+   "hash": "f5bd1c3821fc396b51316789741c2b712166761135b16b4eb241f2a9322256bb"
   },
   {
    "path": "assets/tex/grass.jpg",
-   "size": 59085
+   "size": 59085,
+   "hash": "a1a749603af49a51009641d4f6ad30e12ebbd59e25d206972e25537140b2ab01"
   },
   {
    "path": "assets/tex/house0_e.jpg",
-   "size": 10444
+   "size": 10444,
+   "hash": "66cf2ac7502e156533a4f20b267efb358ef39785dbaa95f91ce1869f0aeb0a4c"
   },
   {
    "path": "assets/tex/house0.jpg",
-   "size": 121793
+   "size": 121793,
+   "hash": "5a814e406aaa21eff144c0d9a111b26f02462703a85fd4d2d9c429adf79c1e19"
   },
   {
    "path": "assets/tex/house1_e.jpg",
-   "size": 10114
+   "size": 10114,
+   "hash": "8f39a4d63215208c690dce69e6656784214a6bb5d8885d61ce72e7b530c264c9"
   },
   {
    "path": "assets/tex/house1.jpg",
-   "size": 112409
+   "size": 112409,
+   "hash": "e44328da2f524f616cc9e084115eb191b41c41d8935eeb3362d74f3c57c8d728"
   },
   {
    "path": "assets/tex/house2_e.jpg",
-   "size": 11542
+   "size": 11542,
+   "hash": "5fd432eb708b4ca052467e3dae626889936d7a95446691b4e2db9dda363e0c77"
   },
   {
    "path": "assets/tex/house2.jpg",
-   "size": 136771
+   "size": 136771,
+   "hash": "aa84a56ee60b23484bc748b27d939524ec1e9ef88d1c8077d137d39750b134a2"
   },
   {
    "path": "assets/tex/roof.jpg",
-   "size": 88163
+   "size": 88163,
+   "hash": "fa43485c158a0a89f11a078bb290f9a61130219fb28bfcc3c639d4735a91f116"
   },
   {
    "path": "assets/tex/sidewalk_n.jpg",
-   "size": 31709
+   "size": 31709,
+   "hash": "818b12d0ccc012cda5a4205b727cebe694b9350800753b01796bcd7c9afe2c51"
   },
   {
    "path": "assets/tex/sidewalk.jpg",
-   "size": 42001
+   "size": 42001,
+   "hash": "9ef85cd27ef16ea5e042e9ae86bfb4478a6936d009b7491f2e2d798034656a91"
   },
   {
    "path": "assets/tex/store_e.jpg",
-   "size": 10085
+   "size": 10085,
+   "hash": "1f24c5568d3ffe0183292e8dd1a53e6bfc01b533c82dc566e3a2370099ae49c3"
   },
   {
    "path": "assets/tex/store.jpg",
-   "size": 13979
+   "size": 13979,
+   "hash": "09841904453bd165f19fde9ceb996d5f0dce05ffed44c033d08458d601f1e1f6"
   },
   {
    "path": "css/map.css",
-   "size": 6626
+   "size": 6626,
+   "hash": "fd57a15e3286c6eaed7686e8140a32947aa473ae4d96c2cd7a0af59ea2a834ac"
   },
   {
    "path": "css/style.css",
-   "size": 86035
+   "size": 88592,
+   "hash": "5a81bd9109a2db48e129f5ed05f71d04dc4b9df6162bde80a6e1b06210eed73f"
   },
   {
    "path": "icons/icon-192.png",
-   "size": 65093
+   "size": 65093,
+   "hash": "bbb694902df2c0ea3ae32248e780fdfd3878508379c6dbd1ddfd0445d250026b"
   },
   {
    "path": "icons/icon-512.png",
-   "size": 394104
+   "size": 394104,
+   "hash": "12fcb8cc65b8c024dd839568f67b9da70f75c82a9b7f770cb9a4c1726b282534"
   },
   {
    "path": "img/logo.jpg",
-   "size": 75302
+   "size": 75302,
+   "hash": "ced3562a367fdb5664547bf577ccaa9fddeec9972bddf8ec9b1ada4a1ec9fc7e"
   },
   {
    "path": "img/menu-bg.jpg",
-   "size": 113162
+   "size": 113162,
+   "hash": "e98fddea1aa90b16d7a113c438c57d62b42fddfea09a8474d79c224098fe54f2"
   },
   {
    "path": "js/account-email.js",
-   "size": 3135
+   "size": 3135,
+   "hash": "f4f1c52c6a8dbbe98b7a9ac0e6af7e49ed59690b2e1eaa562ebf6aac30f4d3b2"
   },
   {
    "path": "js/ai.js",
-   "size": 21043
+   "size": 24518,
+   "hash": "7a5e081c162d56d5efde77cec7f626c673be9516d2baf0a08cc0291c0a8b1bb7"
   },
   {
    "path": "js/assets.js",
-   "size": 23819
+   "size": 27426,
+   "hash": "517b4bcd3797b866c4d67f9c0ff60b628d412db501e467914a0aa562f60966c3"
   },
   {
    "path": "js/audio.js",
-   "size": 34673
+   "size": 34673,
+   "hash": "b12092bce26efef5bf5fb5a8d24cb0daf97a2e274361a160d612c5683713387f"
+  },
+  {
+   "path": "js/cardoors.js",
+   "size": 12759,
+   "hash": "b90c12c291bc27892738f5e94a17ce4ec0d0c8c75fc107ab5658a8b27ec35529"
+  },
+  {
+   "path": "js/carentry.js",
+   "size": 10598,
+   "hash": "49cca774798772b5d340bc3001f4c2f5884602770c631884af84d8e88a9ca518"
+  },
+  {
+   "path": "js/carparts.js",
+   "size": 17190,
+   "hash": "7e6ceb3a72f77c381add5083beebb579aa2da5c1aee10c57850ca869a9d6ae7f"
   },
   {
    "path": "js/chat.js",
-   "size": 17641
+   "size": 17641,
+   "hash": "9c312066aa152f4760b8718870316edb5823ec35246cc7820d75b3c7e4ee5c4b"
   },
   {
    "path": "js/crime.js",
-   "size": 13411
+   "size": 13739,
+   "hash": "c25b2017d2e2307a6403202d73d1ec254d9dde3fa883dc1bc5a0879746985ff9"
   },
   {
    "path": "js/daily.js",
-   "size": 5144
+   "size": 5144,
+   "hash": "cc503f0ff1b4bd504c71a0e43b204603653dfee23954e1bb19ceb3cca26225da"
   },
   {
    "path": "js/duel.js",
-   "size": 14453
+   "size": 14724,
+   "hash": "d9d5498421580fd83442b1b4733b242e643c73bfc87b2a8c8602638de711e7c1"
   },
   {
    "path": "js/entities.js",
-   "size": 23344
+   "size": 25246,
+   "hash": "edc0c2debeb79c87967fca559caa7daba3834ec589669a182431107b4440459c"
   },
   {
    "path": "js/factions.js",
-   "size": 49276
+   "size": 49831,
+   "hash": "4240bd6cb2cd1af90eb3e9f736b3d512b8e768150efa489d2c2e9fc936352eda"
   },
   {
    "path": "js/fx.js",
-   "size": 15638
+   "size": 16172,
+   "hash": "4e923e7e9850c12fe0c739f5e78772dc3152bb522613b4d8a85d18365654c18b"
   },
   {
    "path": "js/game.js",
-   "size": 20406
+   "size": 22046,
+   "hash": "a6e26e483ddc0de197c7d5c2da5c3cbd8e6632052312768c67ed43f20c9a8467"
   },
   {
    "path": "js/gameplay.js",
-   "size": 64979
+   "size": 67864,
+   "hash": "45c32b60e7144fc73bb030eca71b93bee05c4c4aadaf37c6f83a90d96f7867f2"
+  },
+  {
+   "path": "js/gtaanim.js",
+   "size": 13679,
+   "hash": "f582e7dabde1e7144e2346662f77c2a82f0d1ede9b4ed04e772f9806bd94bf8a"
+  },
+  {
+   "path": "js/gtasa-col.js",
+   "size": 9961,
+   "hash": "2ecddd90ec0de3fb5e322416ca405d5421a0a93e4877610739752856a8ea1b9b"
+  },
+  {
+   "path": "js/gtasa-map.js",
+   "size": 21264,
+   "hash": "58dc55de14f3adeff46a3c09e232a6200164b7adcab59609f45749a3bb52b673"
+  },
+  {
+   "path": "js/gtasa-names.js",
+   "size": 5296,
+   "hash": "df0ded2ac89d949c89bcfdfa6ec303efb4bff8a868ed6169c66238ccd31b4595"
+  },
+  {
+   "path": "js/gtasa-paths.js",
+   "size": 5387,
+   "hash": "3838f478d7f6cdc397cb517b78680d27d946ebb3c57ec4a4c75fb520950a274b"
+  },
+  {
+   "path": "js/gtasa-places.js",
+   "size": 19861,
+   "hash": "2f64eb8dd196a7e957e79aa0569559f587831d1953db5c1f5ab1e2bd9cc9304f"
+  },
+  {
+   "path": "js/gtasa-world.js",
+   "size": 21728,
+   "hash": "57b1ee2db0da707bc2ee6526e4038c1dedb44fc9894217bbc3995ee8c036ee2d"
+  },
+  {
+   "path": "js/gunmodels.js",
+   "size": 4914,
+   "hash": "95fd4b300e277c55765a4e0aacb0e20eeb7fa991e6c6d505d1f330acc3fb8db2"
   },
   {
    "path": "js/input.js",
-   "size": 9152
+   "size": 9648,
+   "hash": "1760d3a2e4c8cf19130b8b6c14b4a1d73cc15e0d709e08c3a4ed15ad4b1a4a8e"
   },
   {
    "path": "js/interact.js",
-   "size": 20408
+   "size": 24678,
+   "hash": "67d1faa2f1ed38c44151b46bb02edad750a1e64cb079ad28ed7d7d1c19a717b4"
   },
   {
    "path": "js/interiors.js",
-   "size": 76757
+   "size": 76757,
+   "hash": "dd5a3e55cbd1719c1d553eb6f9a431d1298c5c7e9d14d40cc345024933bac969"
+  },
+  {
+   "path": "js/launcher.js",
+   "size": 5344,
+   "hash": "eb2fb5b0319274b35000a529b6795afd9180f63224befebeed0f3a4d790d8363"
   },
   {
    "path": "js/layout.js",
-   "size": 13079
+   "size": 13307,
+   "hash": "f635d3150cfb2fc6071fd033f46a7bf673f820dde7372649f9e77dc26b89f213"
   },
   {
    "path": "js/main.js",
-   "size": 32542
+   "size": 41140,
+   "hash": "da41f8e650ce14fdacaf256030568268362d18b961b0c1392b8145d254d80c02"
   },
   {
    "path": "js/map.js",
-   "size": 38986
+   "size": 42825,
+   "hash": "3406fd3ae22a7ebcec63df19d275eb81c36c48e3420831c98f34e75e33301467"
   },
   {
    "path": "js/models.js",
-   "size": 38602
+   "size": 39907,
+   "hash": "9a84301150f138248e47e0495909f1ccab966dbb718f86252b79b34590136a6a"
   },
   {
    "path": "js/net.js",
-   "size": 22961
+   "size": 23548,
+   "hash": "565a03e2b8ff7524a7ff770f42060523b701d62b3ab3b049d860e97e63f79fad"
+  },
+  {
+   "path": "js/notifications.js",
+   "size": 5464,
+   "hash": "e5ab30cd9b878e1a9b3280c060fc636bd90aaed42dfde6c58920a258b887bea0"
   },
   {
    "path": "js/pause.js",
-   "size": 3971
+   "size": 3971,
+   "hash": "c63b525e50b7b4c2405e39de662b222a6b6ac0566706c7457ba5d18a3b9f84bc"
   },
   {
    "path": "js/phone.js",
-   "size": 12366
+   "size": 12715,
+   "hash": "bba82a600b4637ca06195b98d837113d2be6d291ac34eef2d9e3f01e4f5df4c4"
   },
   {
    "path": "js/player.js",
-   "size": 14866
+   "size": 18052,
+   "hash": "41ea6e1ca1145de45a4deaf82800aa5d6b1182030071d08bb1ce1fab760257fd"
   },
   {
    "path": "js/police.js",
-   "size": 18653
+   "size": 19082,
+   "hash": "6bd262752dbc4b5e00de21babab24b4f5b5c722ee0a91579d2ec6919402465e9"
   },
   {
    "path": "js/relay.js",
-   "size": 16873
+   "size": 17407,
+   "hash": "d8bf9aa8a39d02716dec460da384e07b67299270d09932b4f5447934fc5e659b"
   },
   {
    "path": "js/rp.js",
-   "size": 17326
+   "size": 17326,
+   "hash": "5d93a6bc534cc226c1c1e32365ed61b14a56245775892f8c85fc41774336d69d"
   },
   {
    "path": "js/settings.js",
-   "size": 9311
+   "size": 9441,
+   "hash": "be2ddcbccb51832779576d6bd368f5d50596e5fe1dcb26796ff08805e33d2415"
   },
   {
    "path": "js/state.js",
-   "size": 1410
+   "size": 1410,
+   "hash": "e075dc9964a3458de6c5adfd21d348b797cf1b948c17c0b55e631fb2220ae8c0"
   },
   {
    "path": "js/storage.js",
-   "size": 5636
+   "size": 5659,
+   "hash": "1db99df4a3d2cf97024bee3a8de7a40ac87d5fb8436a215ee8c7e5b06eacaf9d"
   },
   {
    "path": "js/street.js",
-   "size": 6721
+   "size": 6721,
+   "hash": "56442444700dba1a3382cfba606547fe90ca2213178e384e890683e095473d9a"
   },
   {
    "path": "js/territory.js",
-   "size": 18879
+   "size": 19656,
+   "hash": "b3e585050f0f2ca9998f4832ae764dce2b9770055eb4f421d88def6d6aa336d7"
   },
   {
    "path": "js/textures.js",
-   "size": 9330
+   "size": 9446,
+   "hash": "6f183eba1f11e4b06e192ea2659aed894a515bb843f0bd06f91bf7ea4417be64"
   },
   {
    "path": "js/tutorial.js",
-   "size": 7963
+   "size": 7963,
+   "hash": "0b1a9b576327961267555cab2a89a2944028693b9f633518608523bfd99d1f2b"
   },
   {
    "path": "js/ui.js",
-   "size": 6076
+   "size": 6076,
+   "hash": "adb77727a7ddff990ac167cbc2b76f07e7706def5c505648eb3ede3b2938943c"
   },
   {
    "path": "js/updater.js",
-   "size": 7080
+   "size": 10262,
+   "hash": "bbd43ce9568cd8c9465cb32522bddda2748ae05b5cebcfaa5162a8f42f1b5ba9"
   },
   {
    "path": "js/vehicledamage.js",
-   "size": 36724
+   "size": 24697,
+   "hash": "e72c3f60f861f082d111290cfb25217051b85559fdddabf586273a3eb5fdcf8c"
   },
   {
    "path": "js/weapons.js",
-   "size": 40495
+   "size": 50779,
+   "hash": "a49f7bc0495b3ee266bef7e8b25db3dc413ecdd4705f8e0a030270b6cc469876"
   },
   {
    "path": "js/world.js",
-   "size": 90243
+   "size": 90243,
+   "hash": "0d22de6d750e1dac5db6b73b7ea064402481b1f0e2dba96bde52aed492981ba3"
   },
   {
    "path": "js/zones.js",
-   "size": 4659
+   "size": 5886,
+   "hash": "aa20340137f7a9e72121b349de00207e3d7da42ad0fa9f2b440e6d6e0a2c0f56"
   },
   {
    "path": "lib/addons/loaders/GLTFLoader.js",
-   "size": 110293
+   "size": 110293,
+   "hash": "47a90ccd683aa4c66946ff6d179778d04b14d6b9661891210afa2b558bb90256"
   },
   {
    "path": "lib/addons/loaders/RGBELoader.js",
-   "size": 11397
+   "size": 11397,
+   "hash": "dbcabcda63f9f4e714a2900ce730e3205566f8fde39c4f15d3f74346437eadf8"
   },
   {
    "path": "lib/addons/objects/Sky.js",
-   "size": 6839
+   "size": 6839,
+   "hash": "49233b6985d8effdcfb656924ce287a460de00131bf7ef90500446240ecd6ecf"
   },
   {
    "path": "lib/addons/postprocessing/EffectComposer.js",
-   "size": 4671
+   "size": 4671,
+   "hash": "9936afeb9cf7743ad8263efe3d5e75fc3af487f21456797e93e8b9ed72237b42"
   },
   {
    "path": "lib/addons/postprocessing/MaskPass.js",
-   "size": 2231
+   "size": 2231,
+   "hash": "328cf7db0da5d9be83ffe39d54b01d5ac1fddf108cc98182ddbb056f5c8b537f"
   },
   {
    "path": "lib/addons/postprocessing/OutputPass.js",
-   "size": 2544
+   "size": 2544,
+   "hash": "8553d84f99ecd9771cf85723a7ac6bc095be812269b61527b936c933075f9ae8"
   },
   {
    "path": "lib/addons/postprocessing/Pass.js",
-   "size": 1726
+   "size": 1726,
+   "hash": "52f4a298d2ab39c5f034af04a7a9f184b8a1d7976f17a85abe120779f088d8de"
   },
   {
    "path": "lib/addons/postprocessing/RenderPass.js",
-   "size": 1961
+   "size": 1961,
+   "hash": "a1c25299b448b8adc4a113ceff992ac080af79c8a6f4291c1ef4d118be9808e6"
   },
   {
    "path": "lib/addons/postprocessing/ShaderPass.js",
-   "size": 1596
+   "size": 1596,
+   "hash": "e1127e62e93a629106702697311098863b71c69311ddf1a67aa2975cf4232413"
   },
   {
    "path": "lib/addons/postprocessing/UnrealBloomPass.js",
-   "size": 12430
+   "size": 12430,
+   "hash": "7a8c60fac51c5c1262bfe813f9f7b6e7eb0a1bd84cfd78f0a51ce83f05fb9528"
   },
   {
    "path": "lib/addons/shaders/CopyShader.js",
-   "size": 571
+   "size": 571,
+   "hash": "4e3346db194db56a596cd074e9bdb39fb5eb52040c333e0d29dc4eb1324d3b1d"
   },
   {
    "path": "lib/addons/shaders/LuminosityHighPassShader.js",
-   "size": 1167
+   "size": 1167,
+   "hash": "b371e9341cda3656c6efbdad32a2b732bad94144a0be17a8ca8642515a8dda57"
   },
   {
    "path": "lib/addons/shaders/OutputShader.js",
-   "size": 1490
+   "size": 1490,
+   "hash": "4944cecd49c0d4d1520a4d927bde8a590fd43f041ee913252b9451855a01d0f0"
   },
   {
    "path": "lib/addons/utils/BufferGeometryUtils.js",
-   "size": 31788
+   "size": 31788,
+   "hash": "669381049ccaa95417ff3b5a3b86d9aec517bd18ef7a615c6cf8a4cd1f502f76"
   },
   {
    "path": "lib/addons/utils/SkeletonUtils.js",
-   "size": 8822
+   "size": 8822,
+   "hash": "0ab720eaf4875a706ee377bcaa253fb015f1b0cb75f5f23396fbad3696ceb585"
   },
   {
    "path": "lib/three.module.min.js",
-   "size": 691648
+   "size": 691648,
+   "hash": "08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7"
   },
   {
    "path": "manifest.webmanifest",
-   "size": 542
+   "size": 542,
+   "hash": "cc1374e7493860261879dbfa7ef30dd764aacad29d0eaf8140d76bf47ff54bc9"
   },
   {
    "path": "servers.json",
-   "size": 215
+   "size": 215,
+   "hash": "f6431df74ce4f00a87b74627255a3cba4628b21d043243a95e62aac663f6a00f"
   }
  ]
 }

@@ -25,6 +25,9 @@ const APPS = [
   ['exit', '🚪', 'В меню', '#c92a2a'],
 ];
 
+// ближайший объект нужного типа (на большой карте их несколько)
+const nearestPoi = (type) => G.world.pois.filter((q) => q.type === type).sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z))[0];
+
 export class Phone {
   constructor(gp, hooks) {
     this.gp = gp;
@@ -91,6 +94,7 @@ export class Phone {
       }
       case 'gps': {
         const pois = G.world.pois.filter((x) => x.type !== 'atm');
+        if (G.world.gta) pois.sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z));
         const s = this.page('GPS', this.rows(pois.map((x, i) => [`${x.icon} ${x.name}`, Math.round(Math.hypot(x.x - G.player.x, x.z - G.player.z)) + ' м', 'p' + i])) + this.rows([['❌ Убрать метку', '', 'clear']]));
         const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); } };
         pois.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name, 'info'); this.close(); }));
@@ -114,8 +118,8 @@ export class Phone {
         const list = p.cars.map((c, i) => [CAR_MODELS[c.model].name, '📲 вызвать', 'c' + i]);
         const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], ['🛵 Аренда скутера', '', 'rent']]));
         const h = {
-          dealer: () => { const d = G.world.pois.find((x) => x.type === 'dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
-          rent: () => { const d = G.world.pois.find((x) => x.type === 'rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          dealer: () => { const d = nearestPoi('dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          rent: () => { const d = nearestPoi('rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
         };
         p.cars.forEach((c, i) => (h['c' + i] = () => { gp.spawnOwnedCar(i); this.close(); }));
         this.bind(s, h);
@@ -141,7 +145,7 @@ export class Phone {
         if (!f) {
           const ORGS = [['police', '🚓'], ['fbi', '🕴'], ['army', '🎖'], ['gov', '🏛'], ['news', '📰'], ['fire', '🚒'], ['medic', '🚑'], ['mafia', '♠'], ['gang_north', '🟢'], ['gang_south', '🟣'], ['gang_east', '🟠']];
           const s = this.page('Организации штата', this.rows([['Вы не состоите в организации', ''], ...ORGS.map(([k, ic]) => [`${ic} ${FACTIONS[k].name} (${FACTIONS[k].minLevel} lvl${FACTIONS[k].license ? ' + права' : ''})`, '', k])]));
-          const go = (k) => () => { const x = G.world.pois.find((q) => q.type === FACTIONS[k].poi); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
+          const go = (k) => () => { const x = nearestPoi(FACTIONS[k].poi); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
           this.bind(s, Object.fromEntries(ORGS.map(([k]) => [k, go(k)])));
         } else {
           const s = this.page(f.name, this.rows([['Ранг', F.rankName()], ['Очки ранга', `${p.fexp}/${p.frank * 4}`], ['Зарплата / PayDay', fmtMoney(f.salary[p.frank - 1])], ['Форма', p.duty ? 'надета' : 'нет'], ['👕 Форма вкл/выкл', '', 'duty'], ['🚗 Служебный транспорт', '', 'car'], ...(f.mission ? [['📋 ' + f.mission, '', 'mis']] : []), ['🚪 Покинуть', '', 'leave']]));
@@ -162,7 +166,7 @@ export class Phone {
           },
           theft: () => reply('Заявление об угоне принято. Номер дела: ' + Math.floor(Math.random() * 90000 + 10000)),
           surr: () => { if (!w) { reply('Вы не числитесь в розыске. Хорошего дня!'); return; } reply('Ждите на месте с поднятыми руками, патруль уже едет.'); setTimeout(() => G.police.surrender(), 2000); },
-          go: () => { const x = G.world.pois.find((q) => q.type === 'police'); G.waypoint = { x: x.x, z: x.z }; notify('Метка: Полиция', 'info'); this.close(); },
+          go: () => { const x = nearestPoi('police'); G.waypoint = { x: x.x, z: x.z }; notify('Метка: Полиция', 'info'); this.close(); },
         });
         break;
       }

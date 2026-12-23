@@ -1,0 +1,34 @@
+name: GTA SA map importer checks
+
+on:
+  push:
+    branches: [feature/gtasa-map-importer]
+    paths:
+      - "tools/gtasa/**"
+      - "tools/tests/gtasa-map.test.mjs"
+      - ".github/workflows/gtasa-importer.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/gtasa/**"
+      - "tools/tests/gtasa-map.test.mjs"
+      - ".github/workflows/gtasa-importer.yml"
+
+jobs:
+  importer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check importer syntax
+        run: |
+          node --check tools/gtasa/parse-map.mjs
+          node --check tools/gtasa/import-map.mjs
+      - name: Test IDE/IPL parsing, coordinates and tiling
+        run: node --test tools/tests/gtasa-map.test.mjs
+      - name: Check Blender script syntax
+        run: python3 -m py_compile tools/gtasa/blender-export.py
+      - name: Check CLI help
+        run: node tools/gtasa/import-map.mjs --help

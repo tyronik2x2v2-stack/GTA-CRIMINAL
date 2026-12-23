@@ -334,6 +334,9 @@ input:focus, select:focus { border-color: #ff9f1c; }
 #duel-count { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font-weight: 900; font-size: 64px; font-family: inherit; color: #fff; text-shadow: 0 4px 24px rgba(255,48,69,0.8); pointer-events: none; z-index: 31; }
 #xhair { position: absolute; left: 50%; top: 42%; width: 26px; height: 26px; transform: translate(-50%, -50%); pointer-events: none; z-index: 29; }
 #xhair.hidden { display: none; }
+#xhair.scope { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 0 3px #000, inset 0 0 3px #000; box-sizing: border-box; }
+#xhair.scope::before { left: 14px; top: 11px; height: 8px; } #xhair.scope::after { top: 14px; left: 11px; width: 8px; }
+#xhair.scope.lock { border-color: #ff4d4d; }
 #xhair::before, #xhair::after { content: ''; position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 3px #000; }
 #xhair::before { left: 12px; top: 0; width: 2px; height: 26px; }
 #xhair::after { top: 12px; left: 0; height: 2px; width: 26px; }
@@ -345,7 +348,10 @@ input:focus, select:focus { border-color: #ff9f1c; }
 @keyframes dflash { from { opacity: 1; } to { opacity: 0; } }
 .cb.fire { background: radial-gradient(circle at 40% 35%, #ff5a6a, #b3121c) !important; color: #fff; width: 74px !important; height: 74px !important; }
 #controls .cb.fire { position: absolute; right: calc(100% + 14px); bottom: 70px; }
-.cb.fire.hidden { display: none; }
+.cb.fire.hidden, .cb.aim.hidden { display: none; }
+#controls .cb.aim { position: absolute; right: calc(100% + 22px); bottom: 156px; }
+#controls .cb.aim.on { background: radial-gradient(circle at 40% 35%, #ffe066, #c98500); color: #1a1200; }
+body.in-duel #btn-aim { display: none; }
 body.in-duel #btn-punch, body.in-duel #btn-enter, body.in-duel #btn-anim { display: none; }
 body.in-duel #chat { opacity: 0.45; }
 
@@ -658,7 +664,7 @@ body.in-duel #chat { opacity: 0.45; }
 #game.lay-custom [data-lay] { opacity: var(--btn-op, 0.8); }
 #game.lay-custom #top-buttons[data-lay] { opacity: 1; pointer-events: auto; z-index: 4; }
 #game.lay-custom #joystick[data-lay] { z-index: 2; }
-#game.lay-showx #btn-fire, #game.lay-showx #btn-action { display: flex !important; }
+#game.lay-showx #btn-aim, #game.lay-showx #btn-fire, #game.lay-showx #btn-action { display: flex !important; }
 #game.lay-edit.lay-foot .foot-ctrl { display: grid !important; } #game.lay-edit.lay-foot .car-ctrl { display: none !important; }
 #game.lay-edit.lay-car .car-ctrl { display: grid !important; } #game.lay-edit.lay-car .foot-ctrl { display: none !important; }
 #game.lay-edit #controls, #game.lay-edit #joystick, #game.lay-edit #top-buttons { visibility: hidden; }
@@ -899,3 +905,25 @@ body.in-duel #chat { opacity: 0.45; }
   #menu .play-btn { min-height: 50px; height: 54px; }
   #menu .menu-side { gap: 7px; }
 }
+
+/* кнопка лаунчера в режиме «Обновить» */
+#menu .play-btn .hidden { display: none; }
+#menu .play-btn.busy { cursor: default; background: linear-gradient(90deg, #1f9d55 calc(var(--k) * 100%), #23262f calc(var(--k) * 100%)); color: #fff; }
+#menu .play-btn.busy .pl-ico { display: none; }
+#menu .play-btn.upd .pl-t { align-items: center; }
+#menu .play-btn.upd .pl-t small { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* проверки лаунчера: аккаунт, обновления, файлы */
+#menu .checks { display: flex; gap: 6px; flex: none; }
+#menu .ck { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border-radius: 10px; font-size: 10.5px; font-weight: 800; color: #9fb0ba; background: #0d1a26cc; border: 1px solid #c5ecff1f; white-space: nowrap; }
+#menu .ck i { width: 8px; height: 8px; border-radius: 50%; background: #5a6672; flex: none; }
+#menu .ck.ok { color: #c9f7dc; } #menu .ck.ok i { background: #40e07a; }
+#menu .ck.wait i { background: #70ebd4; animation: ckBlink .8s ease-in-out infinite alternate; }
+#menu .ck.warn { color: #ffe0b0; } #menu .ck.warn i { background: #ffb84d; }
+#menu .ck.bad { color: #ffc2c8; } #menu .ck.bad i { background: #ff4a5c; }
+@keyframes ckBlink { to { opacity: .25; } }
+/* выбор сервера прямо в окне входа */
+#auth .auth-srv { display: flex; gap: 6px; overflow-x: auto; flex: none; }
+#auth .auth-srv button { flex: 1 0 auto; max-width: 100%; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #aeb0bd; font: 800 11px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#auth .auth-srv button.on { color: #fff; border-color: var(--vx); background: rgba(255,48,69,.2); }
+#auth .auth-back.hidden { display: none; }

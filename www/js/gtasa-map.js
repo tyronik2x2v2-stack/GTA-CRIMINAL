@@ -1,0 +1,285 @@
+// Карта GTA San Andreas: потоковая загрузка ячеек из приватного пакета (tools/gtasa/build-package.mjs).
+// Исходные ресурсы в репозиторий не входят. Без пакета игра работает на встроенном городе.
+import * as THREE from '../lib/three.module.min.js';
+import { Collision } from './gtasa-col.js';
+import { Paths } from './gtasa-paths.js';
+import { ZONE_NAMES } from './gtasa-names.js';
+
+const SCHEMA = 'vexorium.gtasa.map.v2';
+const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
+// слоёв в каждом пуле: [64, 128, 256, 512] без альфы и с альфой
+const LAYERS = {
+  low: [[1400, 1100, 560, 48], [340, 480, 260, 16]],
+  medium: [[1800, 1300, 720, 64], [420, 560, 340, 20]],
+  high: [[2048, 1800, 1200, 128], [560, 800, 520, 40]],
+};
+
+// ---------- запасная распаковка ETC для видеокарт без аппаратной поддержки (часть ПК) ----------
+const MOD = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
+const EAC = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12], [-2, -5, -8, -13, 1, 4, 7, 12], [-2, -4, -6, -13, 1, 3, 5, 12], [-3, -6, -8, -12, 2, 5, 7, 11], [-3, -7, -9, -11, 2, 6, 8, 10], [-4, -7, -8, -11, 3, 6, 7, 10], [-3, -5, -8, -11, 2, 4, 7, 10], [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9], [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
+const c8 = (v) => v < 0 ? 0 : v > 255 ? 255 : v;
+export function decodeEtc(src, o, s, alpha) {
+  const out = new Uint8Array(s * s * 4), q = new Uint8Array(6);
+  for (let by = 0; by < s; by += 4) for (let bx = 0; bx < s; bx += 4) {
+    const a = o; if (alpha) o += 8;
+    const f = src[o + 3];
+    for (let k = 0; k < 3; k++) {
+      const v = src[o + k];
+      if (f & 2) { const b = v >> 3; let d = v & 7; if (d > 3) d -= 8; const e = b + d; q[k] = b << 3 | b >> 2; q[k + 3] = e << 3 | e >> 2; } else { q[k] = (v >> 4) * 17; q[k + 3] = (v & 15) * 17; }
+    }
+    const t0 = MOD[f >> 5], t1 = MOD[f >> 2 & 7], msb = src[o + 4] << 8 | src[o + 5], lsb = src[o + 6] << 8 | src[o + 7]; o += 8;
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
+      const i = x * 4 + y, half = (f & 1 ? y : x) > 1 ? 1 : 0, t = half ? t1 : t0, m = t[lsb >> i & 1] * (msb >> i & 1 ? -1 : 1), p = ((by + y) * s + bx + x) * 4;
+      out[p] = c8(q[half * 3] + m); out[p + 1] = c8(q[half * 3 + 1] + m); out[p + 2] = c8(q[half * 3 + 2] + m); out[p + 3] = 255;
+      if (alpha) { const bit = i * 3 + 16, B = bit >> 3, w = (src[a + B] << 8 | (B < 7 ? src[a + B + 1] : 0)) >> (13 - (bit & 7)) & 7; out[p + 3] = c8(src[a] + EAC[src[a + 1] & 15][w] * (src[a + 1] >> 4)); }
+    }
+  }
+  return out;
+}
+
+// ---------- пулы текстур: один массив на размер, слои занимаются и освобождаются по мере движения ----------
+class Textures {
+  constructor(renderer, sizes, cls, base, quality) {
+    this.r = renderer; this.gl = renderer.getContext(); this.cls = cls; this.base = base; this.sizes = sizes;
+    // на iPhone сжатые текстуры есть всегда, а контекст пропадает и просто при сворачивании — распаковка съела бы вчетверо больше памяти
+    const ios = location.protocol === 'app:';
+    this.etc = (ios || !localStorage.getItem('vx_noetc')) && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
+    if (ios && !this.etc) quality = 'low';
+    // если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc && !ios) localStorage.setItem('vx_noetc', '1'); });
+    this.slots = new Map(); this.pools = []; this.over = 0;
+    const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
+    for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
+  }
+  makePool(size, alpha, layers) {
+    const gl = this.gl, tex = gl.createTexture(), levels = Math.log2(size) - 1;
+    const fmt = this.etc ? (alpha ? 0x9278 : 0x9274) : alpha ? gl.RGBA8 : gl.RGB565;
+    this.r.state.activeTexture(gl.TEXTURE0); this.r.state.bindTexture(MAGIC, tex);
+    gl.texStorage3D(MAGIC, levels, fmt, size, size, layers);
+    gl.texParameteri(MAGIC, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(MAGIC, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    const t = new THREE.DataArrayTexture(null, 1, 1, 1), p = this.r.properties.get(t); p.__webglTexture = tex; p.__webglInit = true; // готовая GL-текстура внутри three
+    return { t, tex, size, alpha, levels, fmt, free: Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i), layers };
+  }
+  acquire(id) {
+    let s = this.slots.get(id);
+    if (s) { s.refs++; return s; }
+    const P = this.pools[this.cls[id]];
+    if (!P.free.length) { // вытесняем самую давнюю из неиспользуемых
+      let old = null, ok = -1; for (const [k, q] of this.slots) if (!q.refs && q.P === P && (!old || q.t < old.t)) { old = q; ok = k; }
+      if (old) { this.slots.delete(ok); P.free.push(old.layer); }
+    }
+    s = { P, refs: 1, layer: 0, t: 0, ready: null };
+    if (P.free.length) { s.layer = P.free.pop(); s.ready = this.load(id, s); } else { this.over++; s.ready = Promise.resolve(); s.none = true; }
+    this.slots.set(id, s); return s;
+  }
+  release(id) { const s = this.slots.get(id); if (!s) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(id); } }
+  async load(id, s) {
+    const r = await fetch(`${this.base}tex/${id >> 8}/${id}.bin`); if (!r.ok) throw new Error('texture ' + id);
+    const b = new Uint8Array(await r.arrayBuffer()), { P } = s, gl = this.gl, st = this.r.state;
+    st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, P.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(0x9243, 0);
+    let o = 0;
+    for (let l = 0, n = P.size; l < P.levels; l++, n >>= 1) {
+      const len = (n >> 2) * (n >> 2) * (P.alpha ? 16 : 8);
+      if (this.etc) gl.compressedTexSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, P.fmt, b, o, len);
+      else {
+        const px = decodeEtc(b, o, n, P.alpha);
+        if (P.alpha) gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        else { const q = new Uint16Array(n * n); for (let i = 0; i < q.length; i++) q[i] = px[i * 4] >> 3 << 11 | px[i * 4 + 1] >> 2 << 5 | px[i * 4 + 2] >> 3; gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, q); }
+      }
+      o += len;
+    }
+  }
+}
+
+const VS = `
+attribute float aL; attribute vec2 aU; attribute vec2 aC;
+uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+#include <common>
+#include <fog_pars_vertex>
+#include <shadowmap_pars_vertex>
+vec3 u565(float v){ float r=floor(v/2048.); v-=r*2048.; float g=floor(v/32.); return vec3(r/31.,g/63.,(v-g*32.)/31.); }
+void main(){
+  float a=floor(aL/4096.);
+  vT=vec4((aU-32768.)/1024., aL-a*4096., a/15.);
+  vC=mix(u565(aC.x),u565(aC.y),uNight);
+  vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+  vP=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+  gl_Position=projectionMatrix*mvPosition;
+  vec4 worldPosition=modelMatrix*vec4(position,1.); vec3 transformedNormal=normalize(viewMatrix[1].xyz);
+  #include <shadowmap_vertex>
+  #include <fog_vertex>
+}`;
+const FS = `
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+#include <common>
+#include <packing>
+#include <fog_pars_fragment>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+// обратное к sRGB + ACES из OutputPass: цвет карты уже экранный, постобработка не должна менять его второй раз
+vec3 unPost(vec3 c){
+  c=clamp(c,0.,.96); c=mix(pow(c*.9478672986+.0521327014,vec3(2.4)),c*.0773993808,vec3(lessThanEqual(c,vec3(.04045))));
+  const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+  c=clamp(inverse(B)*c,0.,.98); vec3 a=1.-.983729*c, b=.0245786-.432951*c, d=-(.000090537+.238081*c);
+  c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
+}
+void main(){
+  vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
+  #if KIND==1
+    if(t.a<.42) discard;
+  #endif
+  #if KIND==2
+    float al=t.a*vT.w; if(al<.02) discard;
+  #else
+    float al=1.;
+  #endif
+  // как в оригинале: запечённый свет вершин + общий свет, перемножение без линеаризации; солнце добавляет объём
+  vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));
+  vec3 L=vC*uTint+uAmb+uSun*max(0.,dot(N,uDir));
+  L*=mix(.55,1.,getShadowMask()); // тени людей и машин
+  gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
+  #include <fog_fragment>
+  if(uPost>0.) gl_FragColor.rgb=unPost(gl_FragColor.rgb);
+}`;
+
+export class GtaMap {
+  static async open(renderer, scene, quality, base = './assets/gtasa/') {
+    let m;
+    try { const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (!r.ok) return null; m = await r.json(); } catch { return null; }
+    if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
+    const map = new GtaMap(renderer, scene, quality, base, m);
+    const p = await fetch(base + 'paths.bin'); if (!p.ok) return null;
+    map.paths = new Paths(await p.arrayBuffer());
+    return map;
+  }
+
+  constructor(renderer, scene, quality, base, m) {
+    this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
+    const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
+    this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
+    this.u = { uPost: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.mats = {};
+    this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
+    this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
+    this.lists = {};
+    for (const n of ['hd', 'lod', 'int']) this.lists[n] = Object.entries(m.cells[n]).map(([k, b]) => ({ k, n, b, st: 0 }));
+    this.hdOf = new Map(this.lists.hd.map((c) => [c.k, c]));
+    for (const c of this.lists.lod) c.hd = this.hdOf.get(c.k) || null;
+    this.queue = []; this.flying = 0; this.t = 9; this.fails = 0;
+    this.col = new Collision(base, m.cell, new Set(m.col), m.water);
+    this.buildWater();
+  }
+
+  mat(c, k) {
+    const key = c + '_' + k; let M = this.mats[key]; if (M) return M;
+    M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), uT: { value: this.tex.pools[c].t } }, fog: true, lights: true, transparent: k === 2, depthWrite: k !== 2, side: k ? THREE.DoubleSide : THREE.FrontSide });
+    Object.assign(M.uniforms, this.u);
+    if (k === 2) { M.polygonOffset = true; M.polygonOffsetFactor = -1; M.polygonOffsetUnits = -2; }
+    return (this.mats[key] = M);
+  }
+
+  buildWater() {
+    const v = [], idx = [];
+    const add = (q) => { const s = v.length / 3; for (const p of q) v.push(...p); if (q.length === 4) idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2); else idx.push(s, s + 1, s + 2); };
+    for (const q of this.m.water) add(q);
+    const F = 9000; for (const [x0, z0, x1, z1] of [[-F, -F, F, -3000], [-F, 3000, F, F], [-F, -3000, -3000, 3000], [3000, -3000, F, 3000]]) add([[x0, 0, z0], [x1, 0, z0], [x0, 0, z1], [x1, 0, z1]]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx);
+    this.waterU = { uTime: { value: 0 }, uDeep: { value: new THREE.Color('#0d3a4d') }, uSky: { value: new THREE.Color('#9cc0d8') } };
+    const M = new THREE.ShaderMaterial({
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.waterU }, fog: true, transparent: true, side: THREE.DoubleSide,
+      vertexShader: 'varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
+      fragmentShader: `uniform float uTime; uniform vec3 uDeep,uSky; varying vec3 vW;
+#include <common>
+#include <fog_pars_fragment>
+void main(){ vec2 p=vW.xz; float t=uTime;
+ vec2 n=vec2(sin(p.x*.35+t*1.1+sin(p.y*.21+t*.7)*1.6)+.6*sin(p.y*1.1-t*1.7+p.x*.5), cos(p.y*.31-t*.9+sin(p.x*.27-t*.5)*1.7)+.6*sin(p.x*1.3+t*1.5-p.y*.4));
+ vec3 V=cameraPosition-vW; float d=length(V); V/=d; vec3 N=normalize(vec3(n.x,14.+d*.08,n.y));
+ float f=pow(1.-clamp(abs(dot(N,V)),0.,1.),4.)*.6+.06; vec3 c=mix(uDeep,uSky,f)+pow(max(0.,dot(N,normalize(V+vec3(.5,.7,.3)))),260.)*uSky*.25;
+ gl_FragColor=vec4(c,mix(.93,.985,f));
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ #include <fog_fragment>
+}` });
+    M.uniforms.uTime = this.waterU.uTime; M.uniforms.uDeep = this.waterU.uDeep; M.uniforms.uSky = this.waterU.uSky;
+    this.water = new THREE.Mesh(g, M); this.water.frustumCulled = false; this.water.renderOrder = -1; this.group.add(this.water);
+  }
+
+  // ---------- загрузка ячейки ----------
+  async loadCell(c) {
+    c.st = 1; const ids = [];
+    try {
+      const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw new Error(c.n + '/' + c.k + ' ' + r.status);
+      const buf = await r.arrayBuffer(); if (c.drop) throw null;
+      const hl = new Uint32Array(buf, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
+      const slots = h.tex.map((id) => { if (id < 0) return null; ids.push(id); return this.tex.acquire(id); });
+      c.short = slots.some((s) => s && s.none);
+      await Promise.all(slots.map((s) => s && s.ready)); if (c.drop) throw null;
+      const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [];
+      for (const g of h.g) {
+        const V = new Uint16Array(buf, base + g.v, g.n * 8); // номер текстуры ячейки → слой пула
+        for (let i = 3; i < V.length; i += 8) V[i] = V[i] & 0xf000 | layer[V[i] & 0xfff];
+        const G = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(V, 8);
+        G.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); G.setAttribute('aL', new THREE.InterleavedBufferAttribute(ib, 1, 3)); G.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 2, 4)); G.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 2, 6));
+        G.setIndex(new THREE.BufferAttribute(g.w === 4 ? new Uint32Array(buf, base + g.i, g.all) : new Uint16Array(buf, base + g.i, g.all), 1));
+        const e = [0, 1, 2].map((k) => (h.hi[k] - h.o[k]) / h.s / 2); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...e), Math.hypot(...e)); G.boundingBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(...e.map((x) => x * 2)));
+        const M = new THREE.Mesh(G, this.mat(g.c, g.k)); M.position.set(...h.o); M.scale.setScalar(h.s); M.updateMatrixWorld(); M.matrixAutoUpdate = false; M.userData = g; M.visible = false; M.receiveShadow = true; M.renderOrder = g.k === 2 ? 1 : 0;
+        ib.onUpload(function () { this.array = null; }); G.index.onUpload(function () { this.array = null; }); // копия в RAM не нужна
+        meshes.push(M);
+      }
+      c.meshes = meshes; c.ids = ids; c.st = 2; for (const M of meshes) this.group.add(M);
+    } catch (e) {
+      for (const id of ids) this.tex.release(id); c.st = 0;
+      if (e) { c.retry = performance.now() + 4000; if (this.fails++ < 5) console.warn('[GTA SA]', e.message || e); }
+    }
+    c.drop = false;
+  }
+  unload(c) {
+    if (c.st === 1) { c.drop = true; return; }
+    if (c.st !== 2) return;
+    for (const M of c.meshes) { this.group.remove(M); M.geometry.dispose(); }
+    for (const id of c.ids) this.tex.release(id); c.meshes = null; c.st = 0;
+  }
+  dist(c, x, z) { const b = c.b; return Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])); }
+
+  update(dt, x, y, z) {
+    this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z);
+    if (this.t < 0.15) return; this.t = 0;
+    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside;
+    const night = this.hour >= 20 || this.hour < 6;
+    const show = (c, on, near) => { if (c.st !== 2) return; for (const M of c.meshes) { const g = M.userData, v = on && (!g.t || (g.t === 2) === night) && (near || g.far > 0); M.visible = v; if (v) M.geometry.setDrawRange(0, near ? g.all : g.far); } };
+    const want = (c, d, R, pr) => { c.d = d; if (d < R) { c.drop = false; if (!c.st && !(c.retry > now)) q.push([pr + d, c]); } else if (d > R + 90 && c.st) this.unload(c); };
+    for (const c of this.lists.hd) { const d = this.dist(c, x, z); want(c, inside ? 1e9 : d, this.hdDist + 50, 0); c.on = !inside && c.st === 2 && d < this.hdDist; show(c, c.on, d < this.nearDist()); }
+    for (const c of this.lists.lod) { const d = this.dist(c, x, z); want(c, inside ? 1e9 : d, this.lodDist, 150); show(c, !inside && d < this.lodDist && !c.hd?.on, true); }
+    for (const c of this.lists.int) { const d = this.dist(c, x, z), v = inside && Math.abs((c.b[1] + c.b[4]) / 2 - y) < 700; want(c, v ? d : 1e9, 60, 0); show(c, v && d < 60, true); }
+    q.sort((a, b) => a[0] - b[0]); this.queue = q.map((a) => a[1]); this.pump();
+    // ячейке не хватило места под текстуры (быстрый переезд) — перечитать, когда соседние освободятся
+    if (!q.length && !this.flying) for (const l of ['hd', 'lod', 'int']) { const c = this.lists[l].find((c) => c.short && c.st === 2 && !(c.again > now)); if (c) { c.again = now + 20000; this.unload(c); break; } }
+  }
+  nearDist() { return Math.min(110, this.hdDist * 0.55); }
+  pump() { while (this.flying < 6 && this.queue.length) { const c = this.queue.shift(); if (c.st) continue; this.flying++; this.loadCell(c).finally(() => { this.flying--; this.pump(); }); } }
+
+  ready(x, z) { return this.col.has(x, z) && !this.lists.hd.some((c) => c.st !== 2 && this.dist(c, x, z) < 60 && !(c.retry > performance.now())); }
+  // Дождаться земли и ближних домов вокруг точки (старт игры, телепорт)
+  async preload(x, y, z, ms = 20000) {
+    const t0 = performance.now(); await this.col.ensure(x, z);
+    for (;;) {
+      this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
+      if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    this.t = 9; this.update(0, x, y, z);
+  }
+  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, col: this.col.cells.size, fails: this.fails }; }
+  // День/ночь: k 0…1, цвет солнца и неба
+  light(k, dusk, hour, fog, dir) {
+    this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;
+    u.uTint.value.set(1.12 + dusk * 0.12, 1.12 - dusk * 0.04, 1.1 - dusk * 0.18);
+    u.uAmb.value.set(0.2 * d + 0.17 * k + 0.05 * d + dusk * 0.04, 0.2 * d + 0.19 * k + 0.055 * d, 0.21 * d + 0.26 * k + 0.08 * d); // ночью — лунный свет, чтобы дорогу было видно
+    u.uSun.value.set(0.26, 0.24, 0.2 - dusk * 0.1).multiplyScalar(d); if (dir) u.uDir.value.copy(dir).normalize();
+    this.waterU.uSky.value.copy(fog); this.waterU.uDeep.value.setRGB(0.012, 0.075, 0.1).multiplyScalar(1 - k * 0.85);
+  }
+  zoneAt(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (q.k !== 'UNUSED' && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = ZONE_NAMES[q.k] || q.n; } } } return r; }
+}

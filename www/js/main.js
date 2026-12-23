@@ -1,20 +1,26 @@
 // Лаунчер: проверка и загрузка обновлений, выбор сервера, вход/регистрация, запуск игры.
 import * as THREE from '../lib/three.module.min.js';
 import { VERSION, G } from './state.js';
-import { loadSettings, saveSettings, registerAccount, loginAccount, loginLocal, newProfile, saveProfile, lastAccount, getRemember, setRemember, forgetRemember, hasRemember } from './storage.js';
+import { loadSettings, saveSettings, registerAccount, loginAccount, loginLocal, newProfile, saveProfile, lastAccount, getRemember, setRemember, forgetRemember } from './storage.js';
 import { $, toast } from './ui.js';
 import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, loadPreview } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
-import { checkLatest, needsUpdate, showUpdate, isNative } from './updater.js';
+import { checkLatest, needsUpdate, canPatch, showUpdate, isNative, booted } from './updater.js';
+import { initLauncher, runChecks, resetChecks, canPlay, runUpdate, pollUpdate, step } from './launcher.js';
 import { offerNotificationPermission } from './notifications.js';
 
 const settings = loadSettings();
 G.settings = settings;
+if (window.vxCrash) { // оболочка iPhone сообщила, что игре не хватило памяти
+  Object.assign(settings, { graphics: 'low', drawDistance: 120, streamDistance: 384, shadows: false });
+  saveSettings(settings);
+  try { sessionStorage.setItem('vx_lobby_notice', 'Игре не хватило памяти. Включена облегчённая графика, изменить можно в настройках.'); } catch {}
+}
 const CACHE_PREFIX = 'crp-v';
 const INSTALLED_KEY = 'crp_installed_version';
 
@@ -122,13 +128,18 @@ async function checkUpdates(manual = false) {
   const cache = await caches.open(cacheName);
   let done = 0;
   let failedFiles = 0;
+  // файлы, которые не изменились с прошлой версии, берём из старого кэша, а не из сети
+  let known = {};
+  try { known = JSON.parse(localStorage.getItem('crp_hashes')) || {}; } catch { /* первая установка */ }
+  const oldCache = installed && installed !== remote.version && (await caches.has(CACHE_PREFIX + installed)) ? await caches.open(CACHE_PREFIX + installed) : null;
   // 4 файла одновременно: каждая загрузка ограничена по времени, чтобы сеть не зависала бесконечно.
   const queue = [...remote.files];
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (queue.length) {
       const f = queue.shift();
       try {
-        const res = await fetchTimeout(f.path + '?v=' + remote.version, { cache: 'no-store' }, 25000);
+        const same = oldCache && f.hash && known[f.path] === f.hash && (await oldCache.match(f.path));
+        const res = same || await fetchTimeout(f.path + '?v=' + remote.version, { cache: 'no-store' }, 25000);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         await cache.put(f.path, res);
       } catch {
@@ -150,6 +161,7 @@ async function checkUpdates(manual = false) {
   for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
   const wasInstalled = !!installed;
   localStorage.setItem(INSTALLED_KEY, remote.version);
+  localStorage.setItem('crp_hashes', JSON.stringify(Object.fromEntries(remote.files.map((f) => [f.path, f.hash]))));
   localStorage.setItem('crp_notes', JSON.stringify(remote.notes || []));
   if (wasInstalled && installed !== remote.version) {
     status.textContent = 'Обновление установлено. Перезапуск...';
@@ -208,7 +220,7 @@ async function buildServers() {
     remoteServers = await loadServerList('https://vexorium.onrender.com/servers.json?t=' + Date.now());
   }
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
-    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/www/servers.json?t=' + Date.now());
+    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/servers.json?t=' + Date.now());
   }
   const lists = [Array.isArray(remoteServers) ? remoteServers : []];
   let pi = 0;
@@ -296,13 +308,30 @@ function renderServers() {
     d.querySelector('.srv-ico').prepend(s.id === 'offline' ? '1P' : s.id === 'shared' ? 'ALL' : String(servers.filter((x) => isAccountServer(x)).indexOf(s) + 1 || '#'));
     d.querySelector('.srv-name').textContent = s.name;
     d.querySelector('.srv-desc').textContent = s.desc;
-    d.onclick = () => { sfx.click(); selected = i; userPicked = true; renderServers(); };
+    d.onclick = () => { sfx.click(); if (session && session.server !== s.id) { switchServer(i); return; } selected = i; userPicked = true; renderServers(); };
     if (!first) d.style.animation = 'none';
     list.appendChild(d);
   });
   $('online-total').textContent = any ? total : '—';
   const sel = servers[selected];
   $('play-sub').textContent = sel && !sel.add ? sel.name : '';
+  renderAuthServers();
+}
+
+// те же серверы в окне входа: аккаунт у каждого сервера свой
+function renderAuthServers() {
+  const box = $('auth-srv');
+  box.innerHTML = '';
+  servers.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = i === selected ? 'on' : '';
+    b.textContent = s.name.replace(/^Vexorium · /, '') + (s.pending ? ' …' : !s.ok ? ' (недоступен)' : '');
+    b.onclick = () => { sfx.click(); selected = i; userPicked = true; renderServers(); fillAuth(); };
+    box.appendChild(b);
+  });
+  const s = servers[selected];
+  $('auth-server').textContent = s ? 'Сервер: ' + s.name : 'Поиск серверов...';
 }
 
 // Ввод адреса онлайн-сервера: host[:port] или ws(s)://host/ws
@@ -340,20 +369,20 @@ function toggleNews(on) {
 }
 
 function renderAcc() {
-  const last = lastAccount();
+  const last = session;
   const el = $('menu-acc');
   el.innerHTML = '<div class="av"></div><div><b></b><span></span></div>';
   const ini = last ? last.name.split('_').map((p) => p[0] || '').join('').slice(0, 2).toUpperCase() : '?';
   el.querySelector('.av').textContent = ini;
   el.querySelector('b').textContent = last ? last.name : 'Новый игрок';
-  el.querySelector('span').textContent = last ? (hasRemember() ? 'Вход сохранён ✓' : 'Последний вход') : 'Нажмите «Играть» и создайте персонажа';
-  el.querySelector('span').classList.toggle('ok', !!last && hasRemember());
-  if (hasRemember()) {
+  el.querySelector('span').textContent = last ? 'Вход выполнен ✓' : 'Войдите в аккаунт';
+  el.querySelector('span').classList.toggle('ok', !!last);
+  if (last) {
     const b = document.createElement('button');
     b.className = 'acc-out';
     b.textContent = 'Выйти';
     b.title = 'Выйти из аккаунта на этом устройстве';
-    b.onclick = (e) => { e.stopPropagation(); sfx.click(); forgetRemember(); renderAcc(); toast('Вы вышли из аккаунта на этом устройстве'); };
+    b.onclick = (e) => { e.stopPropagation(); sfx.click(); forgetRemember(); setSession(null); openAuth(); toast('Вы вышли из аккаунта на этом устройстве'); };
     el.appendChild(b);
   }
 }
@@ -376,23 +405,25 @@ function startPreview() {
   cam.position.set(0, 1.25, 5.4); cam.lookAt(0, 0.95, 0);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({ color: '#ff3045', transparent: true, opacity: 0.22 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  let human = null;
+  let human = null, ready = false;
   const setSkin = (i) => {
+    $('skin-name').textContent = SKINS[i].name;
+    if (!ready) return;
     if (human) scene.remove(human.group);
     human = makeHuman(i);
     scene.add(human.group);
-    $('skin-name').textContent = SKINS[i].name;
   };
   setSkin(skinIdx);
   let t = 0, alive = true;
+  loadPreview().then(() => { ready = true; if (alive) setSkin(skinIdx); }).catch((e) => console.warn('Скин не показан:', e));
   const loop = () => {
     if (!alive) return;
     requestAnimationFrame(loop);
     t += 0.016;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
-    animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
+    if (human) human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
+    if (human) animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
     renderer.render(scene, cam);
   };
   loop();
@@ -402,33 +433,80 @@ function startPreview() {
 // сетевой сервер (не оффлайн-режим): в него не пускаем устаревшее приложение
 const isOnlineServer = (s) => !!s.url;
 
-async function openAuth() {
-  const s = servers[selected];
-  if (!s.ok && !isAccountServer(s)) { toast('Сервер недоступен'); return; }
-  if (isOnlineServer(s) && isNative()) {
-    await checkLatest();
-    if (needsUpdate()) { sfx.error(); showUpdate(); return; }
-  }
+// Кто вошёл: { server, name, token? }. Живёт до закрытия приложения, чтобы после обновления не входить заново.
+const SES_KEY = 'vx_session';
+let session = null;
+try { session = JSON.parse(sessionStorage.getItem(SES_KEY) || 'null'); } catch {}
+function setSession(v) {
+  session = v;
+  try { if (v) sessionStorage.setItem(SES_KEY, JSON.stringify(v)); else sessionStorage.removeItem(SES_KEY); } catch {}
+  resetChecks();
+}
+
+// вход выполнен — показываем лаунчер и проверяем обновления и файлы
+function signedIn(s, name, token = null) {
+  setSession({ server: s.id, name, token });
   localStorage.setItem('crp_last_server', s.id);
+  localStorage.setItem('crp_last_account', JSON.stringify({ server: s.id, name }));
+  closePreview();
+  $('login-pass').value = $('reg-pass').value = '';
+  openMenu();
+}
+function closePreview() { preview?.stop(); preview = null; }
+function openMenu() {
+  show('menu');
+  renderAcc();
+  renderServers();
+  runChecks();
+}
+function switchServer(i) { selected = i; userPicked = true; renderServers(); openAuth(); }
+
+// без входа в аккаунт дальше лаунчера не пройти
+function openAuth(auto = true) {
+  step('вход в аккаунт');
   show('auth');
-  $('auth-server').textContent = 'Сервер: ' + s.name;
-  $('auth-err').textContent = '';
-  const last = lastAccount();
-  if (last && last.server === s.id) { $('login-name').value = last.name; switchTab('login'); }
-  else switchTab(last ? 'login' : 'reg');
-  if (!preview) startPreview();
-  // «Запомнить меня»: входим сразу, без пароля
+  $('btn-auth-back').classList.toggle('hidden', !session);
+  renderAuthServers();
+  fillAuth(auto);
+}
+// подставить последний ник; сохранённый вход выполняется сам
+function fillAuth(auto = true) {
+  const s = servers[selected], last = lastAccount();
+  if (!s) { switchTab(last ? 'login' : 'reg'); return; }
   const rem = getRemember(s.id);
-  if (rem) {
-    switchTab('login');
-    $('login-name').value = rem.name;
-    if (isAccountServer(s)) {
-      if (rem.token) serverAuth(s, 'token', rem.name, '', null, { token: rem.token });
-    } else {
-      const r = loginLocal(s.id, rem.name);
-      if (r.ok) launch(r.profile, s); else { forgetRemember(s.id); err(r.error); }
-    }
+  if (last && last.server === s.id) $('login-name').value = last.name;
+  switchTab(last || rem ? 'login' : 'reg');
+  if (!rem || !auto) return;
+  $('login-name').value = rem.name;
+  if (isAccountServer(s)) { if (rem.token) serverAuth(s, 'token', rem.name, '', null, { token: rem.token }); return; }
+  const r = loginLocal(s.id, rem.name);
+  if (r.ok) signedIn(s, rem.name); else { forgetRemember(s.id); err(r.error); }
+}
+
+// кнопка «ИГРАТЬ»: подключаемся под вошедшим аккаунтом
+async function play() {
+  const s = servers.find((x) => x.id === session?.server);
+  if (!s) { toast('Сервер недоступен'); return; }
+  if (!isAccountServer(s)) {
+    const r = loginLocal(s.id, session.name);
+    if (r.ok) launch(r.profile, s); else { setSession(null); openAuth(); err(r.error); }
+    return;
   }
+  if (isNative()) { await checkLatest(); if (needsUpdate()) { sfx.error(); showUpdate(); return; } }
+  const btn = $('btn-play');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const sub = $('play-sub'), was = sub.textContent;
+  sub.textContent = 'Подключаюсь к серверу...';
+  const net = newNet(s);
+  const r = await net.auth('token', session.name, '', null, { token: session.token });
+  btn.disabled = false;
+  sub.textContent = was;
+  if (r.ok) { launch(r.profile, s, net); return; }
+  net.close();
+  if (r.update) { showUpdate(r.update, []); return; }
+  if (r.relogin) { forgetRemember(s.id); setSession(null); openAuth(); err(r.error); return; }
+  sfx.error(); toast(r.error, 5000);
 }
 
 const rememberOn = (mode) => $(mode === 'reg' ? 'reg-remember' : 'login-remember').checked;
@@ -440,12 +518,15 @@ function switchTab(tab) {
   $('skin-panel').classList.toggle('hidden', tab !== 'reg');
   $('auth-hero').classList.toggle('hidden', tab === 'reg');
   $('auth-err').textContent = '';
+  if (tab === 'reg' && !preview) startPreview();
 }
 
 const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
 
 async function doRegister() {
   const s = servers[selected];
+  if (!s) { err('Ищем серверы, подождите пару секунд'); return; }
+  if (!s.ok) { err(s.pending ? 'Проверяем сервер, подождите пару секунд' : 'Этот сервер сейчас недоступен. Выберите другой.'); return; }
   const name = $('reg-name').value.trim();
   const pass = $('reg-pass').value;
   const age = Math.max(18, Math.min(70, Number($('reg-age').value) || 21));
@@ -457,11 +538,19 @@ async function doRegister() {
   const r = await registerAccount(s.id, name, pass, newProfile(name, gender, skinIdx, age));
   if (!r.ok) { err(r.error); return; }
   if (rememberOn('reg')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  signedIn(s, name);
 }
 
 // сервер с аккаунтами: обычный ws-сервер (не общий relay и не оффлайн)
 const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
+function newNet(s) {
+  const net = new Net(s.url);
+  net.onForcedExit = ({ message }) => {
+    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+    location.reload();
+  };
+  return net;
+}
 
 async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const btn = mode === 'reg' ? $('btn-reg') : $('btn-login');
@@ -471,37 +560,36 @@ async function serverAuth(s, mode, name, pass, data, extra = {}) {
   const pendingHint = setTimeout(() => {
     if ($('auth').classList.contains('active')) $('auth-err').textContent = 'Сервер может запускаться после простоя. Не закрывайте игру — соединение ещё проверяется…';
   }, 4500);
-  const net = new Net(s.url);
-  net.onForcedExit = ({ message }) => {
-    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
-    location.reload();
-  };
+  const net = newNet(s);
   const remember = mode !== 'token' && rememberOn(mode);
-  const r = await net.auth(mode, name, pass, data, { ...extra, remember });
+  // токен нужен всегда: в лаунчере мы не сидим в городе, а подключаемся заново по «ИГРАТЬ»
+  const r = await net.auth(mode, name, pass, data, { ...extra, remember: mode !== 'token' });
+  net.close();
   clearTimeout(pendingHint);
   btn.disabled = false;
   $('auth-err').style.color = '';
   if (!r.ok) {
-    net.close();
     if (r.update) showUpdate(r.update, []);
     if (r.relogin) { forgetRemember(s.id); $('login-pass').value = ''; $('login-pass').focus(); }
     err(r.error);
     return;
   }
-  if (r.token) setRemember(s.id, { name, token: r.token });
+  const token = r.token || extra.token;
+  if (remember) setRemember(s.id, { name, token });
   else if (mode !== 'token') forgetRemember(s.id);
-  localStorage.setItem('crp_last_account', JSON.stringify({ server: s.id, name }));
-  launch(r.profile, s, net);
+  if ($('auth').classList.contains('active') && servers[selected] === s) signedIn(s, name, token);
 }
 
 async function doLogin() {
   const s = servers[selected];
+  if (!s) { err('Ищем серверы, подождите пару секунд'); return; }
+  if (!s.ok) { err(s.pending ? 'Проверяем сервер, подождите пару секунд' : 'Этот сервер сейчас недоступен. Выберите другой.'); return; }
   if (isAccountServer(s)) { serverAuth(s, 'login', $('login-name').value.trim(), $('login-pass').value); return; }
   const name = $('login-name').value.trim();
   const r = await loginAccount(s.id, name, $('login-pass').value);
   if (!r.ok) { err(r.error); return; }
   if (rememberOn('login')) setRemember(s.id, { name }); else forgetRemember(s.id);
-  launch(r.profile, s);
+  signedIn(s, name);
 }
 
 async function accountApi(s, path, data) {
@@ -536,13 +624,22 @@ async function launch(profile, server, net = null) {
   $('boot-sub').textContent = server.name;
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
   try { await screen.orientation?.lock?.('landscape'); } catch {}
+  step('игра: загрузка моделей');
+  status.textContent = 'Загрузка 3D-моделей и текстур...';
+  bar.style.width = '0%';
+  await loadAssets((k, url) => {
+    bar.style.width = (k * 100).toFixed(1) + '%';
+    $('boot-sub').textContent = url.replace(/^assets\//, '');
+  });
+  $('boot-sub').textContent = server.name;
   await startGame({
     profile, server, settings, net,
     saveProfile: (p) => (net ? net.save(p) : saveProfile(server.id, p)),
     openSettings: (apply) => openSettings(settings, apply, { inGame: true, net }),
-    onLoad: (t, k) => { status.textContent = t; bar.style.width = k * 100 + '%'; },
+    onLoad: (t, k) => { step('игра: ' + t); status.textContent = t; bar.style.width = k * 100 + '%'; },
   });
   show('game');
+  step('игра: в городе');
 }
 
 // ================= СТАРТ =================
@@ -552,34 +649,33 @@ async function boot() {
   document.addEventListener('keydown', initAudio, { once: true });
   registerSW();
   const ver = await checkUpdates();
-  $('boot-status').textContent = 'Загрузка 3D-моделей и текстур...';
-  await loadAssets((k, url) => {
-    $('boot-bar').style.width = (k * 100).toFixed(1) + '%';
-    $('boot-sub').textContent = url.replace(/^assets\//, '');
-  });
-  $('boot-sub').textContent = '';
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
-  show('menu');
+  booted();
   offerNotificationPermission();
   menuMusic(true);
   try {
     const notice = sessionStorage.getItem('vx_lobby_notice');
     if (notice) { sessionStorage.removeItem('vx_lobby_notice'); toast(notice, 5000); }
   } catch {}
-  renderAcc();
-  buildServers();
+  initLauncher();
+  const listed = buildServers();
+  openAuth(false); // сохранённый вход — когда станет известен список серверов
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
-  const updCheck = async (force) => { await checkLatest(force); if (needsUpdate() && $('menu').classList.contains('active')) showUpdate(); };
-  updCheck(true);
-  setInterval(() => updCheck(true), 300000);
+  // (где оболочка не умеет докачивать файлы — отдельным окном)
+  const updCheck = async () => { await checkLatest(true); if (needsUpdate() && !canPatch() && $('game').classList.contains('active') === false) showUpdate(); };
+  updCheck();
+  setInterval(() => { if ($('menu').classList.contains('active')) { pollUpdate(); updCheck(); } }, 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
-  $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
+  $('btn-play').onclick = () => { initAudio(); if (!canPlay()) { runUpdate(); return; } sfx.click(); toggleNews(false); play(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
+  $('btn-about').onclick = (e) => { e.preventDefault(); sfx.click(); $('about-modal').classList.remove('hidden'); };
+  $('about-close').onclick = () => $('about-modal').classList.add('hidden');
+  $('about-modal').onclick = (e) => { if (e.target === $('about-modal')) $('about-modal').classList.add('hidden'); };
   $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
   $('news-backdrop').onclick = () => toggleNews(false);
-  $('btn-check-upd').onclick = async (e) => { e.preventDefault(); show('boot'); await checkUpdates(true); show('menu'); };
+  $('btn-check-upd').onclick = (e) => { e.preventDefault(); sfx.click(); runChecks(); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
@@ -596,7 +692,7 @@ async function boot() {
   }
   $('btn-reg').onclick = doRegister;
   $('login-pass').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
-  $('btn-auth-back').onclick = () => { preview?.stop(); preview = null; show('menu'); };
+  $('btn-auth-back').onclick = () => { if (!session) return; closePreview(); selected = Math.max(0, servers.findIndex((s) => s.id === session.server)); openMenu(); };
   const genderSeg = () => document.querySelectorAll('#gender-seg button').forEach((b) => b.classList.toggle('on', b.dataset.g === $('reg-gender').value));
   const syncGender = () => { $('reg-gender').value = SKINS[skinIdx].gender; genderSeg(); };
   document.querySelectorAll('#gender-seg button').forEach((b) => (b.onclick = () => { sfx.click(); $('reg-gender').value = b.dataset.g; $('reg-gender').onchange(); }));
@@ -605,15 +701,23 @@ async function boot() {
   $('reg-pass').onkeydown = (e) => { if (e.key === 'Enter') doRegister(); };
   // как на RP-серверах: все начинают «с нуля» — стартовые скины бездомных
   const START = SKINS.filter((x) => x.start).map((x) => x.id);
-  const step = (d) => { skinIdx = START[(START.indexOf(skinIdx) + d + START.length) % START.length]; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
-  $('skin-prev').onclick = () => step(-1);
-  $('skin-next').onclick = () => step(1);
+  const turn = (d) => { skinIdx = START[(START.indexOf(skinIdx) + d + START.length) % START.length]; preview?.setSkin(skinIdx); syncGender(); sfx.click(); };
+  $('skin-prev').onclick = () => turn(-1);
+  $('skin-next').onclick = () => turn(1);
   $('reg-gender').onchange = () => {
     const g = $('reg-gender').value;
     if (SKINS[skinIdx].gender !== g) { skinIdx = SKINS.find((s) => s.start && s.gender === g).id; preview?.setSkin(skinIdx); }
     genderSeg();
   };
   syncGender();
+  // серверы найдены: возвращаемся в аккаунт (после обновления или «Запомнить меня»)
+  await listed;
+  if (session) {
+    const i = servers.findIndex((s) => s.id === session.server);
+    if (i >= 0) { selected = i; userPicked = true; closePreview(); openMenu(); return; }
+    setSession(null);
+  }
+  if ($('auth').classList.contains('active') && !userPicked && !$('login-pass').value && !$('reg-name').value) fillAuth();
 }
 
 let deferredInstall = null;

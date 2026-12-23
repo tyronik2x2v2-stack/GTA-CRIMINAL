@@ -95,7 +95,7 @@ export class Duel {
     if (G.street?.begging) G.street.stopBeg(true);
     this.active = true;
     this.offline = !!m.offline;
-    this.ret = { x: pl.x, z: pl.z };
+    this.ret = { x: pl.x, z: pl.z, y: pl.y };
     this.hp = m.hp || 100;
     this.oppHp = 100;
     this.oppName = m.name;
@@ -159,8 +159,8 @@ export class Duel {
         hit = Math.random() < clamp(0.97 - d * 0.011 - moving, 0.35, 0.97);
         head = hit && Math.random() < 0.14;
       }
-      end = hit ? new THREE.Vector3(o.x, 1.3 + (head ? 0.35 : 0), o.z)
-        : new THREE.Vector3(pl.x + fx * 40 + rand(-1, 1), 1.4 + rand(-0.4, 0.4), pl.z + fz * 40 + rand(-1, 1));
+      end = hit ? new THREE.Vector3(o.x, (o.y || 0) + 1.3 + (head ? 0.35 : 0), o.z)
+        : new THREE.Vector3(pl.x + fx * 40 + rand(-1, 1), (pl.y || 0) + 1.4 + rand(-0.4, 0.4), pl.z + fz * 40 + rand(-1, 1));
     }
     this.shotFx(pl, end);
     if (this.offline) {
@@ -235,6 +235,7 @@ export class Duel {
   end(win, other, why) {
     if (!this.active) return;
     this.active = false;
+    $('duel-count').textContent = '';
     const pl = G.player;
     if (win) {
       this.wins++;
@@ -256,6 +257,7 @@ export class Duel {
       // возвращаем к входу арены (или туда, где игрок был, если далеко)
       pl.x = Math.hypot(r.x - a.cx, r.z - a.cz) < 80 ? a.cx : r.x;
       pl.z = Math.hypot(r.x - a.cx, r.z - a.cz) < 80 ? a.maxZ + 6 : r.z;
+      if (G.world.gta) { pl.hintY = pl.x === r.x && pl.z === r.z ? r.y : a.y; pl._sx = null; }
       pl.anim = 'walk';
     }, 2500);
   }
@@ -312,19 +314,20 @@ export class Duel {
       if (r.hit) b.strafe = -b.strafe;
       b.speed = Math.hypot(nx - b.x, nz - b.z) / Math.max(dt, 1e-3);
       b.x = nx; b.z = nz;
+      b.h.moveS = b.strafe * sp; b.h.moveF = b.fwd * sp;
       b.fireT -= dt;
       if (b.fireT <= 0 && this.hp > 0) {
         b.fireT = rand(0.7, 1.3);
         const d = Math.hypot(pl.x - b.x, pl.z - b.z);
         const see = this.los(b.x, b.z, pl.x, pl.z);
         const hit = see && Math.random() < clamp(0.62 - d * 0.008 - (pl.speed > 3 ? 0.18 : 0), 0.15, 0.6);
-        this.shotFx(b, hit ? new THREE.Vector3(pl.x, 1.3, pl.z) : null);
+        this.shotFx(b, hit ? new THREE.Vector3(pl.x, (pl.y || 0) + 1.3, pl.z) : null);
         if (hit) {
           this.hurt(Math.max(0, this.hp - randi(12, 20)));
           if (this.hp <= 0) this.end(false, this.oppName, 'вас подстрелили');
         }
       }
-    } else b.speed = 0;
+    } else { b.speed = 0; b.h.moveF = b.h.moveS = 0; }
     b.sync(dt);
   }
 }

@@ -118,7 +118,7 @@ class Debris {
       p.vy -= 9.8 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.rx += p.ax * dt; p.ry += p.ay * dt; p.rz += p.az * dt;
-      const floor = (w ? w.groundY(p.x, p.z) : 0) + p.sy * 0.5;
+      const floor = (w ? w.groundY(p.x, p.z, w.gta ? p.y + 0.3 : undefined) : 0) + p.sy * 0.5;
       if (p.y < floor) {
         p.y = floor;
         if (p.vy < -1.5) p.vy *= -0.32; else p.vy = 0;
@@ -181,7 +181,7 @@ export const FX = {
     this.updateParts(dt);
     // машины без водителя после удара докатываются и крутятся до остановки
     for (const v of this.movers) {
-      if (v.disposed || v.driver || !v.moving()) this.movers.delete(v); else v.drive(dt, 0, 0, true);
+      if (v.disposed || v.driver || !(v.moving() || v.air)) this.movers.delete(v); else v.drive(dt, 0, 0, true);
     }
     for (const v of this.emitters) {
       if (!v.dmg || v.disposed || !v.dmg.fxUpdate(dt)) this.emitters.delete(v);
@@ -194,11 +194,13 @@ export const FX = {
     return !c || Math.hypot(c.x - x, c.z - z) < r;
   },
 
-  smoke(x, y, z, { dark = false, size = 0.5, life = 2, up = 1.6, spread = 0.5 } = {}) {
+  smoke(x, y, z, { dark = false, tone = null, alpha = 0.5, size = 0.5, life = 2, up = 1.6, spread = 0.5 } = {}) {
     if (!this.ready) return;
+    // tone: 0 — белый пар, 1 — чёрный дым
+    const c = tone == null ? 0 : 0.85 - 0.79 * tone;
     this.smokeL.add({
       x, y, z, vx: rand(-spread, spread), vy: up * rand(0.7, 1.2), vz: rand(-spread, spread),
-      size, grow: size * 1.1, c0: dark ? SMOKE_DARK : SMOKE_GRAY, c1: dark ? SMOKE_DARK_FADE : SMOKE_FADE,
+      size, grow: size * 1.1, c0: tone != null ? [c, c, c, alpha] : dark ? SMOKE_DARK : SMOKE_GRAY, c1: tone != null ? [c, c, c, 0] : dark ? SMOKE_DARK_FADE : SMOKE_FADE,
       life: life * rand(0.8, 1.2), spin: rand(-0.8, 0.8), drag: 0.4, ay: 0.3,
     });
   },
@@ -245,7 +247,7 @@ export const FX = {
   },
 
   // Отлетающая деталь (колесо, капот, багажник). obj — готовый Object3D (клон детали)
-  part(obj, { x, y, z, yaw = 0, vx = 0, vy = 3, vz = 0, ax = 0, az = 0, wheel = false, r = 0.33 }) {
+  part(obj, { x, y, z, yaw = 0, vx = 0, vy = 3, vz = 0, ax = 0, az = 0, wheel = false, r = 0.33, lie = null }) {
     if (!this.ready) return;
     const holder = new THREE.Group();
     holder.position.set(x, y, z);
@@ -255,7 +257,7 @@ export const FX = {
     this.scene.add(holder);
     let roll = null;
     if (wheel) obj.traverse((c) => { if (!roll && (c.userData?.vxWheelSpin || /_spin$/.test(c.name))) roll = c; });
-    this.parts.push({ g: holder, vx, vy, vz, ax, az, wheel, r, roll: roll || obj, age: 0, fall: 0, side: Math.random() < 0.5 ? 1 : -1 });
+    this.parts.push({ lie, g: holder, vx, vy, vz, ax, az, wheel, r, roll: roll || obj, age: 0, fall: 0, side: Math.random() < 0.5 ? 1 : -1 });
     while (this.parts.length > 14) this.dropPart(0);
   },
   dropPart(i) {
@@ -270,7 +272,7 @@ export const FX = {
       const p = this.parts[i], g = p.g;
       p.age += dt;
       if (p.age > 50) { this.dropPart(i); continue; }
-      const gy = w ? w.groundY(g.position.x, g.position.z) : 0;
+      const gy = w ? w.groundY(g.position.x, g.position.z, w.gta ? g.position.y + 0.3 : undefined) : 0;
       const rest = p.wheel ? p.r : 0.06;
       const air = g.position.y > gy + rest + 0.02;
       if (air) p.vy -= 9.8 * dt;
@@ -296,6 +298,11 @@ export const FX = {
         }
       } else {
         g.rotation.x += p.ax * dt; g.rotation.z += p.az * dt;
+        // на земле деталь ложится плашмя
+        if (!air && p.lie) {
+          const k = Math.min(1, dt * 9), to = (v, a) => v + (Math.round((v - a) / Math.PI) * Math.PI + a - v) * k;
+          g.rotation.x = to(g.rotation.x, p.lie[0]); g.rotation.z = to(g.rotation.z, p.lie[1]);
+        }
       }
     }
   },
@@ -343,9 +350,8 @@ export const FX = {
       const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
       if (d < 9 && d > 0.1) {
         const k = 1 - d / 9;
-        o.slx = (o.slx || 0) + (dx / d) * 9 * k; o.slz = (o.slz || 0) + (dz / d) * 9 * k;
-        o.hp = Math.max(0, o.hp - 420 * k);
-        o.dmg?.afterHpChange?.();
+        o.addVel((dx / d) * 9 * k, (dz / d) * 9 * k);
+        o.dmg.blast(k);
       }
     }
   },

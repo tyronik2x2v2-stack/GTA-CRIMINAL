@@ -590,6 +590,7 @@ export class Factions {
   // ---------- Задания организаций ----------
   randomSpot(min = 120, max = 420) {
     const pl = G.player;
+    if (G.world.gta) return G.world.randomSidewalk(min, max);
     for (let k = 0; k < 60; k++) {
       const bx = randi(0, N - 1), bz = randi(0, N - 1);
       const x = blockCenter(bx) + rand(-14, 14), z = blockCenter(bz) + LOT / 2 - 2;
@@ -605,14 +606,17 @@ export class Factions {
     if (this.mission) { notify('Задание уже идёт: ' + this.mission.title, 'err'); return; }
     if (Date.now() < (this.missionCd || 0)) { notify(`Новое задание через ${Math.ceil((this.missionCd - Date.now()) / 1000)} с`, 'err'); return; }
     const W = G.world, pl = G.player;
-    const near = (types) => W.pois.filter((q) => types.includes(q.type)).sort(() => Math.random() - 0.5);
+    // на большой карте задания ищем в своём городе
+    const local = (q) => !W.gta || Math.hypot(q.x - pl.x, q.z - pl.z) < 1800;
+    const near = (types) => { const l = W.pois.filter((q) => types.includes(q.type)), n = l.filter(local); return (n.length > 2 ? n : l).sort((a, b) => W.gta ? Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z) : Math.random() - 0.5); };
+    const closest = (t) => W.pois.filter((q) => t.includes(q.type)).sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0];
     const m = { f, title: F.mission, steps: [], i: 0, reward: 600, t: 0, limit: 420 };
     const sp = (label, x, z, dur, extra = {}) => ({ label, x, z, dur, ...extra });
     switch (f) {
       case 'police': for (let k = 0; k < 3; k++) { const s = this.randomSpot(80, 350); m.steps.push(sp('Осмотреть район', s.x, s.z, 3, { msg: 'Район осмотрен, нарушений нет', car: true })); } m.reward = 700; break;
       case 'gov': near(['bank', 'hospital', 'shop', 'gas', 'school', 'dealer', 'casino']).slice(0, 3).forEach((q) => m.steps.push(sp('Провести проверку', q.x, q.z, 4, { msg: `Проверка «${q.name}» завершена` }))); m.reward = 1000; break;
       case 'news': {
-        const q = pick(W.pois.filter((x) => !['news', 'atm', 'rent'].includes(x.type)));
+        const q = pick(W.pois.filter((x) => !['news', 'atm', 'rent'].includes(x.type) && local(x))) || closest(['shop']);
         const home = W.pois.find((x) => x.type === 'news');
         m.steps.push(sp('Снять репортаж', q.x, q.z, 6, { msg: `Репортаж у «${q.name}» снят. Отвезите материал в редакцию` }));
         m.steps.push(sp('Сдать материал', home.x, home.z, 1, { car: true }));
@@ -620,7 +624,7 @@ export class Factions {
       }
       case 'fire': { const s = this.randomSpot(); m.steps.push(sp('Тушить пожар', s.x, s.z, 8, { fire: true, car: false })); m.reward = 1000; m.limit = 300; break; }
       case 'medic': {
-        const s = this.randomSpot(); const h = W.pois.find((x) => x.type === 'hospital');
+        const s = this.randomSpot(); const h = closest(['hospital']);
         m.steps.push(sp('Оказать помощь', s.x, s.z, 5, { patient: true, msg: 'Пациент стабилен. Доставьте его в больницу' }));
         m.steps.push(sp('Сдать пациента', h.x, h.z, 1, { car: true }));
         m.reward = 900; break;

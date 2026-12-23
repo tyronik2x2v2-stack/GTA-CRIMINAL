@@ -3,7 +3,8 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
-import { VehicleDamage } from './vehicledamage.js';
+import { VehicleDamage, handling } from './vehicledamage.js';
+import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 
 let nextId = 1;
@@ -71,7 +72,7 @@ export class Ped {
   constructor(skin, opts = {}) {
     this.h = makeHuman(skin, opts.look || { random: opts.kind === 'npc' });
     this.group = this.h.group;
-    this.x = opts.x || 0; this.z = opts.z || 0; this.y = 0;
+    this.x = opts.x || 0; this.z = opts.z || 0; this.y = opts.y || 0; if (opts.y != null) this.hintY = opts.y;
     this.ry = opts.ry || 0;
     this.speed = 0;
     this.anim = 'walk';
@@ -124,7 +125,17 @@ export class Ped {
     this.onceDur = dur;
   }
   sync(dt) {
+    // посадка, выход, водителя вытаскивают — движением управляет carentry.js
+    if (this.act && this.kind !== 'player') { if (this.vehicle) this.act.finish(false); else if (this.act.update(dt)) return; }
+    if (this.kind === 'remote' && this.anim !== this.wasAnim) {
+      const a = this.wasAnim = this.anim;
+      if ((a === 'enterCar' || a === 'exitCar') && !this.vehicle && !this.act && remoteEntry(this, a === 'exitCar')) return;
+    }
+    this.walkSync(dt);
+  }
+  walkSync(dt) {
     this.t += dt;
+    this.h.isPlayer = this.kind === 'player' || this.kind === 'remote' || this.kind === 'bot';
     this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
@@ -132,6 +143,15 @@ export class Ped {
     }
     if (this.vehicle) {
       const v = this.vehicle;
+      this.y = v.y; this._sx = this.x; this._sz = this.z; this.fall = 0;
+      // люди сидят в машине на своих местах, водитель держит руль
+      if (canAnimate(this, v)) {
+        const cam = G.camera.position;
+        if (this.kind === 'player' || (cam.x - v.x) ** 2 + (cam.z - v.z) ** 2 < 2500) seated(this, v, dt, this.vehicleSeat || 0);
+        else this.group.visible = false;
+        this.inCar = true;
+        return;
+      }
       // на скутере водителя видно: сидит на седле
       if (v.spec?.kind === 'bike' && v.driver === this) {
         this.group.visible = true;
@@ -151,9 +171,10 @@ export class Ped {
     this.prevRy = this.ry;
     const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
+    if (this.inCar) { this.inCar = false; this.group.rotation.set(0, this.ry, 0); }
     this.group.rotation.z = this.lean;
     this.group.visible = true;
-    this.y = this.floorY ?? G.world.groundY(this.x, this.z); // floorY — пол интерьера (interiors.js)
+    this.y = this.floorY ?? (G.world.gta ? G.world.settle(this, dt) : G.world.groundY(this.x, this.z)); // floorY — пол интерьера (interiors.js)
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     // дальние персонажи анимируются реже
@@ -168,7 +189,7 @@ export class Ped {
   }
   // Движение с коллизиями
   move(dx, dz) {
-    const r = G.world.collide(this.x + dx, this.z + dz, this.radius);
+    const r = G.world.collide(this.x + dx, this.z + dz, this.radius, this.y + (this.jumpY || 0));
     this.x = r.x; this.z = r.z;
     return r.hit;
   }
@@ -189,7 +210,7 @@ export class Vehicle {
     if (!this.m || !this.m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + model);
     this.group = this.m.group;
     this.braking = false;
-    this.x = x; this.z = z; this.ry = ry; this.y = 0;
+    this.x = x; this.z = z; this.ry = ry; this.y = opts.y || 0; if (opts.y != null) this.hintY = opts.y;
     this.speed = 0;
     this.steer = 0;
     this.wheelRot = 0;
@@ -233,7 +254,7 @@ export class Vehicle {
     this._driver = d;
     if (d && d === G.player && this.dmg && !this.dmg.ready && !this.dmg.failed) setTimeout(() => { if (this._driver === d) this.dmg.prepare(); }, 120);
   }
-  get mass() { return this.spec.mass ?? clamp(this.spec.len * this.spec.wid * this.spec.h * 105, 180, 4500); }
+  get mass() { return handling(this)[0]; }
   moving() { return Math.abs(this.speed) > 0.01 || Math.abs(this.slx) + Math.abs(this.slz) > 0.05 || Math.abs(this.spin) > 0.02; }
   repair() { this._fixing = true; this.dmg.repair(); this._fixing = false; this.tilt.vp = this.tilt.vr = 0; }
 
@@ -245,11 +266,10 @@ export class Vehicle {
     this.handbrake = !!handbrake;
     const sp = this.spec;
     const pf = this.dmg.perf();
-    this.dmg.tick(dt);
     const max = sp.maxSpeed * pf.top;
     // Повреждённые/спущенные шины уменьшают сцепление в повороте.
     this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
-    if (!this.engine || this.fuel <= 0 || this.hp <= 0 || this.dmg.stalled) throttle = 0;
+    if (!this.engine || this.fuel <= 0 || this.hp <= 0) throttle = 0;
     if (brake) {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
     } else if (handbrake) {
@@ -264,6 +284,7 @@ export class Vehicle {
     } else {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
     }
+    if (G.world.gta && this.pitch && !this.air && this.driver) this.speed += Math.sin(this.pitch) * 5 * dt; // уклон дороги
     if (this.speed > max) this.speed -= (this.speed - max) * Math.min(1, dt * 2);
     else if (this.speed < -max * 0.35) this.speed = -max * 0.35;
     const steerAbs = Math.abs(steerIn);
@@ -312,7 +333,11 @@ export class Vehicle {
     if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     const off = this.spec.len * 0.28;
     let hit = false, px = 0, pz = 0, moment = 0, weight = 0;
-    for (const s of [1, -1]) {
+    if (G.world.gta) {
+      const w = G.world.sweep(this, nx, nz);
+      if (w.hold) { this.speed = 0; this.slx = this.slz = 0; nx = this.x; nz = this.z; }
+      else if (w.hit) { hit = true; nx = w.x; nz = w.z; this.wallHit(w.px, w.pz, dt, w.end); }
+    } else for (const s of [1, -1]) {
       const cx = nx + fx * off * s, cz = nz + fz * off * s;
       const r = G.world.collide(cx, cz, this.radius);
       if (r.hit) {
@@ -325,7 +350,7 @@ export class Vehicle {
       }
     }
     nx += px; nz += pz;
-    if (hit) this.wallHit(px, pz, dt, moment / (weight || 1));
+    if (hit && !G.world.gta) this.wallHit(px, pz, dt, moment / (weight || 1));
     moveVehicleInGrid(this, nx, nz);
     for (const o of nearbyVehicles(nx, nz, Math.max(18, this.spec.len * 0.6 + 8))) {
       // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
@@ -333,7 +358,7 @@ export class Vehicle {
       if (o === this || o.kind === 'remote' || this.kind === 'remote') continue;
       const dx = nx - o.x, dz = nz - o.z;
       const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
-      if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue;
+      if (Math.abs(dx) >= min || Math.abs(dz) >= min || Math.abs(this.y - o.y) > 2.5) continue;
       const d2 = dx * dx + dz * dz;
       if (d2 >= min * min || d2 <= 0.0001) continue;
       const d = Math.sqrt(d2);
@@ -366,7 +391,7 @@ export class Vehicle {
     t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
     t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
     this.wheelRot = (this.wheelRot + this.speed * dt / this.m.rollingRadius) % (Math.PI * 2);
-    this.sync();
+    this.sync(dt);
     return hit;
   }
 
@@ -402,7 +427,7 @@ export class Vehicle {
       if (ts > 4) {
         this.scrapeT = 0.3;
         const c = this.localContact(-ux, -uz);
-        this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, 0.1 + ts * 0.008, true);
+        this.dmg.scrape(c.x, c.y, c.z);
         const k = Math.min(1, ts / 20); this.speed *= 1 - 0.04 * k;
       }
     }
@@ -437,7 +462,7 @@ export class Vehicle {
     const bike = this.spec.kind === 'bike';
     this.tilt.vp += clamp(-c.dz * 0.6 * sev, -0.8, 0.8);
     this.tilt.vr += clamp(c.dx * 0.5 * sev, -0.8, 0.8);
-    if (sev > 0 && this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, sev, false);
+    if (this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, c.dz, dv);
     const pl = G.player;
     if (dv > 3 && pl && Math.hypot(pl.x - this.x, pl.z - this.z) < 60) this.playCrashSound(clamp(dv / 22, 0.15, 1));
     if (this.driver && this.driver === pl) {
@@ -456,9 +481,10 @@ export class Vehicle {
     if (this.driver === G.player && this.onDamage) this.onDamage(amount);
   }
 
-  sync() {
+  sync(dt = 0) {
     moveVehicleInGrid(this, this.x, this.z);
-    this.y = G.world.groundY(this.x, this.z);
+    if (G.world.gta) { G.world.settleCar(this, dt); this.group.rotation.order = 'YXZ'; this.group.rotation.x = this.pitch || 0; this.group.rotation.z = this.roll || 0; }
+    else this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;

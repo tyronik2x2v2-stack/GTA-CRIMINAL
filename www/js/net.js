@@ -319,6 +319,7 @@ export class Net {
           if (s.id === G.playerId) continue;
           const r = G.remotes.get(s.id);
           if (!r) continue;
+          r.map = s.mp || 'v'; r.ty = s.y; // на какой карте игрок и на какой высоте
           r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
           r.wp = s.wp || ''; r.int = s.i || '';
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
@@ -332,7 +333,7 @@ export class Net {
           if (seat === 0) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
-              r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote' });
+              r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote', y: s.y });
             }
             r.car.networkDriverId = Number(s.v.d) || s.id;
             r.car.driver = r; r.car.locked = !!s.v.lk;
@@ -408,14 +409,16 @@ export class Net {
     for (const r of G.remotes.values()) {
       r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k;
       r.ry = angleLerp(r.ry, r.tr, k);
+      if (G.world.gta && Number.isFinite(r.ty)) for (const q of [r, r.car]) if (q && r.ty > -200 && Math.abs(q.y - r.ty) > 2.5) { q.hintY = r.ty; q._sx = null; }
       if (r.car) {
         const c = r.car;
         c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k;
         c.ry = angleLerp(c.ry, c.tr, k);
         c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
-        c.sync();
+        c.sync(dt);
       }
       r.sync(dt);
+      if (r.map && r.map !== (G.world.gta ? 'sa' : 'v')) { r.group.visible = false; if (r.car) r.car.group.visible = false; } else if (r.car) r.car.group.visible = true;
     }
     if (!this.connected) return;
     this.sendT += dt;
@@ -424,7 +427,7 @@ export class Net {
     const pl = G.player;
     const v = pl.vehicle;
     this.send({
-      t: 'st', x: +pl.x.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
+      t: 'st', mp: G.world.gta ? 'sa' : undefined, x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
       v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? this.dmgField(v) : {}) } : null,
@@ -469,7 +472,7 @@ export class Net {
   handleAdmin(m) {
     const p = G.profile, pl = G.player, gp = G.gp;
     switch (m.a) {
-      case 'tp': if (pl.vehicle) gp.exitVehicle(true); pl.x = Number(m.x) || 0; pl.z = Number(m.z) || 0; break;
+      case 'tp': if (pl.vehicle) gp.exitVehicle(true); pl.x = Number(m.x) || 0; pl.z = Number(m.z) || 0; if (Number.isFinite(m.y) && m.y > -200) pl.hintY = m.y; pl._sx = null; break;
       case 'hp': p.health = Number(m.hp); break;
       case 'money': gp.addMoney(Number(m.sum) || 0, 'от администрации'); gp.save(); break;
       case 'money_set': p.cash = Number(m.cash) || 0; p.bank = Number(m.bank) || 0; chat.err('Сервер отклонил изменение денег'); break;

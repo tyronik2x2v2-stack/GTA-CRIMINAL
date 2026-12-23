@@ -107,8 +107,9 @@ export function initInput(root) {
 
   // Мышь (ПК): перетаскивание камеры
   let mouseDown = false;
-  area.addEventListener('mousedown', (e) => { mouseDown = true; camX = e.clientX; camY = e.clientY; });
-  window.addEventListener('mouseup', () => { mouseDown = false; });
+  // с оружием в руках: правая кнопка — прицел, левая вместе с ней — огонь
+  area.addEventListener('mousedown', (e) => { if (input.armed && e.button === 2) input.aimMouse = true; if (e.button === 0 && input.aimMouse) input.fireMouse = true; mouseDown = true; camX = e.clientX; camY = e.clientY; });
+  window.addEventListener('mouseup', (e) => { if (e.button === 2) input.aimMouse = false; if (e.button === 0) input.fireMouse = false; mouseDown = e.buttons > 0; });
   window.addEventListener('mousemove', (e) => {
     if (document.pointerLockElement) { input.camDX += e.movementX; input.camDY += e.movementY; return; }
     if (!mouseDown) return;
@@ -119,7 +120,7 @@ export function initInput(root) {
   window.addEventListener('contextmenu', (e) => {
     if (e.target.closest?.('input,textarea,#phone,#dialog-layer,#ia,#wpn-wheel,#bigmap,#menu,#auth,#pause')) return;
     e.preventDefault();
-    if (input.enabled && !e.target.closest?.('button,.cb')) input.onLongPress?.(e.clientX, e.clientY);
+    if (input.enabled && !input.armed && !e.target.closest?.('button,.cb')) input.onLongPress?.(e.clientX, e.clientY);
   });
   area.addEventListener('wheel', (e) => { input.zoom = (input.zoom || 0) + Math.sign(e.deltaY); }, { passive: true });
 
@@ -168,7 +169,7 @@ export function initInput(root) {
   window.addEventListener('keyup', (e) => {
     input.keys.delete(e.code);
   });
-  window.addEventListener('blur', () => input.keys.clear());
+  window.addEventListener('blur', () => { input.keys.clear(); input.aimMouse = input.fireMouse = false; });
 }
 
 // Сводный ввод с клавиатуры поверх джойстика

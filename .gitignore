@@ -6,3 +6,18 @@ dist/
 build/
 release/
 server/data/
+/www/assets/gtasa/
+# исходные ресурсы GTA SA и приватные сборки с ними — только локально
+/google_drive/
+/gtasa-private/
+*.img
+*.dff
+*.txd
+*.col
+*.ipl
+*.ide
+*-PRIVATE.ipa
+/private/
+
+# анимации и машины GTA San Andreas (оригинальные ресурсы)
+/www/assets/gta/
