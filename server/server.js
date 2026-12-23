@@ -42,6 +42,8 @@ const houses = (await db.getKV('houses')) || {}; // id дома -> ник вла
 // ---------- утилиты ----------
 const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+// высота, наклон вперёд и вбок у машины
+const tilt = (a) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? [Math.max(-300, Math.min(2000, a[0])), Math.max(-3.2, Math.min(3.2, a[1])), Math.max(-3.2, Math.min(3.2, a[2]))] : undefined);
 const int = (v, lo, hi, d = lo) => Math.max(lo, Math.min(hi, Math.floor(num(v, d))));
 const clip = (t, n) => String(t ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, n);
 const key = (name) => String(name).toLowerCase();
@@ -493,7 +495,7 @@ function handle(p, m) {
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
         const seats = SEATS[model] || 4;
-        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: seat === 0 && driverId === p.id && typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined };
+        const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: seat === 0 && driverId === p.id && typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined, tl: tilt(m.v.tl) };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
           const driver = players.get(driverId);

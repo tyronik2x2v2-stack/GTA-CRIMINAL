@@ -183,7 +183,7 @@ export const FX = {
     if (this.jets.length) this.updateJets(dt);
     // машины без водителя после удара докатываются и крутятся до остановки
     for (const v of this.movers) {
-      if (v.disposed || v.driver || !(v.moving() || v.air)) this.movers.delete(v); else v.drive(dt, 0, 0, true);
+      if (v.disposed || v.driver || !v.awake()) this.movers.delete(v); else v.drive(dt, 0, 0, true);
     }
     for (const v of this.emitters) {
       if (!v.dmg || v.disposed || !v.dmg.fxUpdate(dt)) this.emitters.delete(v);

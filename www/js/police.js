@@ -257,6 +257,7 @@ export class Police {
       return;
     }
     if (d > 260) { this.releaseCar(v); return; }
+    if (v.tipped || v.dmg.state === 'wreck') { P.out = (P.out || 0) + dt; v.drive(dt, 0, 0, true); if (P.out > 12 && d > 50) this.releaseCar(v); return; } // перевернулась — погоня для экипажа окончена
     // цель: игрок; издалека — по сетке дорог
     let gx = pl.x, gz = pl.z;
     if (d > 40) {

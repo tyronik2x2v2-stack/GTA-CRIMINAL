@@ -56,7 +56,7 @@ export function initInput(root) {
     for (const t of e.changedTouches) {
       const rect = joy.getBoundingClientRect();
       const zone = joyZone(rect);
-      if (joyId === null && (joy.dataset.lay ? inZone(zone, t.clientX, t.clientY) : t.clientX < zone.r)) {
+      if (joyId === null && !input.noStick && (joy.dataset.lay ? inZone(zone, t.clientX, t.clientY) : t.clientX < zone.r)) {
         joyId = t.identifier;
         joyR = rect.width * 0.42;
         joyPrev = { left: joy.style.left, top: joy.style.top, bottom: joy.style.bottom, translate: joy.style.translate };
@@ -132,17 +132,17 @@ export function initInput(root) {
     const start = (e) => {
       e.preventDefault(); e.stopPropagation();
       if (down) return;
-      down = true; t0 = performance.now();
+      down = true; t0 = e.timeStamp; // время самого касания: на медленном телефоне обработчик опаздывает
       b.classList.add('pressed');
       if (hold) { wasOn = !!input[hold]; input[hold] = true; } else fire(act);
       if (G.settings?.vibration && navigator.vibrate) navigator.vibrate(8);
     };
     // удержание — пока держишь; короткий тап — включить/выключить (как переключатель)
-    const stop = () => {
+    const stop = (e) => {
       if (!down) return;
       down = false;
       if (!hold) { b.classList.remove('pressed'); return; }
-      const tap = performance.now() - t0 < 250;
+      const tap = e.timeStamp - t0 < 250;
       input[hold] = tap ? !wasOn : false;
       b.classList.toggle('pressed', !!input[hold] && hold !== 'runBtn');
       b.classList.toggle('on', !!input[hold]);
@@ -154,6 +154,34 @@ export function initInput(root) {
     b.addEventListener('mouseup', stop);
     b.addEventListener('mouseleave', stop);
   });
+
+  // Педали, руль и ▲▼: работают, только пока палец на них; палец можно вести с одной кнопки пары на другую
+  const pads = [...root.querySelectorAll('[data-press]')], held = new Map();
+  const press = () => {
+    const now = new Set(held.values());
+    for (const b of pads) {
+      const on = now.has(b); if (on === !!input[b.dataset.press]) continue;
+      input[b.dataset.press] = on; b.classList.toggle('pressed', on);
+      if (on && G.settings?.vibration && navigator.vibrate) navigator.vibrate(8);
+    }
+  };
+  const padAt = (b, x, y) => {
+    if (!b.dataset.grp) return b;
+    let best = b, bd = 1e9;
+    for (const o of pads) if (o.dataset.grp === b.dataset.grp) { const r = o.getBoundingClientRect(); if (!r.width) continue; const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (d < bd) { bd = d; best = o; } }
+    return best;
+  };
+  for (const b of pads) {
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (!input.enabled) return; for (const t of e.changedTouches) held.set(t.identifier, b); press(); }, { passive: false });
+    b.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (held.has(t.identifier)) held.set(t.identifier, padAt(b, t.clientX, t.clientY)); press(); }, { passive: false });
+    const up = (e) => { for (const t of e.changedTouches) held.delete(t.identifier); press(); };
+    b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); if (input.enabled) { held.set('mouse', b); press(); } });
+  }
+  window.addEventListener('mouseup', () => { if (held.delete('mouse')) press(); });
+  // вышел из машины, открыл меню — всё отпущено
+  input.release = () => { held.clear(); press(); for (const b of pads) { input[b.dataset.press] = false; b.classList.remove('pressed'); } };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) input.release(); });
 
   // Клавиатура
   window.addEventListener('keydown', (e) => {
@@ -169,13 +197,17 @@ export function initInput(root) {
   window.addEventListener('keyup', (e) => {
     input.keys.delete(e.code);
   });
-  window.addEventListener('blur', () => { input.keys.clear(); input.aimMouse = input.fireMouse = false; });
+  window.addEventListener('blur', () => { input.release(); input.keys.clear(); input.aimMouse = input.fireMouse = false; });
 }
 
 // Сводный ввод с клавиатуры поверх джойстика
 export function readMove() {
   const k = input.keys;
   let mx = input.mx, my = input.my, run = !!input.runBtn;
+  if (input.driving) { // педали и стрелки руля важнее джойстика; педаль назад на ходу тормозит, с места — задний ход
+    if (input.gas || input.back) my = input.gas ? 1 : -1;
+    if (input.left || input.right) mx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  }
   if (k.size) {
     const kx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     const ky = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);

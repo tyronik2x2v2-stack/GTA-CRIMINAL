@@ -10,6 +10,7 @@ import { fleetHas } from './assets.js';
 import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx, engineSound } from './audio.js';
+import { FX } from './fx.js';
 import { STANDS } from './fleet.js';
 import { startFall } from './parachute.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
@@ -308,6 +309,11 @@ export class Gameplay {
     if (!best) { notify('Рядом нет транспорта', 'err'); return; }
     if (bd >= 7) { notify('Подойдите ближе к транспорту', 'err'); return; }
     const v = best;
+    if (v.tipped && v.rig && !v.driver && v.kind !== 'traffic') { // сначала поставить на колёса
+      if (v.dmg.state === 'wreck') { notify('Машина сгорела', 'err'); return; }
+      if (v.rig.right()) { sfx.door('close'); notify('Вы поставили машину на колёса', 'ok', 2000); }
+      return;
+    }
     if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
     if (v.kind === 'rail') { this.boardTrain(v); return; }
     if (v.spec.kind === 'trailer') { notify('Это прицеп: у него нет кабины', 'err'); return; }
@@ -340,7 +346,7 @@ export class Gameplay {
     v.onDamage = () => {};
     if (v.spec.noFuel || special(v)) v.engine = true;
     if (flies(v) || v.spec.kind === 'boat') this.craftHint(v);
-    else if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+    else if (!v.engine) notify(stolen ? 'Заведите напрямую: кнопка с мотором (/engine)' : 'Нажмите кнопку с мотором, чтобы завести двигатель (/engine)', 'info');
     if (canAnimate(pl, v) && !special(v)) {
       pl.anim = 'enterCar'; pl.busy = 1;
       const act = enterCar(pl, v, 0, jack ? { onPull: () => jack() } : {});
@@ -417,14 +423,15 @@ export class Gameplay {
     if (!v) { if (force && pl.vehicleAction?.act) { pl.anim = 'walk'; pl.update(0); } return; }
     const jump = flies(v) && v.flying && v.y - (G.world.col?.floor(v.x, v.z, v.y) ?? 0) > 6; // прыжок с парашютом
     if (!force && !jump && Math.abs(v.speed) > 4) { notify(v.kind === 'rail' ? 'Дождитесь остановки поезда' : 'Остановитесь, чтобы выйти', 'err'); return; }
+    if (v.tipped) force = true; // из лежащей машины выбираются без анимации двери
     const seat = pl.vehicleSeat || 0;
     const [x, z] = v.exitPoint(seat, true);
     if (jump) { v.driver = null; v.passengers.delete(seat); pl.vehicle = null; pl.vehicleSeat = null; pl.x = x; pl.z = z; pl.y = v.y - 1; pl._sx = x; pl._sz = z; pl.fall = 0; pl.anim = 'walk'; pl.busy = 0; engineSound(false); startFall(pl, v); return; }
-    const r = G.world.collide(x, z, 0.4, v.y);
-    if (seat === 0) { v.driver = null; v.speed = 0; }
+    const r = G.world.collide(x, z, 0.4, v.gy ?? v.y);
+    if (seat === 0) { v.driver = null; v.speed = 0; if (v.rig && v.awake()) FX.movers.add(v); }
     else v.passengers.delete(seat);
     pl.vehicle = null; pl.vehicleSeat = null;
-    pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
+    pl.x = r.x; pl.z = r.z; pl.ry = v.ry; if (v.tipped) pl.y = v.gy;
     if (!force && canAnimate(pl, v) && !special(v)) {
       if (seat === 0) engineSound(false);
       pl.anim = 'exitCar'; pl.busy = 1;

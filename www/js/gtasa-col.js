@@ -3,7 +3,7 @@ const BIN = 4;
 const STEP = 0.62; // на такую высоту человек и машина поднимаются сами
 
 export class Collision {
-  constructor(base, cell, keys, water) { this.base = base; this.cell = cell; this.keys = keys; this.cells = new Map(); this.wait = new Map(); this.n = Math.ceil(cell / BIN); this.water = water; this.extra = []; }
+  constructor(base, cell, keys, water) { this.base = base; this.cell = cell; this.keys = keys; this.cells = new Map(); this.wait = new Map(); this.n = Math.ceil(cell / BIN); this.water = water; this.extra = []; this.normal = { x: 0, y: 1, z: 0 }; }
   key(x, z) { return Math.floor(x / this.cell) + '_' + Math.floor(z / this.cell); }
   at(x, z) { return this.cells.get(this.key(x, z)); }
   has(x, z) { return this.cells.has(this.key(x, z)) || !this.keys.has(this.key(x, z)); }
@@ -42,17 +42,37 @@ export class Collision {
   floor(x, z, y = 1e9, step = STEP, up = false) {
     const C = this.at(x, z); if (!C) return null;
     const { v, t, N, cnt, L } = C, bi = Math.min(this.n - 1, Math.floor((z - C.z0) / BIN)) * this.n + Math.min(this.n - 1, Math.floor((x - C.x0) / BIN));
-    let best = up ? 1e9 : -1e9; const lim = y + step;
+    let best = up ? 1e9 : -1e9, hit = -1; const lim = y + step;
     for (let k = cnt[bi]; k < cnt[bi + 1]; k++) {
       const i = L[k], ny = N[i * 3 + 1]; if (!up && Math.abs(ny) < 0.35 || Math.abs(ny) < 0.05) continue;
       const a = t[i * 3] * 3, b = t[i * 3 + 1] * 3, c = t[i * 3 + 2] * 3, ax = v[a], az = v[a + 2], bx = v[b], bz = v[b + 2], cx = v[c], cz = v[c + 2];
       const d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz), d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz), d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
       if ((d1 < -1e-4 || d2 < -1e-4 || d3 < -1e-4) && (d1 > 1e-4 || d2 > 1e-4 || d3 > 1e-4)) continue;
       const h = v[a + 1] - ((x - ax) * N[i * 3] + (z - az) * N[i * 3 + 2]) / ny;
-      if (up ? h > lim && h < best : h <= lim && h > best) { best = h; this.mat = C.m[i]; }
+      if (up ? h > lim && h < best : h <= lim && h > best) { best = h; hit = i; this.mat = C.m[i]; }
     }
-    for (const e of this.extra) if (!up && e.top && x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && e.y1 <= lim && e.y1 > best) best = e.y1;
+    for (const e of this.extra) if (!up && e.top && x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ && e.y1 <= lim && e.y1 > best) { best = e.y1; hit = -1; }
+    const n = this.normal; if (hit < 0) { n.x = n.z = 0; n.y = 1; } else { const q = N[hit * 3 + 1] < 0 ? -1 : 1; n.x = N[hit * 3] * q; n.y = N[hit * 3 + 1] * q; n.z = N[hit * 3 + 2] * q; }
     return Math.abs(best) > 1e8 ? null : best;
+  }
+  // Короткий луч для колеса: расстояние до ближайшей поверхности или -1. Нормаль — в normal, покрытие — в mat
+  probe(ox, oy, oz, dx, dy, dz, len) {
+    const mx = ox + dx * len * 0.5, mz = oz + dz * len * 0.5, C = this.at(mx, mz); if (!C) return -1;
+    const { v, t, N, cnt, L } = C, bi = Math.min(this.n - 1, Math.floor((mz - C.z0) / BIN)) * this.n + Math.min(this.n - 1, Math.floor((mx - C.x0) / BIN));
+    let best = len, hit = -1, box = false;
+    for (let k = cnt[bi]; k < cnt[bi + 1]; k++) {
+      const i = L[k], T = i * 3, nx = N[T], ny = N[T + 1], nz = N[T + 2], nd = nx * dx + ny * dy + nz * dz; if (nd < 0.05 && nd > -0.05) continue;
+      const a = t[T] * 3, s = ((v[a] - ox) * nx + (v[a + 1] - oy) * ny + (v[a + 2] - oz) * nz) / nd; if (s < 0 || s >= best) continue;
+      const b = t[T + 1] * 3, c = t[T + 2] * 3, ax = nx < 0 ? -nx : nx, ay = ny < 0 ? -ny : ny, az = nz < 0 ? -nz : nz;
+      const p = ay >= ax && ay >= az ? 0 : ax >= az ? 1 : 0, q = ay >= ax && ay >= az ? 2 : ax >= az ? 2 : 1, x = p ? oy + dy * s : ox + dx * s, z = q === 2 ? oz + dz * s : oy + dy * s;
+      const d1 = (x - v[b + p]) * (v[a + q] - v[b + q]) - (v[a + p] - v[b + p]) * (z - v[b + q]), d2 = (x - v[c + p]) * (v[b + q] - v[c + q]) - (v[b + p] - v[c + p]) * (z - v[c + q]), d3 = (x - v[a + p]) * (v[c + q] - v[a + q]) - (v[c + p] - v[a + p]) * (z - v[a + q]);
+      if ((d1 < -1e-4 || d2 < -1e-4 || d3 < -1e-4) && (d1 > 1e-4 || d2 > 1e-4 || d3 > 1e-4)) continue;
+      best = s; hit = i;
+    }
+    if (dy < -0.3) for (const e of this.extra) { if (!e.top) continue; const s = (e.y1 - oy) / dy, x = ox + dx * s, z = oz + dz * s; if (s >= 0 && s < best && x > e.minX && x < e.maxX && z > e.minZ && z < e.maxZ) { best = s; box = true; } }
+    if (box) { this.normal.x = this.normal.z = 0; this.normal.y = 1; this.mat = 0; return best; }
+    if (hit < 0) return -1;
+    const k = hit * 3, q = N[k] * dx + N[k + 1] * dy + N[k + 2] * dz > 0 ? -1 : 1; this.normal.x = N[k] * q; this.normal.y = N[k + 1] * q; this.normal.z = N[k + 2] * q; this.mat = C.m[hit]; return best;
   }
   ceiling(x, z, y) { return this.floor(x, z, y, 0.9, true) ?? 1e9; }
   waterY(x, z) {

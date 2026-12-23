@@ -85,7 +85,7 @@ export const confirmBox = (title, text, ok = 'Да', cancel = 'Нет') => dialo
 
 // ---------- HUD ----------
 let lastHud = '';
-let lastCash = null;
+let lastCash = null, driveMode = 'foot', lockShown = null;
 export function updateHud() {
   const p = G.profile, pl = G.player;
   const hh = Math.floor(G.time / 60), mm = Math.floor(G.time % 60);
@@ -115,10 +115,17 @@ export function updateHud() {
   }
   const v = pl.vehicle;
   $('speedo').classList.toggle('hidden', !v);
-  document.querySelector('.car-ctrl').classList.toggle('hidden', !v);
-  document.querySelector('.foot-ctrl').classList.toggle('hidden', !!v);
+  const air = v?.spec?.kind === 'heli' || v?.spec?.kind === 'plane', rider = !!v && (pl.vehicleSeat || 0) > 0;
+  const mode = !v ? 'foot' : (rider ? 'rider' : air ? 'air' : v.spec?.kind === 'train' ? 'rail' : v.spec?.kind === 'boat' ? 'boat' : 'car') + (G.settings?.steering === 'joystick' ? ' stick' : '');
+  if (mode !== driveMode) { // сменился вид управления: пешком, пассажир, машина, поезд, вертолёт
+    driveMode = mode; input.release?.(); input.driving = !!v && !rider; input.noStick = !!v && !air && (rider || !/stick/.test(mode));
+    const cc = document.querySelector('.car-ctrl'); cc.classList.toggle('hidden', !v);
+    for (const k of ['air', 'rail', 'rider', 'boat', 'stick']) cc.classList.toggle(k, mode.split(' ').includes(k));
+    document.querySelector('.foot-ctrl').classList.toggle('hidden', !!v);
+    $('game').classList.toggle('no-stick', input.noStick); $('game').classList.toggle('in-car', !!v);
+  }
   if (v) {
-    const air = v.spec?.kind === 'heli' || v.spec?.kind === 'plane'; document.querySelector('.car-ctrl').classList.toggle('air', air);
+    $('btn-engine').classList.toggle('on', !!v.engine); if (v.locked !== lockShown) { lockShown = v.locked; $('lock-ico').setAttribute('href', v.locked ? '#i-lockc' : '#i-locko'); }
     if (air) $('sp-gear').textContent = '';
     const kmh = Math.round(Math.abs(v.speed) * 3.6);
     $('sp-speed').textContent = kmh;

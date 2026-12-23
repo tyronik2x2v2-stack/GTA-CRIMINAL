@@ -260,7 +260,7 @@ export class Crime {
     v.hotwire = true;
     if (Math.random() < 0.3) this.p.inv.lockpick--;
     chat.me(this.p.name, 'вскрыл замок машины');
-    notify('Замок вскрыт! Садитесь (F / 🚗) и заводите напрямую (🔑)', 'ok');
+    notify('Замок вскрыт! Садитесь (F / 🚗) и заводите напрямую (кнопка с мотором)', 'ok');
     if (Math.random() < 0.35) { chat.addLine('Сработала автосигнализация!', '#ff6b6b'); this.witnessed('Угон транспорта', 2, 0.9); }
   }
 

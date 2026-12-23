@@ -8,10 +8,10 @@ import { sfx } from './audio.js';
 
 // grp: foot — только пешком, car — только в машине, both — всегда
 export const LAYOUT_ITEMS = [
-  { id: 'joystick', name: 'Джойстик', grp: 'both' },
+  { id: 'joystick', name: 'Джойстик', grp: 'foot' },
   { id: 'top-buttons', name: 'Верхние кнопки', grp: 'both' },
   { id: 'btn-action', name: 'Кнопка действия', grp: 'both' },
-  { id: 'btn-enter', name: 'Сесть / выйти', grp: 'both' },
+  { id: 'btn-enter', name: 'Сесть в транспорт', grp: 'foot' },
   { id: 'btn-fire', name: 'Огонь', grp: 'foot' },
   { id: 'btn-aim', name: 'Прицел', grp: 'foot' },
   { id: 'btn-punch', name: 'Удар', grp: 'foot' },
@@ -19,12 +19,20 @@ export const LAYOUT_ITEMS = [
   { id: 'btn-anim', name: 'Анимации', grp: 'foot' },
   { id: 'btn-jump', name: 'Прыжок', grp: 'foot' },
   { id: 'btn-weapon', name: 'Оружие', grp: 'foot' },
+  { id: 'btn-left', name: 'Руль влево', grp: 'car' },
+  { id: 'btn-right', name: 'Руль вправо', grp: 'car' },
+  { id: 'btn-gas', name: 'Газ', grp: 'car' },
+  { id: 'btn-back', name: 'Тормоз / назад', grp: 'car' },
+  { id: 'btn-exit', name: 'Выйти', grp: 'car' },
   { id: 'btn-engine', name: 'Двигатель', grp: 'car' },
   { id: 'btn-lock', name: 'Замок дверей', grp: 'car' },
   { id: 'btn-horn', name: 'Сигнал', grp: 'car' },
-  { id: 'btn-brake', name: 'Тормоз', grp: 'car' },
   { id: 'btn-handbrake', name: 'Ручник', grp: 'car' },
 ];
+
+// в раскладках до 4.8 машина управлялась джойстиком: места её старых кнопок не подходят к педалям
+const LAYOUT_V = 2;
+const placeOf = (it, layout = G.settings?.layout) => (it.grp !== 'car' || layout?._v >= LAYOUT_V ? layout?.[it.id] : null);
 
 const STYLE_KEYS = ['position', 'left', 'top', 'right', 'bottom', 'margin', 'translate', 'scale', 'opacity'];
 
@@ -35,7 +43,7 @@ export function applyLayout(layout = G.settings?.layout) {
   for (const it of LAYOUT_ITEMS) {
     const el = $(it.id);
     if (!el) continue;
-    const L = layout?.[it.id];
+    const L = placeOf(it, layout);
     if (!L) {
       for (const k of STYLE_KEYS) el.style[k] = '';
       delete el.dataset.lay;
@@ -68,7 +76,7 @@ function measure() {
   const get = (it) => {
     const el = $(it.id);
     const r = el.getBoundingClientRect();
-    const L = G.settings?.layout?.[it.id];
+    const L = placeOf(it);
     return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: el.offsetWidth, h: el.offsetHeight, s: L?.s || 1, o: L?.o ?? null, vis: r.width > 0 };
   };
   for (const mode of ['foot', 'car']) {
@@ -80,23 +88,9 @@ function measure() {
       res[it.id] = get(it);
     }
     if (mode !== 'foot') continue;
-    // «ситуативные» кнопки: размер меряем, показав их; позицию — только если они уже видны или сохранены,
-    // иначе ставим рядом с остальными, чтобы не перекрывали другие кнопки
-    const before = Object.fromEntries(SOMETIMES.map((id) => [id, $(id) && get({ id })]));
+    // кнопки, которые видны не всегда, показываем только на время замера
     game.classList.add('lay-showx');
-    for (const id of SOMETIMES) {
-      if (!$(id)) continue;
-      const m = get({ id });
-      const b = before[id];
-      if (b?.vis) Object.assign(m, { cx: b.cx, cy: b.cy });
-      else if (!G.settings?.layout?.[id]) {
-        const pu = res['btn-punch'], en = res['btn-enter'];
-        if (id === 'btn-fire') Object.assign(m, { cx: pu.cx - pu.w / 2 - m.w / 2 - 60, cy: pu.cy - 10 });
-        else if (id === 'btn-aim') Object.assign(m, { cx: pu.cx - pu.w / 2 - 97, cy: pu.cy - 96 });
-        else Object.assign(m, { cx: Math.min(en.cx, innerWidth - m.w / 2 - 12), cy: Math.max(m.h, Math.min(pu.cy, en.cy) - 58) });
-      }
-      res[id] = m;
-    }
+    for (const id of SOMETIMES) if ($(id)) res[id] = get(LAYOUT_ITEMS.find((it) => it.id === id));
     game.classList.remove('lay-showx');
   }
   game.classList.remove('lay-foot', 'lay-car');
@@ -117,7 +111,7 @@ function makeProxy(it, st) {
     vis.removeAttribute('id');
     vis.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
     vis.classList.remove('hidden', 'pressed', 'on');
-    vis.removeAttribute('data-act'); vis.removeAttribute('data-hold');
+    vis.removeAttribute('data-act'); vis.removeAttribute('data-hold'); vis.removeAttribute('data-press');
     if (it.id === 'top-buttons') vis.classList.add('lay-tb');
   }
   vis.classList.add('lay-vis');
@@ -236,6 +230,8 @@ export function openLayoutEditor(onClose) {
     size: root.querySelector('.lay-size'), sizeV: root.querySelector('.lay-size-v'),
     op: root.querySelector('.lay-op'), opV: root.querySelector('.lay-op-v'),
   };
+  // открыли из вертолёта, поезда или с джойстиком вместо стрелок: настраиваем всё равно полный набор кнопок машины
+  const car = game.querySelector('.car-ctrl'), carWas = car?.className; if (car) car.className = 'car-ctrl hidden';
   ed.st = measure();
   game.classList.add('lay-edit');
 
@@ -265,7 +261,7 @@ export function openLayoutEditor(onClose) {
   root.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
 
   root.querySelector('.lay-save').onclick = () => {
-    const W = innerWidth, H = innerHeight, L = {};
+    const W = innerWidth, H = innerHeight, L = { _v: LAYOUT_V };
     for (const it of LAYOUT_ITEMS) {
       const s = ed.st[it.id];
       if (!s) continue;
@@ -300,6 +296,7 @@ export function openLayoutEditor(onClose) {
     window.removeEventListener('resize', onResize);
     game.classList.remove('lay-edit', 'lay-foot', 'lay-car');
     root.remove();
+    if (car) car.className = carWas;
     ed = null;
     applyLayout();
     input.enabled = prevInput;

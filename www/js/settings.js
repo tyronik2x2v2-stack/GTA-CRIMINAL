@@ -18,6 +18,7 @@ const FIELDS = [
   ['camView', 'Вид камеры', 'select', [['fp', 'От первого лица'], ['close', 'Близко (по умолчанию)'], ['normal', 'Средне'], ['far', 'Далеко']]],
   ['sensitivity', 'Чувствительность камеры', 'range', [0.3, 2.5, 0.1], (v) => (+v).toFixed(1)],
   ['joystickSize', 'Размер джойстика', 'range', [0.7, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
+  ['steering', 'Руль', 'select', [['arrows', 'Стрелки влево и вправо'], ['joystick', 'Джойстик']]],
   ['buttonsOpacity', 'Прозрачность кнопок', 'range', [0.3, 1, 0.05], (v) => Math.round(v * 100) + '%'],
   ['vibration', 'Вибрация', 'switch'],
   ['layout', 'Расположение и размер кнопок', 'button', 'Настроить', null, 'inGame'],

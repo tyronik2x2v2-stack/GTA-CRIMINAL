@@ -13,6 +13,8 @@ import { setDoor, seatOf } from './cardoors.js';
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
 
+const fpq = new THREE.Quaternion(), fpv = new THREE.Vector3();
+
 export class Player extends Ped {
   constructor(profile) {
     super(profile.skin, { kind: 'player' });
@@ -213,12 +215,12 @@ export class Player extends Ped {
     this.h.landing = this.landT || 0;
     // столкновение с машинами
     if (!G.interior) for (const v of G.vehicles) {
-      const dx = this.x - v.x, dz = this.z - v.z;
-      const d = Math.hypot(dx, dz);
-      if (d > v.spec.len || Math.abs(v.y - this.y) > 2.2 || this.jumpY > v.spec.h) continue;
+      if (Math.hypot(this.x - v.x, this.z - v.z) > v.spec.len + 1) continue;
+      const B = v.print(), dx = this.x - B.x, dz = this.z - B.z, d = Math.hypot(dx, dz);
+      if (B.y - this.y > 2 || this.y + this.jumpY - B.y > B.h) continue;
       // кузов — прямоугольник: у двери можно стоять вплотную
       const sn = Math.sin(v.ry), cs = Math.cos(v.ry), lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
-      const px = v.spec.wid / 2 + 0.3 - Math.abs(lx), pz = v.spec.len / 2 + 0.3 - Math.abs(lz);
+      const px = B.w / 2 + 0.3 - Math.abs(lx), pz = B.l / 2 + 0.3 - Math.abs(lz);
       if (px <= 0 || pz <= 0) continue;
       if (Math.abs(v.speed) > 8 && v.driver !== this) {
         this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
@@ -276,7 +278,7 @@ export class Player extends Ped {
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
       // камера плавно уходит за машину
-      const behind = v.speed >= 0 ? v.ry + Math.PI : v.ry;
+      const at = v.camRy ?? v.ry, behind = v.speed >= 0 || v.tipped || v.air ? at + Math.PI : at;
       this.camYaw = angleLerp(this.camYaw, behind, Math.min(1, dt * 2));
     }
   }
@@ -301,8 +303,13 @@ export class Player extends Ped {
       // глаза сидящего: над тазом, чуть впереди спинки
       const bike = v.spec?.kind === 'bike', at = seatOf(v, this.vehicleSeat || 0);
       const side = at.x, ahead = at.z + (bike ? 0.3 : 0.1), up = bike ? at.y + 0.72 : v.spec.kind === 'car' || v.spec.kind === 'van' ? Math.min(at.y + 0.68, v.spec.h - 0.12) : at.y + 0.68;
-      cam.position.set(v.x + rx * side + fx * ahead, v.y + up, v.z + rz * side + fz * ahead);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));
+      if (v.rig || v.pose) { // голова наклоняется вместе с кузовом
+        const q = v.group.quaternion; cam.position.set(side, up, ahead).applyQuaternion(q).add(v.group.position);
+        fpq.setFromAxisAngle(fpv.set(0, 1, 0), this.camYaw - v.ry); cam.quaternion.setFromAxisAngle(fpv.set(1, 0, 0), -this.camPitch * 0.6).premultiply(fpq).premultiply(q);
+        return;
+      }
+      cam.position.set(v.x + rx * side + fx * ahead, v.y + up, v.z + rz * side + fz * ahead);
       cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
       return;
     }
@@ -327,7 +334,7 @@ export class Player extends Ped {
     const tx = this.x, tz = this.z;
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;
-    const ty = (inCar ? this.vehicle.y + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
+    const ty = (inCar ? (this.vehicle.gy ?? this.vehicle.y) + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
     const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
     const fov = 65 + fast * (inCar ? 10 : 6) - (this.aimZoom || 0) * (this.aimK || 0);

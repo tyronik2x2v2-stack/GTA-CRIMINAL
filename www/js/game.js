@@ -16,6 +16,7 @@ import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
 import { FACTIONS } from './factions.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
+import { FX } from './fx.js';
 import { updateGtaSound, muteWorld } from './gtasound.js';
 import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
@@ -338,7 +339,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
-    for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
+    for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && v.awake() && !(FX.ready && FX.movers.has(v))) v.drive(dt, 0, 0, true);
     idleCrafts(dt); G.trains?.update(dt);
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
     skyUpdateT += dt;

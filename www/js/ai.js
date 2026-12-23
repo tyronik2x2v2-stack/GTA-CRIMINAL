@@ -142,18 +142,23 @@ export class AI {
 
   // Движение по полосам дорожного графа GTA SA
   updateGtaCar(v, dt) {
-    const a = v.ai, w = G.world, t = w.steer(v);
+    const a = v.ai, w = G.world;
+    if (v.tipped || v.dmg.state === 'wreck') { a.wait += dt; v.drive(dt, 0, 0, true); if (v.tipped && a.wait > 14 && Math.hypot(v.x - G.player.x, v.z - G.player.z) > 60) { a.wait = 0; w.placeCar(v, 80, 220); } return; } // лежит на крыше или сгорела
+    const t = w.steer(v);
     if (!t) { w.placeCar(v, 80, 220); return; }
     const diff = aiAngle(v, t), fx = Math.sin(v.ry), fz = Math.cos(v.ry), sp = Math.abs(v.speed), range = 7 + sp * 0.75;
     const ahead = (o, half, extra = 0) => { const rx = o.x - v.x, rz = o.z - v.z, f = rx * fx + rz * fz; return f > 0 && f < range + extra && Math.abs(rx * fz - rz * fx) < half && Math.abs((o.y || 0) - v.y) < 3; };
     let blocked = ahead(G.player, 1.9);
     if (!blocked) for (const o of nearbyVehicles(v.x, v.z, 30)) if (o !== v && ahead(o, 1.9, o.spec.len / 2)) { blocked = true; break; }
     if (!blocked) for (const r of G.peds) if (ahead(r, 1.5) && (r.down > 0 || sp < 14)) { blocked = true; break; }
-    const next = Math.abs(diff) > 0.35 || a.turn > 0.5 ? 7 : v.spec.maxSpeed * 0.4, target = Math.abs(diff) > 0.9 ? 4 : next;
+    const next = Math.abs(diff) > 0.35 || a.turn > 0.5 ? (v.spec.len > 7 ? 5 : 6.5) : v.spec.maxSpeed * 0.4, target = Math.abs(diff) > 0.9 ? 4 : next;
     if (a.turn && Math.abs(diff) < 0.15) a.turn = 0;
     a.wait = blocked || sp < 0.7 ? a.wait + dt : 0;
     if (a.wait > 4 && a.wait < 4.6 && Math.random() < 0.02) this.honk(v);
     if (a.wait > 10 || v.sunk) { const near = Math.hypot(v.x - G.player.x, v.z - G.player.z) < 45; if (!near || a.wait > 25) { a.wait = 0; w.placeCar(v, 80, 220); return; } }
+    // упёрлась в стену или не вписалась в поворот — сдаёт назад и пробует снова
+    if (a.back > 0) { a.back -= dt; v.drive(dt, -0.8, clamp(diff * 2.2, -1, 1), false); return; }
+    a.jam = !blocked && sp < 0.7 ? (a.jam || 0) + dt : 0; if (a.jam > 1.3) { a.jam = 0; a.back = rand(1, 1.8); }
     v.drive(dt, !blocked && v.speed < target ? 1 : 0, clamp(-diff * 2.2, -1, 1), blocked || v.speed > target + 3);
   }
 
