@@ -30,5 +30,22 @@
     "sha": "f4b75c4019f2bbcf43c03f2fc3c185bbe9e7fdbc11e28d2edb0da457ef9f1edf",
     "list": "82fc72fca36708b62e933776668b3dbe904e0eb57d040801a4cb6802e73732dc",
     "dir": "gtasa"
+  },
+  {
+    "id": "gta1",
+    "url": "https://drive.usercontent.google.com/download?id=1BMmooWAss2unAprHPEfQp1VDGt0LVc3J&export=download&confirm=t",
+    "size": 3566201,
+    "sha": "90ad8c468d9d1d7835548a8cadc8b888c15f3584dfdaab9b9211240b74266f34",
+    "list": "b623dfa6fd4e049c81066abbf242928c05723d93152ac1a2885c346419430408",
+    "dir": "gta"
+  },
+  {
+    "id": "gta2",
+    "url": "https://drive.usercontent.google.com/download?id=1Q8ujAeoRtV3nG5A7EN9J3EfR_A7BbJQM&export=download&confirm=t",
+    "size": 53868478,
+    "sha": "98df0b51361c92ebd0f3b6e39a4df8d297a3e954bca6dc727ecb80ee9b982172",
+    "list": "e69c7c07834a85198cdfaff8da9d9a4ae18ce8c35f7dda913c74250d706b5062",
+    "dir": "gta",
+    "over": true
   }
 ]
