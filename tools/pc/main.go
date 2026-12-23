@@ -37,7 +37,11 @@ func main() {
 	// личная сборка с картой: файлы рядом с exe или в «Загрузках»
 	exe, _ := os.Executable()
 	home, _ := os.UserHomeDir()
-	pk, perr := findPack(filepath.Dir(exe), filepath.Join(home, "Downloads"))
+	var up *delta
+	if b, err := fs.ReadFile(root, "delta.gz"); err == nil {
+		up, _ = readDelta(b)
+	}
+	pk, perr := findPack(up, filepath.Dir(exe), filepath.Join(home, "Downloads"))
 	if perr != nil {
 		message("VEXORIUM", perr.Error()+".\n\nСкачайте vex1.bin, vex2.bin, vex3.bin и vex4.bin в одну папку с Vexorium.exe и запустите его снова.")
 		return
@@ -49,7 +53,7 @@ func main() {
 	saved := make(chan bool)
 	go func() {
 		defer close(saved)
-		if pk != nil && pk.parts {
+		if pk != nil && !pk.ready {
 			if err := pk.saveIPA(); err != nil {
 				message("VEXORIUM", "Игра работает, но файл Vexorium.ipa для iPhone не создан:\n"+err.Error())
 			}

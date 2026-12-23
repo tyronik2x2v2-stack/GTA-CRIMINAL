@@ -35,7 +35,7 @@ func TestParts(t *testing.T) {
 	write(t, d, "vex1.bin", b[:k])
 	write(t, d, "vex2 (1).bin", b[k:2*k])
 	write(t, d, "vex3.bin", b[2*k:])
-	p, err := findPack(t.TempDir(), d)
+	p, err := findPack(nil, t.TempDir(), d)
 	if err != nil || p == nil {
 		t.Fatal(err)
 	}
@@ -55,17 +55,17 @@ func TestParts(t *testing.T) {
 func TestMissing(t *testing.T) {
 	d, b := t.TempDir(), sample(t)
 	k := len(b) / 3
-	if p, err := findPack(d); p != nil || err != nil {
+	if p, err := findPack(nil, d); p != nil || err != nil {
 		t.Fatal("пустая папка", p, err)
 	}
 	write(t, d, "vex1.bin", b[:k])
 	write(t, d, "vex3.bin", b[2*k:])
-	if _, err := findPack(d); err == nil {
+	if _, err := findPack(nil, d); err == nil {
 		t.Fatal("нет второй части")
 	}
 	write(t, d, "vex2.bin", b[k:2*k])
 	os.Remove(filepath.Join(d, "vex3.bin"))
-	if _, err := findPack(d); err == nil {
+	if _, err := findPack(nil, d); err == nil {
 		t.Fatal("нет последней части")
 	}
 }

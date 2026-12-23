@@ -1,11 +1,15 @@
 package main
 
 // Личная сборка с картой: игра читается прямо из Vexorium.ipa или из его частей vex1.bin, vex2.bin…
-// рядом с Vexorium.exe. Из частей заодно собирается целый Vexorium.ipa для iPhone.
+// рядом с Vexorium.exe. Из частей заодно собирается целый Vexorium-<версия>.ipa для iPhone.
+// Старая сборка превращается в новую с помощью отличий внутри exe (delta.go).
 
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,19 +59,33 @@ func (j *joined) ReadAt(p []byte, off int64) (int, error) {
 }
 
 type pack struct {
-	src   *joined
+	src   io.ReaderAt
+	size  int64
+	hash  string // ожидаемая сумма всего архива, если известна
 	files map[string]*zip.File // путь внутри www → файл
-	parts bool
+	ready bool // уже лежит целым файлом
 	dir   string
+	close func()
 }
 
 var partName = regexp.MustCompile(`(?i)^vex(\d+)(?: ?\(\d+\))?\.bin$`)
 
 // findPack: nil, nil — рядом ничего нет; ошибка — файлы есть, но не все или повреждены
-func findPack(dirs ...string) (*pack, error) {
+func findPack(up *delta, dirs ...string) (*pack, error) {
 	var last error
 	for _, d := range dirs {
-		if p, err := openPack([]string{filepath.Join(d, "Vexorium.ipa")}, d); err == nil {
+		// готовые сборки, самая новая первой; сборки без карты с GitHub называются так же — их пропускаем
+		full, _ := filepath.Glob(filepath.Join(d, "Vexorium-*.ipa"))
+		sort.Slice(full, func(a, b int) bool { return cmpVer(ipaVersion(full[a]), ipaVersion(full[b])) > 0 })
+		for _, f := range full {
+			if p, err := openPack([]string{f}, d, up); err == nil {
+				if p.files["/assets/gtasa/manifest.json"] != nil {
+					return p, nil
+				}
+				p.close()
+			}
+		}
+		if p, err := openPack([]string{filepath.Join(d, "Vexorium.ipa")}, d, up); err == nil {
 			return p, nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			last = err
@@ -97,17 +115,25 @@ func findPack(dirs ...string) (*pack, error) {
 			}
 			names = append(names, filepath.Join(d, byNum[n]))
 		}
-		p, err := openPack(names, d)
+		p, err := openPack(names, d, up)
 		if err != nil {
 			return nil, fmt.Errorf("Скачаны не все части игры или одна повреждена (найдено частей: %d)", len(names))
 		}
-		p.parts = true
 		return p, nil
 	}
 	return nil, last
 }
 
-func openPack(names []string, dir string) (*pack, error) {
+var ipaName = regexp.MustCompile(`Vexorium-(\d+\.\d+\.\d+)`)
+
+func ipaVersion(f string) string {
+	if m := ipaName.FindStringSubmatch(filepath.Base(f)); m != nil {
+		return m[1]
+	}
+	return "0.0.0"
+}
+
+func openPack(names []string, dir string, up *delta) (*pack, error) {
 	j := &joined{}
 	fail := func(err error) (*pack, error) {
 		for _, f := range j.files {
@@ -128,11 +154,18 @@ func openPack(names []string, dir string) (*pack, error) {
 		j.ends = append(j.ends, j.size)
 		j.size += s.Size()
 	}
-	z, err := zip.NewReader(j, j.size)
+	p := &pack{src: j, size: j.size, files: map[string]*zip.File{}, dir: dir, ready: len(names) == 1, close: func() { fail(nil) }}
+	if up != nil && up.fits(j, j.size) {
+		n, err := up.apply(j)
+		if err != nil {
+			return fail(err)
+		}
+		p.src, p.size, p.hash, p.ready = n, n.size, up.Hash, false
+	}
+	z, err := zip.NewReader(p.src, p.size)
 	if err != nil {
 		return fail(fmt.Errorf("Файл игры повреждён: %w", err))
 	}
-	p := &pack{src: j, files: map[string]*zip.File{}, dir: dir}
 	for _, f := range z.File {
 		if i := strings.Index(f.Name, ".app/www/"); i > 0 && !strings.HasSuffix(f.Name, "/") {
 			p.files["/"+f.Name[i+9:]] = f
@@ -178,10 +211,15 @@ func (p *pack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "файл повреждён: "+name, http.StatusInternalServerError)
 }
 
-// saveIPA складывает части в целый Vexorium.ipa
+// saveIPA складывает части в целый Vexorium-<версия>.ipa
 func (p *pack) saveIPA() error {
-	dst := filepath.Join(p.dir, "Vexorium.ipa")
-	if s, err := os.Stat(dst); err == nil && s.Size() == p.src.size {
+	name := "Vexorium.ipa"
+	var v struct{ Version string }
+	if b, err := p.read("version.json"); err == nil && json.Unmarshal(b, &v) == nil && ipaName.MatchString("Vexorium-"+v.Version) {
+		name = "Vexorium-" + ipaVersion("Vexorium-"+v.Version) + ".ipa"
+	}
+	dst := filepath.Join(p.dir, name)
+	if s, err := os.Stat(dst); err == nil && s.Size() == p.size {
 		return nil
 	}
 	tmp := dst + ".tmp"
@@ -189,7 +227,11 @@ func (p *pack) saveIPA() error {
 	if err != nil {
 		return err
 	}
-	_, err = io.CopyBuffer(f, io.NewSectionReader(p.src, 0, p.src.size), make([]byte, 1<<20))
+	h := sha256.New()
+	_, err = io.CopyBuffer(io.MultiWriter(f, h), io.NewSectionReader(p.src, 0, p.size), make([]byte, 1<<20))
+	if err == nil && p.hash != "" && hex.EncodeToString(h.Sum(nil)) != p.hash {
+		err = errors.New("одна из частей vex1.bin–vex4.bin повреждена, скачайте их ещё раз")
+	}
 	if e := f.Close(); err == nil {
 		err = e
 	}
