@@ -4,7 +4,8 @@ import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { gradeTexture } from './textures.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
-import { loadGtaAnims, setRig } from './gtaanim.js';
+import { loadGtaAnims, setRig, dropRig } from './gtaanim.js';
+import { RESIDENTS } from './population.js';
 import { CAR_MODELS } from './models.js'; // только во время работы: модули ссылаются друг на друга
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 
@@ -108,6 +109,9 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
   if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length, failedUrls);
   await gta;
   try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
+  if (!onlyChars && !A.guns) A.guns = await new GLTFLoader().loadAsync('assets/gta/guns.glb').then((g) => g.scene).catch(() => null);
+  A.fleet = onlyChars ? A.fleet : new Set(await fetch('assets/gta/fleet/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
+  A.residents = onlyChars ? A.residents : new Set(await fetch('assets/gta/peds/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
   try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
   return { failed, total: jobs.length, failedUrls };
 }
@@ -123,6 +127,66 @@ function shareTextures(root) {
       if (!shared.has(t.name)) { t.anisotropy = 4; shared.set(t.name, t); } else if (shared.get(t.name) !== t) { t.dispose(); o.material[k] = shared.get(t.name); }
     }
   });
+}
+
+// ---------- Парк GTA: модель читается, когда машина понадобилась ----------
+const fleetTex = new Map(), fleetWait = new Map(), fleetUsed = new Map();
+function fleetTexture(name, srgb = true) {
+  if (!/\.\w+$/.test(name)) name += '.png';
+  if (!fleetTex.has(name)) fleetTex.set(name, texLoader.loadAsync('assets/gta/fleet/tex/' + name).then((t) => {
+    t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+  }).catch((e) => { fleetTex.delete(name); throw e; }));
+  return fleetTex.get(name);
+}
+export const fleetHas = (model) => !!A.fleet?.has(model);
+export function loadFleet(model) {
+  fleetUsed.set(model, performance.now());
+  if (A.cars[model]) return Promise.resolve(A.cars[model]);
+  if (!fleetHas(model)) return Promise.reject(new Error('Нет модели ' + model));
+  if (!fleetWait.has(model)) fleetWait.set(model, loader.loadAsync(`assets/gta/fleet/${model}.glb`).then(async (g) => {
+    const jobs = [];
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material, u = m.userData || {};
+      if (u.gt) jobs.push(fleetTexture(u.gt).then((t) => { m.map = t; m.needsUpdate = true; }));
+      if (u.ge) jobs.push(fleetTexture(u.ge).then((t) => { m.emissiveMap = t; m.needsUpdate = true; }));
+    });
+    await Promise.all(jobs); shareTextures(g.scene);
+    A.cars[model] = g; prepareCars([[model, g]]);
+    return g;
+  }).finally(() => fleetWait.delete(model)));
+  return fleetWait.get(model);
+}
+// давно не нужные модели выгружаются: в памяти остаётся не больше limit
+export function trimFleet(inUse, limit = 40) {
+  const l = [...fleetUsed].filter(([m]) => A.cars[m] && fleetHas(m) && !inUse.has(m)).sort((a, b) => a[1] - b[1]);
+  for (let i = 0; i < l.length + inUse.size - limit && i < l.length; i++) {
+    const [m] = l[i], g = A.cars[m]; delete A.cars[m]; fleetUsed.delete(m);
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose(); A.lightMats.delete(o.material);
+      for (const k of ['map', 'emissiveMap']) { const t = o.material[k]; if (t && !shared.has(t.name) && ![o.material.userData.gt, o.material.userData.ge].some(Boolean)) t.dispose(); }
+      o.material.dispose();
+    });
+  }
+}
+
+// ---------- Жители GTA: читаются по одному ----------
+const resWait = new Map(), resUsed = new Map();
+export const residentHas = (n) => !!A.residents?.has(n);
+export function loadResident(n) {
+  const key = 'p_' + n; resUsed.set(key, performance.now());
+  if (A.chars[key]) return Promise.resolve(A.chars[key]);
+  if (!residentHas(n)) return Promise.reject(new Error('Нет модели ' + n));
+  if (!resWait.has(n)) resWait.set(n, loader.loadAsync(`assets/gta/peds/${n}.glb`).then((g) => { A.chars[key] = g; prepareCharacters(); return g; }).finally(() => resWait.delete(n)));
+  return resWait.get(n);
+}
+export function trimResidents(inUse, limit = 34) {
+  const l = [...resUsed].filter(([k]) => A.chars[k] && !inUse.has(k)).sort((a, b) => a[1] - b[1]);
+  for (let i = 0; i < l.length + inUse.size - limit && i < l.length; i++) {
+    const [k] = l[i], g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; resUsed.delete(k); dropRig(k);
+    g.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); } } });
+  }
 }
 
 // ---------- Персонажи ----------
@@ -230,7 +294,7 @@ function prepareCharacters() {
     });
     const clips = {};
     for (const clip of src.animations) {
-      if (clip.name === 'TPose') continue;
+      if (clip.name === 'TPose' || key.startsWith('p_')) continue; // жителям GTA хватает анимаций GTA
       const times = clip.tracks[0].times;
       const values = new Map(order.map((o) => [o, new Float32Array(times.length * 4)]));
       const hipsPos = new Float32Array(times.length * 3);
@@ -328,7 +392,7 @@ export function createCharacter(type = 'man', look = null) {
   }
   const group = new THREE.Group();
   group.add(root);
-  return { group, root, mixer, actions, play, type, bones, rigKey: sourceKey, woman: /^(woman|w_)/.test(sourceKey) };
+  return { group, root, mixer, actions, play, type, bones, rigKey: sourceKey, woman: /^(woman|w_)/.test(sourceKey) || RESIDENTS[sourceKey.slice(2)]?.[1] === 'f' && sourceKey.startsWith('p_') };
 }
 
 // Направить кость (bone → child) в заданном мировом направлении (после обновления микшера)
@@ -361,10 +425,10 @@ export function propParts(name) {
 }
 
 // ---------- Машины ----------
-function prepareCars() {
-  for (const [model, g] of Object.entries(A.cars)) {
+function prepareCars(list = Object.entries(A.cars)) {
+  for (const [model, g] of list) {
     const own = g.scene.children[0]?.userData;
-    if (own?.gta && CAR_MODELS[model]) { const [wid, h, len] = own.dim; Object.assign(CAR_MODELS[model], { wid: Math.min(wid, 2.1), h, len }); }
+    if (own?.gta && CAR_MODELS[model]) { const [wid, h, len] = own.dim; Object.assign(CAR_MODELS[model], CAR_MODELS[model].fleet ? {} : { wid: Math.min(wid, 2.1), h, len }); }
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true;
@@ -461,7 +525,7 @@ export function createCarModel(model, color) {
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
   if (gta) { const kit = root.getObjectByName('kit'); if (kit) kit.visible = false; } // детали для аварий, см. carparts.js
-  const wheels = [], front = [], sirenMats = [];
+  const wheels = [], front = [], sirenMats = [], rotors = [];
   root.traverse((o) => {
     if (!gta && o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
       o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
@@ -485,7 +549,8 @@ export function createCarModel(model, color) {
       });
       if (Array.isArray(o.material)) o.material = ownMats; else if (ownMats[0] !== o.material) o.material = ownMats[0];
     }
-    if (/^wheel_[A-Z]+$/.test(o.name)) {
+    if (/^(static|moving)_/.test(o.name)) rotors.push({ o, axis: o.userData.axis || 'y', fast: /^moving/.test(o.name) });
+    if (/^wheel_[A-Z0-9]+$/.test(o.name)) {
       const spin = o.children.find((c) => /_spin$/.test(c.name)) || o;
       wheels.push(spin);
       if (/^wheel_F/.test(o.name)) front.push(o);
@@ -506,5 +571,5 @@ export function createCarModel(model, color) {
   const radius = wheels[0]?.parent?.position.y;
   const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
   const spot = (p) => (p ? { x: p[0], y: p[1], z: p[2] } : null);
-  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), engine: spot(gta?.engine), cap: spot(gta?.cap), gta: gta?.gta };
+  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), engine: spot(gta?.engine), cap: spot(gta?.cap), gta: gta?.gta, rotors };
 }

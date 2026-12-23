@@ -9,6 +9,7 @@ const rigs = new Map(); // тип персонажа → данные для п�
 
 const b64 = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return new Int16Array(u.buffer); };
 export const gtaReady = () => !!DATA;
+export const hasClip = (n) => !!DATA?.clips[n];
 export const clipLen = (n) => DATA?.clips[n]?.d || 1;
 export function loadGtaAnims() {
   return (loading ??= fetch('assets/gta/anims.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
@@ -20,6 +21,8 @@ export function loadGtaAnims() {
   }).catch(() => false));
 }
 export function setRig(type, rig) { rigs.set(type, { ...rig, clips: new Map() }); }
+
+export function dropRig(type) { rigs.delete(type); }
 
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
 function delta(c, f, bone, out) {
@@ -123,6 +126,8 @@ function layer(h, slot, key, { fade = 0.2, rate = 1, once = false, at = null, re
 const GUN = {
   pistol: ['colt45_fire_2hands', 6 / 30, 15 / 30, 'colt45_reload'], taser: ['colt45_fire_2hands', 6 / 30, 15 / 30, 'colt45_reload'],
   smg: ['uzi_fire', 6 / 30, 9 / 30, 'uzi_reload'], rifle: ['rifle_fire', 6 / 30, 10 / 30, 'rifle_load'], shotgun: ['shotgun_fire', 6 / 30, 38 / 30, 'buddy_reload'],
+  grenade: ['weapon_throw', 5 / 30, 24 / 30, 'colt45_reload'], molotov: ['weapon_throw', 5 / 30, 24 / 30, 'colt45_reload'],
+  rpg: ['rocketfire', 6 / 30, 20 / 30, 'rifle_load'], sniper: ['weapon_sniper', 6 / 30, 30 / 30, 'rifle_load'],
 };
 const LONG = new Set(['rifle', 'shotgun']);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -152,7 +157,7 @@ export function gtaAnimate(h, dt, t, speed, state) {
   else switch (state) {
     case 'drive': only(h.pose || 'car_sit', { fade: 0.18, once: /^drive_/.test(h.pose || '') }); break;
     case 'aim': {
-      const g = GUN[h.weapon] || GUN.pistol, rp = h.reloadP ?? -1;
+      const g = GUN[h.gunSkin?.[1]] || GUN[h.weapon] || GUN.pistol, rp = h.reloadP ?? -1;
       // ноги: стойка или шаг боком относительно направления прицела
       const f = h.moveF ?? (moving ? speed : 0), s = h.moveS ?? 0, go = Math.hypot(f, s) > 0.25;
       const key = !go ? 'gun_stand' : Math.abs(f) >= Math.abs(s) ? (f > 0 ? 'gunmove_fwd' : 'gunmove_bwd') : s > 0 ? 'gunmove_l' : 'gunmove_r';
@@ -188,6 +193,7 @@ export function gtaAnimate(h, dt, t, speed, state) {
     case 'carry': move('|lo'); layer(h, 'top', 'crry_prtial|up', { fade: 0.2 }); break;
     case 'walk': case '':
       layer(h, 'top', null);
+      if (h.sky && DATA.clips[h.sky]) { layer(h, 'base', h.sky, { fade: 0.25 }); break; }
       if (h.air) {
         const up = (h.verticalSpeed ?? 0) > 2.5;
         layer(h, 'base', up ? 'jump_launch' : 'jump_glide', { fade: 0.08, once: up });

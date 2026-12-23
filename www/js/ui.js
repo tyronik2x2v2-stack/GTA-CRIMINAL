@@ -118,18 +118,20 @@ export function updateHud() {
   document.querySelector('.car-ctrl').classList.toggle('hidden', !v);
   document.querySelector('.foot-ctrl').classList.toggle('hidden', !!v);
   if (v) {
+    const air = v.spec?.kind === 'heli' || v.spec?.kind === 'plane'; document.querySelector('.car-ctrl').classList.toggle('air', air);
+    if (air) $('sp-gear').textContent = '';
     const kmh = Math.round(Math.abs(v.speed) * 3.6);
     $('sp-speed').textContent = kmh;
     const top = (v.spec?.maxSpeed || 30) * 3.6 * 1.1;
     $('sp-arc').style.strokeDasharray = `${(clamp(kmh / top, 0, 1) * 235.6).toFixed(1)} 314.2`;
-    $('sp-gear').textContent = !v.engine ? 'P' : v.speed < -0.3 ? 'R' : kmh < 2 ? 'N' : String(Math.min(6, 1 + Math.floor(kmh / (top / 6))));
+    $('sp-gear').textContent = air ? Math.max(0, Math.round(v.y)) + 'м' : !v.engine ? 'P' : v.speed < -0.3 ? 'R' : kmh < 2 ? 'N' : String(Math.min(6, 1 + Math.floor(kmh / (top / 6))));
     $('sp-fuel').textContent = '⛽ ' + Math.round(v.fuel) + ' л';
     $('sp-fuelbar').style.width = clamp(v.fuel / (v.spec?.tank || 60) * 100, 0, 100) + '%';
     $('sp-eng').className = v.engine ? 'on' : 'off';
     $('sp-eng').textContent = v.engine ? 'ДВС ВКЛ' : 'ДВС ВЫКЛ';
     $('sp-lock').textContent = v.locked ? '🔒' : '🔓';
     $('sp-hp').textContent = '🔧 ' + Math.round(v.hp / 10) + '%';
-    $('sp-hp').style.color = v.hp < 250 ? '#ff5a4a' : v.hp < 500 ? '#ffb347' : '';
+    $('sp-hp').style.color = v.hp < 250 ? '#ff5a4a' : v.hp < 650 ? '#ffb347' : '';
   }
 }
 export const expNeed = (lvl) => 4 + lvl * 2;

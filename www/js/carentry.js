@@ -3,7 +3,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { animateHuman } from './models.js';
-import { gtaReady, clipLen, rootAt, hipHeight } from './gtaanim.js';
+import { gtaReady, clipLen, hasClip, rootAt, hipHeight } from './gtaanim.js';
 import { ensureDoors, setDoor, seatOf } from './cardoors.js';
 import { sfx } from './audio.js';
 
@@ -25,12 +25,26 @@ function place(ped, v, hip, tilt, turn = 0) {
 const local = (v, x, z) => { const dx = x - v.x, dz = z - v.z, s = Math.sin(v.ry), c = Math.cos(v.ry); return [dx * c - dz * s, dx * s + dz * c]; };
 const world = (v, x, z) => { const s = Math.sin(v.ry), c = Math.cos(v.ry); return [v.x + x * c + z * s, v.z - x * s + z * c]; };
 
+// Посадка на двухколёсных и квадроцикле — своя у каждого типа, как в оригинале
+const RIDE = { bmx: 'bmx', mtbike: 'bmx', bike: 'bmx', quad: 'quad', freeway: 'bikeh', sanchez: 'biked', wayfarer: 'wf', moto: 'bikes', pcj600: 'bikes', nrg500: 'bikes', fcr900: 'bikes', bf400: 'bikes', copbike: 'bikes' };
+export function ridePose(v) {
+  const r = RIDE[v.model] || 'bikev';
+  if (r === 'bmx' && hasClip('bmx_ride')) return v.speed > 1.2 ? (v.speed > v.spec.maxSpeed * 0.75 ? 'bmx_sprint' : 'bmx_pedal') : 'bmx_ride';
+  return hasClip(r + '_ride') ? r + '_ride' : 'bikes_ride';
+}
+
+// посадка и спуск: у каждого типа свои клипы
+function mountClip(v, off) {
+  const r = RIDE[v.model] || 'bikev', c = r === 'quad' ? (off ? 'quad_getoff_lhs' : 'quad_geton_lhs') : r + (off ? '_getofflhs' : '_jumponl');
+  return hasClip(c) ? c : off ? 'bikes_getofflhs' : 'bikes_jumponl';
+}
+
 // Сидит в машине: руль, взгляд назад при заднем ходе
 export function seated(ped, v, dt, seat = 0) {
   const S = seatOf(v, seat), bike = v.spec.kind === 'bike', h = ped.h;
   h.clip = null; h.clipT = undefined;
   const st = v.steer || 0;
-  h.pose = bike ? (v.model === 'moto' ? 'bikes_ride' : 'bikev_ride') : seat ? 'car_sitp' : v.speed < -1.5 ? 'car_lb' : st > 0.12 ? 'drive_r' : st < -0.12 ? 'drive_l' : 'car_sit';
+  h.pose = bike ? ridePose(v, ped) : seat ? 'car_sitp' : v.speed < -1.5 ? 'car_lb' : st > 0.12 ? 'drive_r' : st < -0.12 ? 'drive_l' : 'car_sit';
   rootAt(h.pose, 0, _e);
   place(ped, v, _h.set(S.x, S.y - hipHeight(h), S.z), true);
   animateHuman(h, dt, ped.t, 0, bike ? 'ride' : 'drive');
@@ -48,9 +62,10 @@ class Act {
     this.steps = steps; this.i = -1; this.t = 0; this.rate = opt.rate || 1.12;
     this.H = hipHeight(ped.h); this.k = this.H / 0.9994;
     // где стоять у двери: место на сиденье минус путь таза в анимации посадки
-    const e = rootAt(this.bike ? 'bikes_jumponl' : 'car_getin' + this.side, 1).multiplyScalar(this.k);
+    const e = rootAt(this.bike ? mountClip(v) : 'car_getin' + this.side, 1).multiplyScalar(this.k);
     this.end = e.clone();
     this.stand = [this.S.x - e.x, this.S.z - e.z];
+    if (this.bike) this.s = this.stand[0] >= 0 ? 1 : -1; // подходить с той стороны, с которой садятся
     ped.act = this;
     this.next();
   }
@@ -85,7 +100,7 @@ class Act {
       hip = _h.set(f[0] + (this.stand[0] - f[0]) * k, ground + (f[3] || 0) * (1 - k), f[1] + (this.stand[1] - f[1]) * k); turn = a;
       if (st === 'open') door = ease((this.t / len - 0.38) / 0.42);
     } else if (st === 'getin') {
-      clip = bike ? 'bikes_jumponl' : 'car_getin' + this.side; len = clipLen(clip);
+      clip = bike ? mountClip(v) : 'car_getin' + this.side; len = clipLen(clip);
       const k = ease(this.t / len);
       // высота сиденья у машин игры своя: разница с анимацией набирается по ходу посадки
       hip = _h.set(this.stand[0], (S.y - this.H - jump.y) * k, this.stand[1]); tilt = k > 0.5;
@@ -96,7 +111,7 @@ class Act {
       hip = _h.set(S.x - a.x, S.y - this.H - a.y, S.z - a.z); tilt = true;
       door = 1 - ease((this.t / len - 0.2) / 0.6);
     } else if (st === 'getout') {
-      clip = bike ? 'bikes_getofflhs' : 'car_getout' + this.side; len = clipLen(clip);
+      clip = bike ? mountClip(v, true) : 'car_getout' + this.side; len = clipLen(clip);
       const a = rootAt(clip, 0).multiplyScalar(this.k), k = ease(this.t / len);
       hip = _h.set(S.x - a.x, (S.y - this.H - a.y) * (1 - k), S.z - a.z); tilt = k < 0.5;
       this.stand = [S.x - a.x, S.z - a.z];

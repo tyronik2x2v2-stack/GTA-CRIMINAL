@@ -329,7 +329,7 @@ export const FX = {
       this.sparks(x, y + 0.8, z, 40, 0, 0, 9);
       this.chunks(x, y + 0.8, z, 14, '#2b2b2e', 9);
     }
-    if (G.sfx?.explode) G.sfx.explode(); else { G.sfx?.crash?.(1); G.sfx?.hit?.(); }
+    if (G.sfx?.explode) G.sfx.explode({ x, y, z }); else { G.sfx?.crash?.(1); G.sfx?.hit?.(); }
     if (opts.quiet) return;
     if (pl) {
       const d = Math.hypot(pl.x - x, pl.z - z);

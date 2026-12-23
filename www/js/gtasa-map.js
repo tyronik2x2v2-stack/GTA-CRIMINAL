@@ -111,6 +111,12 @@ void main(){
   #include <shadowmap_vertex>
   #include <fog_vertex>
 }`;
+export const UNPOST = `vec3 unPost(vec3 c){
+  c=clamp(c,0.,.96); c=mix(pow(c*.9478672986+.0521327014,vec3(2.4)),c*.0773993808,vec3(lessThanEqual(c,vec3(.04045))));
+  const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+  c=clamp(inverse(B)*c,0.,.98); vec3 a=1.-.983729*c, b=.0245786-.432951*c, d=-(.000090537+.238081*c);
+  c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
+}`;
 const FS = `
 uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost; varying vec3 vC; varying vec4 vT; varying vec3 vP;
 #include <common>
@@ -120,12 +126,7 @@ uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPos
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 // обратное к sRGB + ACES из OutputPass: цвет карты уже экранный, постобработка не должна менять его второй раз
-vec3 unPost(vec3 c){
-  c=clamp(c,0.,.96); c=mix(pow(c*.9478672986+.0521327014,vec3(2.4)),c*.0773993808,vec3(lessThanEqual(c,vec3(.04045))));
-  const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
-  c=clamp(inverse(B)*c,0.,.98); vec3 a=1.-.983729*c, b=.0245786-.432951*c, d=-(.000090537+.238081*c);
-  c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
-}
+${UNPOST}
 void main(){
   vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
   #if KIND==1
@@ -274,12 +275,14 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   }
   stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, col: this.col.cells.size, fails: this.fails }; }
   // День/ночь: k 0…1, цвет солнца и неба
-  light(k, dusk, hour, fog, dir) {
+  light(k, dusk, hour, fog, dir, wx = null) {
     this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;
     u.uTint.value.set(1.12 + dusk * 0.12, 1.12 - dusk * 0.04, 1.1 - dusk * 0.18);
     u.uAmb.value.set(0.2 * d + 0.17 * k + 0.05 * d + dusk * 0.04, 0.2 * d + 0.19 * k + 0.055 * d, 0.21 * d + 0.26 * k + 0.08 * d); // ночью — лунный свет, чтобы дорогу было видно
     u.uSun.value.set(0.26, 0.24, 0.2 - dusk * 0.1).multiplyScalar(d); if (dir) u.uDir.value.copy(dir).normalize();
+    if (wx) { const o = 1 - wx.dark * 0.2 - wx.sand * 0.08, a = wx.amb; u.uTint.value.multiplyScalar(o); if (wx.sand) { u.uTint.value.y *= 1 - wx.sand * 0.12; u.uTint.value.z *= 1 - wx.sand * 0.32; } u.uAmb.value.x += a[0] * 0.35 + wx.flash * 0.35; u.uAmb.value.y += a[1] * 0.35 + wx.flash * 0.38; u.uAmb.value.z += a[2] * 0.35 + wx.flash * 0.45; u.uSun.value.multiplyScalar(1 - wx.dark * 0.85); }
     this.waterU.uSky.value.copy(fog); this.waterU.uDeep.value.setRGB(0.012, 0.075, 0.1).multiplyScalar(1 - k * 0.85);
   }
+  zoneKey(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (q.k !== 'UNUSED' && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = q.k; } } } return r; }
   zoneAt(x, z) { let r = null, a = 1e12; for (const q of this.m.zones) { const b = q.b; if (q.k !== 'UNUSED' && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]) { const s = (b[2] - b[0]) * (b[3] - b[1]); if (s < a) { a = s; r = ZONE_NAMES[q.k] || q.n; } } } return r; }
 }

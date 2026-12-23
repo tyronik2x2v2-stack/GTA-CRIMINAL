@@ -5,9 +5,13 @@ import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
+import { special, flies } from './crafts.js';
+import { fleetHas } from './assets.js';
 import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx, engineSound } from './audio.js';
+import { STANDS } from './fleet.js';
+import { startFall } from './parachute.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { randomRpName, civilSkins } from './ai.js';
 import { on } from './input.js';
@@ -305,6 +309,8 @@ export class Gameplay {
     if (bd >= 7) { notify('Подойдите ближе к транспорту', 'err'); return; }
     const v = best;
     if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
+    if (v.kind === 'rail') { this.boardTrain(v); return; }
+    if (v.spec.kind === 'trailer') { notify('Это прицеп: у него нет кабины', 'err'); return; }
     const mine = v.owner === this.p.name;
     if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
     let stolen = false, jack = null;
@@ -324,7 +330,7 @@ export class Gameplay {
     if (v.locked) { notify('Транспорт закрыт. Нажмите 🔒 рядом с машиной (/lock)', 'err'); return; }
     if (G.street?.begging) G.street.stopBeg(true);
     pl.anim = 'walk';
-    if (!stolen && v.kind !== 'rent' && !this.p.licenses.car && v.spec.kind !== 'bike') {
+    if (!stolen && v.kind !== 'rent' && !this.p.licenses.car && v.spec.kind !== 'bike' && !special(v)) {
       notify('У вас нет водительских прав! Получите их в автошколе', 'err');
       return;
     }
@@ -332,8 +338,10 @@ export class Gameplay {
     if (v.entering && v.entering !== pl) { notify('Кто-то уже садится в эту машину', 'err'); return; }
     v.entering = pl;
     v.onDamage = () => {};
-    if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
-    if (canAnimate(pl, v)) {
+    if (v.spec.noFuel || special(v)) v.engine = true;
+    if (flies(v) || v.spec.kind === 'boat') this.craftHint(v);
+    else if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+    if (canAnimate(pl, v) && !special(v)) {
       pl.anim = 'enterCar'; pl.busy = 1;
       const act = enterCar(pl, v, 0, jack ? { onPull: () => jack() } : {});
       pl.vehicleAction = { type: 'enter', vehicle: v, seat: 0, time: 1, duration: 1, stolen, act };
@@ -349,6 +357,27 @@ export class Gameplay {
     sfx.door('open');
   }
 
+  // подсказка по управлению при первой посадке за штурвал
+  craftHint(v) {
+    const k = 'hint_' + v.spec.kind, seen = (this.p.tips ??= {}); if (seen[k]) return; seen[k] = 1;
+    const touch = matchMedia?.('(pointer: coarse)').matches;
+    const T = {
+      heli: touch ? 'Кнопка ▲ — вверх, ▼ — вниз, джойстик — полёт и поворот. Винт раскручивается несколько секунд' : 'W — вверх, S — вниз, ↑ ↓ — вперёд и назад, A D — поворот. Винт раскручивается несколько секунд',
+      plane: touch ? 'Держите ▲ — газ. На скорости потяните джойстик на себя, чтобы взлететь; ▼ — тормоз' : 'W — газ, S — тормоз, ↓ — нос вверх (взлёт), ↑ — нос вниз, A D — крен',
+      boat: 'Управление как у машины. Причаливайте на малой скорости',
+    };
+    notify(T[v.spec.kind], 'info', 7000);
+  }
+  boardTrain(v) {
+    const pl = G.player;
+    if (Math.abs(v.speed) > 2.5) { notify('Поезд едет. Садитесь на станции, когда он остановится', 'err'); return; }
+    const lead = v.rail.veh[0] === v && !v.driver, seat = lead ? 0 : 1;
+    pl.anim = 'walk'; pl.vehicle = v; pl.vehicleSeat = seat;
+    if (lead) { v.driver = pl; notify('Вы машинист: вперёд — ход, назад — тормоз', 'info', 4000); }
+    else { v.passengers.set(1, pl); notify('Вы в поезде. Выйти можно на станции', 'info', 3500); }
+    sfx.door('close');
+  }
+
   enterPassenger(v) {
     const pl = G.player;
     if (this.dead || this.arrested || pl.anim === 'cuffed' || G.police?.jailT > 0 || G.duel?.active || G.interior || pl.carry) {
@@ -356,6 +385,7 @@ export class Gameplay {
     }
     if (!v || !v.driver || v.driver === pl || !G.net?.connected) { notify('В этой машине нет водителя', 'err'); return false; }
     if (v.locked) { notify('Машина закрыта', 'err'); return false; }
+    if (v.kind === 'rail') { this.boardTrain(v); return true; }
     if (v.spec.kind === 'bike' || v.spec.seats <= 1) { notify('В этом транспорте нет пассажирских мест', 'err'); return false; }
     if (Math.hypot(v.x - pl.x, v.z - pl.z) > 7) { notify('Подойдите ближе к пассажирской двери', 'err'); return false; }
     let seat = 0;
@@ -385,15 +415,17 @@ export class Gameplay {
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
     if (!v) { if (force && pl.vehicleAction?.act) { pl.anim = 'walk'; pl.update(0); } return; }
-    if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
+    const jump = flies(v) && v.flying && v.y - (G.world.col?.floor(v.x, v.z, v.y) ?? 0) > 6; // прыжок с парашютом
+    if (!force && !jump && Math.abs(v.speed) > 4) { notify(v.kind === 'rail' ? 'Дождитесь остановки поезда' : 'Остановитесь, чтобы выйти', 'err'); return; }
     const seat = pl.vehicleSeat || 0;
-    const [x, z] = v.exitPoint(seat);
+    const [x, z] = v.exitPoint(seat, true);
+    if (jump) { v.driver = null; v.passengers.delete(seat); pl.vehicle = null; pl.vehicleSeat = null; pl.x = x; pl.z = z; pl.y = v.y - 1; pl._sx = x; pl._sz = z; pl.fall = 0; pl.anim = 'walk'; pl.busy = 0; engineSound(false); startFall(pl, v); return; }
     const r = G.world.collide(x, z, 0.4, v.y);
     if (seat === 0) { v.driver = null; v.speed = 0; }
     else v.passengers.delete(seat);
     pl.vehicle = null; pl.vehicleSeat = null;
     pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
-    if (!force && canAnimate(pl, v)) {
+    if (!force && canAnimate(pl, v) && !special(v)) {
       if (seat === 0) engineSound(false);
       pl.anim = 'exitCar'; pl.busy = 1;
       const a = pl.vehicleAction = { type: 'exit', vehicle: v, seat, time: 1, duration: 1 };
@@ -436,7 +468,7 @@ export class Gameplay {
     notify(v.locked ? 'Транспорт закрыт' : 'Транспорт открыт', 'info', 1500);
   }
 
-  horn() { if (G.player.vehicle) { sfx.horn(); G.net?.event('horn'); } }
+  horn() { if (G.player.vehicle) { sfx.horn(G.player.vehicle); G.net?.event('horn'); } }
 
   // точка на дороге рядом с (x,z)
   roadSpotNear(x, z) {
@@ -458,6 +490,16 @@ export class Gameplay {
     return best;
   }
 
+  // ближайший причал или стоянка самолётов: места из карты GTA SA
+  berthNear(spec) {
+    const pl = G.player, sea = CAR_MODELS.skimmer; let best = null, bd = 1e12; // гидроплан — только на воду
+    for (const [m, l] of Object.entries(STANDS)) if (CAR_MODELS[m]?.kind === spec.kind && (CAR_MODELS[m] === sea || spec !== sea && CAR_MODELS[m] !== sea || spec === sea && !STANDS.skimmer)) for (const [x, y, z, ry] of l) {
+      const d = (x - pl.x) ** 2 + (z - pl.z) ** 2; if (d < bd && !G.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 7 && v !== this.ownedVeh && v.kind !== 'parked')) { bd = d; best = { x, y, z, ry }; }
+    }
+    if (best) for (const v of [...G.vehicles]) if (v.kind === 'parked' && !v.driver && Math.hypot(v.x - best.x, v.z - best.z) < 7) v.dispose();
+    return best;
+  }
+
   spawnOwnedCar(index = 0) {
     const rec = this.p.cars?.[index];
     if (!rec) { notify('У вас нет личного транспорта', 'err'); return; }
@@ -468,7 +510,7 @@ export class Gameplay {
     }
 
     // Сначала ищем место: roadSpotNear может вернуть null, если все точки заняты.
-    const s = this.roadSpotNear(G.player.x, G.player.z);
+    const s = ['boat', 'plane'].includes(spec.kind) && G.world.gta ? this.berthNear(spec) : this.roadSpotNear(G.player.x, G.player.z);
     if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z) || !Number.isFinite(s.ry)) {
       notify('Рядом нет свободного места для транспорта. Отойдите от дороги и попробуйте ещё раз.', 'err');
       return;
@@ -479,7 +521,7 @@ export class Gameplay {
     let v;
     try {
       v = new Vehicle(rec.model, rec.color || '#c0392b', s.x, s.z, s.ry, {
-        kind: 'owned', owner: this.p.name, fuel,
+        kind: 'owned', owner: this.p.name, fuel, y: s.y,
       });
     } catch (err) {
       console.error('[Vexorium] Не удалось создать личный транспорт:', err);
@@ -494,7 +536,7 @@ export class Gameplay {
     v.rec = rec;
     this.ownedVeh = v;
     G.waypoint = { x: s.x, z: s.z };
-    notify(`${spec.name} доставлен. Метка на карте`, 'ok');
+    notify(spec.kind === 'boat' ? `${spec.name} ждёт у причала. Метка на карте` : spec.kind === 'plane' ? `${spec.name} ждёт на аэродроме. Метка на карте` : `${spec.name} доставлен. Метка на карте`, 'ok');
   }
 
   carMenu() {
@@ -680,19 +722,27 @@ export class Gameplay {
 
   gasStation() { this.fill(); }
 
-  dealer() {
-    const list = Object.entries(CAR_MODELS).filter(([, s]) => s.price > 0);
+  // Автосалон: разделы как в San Andreas; у катеров и авиации свои
+  async dealer() {
+    const all = Object.entries(CAR_MODELS).filter(([m, s]) => s.price > 0 && !s.blocked && (!s.fleet || fleetHas(m)) && (G.world.gta || !['boat', 'heli', 'plane'].includes(s.kind))), money = () => `Наличные: ${fmtMoney(this.p.cash)} · Банк: ${fmtMoney(this.p.bank)}`;
+    const secs = new Map(); for (const e of all) { const k = e[1].fleet ? e[1].section : 'Машины Vexorium'; (secs.get(k) || secs.set(k, []).get(k)).push(e); }
+    let list = all;
+    if (secs.size > 1) {
+      const keys = [...secs.keys()], q = await dialog({ title: 'Автосалон', text: money(), items: keys.map((k) => { const l = secs.get(k); return { label: k, right: `${l.length} · от ${fmtMoney(Math.min(...l.map((e) => e[1].price)))}` }; }), ok: 'Открыть' });
+      if (!q.ok) return; list = secs.get(keys[q.index]);
+    }
+    list.sort((a, b) => a[1].price - b[1].price);
     dialog({
       title: 'Автосалон',
-      text: `Наличные: ${fmtMoney(this.p.cash)} · Банк: ${fmtMoney(this.p.bank)}\nОплата с банковского счёта или наличными.`,
-      items: list.map(([k, s]) => ({ label: `${s.name} · ${Math.round(s.maxSpeed * 3.6)} км/ч`, right: fmtMoney(s.price) })),
+      text: `${money()}\nОплата с банковского счёта или наличными.`,
+      items: list.map(([k, s]) => ({ label: `${s.name} · ${Math.round(s.maxSpeed * 3.6)} км/ч${s.seats ? ' · мест ' + s.seats : ''}`, right: fmtMoney(s.price) })),
       ok: 'Купить',
     }).then(async (r) => {
       if (!r.ok) return;
       const [model, spec] = list[r.index];
-      if (!this.p.licenses.car) { notify('Для покупки нужны водительские права (автошкола)', 'err'); return; }
-      if (this.p.cars.length >= 3) { notify('Максимум 3 машины', 'err'); return; }
-      const rc = await dialog({ title: 'Цвет', items: CAR_COLORS.map((c, i) => ({ label: '■■■■■■  цвет ' + (i + 1), color: c })), ok: 'Далее' });
+      if (!this.p.licenses.car && spec.type !== 'bmx' && !['boat', 'heli', 'plane'].includes(spec.kind)) { notify('Для покупки нужны водительские права (автошкола)', 'err'); return; }
+      if (this.p.cars.length >= 10) { notify('Максимум 10 единиц транспорта', 'err'); return; }
+      const rc = await dialog({ title: 'Цвет', items: (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS).slice(0, 24).map((c, i) => ({ label: '■■■■■■  цвет ' + (i + 1), color: c })), ok: 'Далее' });
       if (!rc.ok) return;
       const total = this.p.cash + this.p.bank;
       if (total < spec.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(spec.price)}`, 'err'); return; }
@@ -700,7 +750,7 @@ export class Gameplay {
       const fromCash = Math.min(this.p.cash, spec.price);
       this.p.cash -= fromCash;
       this.p.bank -= spec.price - fromCash;
-      this.p.cars.push({ model, color: CAR_COLORS[rc.index], fuel: spec.tank });
+      this.p.cars.push({ model, color: (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS)[rc.index], fuel: spec.tank });
       sfx.levelup();
       chat.sys(`Поздравляем с покупкой ${spec.name}! Вызвать транспорт: телефон → Транспорт или /car`);
       this.spawnOwnedCar(this.p.cars.length - 1);

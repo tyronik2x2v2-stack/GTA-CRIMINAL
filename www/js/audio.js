@@ -2,6 +2,7 @@
 // загружаемые лениво после первого жеста пользователя; пока сэмпл не загружен (или формат
 // не поддерживается) — играет прежний синтезированный вариант (WebAudio).
 // Шина: звуки → (сухой + отправка в реверб) → компрессор → громкость → динамики.
+import * as SA from './gtasound.js'; // звуки GTA SA (если скачана закрытая часть)
 let ctx = null;
 let master = null; // общая громкость
 let bus = null;    // вход в компрессор
@@ -43,6 +44,7 @@ export function initAudio() {
   let last = 0;
   for (let i = 0; i < bd.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[i] = last * 3.5; }
   loadSamples();
+  SA.initGtaSound(ctx, out);
   if (wantMusic) menuMusic(true);
 }
 
@@ -451,14 +453,15 @@ export const sfx = {
   checkpoint: () => either('checkpoint', { gain: 0.45, wet: 0.15, pitch: 0 }, 'checkpoint'),
   // дверь машины (kind: 'open' | 'close', по умолчанию — хлопок закрытия)
   door: (kind = 'close') => either(kind === 'open' ? 'car_door_open' : 'car_door_close', { gain: 0.6, wet: 0.12 }, 'door'),
-  hit: () => either('punch_hard', { gain: 0.75, wet: 0.08 }, 'hit'),
+  hit: () => SA.gplay('hit_hard', { gain: 0.8 }) || either('punch_hard', { gain: 0.75, wet: 0.08 }, 'hit'),
   mine: () => either('mine', { gain: 0.5, wet: 0.2, pitch: 0.08 }, 'mine'),
-  horn: () => { stats.synth.horn = (stats.synth.horn || 0) + 1; synth.horn(); },
+  horn: (v, at) => { if (SA.horn(v || null, at)) return; stats.synth.horn = (stats.synth.horn || 0) + 1; synth.horn(); },
   lock: () => either('lock', { gain: 0.6, wet: 0.08 }, 'lock'),
-  punch: () => either('punch', { gain: 0.8, wet: 0.06, pitch: 0.07 }, 'punch'),
+  punch: () => SA.gplay('punch', { gain: 0.8 }) || either('punch', { gain: 0.8, wet: 0.06, pitch: 0.07 }, 'punch'),
   // выстрел: sfx.shot() — пистолет, sfx.shot(far) — как раньше, sfx.shot('rifle'|'shotgun'|'smg'|'pistol'|'ak'…, far)
-  shot: (kind = 'pistol', far = false) => {
+  shot: (kind = 'pistol', far = false, at = null) => {
     if (typeof kind !== 'string') { far = !!kind; kind = 'pistol'; }
+    if (SA.gun(kind, far, at)) return;
     const k = SHOT_KIND[String(kind).toLowerCase()] || 'pistol';
     const name = has('shot_' + k) ? 'shot_' + k : 'shot_pistol';
     const loud = { pistol: 0.85, smg: 0.75, rifle: 0.9, shotgun: 1 }[k] || 0.85;
@@ -466,15 +469,16 @@ export const sfx = {
     if (!src) { stats.synth.shot = (stats.synth.shot || 0) + 1; return synth.shot(far); }
     if (!far && k !== 'shotgun') play('shell', { gain: 0.16, wet: 0.05, delay: 0.35 + Math.random() * 0.15, pan: Math.random() * 0.6 - 0.3 });
   },
-  reload: () => either('reload', { gain: 0.6, wet: 0.05, pitch: 0.03 }, 'reload'),
+  reload: () => SA.gplay('reload_a', { gain: 0.7 }) || either('reload', { gain: 0.6, wet: 0.05, pitch: 0.03 }, 'reload'),
   empty: () => either('empty', { gain: 0.55, wet: 0.05, pitch: 0.03 }, 'reload'),
-  swing: () => either('swing', { gain: 0.35, wet: 0.05, pitch: 0.08 }, 'swing'),
-  siren: (up, k = 1) => { stats.synth.siren = (stats.synth.siren || 0) + 1; synth.siren(up, k); },
+  swing: () => SA.gplay('whoosh_0', { gain: 0.4 }) || either('swing', { gain: 0.35, wet: 0.05, pitch: 0.08 }, 'swing'),
+  siren: (up, k = 1, at = null) => { if (SA.siren(k, at)) return; stats.synth.siren = (stats.synth.siren || 0) + 1; synth.siren(up, k); },
   wanted: () => { stats.synth.wanted = (stats.synth.wanted || 0) + 1; synth.wanted(); },
   eat: () => { stats.synth.eat = (stats.synth.eat || 0) + 1; synth.eat(); },
   // авария: удар металла (k — сила 0..1), при сильном — бьётся стекло
-  crash: (k = 1) => {
+  crash: (k = 1, at = null) => {
     k = Math.max(0.15, Math.min(1, k));
+    if (SA.gplay(k > 0.3 ? 'crash' : 'thud', { gain: 0.95 * Math.sqrt(k), at, range: 70 })) { if (k > 0.6) SA.gplay('glass', { gain: 0.5 * k, at, delay: 0.04 }); return; }
     if (!play('crash', { gain: 0.9 * k, wet: 0.2, pitch: 0.08 })) {
       stats.synth.crash = (stats.synth.crash || 0) + 1;
       synth.hit();
@@ -486,22 +490,29 @@ export const sfx = {
     }
     if (k > 0.6) play('glass', { gain: 0.45 * k, wet: 0.2, delay: 0.03 });
   },
-  glass: () => either('glass', { gain: 0.5, wet: 0.2, pitch: 0.06 }, 'glass'),
-  explode: () => synth.explode(),
+  glass: () => SA.gplay('glass', { gain: 0.6 }) || either('glass', { gain: 0.5, wet: 0.2, pitch: 0.06 }, 'glass'),
+  explode: (at = null) => { if (SA.gplay('explode', { gain: 1.1, at, range: 260, wet: 0.3 })) { SA.gplay('explode_far', { gain: 0.6, at, range: 400, delay: 0.12, wet: 0.4 }); return; } synth.explode(); },
+  splash: (at = null) => SA.gplay('splash', { gain: 0.8, at }),
+  ricochet: (at = null) => SA.gplay('ricochet', { gain: 0.4, at, range: 40 }),
+  pain: (p) => SA.pain(p),
+  sound: SA.gplay, hold: SA.hold,
   tire: () => synth.tire(),
   // визг шин (синтез: узкополосный шум с плавающей частотой)
   skid: (k = 1) => noise({ dur: 0.5, gain: 0.12 * k, type: 'bandpass', freq: 1700, freq2: 1300, q: 9, a: 0.05, wet: 0.15 }),
   // шаг (run — бег), чередование левая/правая
-  step: (run = false) => {
+  step: (run = false, ground = 'hard') => {
     stepAlt2 = !stepAlt2;
+    if (SA.gplay('step_' + ground, { gain: run ? 0.6 : 0.38, wet: 0.03, pan: stepAlt2 ? -0.12 : 0.12 })) return;
     if (!play(run ? 'step_run' : 'step_walk', { gain: run ? 0.42 : 0.3, wet: 0.04, pitch: 0.07, pan: stepAlt2 ? -0.12 : 0.12 })) { stats.synth.step = (stats.synth.step || 0) + 1; synth.step(run); }
   },
 };
 
 // ---------- двигатель: две записанные петли (холостые / высокие обороты) ----------
 // Кроссфейд по оборотам (равномощный) + playbackRate. Обороты считаются по скорости и «передаче».
-export function engineSound(on, speed = 0) {
+export function engineSound(on, speed = 0, v = null) {
   if (!ctx) return;
+  if (SA.playerEngine(on, v)) on = false; // мотор GTA вместо прежнего
+  else if (on && !v) return;
   const ready = has('engine_idle') && has('engine_high');
   if (on && engine && engine.synth && ready) { synthEngine(false); }   // сэмплы догрузились — меняем синтез на запись
   if (on && !engine) {

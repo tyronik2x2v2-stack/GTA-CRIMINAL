@@ -7,6 +7,7 @@ import { useZones } from './zones.js';
 import { Player } from './player.js';
 import { Vehicle, beginVehicleFrame } from './entities.js';
 import { AI } from './ai.js';
+import { Trains, idleCrafts, special } from './crafts.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
@@ -15,6 +16,9 @@ import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
 import { FACTIONS } from './factions.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
+import { updateGtaSound, muteWorld } from './gtasound.js';
+import { watchInGame } from './updater.js';
+import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
@@ -113,6 +117,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   useZones(G.world ? 'sa' : 'v');
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
   G.world.spawnParked(Vehicle);
+  if (G.world.gta) await loadSky();
+  if (G.world.gta && A.fleet?.size) G.trains = new Trains(G.world.map.m.rails, Vehicle);
 
   // ---------- Сеть ----------
   let net = null;
@@ -245,7 +251,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     camera.updateProjectionMatrix();
     scene.fog.far = s.drawDistance;
     if (G.world.gta) { G.world.apply(s); scene.fog.far = G.world.fogFar; } else G.world.drawDistance = s.drawDistance;
-    scene.fog.near = scene.fog.far * 0.25;
+    scene.fog.near = scene.fog.far * 0.25; G.fogBase = scene.fog.far;
     setVolume(s.volume);
     $('fps').classList.toggle('hidden', !s.showFps);
     document.documentElement.style.setProperty('--joy', s.joystickSize);
@@ -295,7 +301,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   if (!profile.tut && (profile.level || 1) <= 1 && (profile.playedMin || 0) < 20) setTimeout(() => startTutorial(gp), 2500);
   else setTimeout(() => chooseSpawn(profile, pl, w), 400);
   window.addEventListener('pagehide', () => gp.save());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); ambience(false); } });
+  watchInGame(() => gp.save(), (on) => { input.enabled = !on; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { gp.save(); engineSound(false); muteWorld(true); ambience(false); } });
 
   onLoad?.('Готово!', 1);
 
@@ -318,10 +325,12 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
+    updateWeather(dt); updateGtaSound(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
-    for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
+    for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && Math.abs(v.speed) > 0.01) v.drive(dt, 0, 0, true);
+    idleCrafts(dt); G.trains?.update(dt);
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
     skyUpdateT += dt;
     if (skyUpdateT >= 0.16) {
@@ -389,6 +398,11 @@ function updateSky() {
   sky.visible = night < 0.97;
   renderer().toneMappingExposure = lerp(0.85, 0.55, night);
   const fogC = FOG_DAY.clone().lerp(FOG_NIGHT, night).lerp(FOG_DUSK, dusk * 0.65 * (1 - night));
+  const wx = skyColors(h, night, night > 0.5 ? _moonDir : _sunDir);
+  if (wx) { // небо и туман GTA SA: цвета уже экранные
+    fogC.setRGB(wx.bot[0], wx.bot[1], wx.bot[2], composer ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace); sky.visible = false; const far = G.fogBase || (G.fogBase = G.scene.fog.far);
+    G.scene.fog.far = far * weather.far; G.scene.fog.near = G.scene.fog.far * lerp(0.25, 0.02, 1 - weather.far);
+  }
   G.scene.fog.color.copy(fogC);
   G.scene.background = fogC;
   const env = night > 0.6 && envNight ? envNight : envDay;
@@ -397,6 +411,7 @@ function updateSky() {
   hemi.intensity = lerp(0.6, G.world?.gta ? 4.5 : 0.25, night); // на карте GTA SA ночью нет уличных источников — иначе люди и машины чёрные
   hemi.color.copy(skyDay).lerp(twilight, dusk * 0.45).lerp(G.world?.gta ? moonGta : skyNight, night);
   sun.intensity = lerp(0.25, 2.8, THREE.MathUtils.smoothstep(elev, -0.08, 0.19) * (1 - night));
+  if (wx) { sun.intensity *= 1 - weather.dark * 0.8; hemi.intensity += weather.dark * 0.25 * (1 - night) + (weather.flash || 0) * 3; }
   sun.color.copy(sunDay).lerp(sunset, dusk).lerp(moon, night);
   // ночью «солнце» — это луна сверху
   const pl = G.player, gta = G.world.gta, sy = gta ? pl.y : 0;
@@ -404,10 +419,10 @@ function updateSky() {
   sun.position.set(pl.x + L.x * 150, Math.max(30, L.y * 150) + sy, pl.z + L.z * 150);
   sun.target.position.set(pl.x, sy, pl.z);
   if (bloom) { bloom.strength = lerp(0.12, 0.9, night); bloom.threshold = lerp(0.92, 0.6, night); }
-  stars.material.opacity = night;
+  stars.material.opacity = wx ? clamp(night * 2.5 - 1.5, 0, 1) * (1 - weather.dark) : night;
   stars.visible = night > 0.05;
   stars.position.set(pl.x, sy, pl.z);
-  if (gta) { sky.position.set(pl.x, 0, pl.z); G.world.map.light(night, dusk, h, fogC, L); G.world.map.u.uPost.value = composer ? renderer().toneMappingExposure : 0; }
+  if (gta) { sky.position.set(pl.x, 0, pl.z); G.world.map.light(night, dusk, h, fogC, L, wx && { amb: wx.amb, dark: weather.dark, sand: weather.sand, flash: weather.flash || 0 }); G.world.map.u.uPost.value = composer ? renderer().toneMappingExposure : 0; }
   G.world.setNight(night);
   // фары, стоп-сигналы и мигалки
   lightT += 1 / 60;
@@ -419,6 +434,7 @@ function updateSky() {
     else if (/TaxiSign/.test(n)) m.emissiveIntensity = lerp(1, 4, night);
   }
 }
+const _moonDir = new THREE.Vector3(-0.45, 0.5, -0.74).normalize();
 const renderer = () => G.renderer;
 
 const tick = () => new Promise((r) => setTimeout(r, 16));
