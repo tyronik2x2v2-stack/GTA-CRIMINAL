@@ -273,7 +273,7 @@ static NSString *gRoot; // читается только из главного �
   if (!marker || ![want isKindOfClass:[NSString class]] || want.length != 64 ||
       !([dir isEqualToString:@"gtasa"] || [dir isEqualToString:@"gta"])) return @"неверный список файлов карты";
   if ([self hasPrivatePack:pack]) return nil;
-  if (![url.scheme isEqualToString:@"https"]) return @"небезопасный адрес карты";
+  if (![url isFileURL]) return @"не удалось открыть скачанный файл карты";
   NSString *actual = [self sumFile:url.path];
   if (![actual isEqualToString:want]) return @"файл карты повреждён при загрузке, повторите";
   FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
@@ -438,6 +438,7 @@ static NSString *gRoot; // читается только из главного �
   self.busy = YES;
   self.tries = 0;
   self.part = 0;
+  self.resume = nil;
   if (!self.session) self.session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration] delegate:self delegateQueue:nil];
   [self.session.delegateQueue addOperationWithBlock:^{ [self next]; }];
 }
