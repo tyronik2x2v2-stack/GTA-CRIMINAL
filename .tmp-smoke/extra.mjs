@@ -1,27 +1,20 @@
-// оружие, посадка в машину, авария, все скины
 export default async ({ js, say, shot, sleep, page }) => {
-  const step = async (name, f, wait = 5000) => { try { const r = await js(f); if (r !== undefined) say(name, r); } catch (e) { say('ШАГ', name, String(e).slice(0, 300)); } await sleep(wait); await shot(name); };
-  for (const k of ['pistol', 'rifle', 'shotgun', 'taser']) await step('gun-' + k, `(() => { const w = window.G.weapons; w.give('${k}', 60, true); w.equip('${k}'); window.G.player.anim = 'aim'; return { sel: w.p.wsel, prop: window.G.player.h.propName }; })()`, 3500);
-  await js(() => { window.G.weapons.equip(''); });
-  await step('car', async () => {
-    const G = window.G, pl = G.player, v = G.vehicles.filter((v) => v.m.gta && v.spec.kind !== 'bike' && !v.driver).sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0];
-    if (!v) return 'машин рядом нет';
-    v.locked = false; pl.x = v.x + Math.cos(v.ry) * 1.8; pl.z = v.z - Math.sin(v.ry) * 1.8; window.__v = v;
-    return { model: v.model, at: [v.x | 0, v.z | 0] };
-  }, 6000);
-  await page.keyboard.press('f'); await sleep(1500); await shot('enter'); await sleep(5000); await shot('inside');
-  await page.keyboard.press('e'); await sleep(3000);
-  await step('crash', () => { const v = window.__v, d = v.dmg; d.prepare(); d.swap(true); const P = d.parts; if (P) for (const k in P.panels) d.progress(P.panels[k], 2); return { panels: P && Object.keys(P.panels), tires: d.tires.length }; }, 3000);
-  // каждый скин и каждая машина игры собираются из своей модели
-  say('скины', await js(async () => {
-    const M = await import('./js/models.js'), S = await import('./js/assets.js'), bad = [];
-    for (const s of M.SKINS) { try { await S.loadChar(s.model); const h = M.makeHuman(s.id); if (h.missing || !h.root) bad.push([s.id, s.model, 'нет модели']); } catch (e) { bad.push([s.id, s.model, String(e)]); } S.trimChars(S.charsInScene()); }
-    return { всего: M.SKINS.length, bad };
+  await js(() => { for (const b of document.querySelectorAll('button, a, div')) if (b.textContent.trim() === 'Пропустить') b.click(); });
+  say('позы', await js(async () => {
+    const THREE = await import('./lib/three.module.min.js'), M = await import('./js/models.js'), S = await import('./js/assets.js');
+    const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99999'; document.body.append(c);
+    const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setSize(844, 390, false); r.outputColorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Scene(); s.background = new THREE.Color('#8899aa'); s.add(new THREE.HemisphereLight('#fff', '#667', 3)); const d = new THREE.DirectionalLight('#fff', 2); d.position.set(2, 4, 5); s.add(d);
+    const cam = new THREE.PerspectiveCamera(30, 844 / 390, 0.1, 100); cam.position.set(0, 1.2, 9.6); cam.lookAt(0, 0.95, 0);
+    const poses = [[0, 0, 'walk'], [11, 1.4, 'walk'], [2, 5, 'walk'], [18, 0, 'aim', 'rifle'], [10, 0, 'aim', 'pistol'], [5, 1.4, 'walk'], [7, 0, 'phone'], [23, 0, 'cuffed'], [14, 0, 'sit']], out = [];
+    let x = -4.4;
+    for (const [id, sp, st, w] of poses) {
+      await S.loadChar(M.SKINS[id].model); const h = M.makeHuman(id); if (w) h.weapon = w; s.add(h.group); h.group.position.x = x; h.group.rotation.y = 0.7; x += 1.1;
+      let t = 0; for (let i = 0; i < 100; i++) { t += 1 / 60; M.animateHuman(h, 1 / 60, t, sp, st); }
+      s.updateMatrixWorld(true); const b = new THREE.Box3(); for (const k in h.bones) b.expandByPoint(h.bones[k].getWorldPosition(new THREE.Vector3()));
+      out.push([M.SKINS[id].model, st, sp, h.propName || '', +b.min.y.toFixed(2), +b.max.y.toFixed(2)]);
+    }
+    r.render(s, cam); return out;
   }));
-  say('машины', await js(async () => {
-    const M = await import('./js/models.js'), S = await import('./js/assets.js'), P = await import('./js/carparts.js'), bad = [], names = Object.keys(M.CAR_MODELS); let n = 0;
-    for (const k of names) { try { await S.loadFleet(k).catch(() => {}); const m = M.makeCar(k); if (m.blank || !m.gta) { bad.push([k, m.blank ? 'пусто' : 'не GTA']); continue; } n++; if (m.spec.kind === 'car' && !P.buildParts({ m, spec: m.spec, model: k })) bad.push([k, 'нет деталей']); } catch (e) { bad.push([k, String(e).slice(0, 120)]); } S.trimFleet?.(new Set()); }
-    return { всего: names.length, n, bad };
-  }));
-  await sleep(1500); await shot('end');
+  await sleep(500); await shot('poses');
 };

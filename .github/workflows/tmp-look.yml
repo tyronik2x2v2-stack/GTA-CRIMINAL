@@ -4,7 +4,7 @@ on: { push: { branches: ['arena/**'] } }
 permissions: { contents: read, checks: write }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { include: [ { os: ubuntu-24.04, br: chromium, served: 0 }, { os: macos-latest, br: chromium, served: 1 }, { os: macos-latest, br: webkit, served: 0 } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { os: ubuntu-24.04, br: chromium, served: 0 }, { os: ubuntu-24.04, br: webkit, served: 0 } ] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
