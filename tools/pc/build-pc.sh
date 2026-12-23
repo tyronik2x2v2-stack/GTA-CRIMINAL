@@ -6,8 +6,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${WORK:-$(mktemp -d)}"
 VER="$(node -e "console.log(require('$ROOT/www/version.json').version)")"
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
-cp "$ROOT/tools/pc/main.go" "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
-cp -r "$ROOT/www" "$WORK/src/www"
+cp "$ROOT/tools/pc/main.go" "$ROOT/tools/pc/pack.go" "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
+# NEED_MAP=1 — маленький exe без игры внутри: он берёт её из Vexorium.ipa или vex1.bin… рядом с собой
+if [ -n "${NEED_MAP:-}" ]; then mkdir -p "$WORK/src/www" && echo 1 > "$WORK/src/www/need-map"; else cp -r "$ROOT/www" "$WORK/src/www"; fi
 cd "$WORK/src"
 # иконка и манифест Windows
 python3 - "$ROOT/www/img/logo.jpg" "$WORK/src/icon.png" <<'PY'
