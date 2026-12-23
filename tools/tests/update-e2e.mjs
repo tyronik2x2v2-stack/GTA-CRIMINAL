@@ -1,0 +1,191 @@
+// Проверка обновления на настоящей оболочке: node tools/tests/update-e2e.mjs android|pc <папка из update-build.mjs>
+// Страницей управляем через отладочный порт браузера, кнопки нажимаем те же, что игрок.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+
+const [kind, dir] = process.argv.slice(2), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PKG = 'com.criminalrp.game';
+let ver = '8.0.0', speed = 0, hits = [];
+http.createServer((q, r) => {
+  const u = decodeURIComponent(q.url.split('?')[0]).slice(1), range = +(/bytes=(\d+)-/.exec(q.headers.range || '')?.[1] || 0);
+  const f = u.startsWith('www/') ? path.join(dir, 'serve', ver, u.slice(4)) : u === 'Vexorium.apk' ? path.join(dir, 'new.apk') : u === 'Vexorium-PC.zip' ? path.join(dir, 'new.zip') : path.join(dir, u);
+  r.setHeader('Access-Control-Allow-Origin', '*');
+  if (!fs.existsSync(f)) { hits.push('404 ' + u); r.statusCode = 404; return r.end(); }
+  hits.push(u + (range ? '@' + range : ''));
+  const b = fs.readFileSync(f).subarray(range), all = b.length + range;
+  r.writeHead(range ? 206 : 200, { 'Content-Length': b.length, 'Content-Type': 'application/octet-stream', ...(range && { 'Content-Range': `bytes ${range}-${all - 1}/${all}` }) });
+  if (!speed) return r.end(b);
+  let o = 0;
+  const t = setInterval(() => { if (r.destroyed) return clearInterval(t); r.write(b.subarray(o, o += speed / 10)); if (o >= b.length) { clearInterval(t); r.end(); } }, 100);
+}).listen(8123);
+
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', timeout: 120000 });
+const home = path.join(dir, 'home'), exe = path.join(dir, 'game', 'Vexorium.exe');
+const shell = kind === 'android' ? {
+  prepare() {
+    adb('reverse', 'tcp:8123', 'tcp:8123');
+    adb('install', '-r', path.join(dir, 'old.apk'));
+    adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow');
+  },
+  start() { adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); },
+  stop() { adb('shell', 'am', 'force-stop', PKG); },
+  port() {
+    const pid = adb('shell', 'pidof', PKG).trim();
+    adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + pid);
+    return 9222;
+  },
+  spoil(f, text) { adb('shell', `run-as ${PKG} sh -c 'echo ${text} > no_backup/vx/${f}'`); },
+  ls(f) { return adb('shell', `run-as ${PKG} sh -c 'ls no_backup/vx/${f}'`); },
+  page: 'https://localhost/',
+} : {
+  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('tar', ['-xf', path.join(dir, 'old.zip'), '--strip-components=1', '-C', path.dirname(exe)]); },
+  start() { spawn(exe, { detached: true, stdio: 'ignore', env: { ...process.env, LOCALAPPDATA: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' } }).unref(); },
+  stop() { try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Vexorium.exe']); } catch { /* не запущена */ } },
+  port: () => 9222,
+  where: (f) => path.join(home, 'Vexorium', f.replace(/^files|^load/, 'private/$&')),
+  spoil(f, text) { fs.writeFileSync(this.where(f), text); },
+  ls(f) { return fs.readdirSync(this.where(f)).join('\n'); },
+  page: 'http://127.0.0.1:',
+};
+
+// выполнить код в странице игры
+async function js(code, wait = 90000) {
+  const end = Date.now() + wait;
+  for (let why = ''; ;) {
+    try {
+      const l = await (await fetch(`http://127.0.0.1:${shell.port()}/json`)).json(), t = l.find((x) => x.type === 'page' && x.url.startsWith(shell.page));
+      if (!t) throw new Error('страница не открыта: ' + l.map((x) => x.url));
+      const s = new WebSocket(t.webSocketDebuggerUrl);
+      try {
+        await new Promise((ok, no) => { s.onopen = ok; s.onerror = () => no(new Error('ws')); });
+        const r = await new Promise((ok, no) => {
+          s.onmessage = (m) => ok(JSON.parse(m.data)); s.onclose = () => no(new Error('закрыто')); setTimeout(() => no(new Error('нет ответа')), 20000);
+          s.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true } }));
+        });
+        if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'ошибка страницы');
+        if (r.result?.result?.value !== undefined && r.result.result.value !== false) return r.result.result.value;
+        why = 'условие не выполнено';
+      } finally { s.onclose = null; s.close(); }
+    } catch (e) { why = e.message; }
+    if (Date.now() > end) throw new Error(`${why}\n  код: ${code}\n  запросы: ${hits.slice(-12).join(', ')}\n  лаунчер: ${await js.last?.().catch(() => '?')}`);
+    await sleep(500);
+  }
+}
+const state = "const q = (s) => document.querySelector(s); const b = q('#btn-play'); const S = { ver: (await import('/js/state.js')).VERSION, scr: q('.screen.active')?.id, btn: b.querySelector('.pl-t > span').textContent, sub: q('#play-upd').textContent, ck: ['acc','upd','files'].map((i) => q('#ck-' + i).className.slice(3)).join() };";
+const see = () => js(state + 'return JSON.stringify(S)').then(JSON.parse);
+const until = (cond, ms) => js(`${state} return (${cond}) && JSON.stringify(S)`, ms).then(JSON.parse);
+const enter = async () => { // вход в аккаунт, как у игрока: первый раз регистрация, дальше пароль
+  await until("S.scr === 'auth' || S.scr === 'menu'", 180000);
+  await js(`${state} q('#vx-notify-later')?.click(); if (S.scr === 'menu') return 1; const reg = !localStorage.getItem('e2e'); const p = reg ? '#reg' : '#login';
+    q(p + '-name').value = 'Test_Player'; q(p + '-pass').value = 'pass1234'; q(reg ? '#btn-reg' : '#btn-login').click(); localStorage.setItem('e2e', '1'); return 1;`);
+  await until("S.scr === 'menu' && !b.classList.contains('busy')", 60000);
+};
+const press = () => js("document.querySelector('#btn-play').click(); return 1");
+const ok = (what, cond, info = '') => { console.log(cond ? '  ✓' : '  ✗', what, info); if (!cond) throw new Error(what + ' ' + JSON.stringify(info)); };
+const got = () => hits.filter((h) => !h.endsWith('version.json') && !h.startsWith('404 нет/'));
+
+const steps = [];
+async function step(name, f) { console.log(name); hits = []; const t = Date.now(); await f(); steps.push(`${name}: да, ${((Date.now() - t) / 1000).toFixed(0)} с`); }
+
+try {
+  shell.prepare();
+  await step('первый запуск: игра видит недостающие личные файлы и качает их кнопкой', async () => {
+    shell.start(); await enter();
+    let s = await see();
+    ok('версия и кнопка', s.ver === '8.0.0' && s.btn === 'ОБНОВИТЬ' && s.sub.startsWith('Скачать файлы игры'), s);
+    await press();
+    s = await until("S.btn === 'ИГРАТЬ'");
+    ok('скачан один файл', got().join() === 'packs/gta1.bin', got());
+    ok('личный файл открывается', (await js("return (await fetch('assets/gta/cars/index.json')).status")) === 200);
+    ok('файлов карты ещё нет', (await js("return (await fetch('assets/gtasa/radar.png')).status")) === 404);
+  });
+  await step('обновление: одно нажатие, скачано только изменившееся, перезапуск сам', async () => {
+    ver = '8.0.1'; speed = 6e6;
+    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    const s = await until("S.btn === 'ОБНОВИТЬ'");
+    ok('предложена новая версия', s.sub.startsWith('Новая версия'), s);
+    await press();
+    await until("S.ver === '8.0.1' && S.scr === 'menu' && /^\\d+%/.test(S.btn)", 120000); // уже новая версия, личные файлы качаются без второго нажатия
+    ok('только отличия', got().filter((h) => /www/.test(h)).sort().join() === 'www/assets/private.enc,www/js/state.js,www/js/новый файл.js', got());
+  });
+  await step('игру закрыли посреди загрузки: продолжает с того же места', async () => {
+    await until('parseInt(S.btn) >= 30', 60000);
+    shell.stop(); await sleep(1500);
+    ok('недокачанное сохранилось', shell.ls('load').includes('.part'));
+    hits = []; speed = 0;
+    shell.start(); await enter();
+    ok('версия новая', (await see()).ver === '8.0.1');
+    await press();
+    await until("S.btn === 'ИГРАТЬ'", 120000);
+    const at = got().map((h) => +h.split('@')[1] || 0);
+    ok('докачан остаток', got().length === 1 && at[0] > 8e6, got());
+    ok('карта открывается', (await js("return (await fetch('assets/gtasa/hd/39.bin')).arrayBuffer().then((b) => b.byteLength)")) === 1 << 20);
+  });
+  await step('повторный запуск: ничего не качает', async () => {
+    shell.stop(); await sleep(1500); shell.start(); await enter();
+    ok('ИГРАТЬ', (await see()).btn === 'ИГРАТЬ' && got().length === 0, got());
+  });
+  await step('испорчен файл карты: находит и восстанавливает', async () => {
+    shell.spoil('files/gtasa/radar.png', 'x');
+    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    const s = await until("S.btn === 'ОБНОВИТЬ'");
+    ok('найден', s.sub.includes('Восстановить') && s.sub.endsWith('1'), s);
+    await press(); await until("S.btn === 'ИГРАТЬ'", 120000);
+    ok('восстановлен', (await js("return (await fetch('assets/gtasa/radar.png')).arrayBuffer().then((b) => b.byteLength)")) === 5000);
+  });
+  await step('испорчен файл обновления: возврат к встроенной версии', async () => {
+    shell.spoil('update/8.0.1/js/state.js', 'x');
+    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    const s = await until("S.ver === '8.0.0' && S.btn === 'ОБНОВИТЬ'");
+    await press(); await until("S.ver === '8.0.1' && S.btn === 'ИГРАТЬ'", 120000);
+    ok('обновлена снова', true, s);
+  });
+  await step('сломанная версия не запускается: через три попытки игра возвращается к рабочей', async () => {
+    ver = '8.1.0';
+    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    await until("S.btn === 'ОБНОВИТЬ'"); await press();
+    await js("const v = (await import('/js/state.js')).VERSION; return v === '8.1.0' && document.querySelector('.screen.active').id === 'boot'", 60000);
+    ver = '8.0.0';
+    for (let i = 0; i < 3; i++) { shell.stop(); await sleep(1500); shell.start(); await sleep(kind === 'pc' ? 6000 : 9000); }
+    await enter();
+    ok('рабочая версия', (await see()).ver === '8.0.0', await see());
+  });
+  await step('новая оболочка: программа заменила саму себя, файлы и сохранения целы', async () => {
+    ver = '8.2.0';
+    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    const s = await until("S.btn === 'ОБНОВИТЬ'");
+    await press();
+    if (kind === 'android') {
+      for (let i = 0; ; i++) { // система сама закрывает игру на время установки
+        const a = adb('shell', 'dumpsys', 'activity', 'activities');
+        if (/InstallInstalling|PackageInstallerActivity|InstallStart/.test(a)) { console.log('  система спросила разрешение'); process.exitCode = 3; }
+        const p = adb('shell', `pidof ${PKG} || echo нет`).trim();
+        if (p === 'нет') break;
+        if (i > 90) throw new Error('установка не прошла: ' + JSON.stringify(await see()));
+        await sleep(1000);
+      }
+      await sleep(4000);
+      shell.start();
+    } else await sleep(4000);
+    await enter();
+    const n = await see();
+    ok('версия и кнопка', n.ver === '8.2.0' && n.btn === 'ИГРАТЬ', { s, n });
+    ok('номер оболочки', (await js('return window.vxPatch')) === 2);
+    ok('ничего лишнего не скачано', got().length === 1 && /Vexorium/.test(got()[0]), got());
+    ok('карта на месте', (await js("return (await fetch('assets/gtasa/radar.png')).status")) === 200);
+    ok('сохранения на месте', (await js("return localStorage.getItem('e2e')")) === '1');
+    if (kind === 'pc') { await sleep(1000); ok('старый exe убран', !fs.readdirSync(path.dirname(exe)).some((f) => /old|new/.test(f)), fs.readdirSync(path.dirname(exe))); }
+  });
+  console.log(`::notice title=${kind}: всё работает::${steps.join('%0A')}`);
+} catch (e) {
+  let more = '';
+  try { more = kind === 'android' ? adb('logcat', '-d', '-t', '400').split('\n').filter((l) => /Capacitor|chromium|AndroidRuntime|criminalrp|PackageInstaller/.test(l)).slice(-25).join('\n') : ''; } catch { /* без журнала */ }
+  const text = `${steps.join('\n')}\nОШИБКА: ${e.message}\n${more}`;
+  console.log(text);
+  console.log(`::error title=${kind}::${text.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A').slice(0, 6000)}`);
+  process.exitCode = 1;
+}
+shell.stop();
+process.exit();

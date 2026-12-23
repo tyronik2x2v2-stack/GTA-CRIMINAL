@@ -1,9 +1,24 @@
 // Обязательные обновления приложения: при каждом запуске (и перед входом на сервер) сверяем версию с GitHub.
 // Устаревшее приложение не пускается в сетевую игру (то же проверяет сервер при входе).
-// Android — кнопка «Обновить» скачивает APK и сразу открывает установщик;
-// iPhone и ПК — докачиваются только изменившиеся файлы, карта и сохранения остаются (оболочка с window.vxPatch);
-// если нужна новая оболочка — скачивается сборка целиком (iPhone: в «Файлы», дальше подпись своим сертификатом).
+// Все оболочки докачивают только изменившиеся файлы, карта и сохранения остаются (оболочка с window.vxPatch).
+// Если нужна новая оболочка: ПК и Android ставят её сами (tools/pc/selfupdate.go, VxShell.java),
+// iPhone скачивает сборку в «Файлы», дальше подпись своим сертификатом. Старый Android без докачки — установщик APK.
 import { VERSION } from './state.js';
+
+// оболочка Android: мост доступен до запуска скриптов страницы
+if (window.VxNative) { try { window.vxPatch = JSON.parse(window.VxNative.info()).patch; window.vxVerify = 1; } catch { /* прежняя оболочка */ } }
+// сообщение оболочке: одно и то же для iPhone, ПК и Android
+export function toShell(a, x) {
+  const m = { a, ...x };
+  if (window.VxNative) window.VxNative.post(JSON.stringify(m));
+  else if (window.vxPost) window.vxPost(JSON.stringify(m));
+  else window.webkit?.messageHandlers?.vx?.postMessage(m);
+}
+// ПК и Android: оболочка сама знает, какие личные файлы не скачаны, и умеет заменить саму себя
+export const selfShell = () => !!(window.VxNative || window.vxPost);
+export async function filesNeed() {
+  try { return (window.VxNative ? JSON.parse(window.VxNative.info()) : await window.vxInfo()).need || 0; } catch { return 0; }
+}
 
 const RENDER = 'https://vexorium.onrender.com/';
 const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/';
@@ -51,13 +66,16 @@ export async function checkLatest(force = false) {
 }
 
 // нужно ли обновить установленное приложение (браузерная версия обновляется сама)
-export const needsUpdate = () => isNative() && !!latest?.version && cmpVer(latest.version, VERSION) > 0;
+const shellWant = () => Math.max(latest?.shell || 1, latest?.shells?.[platform()] || 1);
+export const needsUpdate = () => isNative() && !!latest?.version && (cmpVer(latest.version, VERSION) > 0 || (selfShell() && shellWant() > window.vxPatch));
 
 const $ = (id) => document.getElementById(id);
 let busy = false;
 
 // оболочка умеет докачивать файлы и подходит для новой версии
-export const canPatch = () => !!window.vxPatch && (latest?.shell || 1) <= window.vxPatch;
+export const canPatch = () => !!window.vxPatch && shellWant() <= window.vxPatch;
+// обновится прямо в игре: файлами или заменой оболочки
+export const canUpdateHere = () => canPatch() || selfShell();
 // личная сборка с картой: полная сборка с GitHub карты не содержит и заменила бы её
 export const hasMap = async () => {
   const c = new AbortController();
@@ -71,7 +89,7 @@ export async function patchSize() {
 }
 export function booted() {
   if (!window.vxPatch) return;
-  if (window.vxPC) window.vxBooted?.(); else window.webkit?.messageHandlers?.vx?.postMessage({ a: 'booted' });
+  if (window.vxBooted) window.vxBooted(); else toShell('booted');
 }
 export const fmtMb = (n) => n > 1e6 ? (n / 1e6).toFixed(n > 1e8 ? 0 : 1) + ' МБ' : Math.ceil(n / 1000) + ' КБ';
 let ui = null; // кнопка лаунчера показывает ход обновления вместо окна
@@ -80,7 +98,8 @@ window.vxPatchDone = () => {
   ui?.(1, 'Запускаю новую версию...');
   $('upd-fill').style.width = '100%';
   $('upd-status').textContent = 'Готово! Запускаю новую версию...';
-  if (window.vxPC) setTimeout(() => location.reload(), 900); // на iPhone перезапускает оболочка
+  try { sessionStorage.setItem('vx_auto', '1'); } catch { /* без продолжения */ }
+  if (window.vxPC) setTimeout(() => location.reload(), 900); // на iPhone и Android перезапускает оболочка
 };
 
 export function showUpdate(ver = latest?.version, notes = latest?.notes) {
@@ -129,6 +148,11 @@ window.vxUpdateError = (e) => {
   $('upd-status').textContent = 'Ошибка загрузки: ' + (e || 'нет сети') + '. Попробуйте ещё раз.';
 };
 
+window.vxUpdateInstall = () => { // Android ставит новую программу: на это время игра закрывается
+  ui?.(1, 'Устанавливаю. Если игра закроется, откройте её снова.');
+  $('upd-status').textContent = 'Устанавливаю. Если игра закроется, откройте её снова.';
+};
+
 export async function startUpdate() {
   if (busy) return;
   const p = platform();
@@ -138,7 +162,13 @@ export async function startUpdate() {
     $('upd-go').disabled = true;
     progress(0);
     $('upd-status').textContent = 'Проверяю файлы...';
-    if (p === 'pc') window.vxPatchStart(); else window.webkit.messageHandlers.vx.postMessage({ a: 'patch' });
+    if (window.vxPatchStart) window.vxPatchStart(); else toShell('patch');
+    return;
+  }
+  if (selfShell()) {
+    busy = true;
+    progress(0);
+    toShell('shell');
     return;
   }
   if (await hasMap()) {

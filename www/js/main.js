@@ -10,7 +10,7 @@ import { startGame } from './game.js';
 import { loadAssets, loadPreview } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
-import { checkLatest, needsUpdate, canPatch, showUpdate, isNative, booted } from './updater.js';
+import { checkLatest, needsUpdate, canUpdateHere, showUpdate, isNative, booted } from './updater.js';
 import { initLauncher, runChecks, resetChecks, canPlay, runUpdate, pollUpdate, step } from './launcher.js';
 import { offerNotificationPermission } from './notifications.js';
 
@@ -107,7 +107,7 @@ async function checkUpdates(manual = false) {
   }
   if (remote.notes?.length) localStorage.setItem('crp_notes', JSON.stringify(remote.notes));
   // в нативной оболочке (app://) Cache API недоступен — файлы и так внутри приложения
-  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !window.vxPC;
+  const hasCache = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http') && !window.vxPC && !window.vxPatch;
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
@@ -175,6 +175,13 @@ async function checkUpdates(manual = false) {
 
 async function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:' || window.vxPC) return;
+  if (window.vxPatch) { // файлы отдаёт оболочка: кэш прежней версии приложения только мешал бы обновлению
+    try {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX)) await caches.delete(k);
+    } catch (e) { console.warn('SW', e); }
+    return;
+  }
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn('SW', e); }
 }
 
@@ -663,7 +670,7 @@ async function boot() {
   openAuth(false); // сохранённый вход — когда станет известен список серверов
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
   // (где оболочка не умеет докачивать файлы — отдельным окном)
-  const updCheck = async () => { await checkLatest(true); if (needsUpdate() && !canPatch() && $('game').classList.contains('active') === false) showUpdate(); };
+  const updCheck = async () => { await checkLatest(true); if (needsUpdate() && !canUpdateHere() && $('game').classList.contains('active') === false) showUpdate(); };
   updCheck();
   setInterval(() => { if ($('menu').classList.contains('active')) { pollUpdate(); updCheck(); } }, 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
