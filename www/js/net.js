@@ -10,6 +10,7 @@ import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
 import { onTerrNet } from './territory.js';
+import { netPose, setNetPose, hurtBy } from './fight.js';
 
 export class Net {
   constructor(url) {
@@ -320,7 +321,7 @@ export class Net {
           const r = G.remotes.get(s.id);
           if (!r) continue;
           r.map = s.mp || 'v'; r.ty = s.y; // на какой карте игрок и на какой высоте
-          r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; r.anim = s.a || 'walk';
+          r.tx = s.x; r.tz = s.z; r.tr = s.ry; r.speed = s.s; setNetPose(r, s.a || 'walk');
           r.wp = s.wp || ''; r.int = s.i || '';
           if (s.k != null && s.k !== r.skin) r.setSkin(s.k);
           if ((s.f ?? r.f) !== r.f || (s.w ?? r.w) !== r.w) { r.f = s.f ?? r.f; r.w = r.wanted = s.w ?? r.w; this.retag(r); }
@@ -427,7 +428,7 @@ export class Net {
     const pl = G.player;
     const v = pl.vehicle;
     this.send({
-      t: 'st', mp: G.world.gta ? 'sa' : undefined, x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: pl.anim,
+      t: 'st', mp: G.world.gta ? 'sa' : undefined, x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: netPose(pl),
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
       v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? this.dmgField(v) : {}) } : null,
@@ -450,7 +451,7 @@ export class Net {
     if (G.rp?.onAct(m, near)) return;
     switch (m.a) {
       case 'hit':
-        if (near < 4) { pl.hurt(Math.min(35, Number(m.n) || 10), `Вас ударил ${m.name}`); sfx.punch?.(); }
+        if (near < 4) { pl.hurt(Math.min(35, Number(m.n) || 10), `Вас ударил ${m.name}`); sfx.punch?.(); hurtBy(pl, from); }
         break;
       case 'su':
         if (isLaw(m.f)) G.crime?.commit(`${m.text || 'Розыск'} (офицер ${m.name})`, Math.min(5, Number(m.n) || 1));

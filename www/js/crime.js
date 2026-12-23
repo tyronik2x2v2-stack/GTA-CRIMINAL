@@ -6,6 +6,7 @@ import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
 import { isLaw } from './factions.js';
+import { MELEE, swing, react, reaches } from './fight.js';
 
 const STAR_FULL = '★', STAR_EMPTY = '☆';
 
@@ -14,7 +15,6 @@ export class Crime {
     this.wanted = G.profile.wanted || 0;
     this.lostT = 0;        // сколько секунд полиция не видит игрока
     this.seen = false;
-    this.punchCd = 0;
     this.robbery = null;   // { poi, t, total }
     this.robCooldown = {}; // poi index -> время окончания
     this.lockpick = null;
@@ -73,7 +73,6 @@ export class Crime {
   }
 
   update(dt) {
-    this.punchCd -= dt;
     if (this.robbery) this.updateRobbery(dt);
     if (this.lockpick) this.updateLockpick(dt);
     if (!this.wanted) return;
@@ -98,34 +97,44 @@ export class Crime {
   punch() {
     const pl = G.player, gp = G.gp;
     if (G.duel?.active) { G.duel.fire(); return; }
-    if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || this.punchCd > 0 || pl.carry) return;
-    const mw = G.weapons?.def?.type === 'melee' ? G.weapons.def : null; // дубинка / бита в руках
-    this.punchCd = mw ? mw.cd : 0.55;
-    pl.playOnce('punch', 0.45);
-    sfx.swing?.();
-    // цель: ближайший персонаж перед игроком
-    const fx = Math.sin(pl.ry), fz = Math.cos(pl.ry);
+    if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || pl.busy > 0 || pl.carry || pl.swim || pl.jumpY > 0) return;
+    const s = pl.sw;
+    if (s?.react) return;
+    // нажали во время удара — следующий удар серии начнётся на кадре продолжения
+    if (s && !s.idle) { s.queued = (n) => this.strike(n); return; }
+    this.strike(0);
+  }
+
+  // Один удар серии: урон наносится, когда кулак доходит до цели, а не в момент нажатия
+  strike(step) {
+    const pl = G.player, mw = G.weapons?.def?.type === 'melee' ? G.weapons.def : null; // дубинка / бита в руках
+    const set = mw ? 'bat' : 'fist', S = MELEE[set], reach = mw ? mw.range : S.range;
     let best = null, bs = 1e9;
-    const cands = [...G.peds, ...G.remotes.values()];
-    for (const q of cands) {
+    const fx = Math.sin(pl.ry), fz = Math.cos(pl.ry);
+    for (const q of [...G.peds, ...G.remotes.values()]) {
       if (q === pl || q.vehicle || q.down > 0 || (G.sameSpace && !G.sameSpace(q))) continue;
       const dx = q.x - pl.x, dz = q.z - pl.z, d = Math.hypot(dx, dz);
-      if (d > (mw ? mw.range : 1.9)) continue;
+      if (d > reach + 0.6) continue; // шаг вперёд входит в удар
       const fwd = (dx * fx + dz * fz) / (d || 1);
       if (fwd < 0.2 && d > 0.8) continue;
-      const score = d - fwd;
-      if (score < bs) { bs = score; best = q; }
+      if (d - fwd < bs) { bs = d - fwd; best = q; }
     }
-    if (!best) return;
-    pl.ry = Math.atan2(best.x - pl.x, best.z - pl.z);
-    const dmg = mw ? randi(mw.dmg[0], mw.dmg[1]) : randi(18, 30);
+    const m = S.moves[step % 3];
+    swing(pl, { set, step, run: pl.speed > 1, target: best, rate: mw ? clamp(m.chain / mw.cd, 1, 1.4) : 1, onHit: (hit) => this.land(best, hit, mw, reach) });
+  }
+
+  land(best, hit, mw, reach) {
+    const pl = G.player;
+    if (!reaches(pl, best, reach + 0.15) || G.gp.dead) return;
+    const dmg = Math.round((mw ? rand(mw.dmg[0], mw.dmg[1]) : rand(24, 28)) * hit.dmg / (mw ? 0.95 : 1));
     if (best.kind === 'remote') {
-      G.net?.act(best.id, 'hit', dmg);
+      G.net?.act(best.id, 'hit', Math.min(35, dmg));
       sfx.punch?.();
+      react(best, hit.react, pl);
       return;
     }
     const wasDown = best.down > 0;
-    G.ai.hitPed(best, dmg, pl);
+    G.ai.hitPed(best, dmg, pl, hit.react);
     if (!wasDown && best.down > 0 && best.name) chat.addLine(`${best.name} без сознания`, '#c2a2da');
     // преступление
     const police = isLaw(this.p.faction);

@@ -7,6 +7,7 @@ import { readMove, readFly, consumeCam, input } from './input.js';
 import { flies } from './crafts.js';
 import { engineSound, sfx } from './audio.js';
 import { updateFall } from './parachute.js';
+import { locked, stopFight } from './fight.js';
 import { setDoor, seatOf } from './cardoors.js';
 
 // позы, которые прерываются движением
@@ -143,6 +144,7 @@ export class Player extends Ped {
       return;
     }
     let { mx, my, run } = mv;
+    if (locked(this)) { mx = my = 0; this.cur = 0; } // пока идёт удар, бойца двигает сам удар
     const len = Math.hypot(mx, my);
     if (this.carry) run = false;
     if (run && len > 0.1 && this.stamina > 0) this.stamina = Math.max(0, this.stamina - dt * 8);
@@ -226,6 +228,7 @@ export class Player extends Ped {
         this.move(ox * cs + oz * sn, -ox * sn + oz * cs);
       }
     }
+    if (this.sw && !this.sw.part && !locked(this) && this.speed > 0.3) stopFight(this);
     if (this.carry) this.anim = 'carry';
     else if (this.anim === 'carry') this.anim = 'walk';
     this.sync(dt);

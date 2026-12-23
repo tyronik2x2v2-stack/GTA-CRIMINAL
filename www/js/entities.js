@@ -9,6 +9,7 @@ import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
+import { tickFight } from './fight.js';
 
 let nextId = 1;
 export const allocId = () => nextId++;
@@ -88,7 +89,7 @@ export class Ped {
     this.kind = opts.kind || 'npc';  // npc | bot | remote | player | cop | gang
     this.radius = 0.4;
     this.skin = skin;
-    this.onceT = 0;       // таймер одноразовой анимации (удар, дубинка)
+    this.onceT = 0;       // таймер одноразовой анимации
     if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
     G.scene.add(this.group);
     this.wear();
@@ -133,10 +134,9 @@ export class Ped {
     this.propName = name || null;
     this.h.setProp?.(this.propName);
   }
-  // Одноразовая анимация (удар, взмах дубинкой) на dur секунд
+  // Одноразовая анимация на dur секунд; удары — в fight.js
   playOnce(anim, dur = 0.5) {
     if (this.onceT <= 0) this.onceBack = this.anim;
-    if (anim === 'punch') this.h.punchSide = this.h.punchSide === 1 ? -1 : 1; // руки чередуются: джеб — кросс
     this.anim = anim;
     this.onceT = dur;
     this.onceDur = dur;
@@ -152,11 +152,12 @@ export class Ped {
   }
   walkSync(dt) {
     this.t += dt;
+    tickFight(this, dt);
     this.h.isPlayer = this.kind === 'player' || this.kind === 'remote' || this.kind === 'bot';
     this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
-      if (this.onceT <= 0) { this.onceT = 0; this.anim = (this.onceBack && this.onceBack !== 'punch' && this.onceBack !== 'baton') ? this.onceBack : 'walk'; }
+      if (this.onceT <= 0) { this.onceT = 0; this.anim = this.onceBack || 'walk'; }
     }
     if (this.vehicle) {
       const v = this.vehicle;
