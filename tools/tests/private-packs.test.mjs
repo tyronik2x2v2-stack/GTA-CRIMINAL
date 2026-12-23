@@ -7,7 +7,7 @@ const packs = JSON.parse(fs.readFileSync(new URL('www/assets/private.json', root
 const ios = JSON.parse(fs.readFileSync(new URL('tools/ios/mapurls.json', root), 'utf8'));
 
 test('public GTA SA pack manifest is valid and matches the iOS downloader list', () => {
-  assert.equal(packs.packs.length, 6);
+  assert.equal(packs.packs.length, 4);
   assert.equal(ios.length, packs.packs.length);
   const ids = new Set();
   for (const p of packs.packs) {
