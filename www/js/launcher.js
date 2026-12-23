@@ -4,7 +4,7 @@ import { $, dialog, toast } from './ui.js';
 import { sfx } from './audio.js';
 import { gtaNeed, gtaDownload } from './gtafiles.js';
 import { explain } from './errors.js';
-import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed, filesOpen, enterKey } from './updater.js';
+import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, needShell, filesNeed, filesOpen, enterKey } from './updater.js';
 
 // отметка для отчёта о вылете: на каком шаге была игра
 export const step = (text) => post('step', { text });
@@ -93,7 +93,11 @@ export function runUpdate() {
 }
 // iPhone и браузер: машины, жителей, оружие и движения качает сама страница, карту — приложение
 async function pullPage() {
-  try { await gtaDownload((k, n, all) => paint(k, k < 1 ? `Скачиваю машины и жителей: ${fmtMb(n)} из ${fmtMb(all)}` : 'Готово')); } catch (e) { console.warn('[файлы GTA]', e); stop(explain(e)); return; }
+  try { await gtaDownload((k, n, all) => paint(k, k < 1 ? `Скачиваю машины и жителей: ${fmtMb(n)} из ${fmtMb(all)}` : 'Готово')); } catch (e) {
+    console.warn('[файлы GTA]', e); stop(explain(e));
+    if (e.kind === 'missing') needShell(); // прежнее приложение iPhone не умеет передавать эти файлы странице
+    return;
+  }
   mapSize -= pageSize; pageSize = 0;
   if (window.vxMapSize || badMap) { paint(0, 'Подключаюсь...'); post('map', { repair: badMap ? 1 : 0 }); } else window.vxMapDone();
 }

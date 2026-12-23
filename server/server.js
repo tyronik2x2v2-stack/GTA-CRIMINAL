@@ -7,6 +7,8 @@
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
@@ -292,6 +294,25 @@ async function accountAction(p, m) {
   return reply({ ok: true, message: 'Письмо отправлено. Откройте ссылку в письме, чтобы подтвердить адрес.' });
 }
 
+// ---------- файлы GTA для страницы ----------
+// Google Диск не отдаёт файлы страницам браузера и iPhone, поэтому сервер передаёт их от себя, ничего не храня (www/js/gtafiles.js)
+async function sendPack(id, req, res) {
+  const cors = { 'access-control-allow-origin': '*' };
+  let p = null;
+  try { p = JSON.parse(await readFile(join(WWW, 'assets/private.json'), 'utf8')).packs.find((x) => x.dir === 'gta' && x.id === id); } catch { /* нет списка */ }
+  if (!p || req.method !== 'GET') { res.writeHead(404, cors); res.end('Not found'); return; }
+  const ctl = new AbortController(); res.on('close', () => ctl.abort());
+  try {
+    const r = await fetch(p.url, { signal: ctl.signal });
+    if (!r.ok || Number(r.headers.get('content-length') || p.size) !== p.size) throw new Error('HTTP ' + r.status);
+    res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream', 'content-length': p.size, 'cache-control': 'public, max-age=86400' });
+    await pipeline(Readable.fromWeb(r.body), res);
+  } catch (e) {
+    if (!ctl.signal.aborted) console.error('[gtapack]', id, e.message);
+    if (res.headersSent) res.destroy(); else { res.writeHead(502, cors); res.end('Bad gateway'); }
+  }
+}
+
 // ---------- HTTP: статика клиента и /status ----------
 const zipped = new Map();
 const server = http.createServer(async (req, res) => {
@@ -317,6 +338,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
     return;
   }
+  if (url.pathname.startsWith('/gtapack/')) { await sendPack(url.pathname.slice(9), req, res); return; }
   let decoded;
   try { decoded = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
   let path = normalize(decoded).replace(/^([/\\])+/, '');

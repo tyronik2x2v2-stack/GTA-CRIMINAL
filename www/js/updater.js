@@ -75,7 +75,8 @@ const $ = (id) => document.getElementById(id);
 let busy = false;
 
 // оболочка умеет докачивать файлы и подходит для новой версии
-export const canPatch = () => !!window.vxPatch && shellWant() <= window.vxPatch;
+let fresh = false; // файлами не обойтись: нужна новая сборка приложения
+export const canPatch = () => !fresh && !!window.vxPatch && shellWant() <= window.vxPatch;
 // обновится прямо в игре: файлами или заменой оболочки
 export const canUpdateHere = () => canPatch() || selfShell();
 // личная сборка с картой: полная сборка с GitHub карты не содержит и заменила бы её
@@ -126,6 +127,12 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
   m.classList.remove('hidden', 'ingame');
   $('upd-later').onclick = () => m.classList.add('hidden');
   $('upd-go').onclick = startUpdate;
+}
+
+// iPhone с прежним приложением: предлагаем скачать новую сборку, карта и сохранения останутся
+export function needShell() {
+  if (platform() !== 'ios') return;
+  fresh = true; showUpdate(VERSION, ['Для машин и жителей GTA нужна новая сборка приложения']);
 }
 
 // Сообщение об обновлении прямо во время игры: проверяем каждые 3 минуты, прогресс сохраняем до перезапуска
@@ -188,7 +195,7 @@ export async function startUpdate() {
     toShell('shell');
     return;
   }
-  if (await hasMap()) {
+  if (!fresh && await hasMap()) {
     $('upd-status').textContent = 'Для этой версии нужна новая сборка с картой. Возьмите её там же, где брали игру, и установите поверх — прогресс сохранится.';
     return;
   }

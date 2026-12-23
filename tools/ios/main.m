@@ -573,8 +573,10 @@ static NSString *gRoot; // читается только из главного �
 }
 @end
 
-@interface BundleSchemeHandler : NSObject <WKURLSchemeHandler>
+@interface BundleSchemeHandler : NSObject <WKURLSchemeHandler, NSURLSessionDataDelegate>
 @property (nonatomic, strong) NSHashTable *active;
+@property (nonatomic, strong) NSURLSession *net;
+@property (nonatomic, strong) NSMapTable *packs; // загрузка → запрос страницы
 - (NSString *)mimeFor:(NSString *)ext;
 @end
 
@@ -598,9 +600,48 @@ static NSString *gRoot; // читается только из главного �
   return [html dataUsingEncoding:NSUTF8StringEncoding];
 }
 
+// Машины, жителей и движения GTA (www/js/gtafiles.js) страница сама скачать не может: Google Диск не отвечает страницам.
+// Приложение качает пакет из списка assets/private.json и сразу передаёт странице. Все вызовы — в главном потоке.
+- (void)pack:(NSString *)name to:(id<WKURLSchemeTask>)task {
+  NSString *file = @"assets/private.json";
+  NSData *raw = [Patch root] ? [NSData dataWithContentsOfFile:[[Patch root] stringByAppendingPathComponent:file]] : nil;
+  NSArray *list = [Patch json:raw ?: [NSData dataWithContentsOfFile:[[Patch bundleRoot] stringByAppendingPathComponent:file]]][@"packs"];
+  NSURL *src = nil;
+  for (NSDictionary *p in [list isKindOfClass:[NSArray class]] ? list : @[])
+    if ([p isKindOfClass:[NSDictionary class]] && [p[@"dir"] isEqual:@"gta"] && [p[@"id"] isEqual:name] && [p[@"url"] isKindOfClass:[NSString class]]) src = [NSURL URLWithString:p[@"url"]];
+  if (![src.scheme isEqualToString:@"https"]) {
+    [task didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:task.request.URL statusCode:404 HTTPVersion:@"HTTP/1.1" headerFields:@{ @"Content-Length": @"0" }]];
+    [task didFinish];
+    return;
+  }
+  if (!self.packs) self.packs = [NSMapTable strongToStrongObjectsMapTable];
+  if (!self.net) self.net = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration] delegate:self delegateQueue:[NSOperationQueue mainQueue]];
+  NSURLSessionDataTask *t = [self.net dataTaskWithURL:src];
+  [self.packs setObject:task forKey:t];
+  [t resume];
+}
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)t didReceiveResponse:(NSURLResponse *)r completionHandler:(void (^)(NSURLSessionResponseDisposition))go {
+  id<WKURLSchemeTask> task = [self.packs objectForKey:t];
+  if (!task) { go(NSURLSessionResponseCancel); return; }
+  NSInteger code = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 200;
+  NSMutableDictionary *h = [@{ @"Content-Type": @"application/octet-stream", @"Access-Control-Allow-Origin": @"*", @"Cache-Control": @"no-store" } mutableCopy];
+  if (r.expectedContentLength > 0) h[@"Content-Length"] = [NSString stringWithFormat:@"%lld", r.expectedContentLength];
+  // «нет файла» страница понимает как прежнюю сборку приложения, поэтому 404 Диска передаём как сбой сервера
+  [task didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:task.request.URL statusCode:code == 404 ? 502 : code HTTPVersion:@"HTTP/1.1" headerFields:h]];
+  go(NSURLSessionResponseAllow);
+}
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)t didReceiveData:(NSData *)d { [[self.packs objectForKey:t] didReceiveData:d]; }
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(NSError *)e {
+  id<WKURLSchemeTask> task = [self.packs objectForKey:t];
+  if (!task) return; // страница уже закрыла запрос
+  [self.packs removeObjectForKey:t];
+  if (e) [task didFailWithError:e]; else [task didFinish];
+}
+
 - (void)webView:(WKWebView *)webView startURLSchemeTask:(id<WKURLSchemeTask>)task {
   NSURL *url = task.request.URL;
   NSString *path = url.path;
+  if ([path hasPrefix:@"/gtapack/"]) { [self pack:path.lastPathComponent to:task]; return; }
   if (path.length == 0 || [path isEqualToString:@"/"]) path = @"/index.html";
   // На iPhone путь бандла проходит через симлинк (/var → /private/var). Раньше корень брали как есть,
   // а файл нормализовали через stringByStandardizingPath — из-за этого hasPrefix ложно срабатывал,
@@ -640,7 +681,10 @@ static NSString *gRoot; // читается только из главного �
     });
   });
 }
-- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task { [self.active removeObject:task]; }
+- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)task {
+  [self.active removeObject:task];
+  for (NSURLSessionTask *t in self.packs.keyEnumerator.allObjects) if ([self.packs objectForKey:t] == task) { [self.packs removeObjectForKey:t]; [t cancel]; }
+}
 @end
 
 // Слабая обёртка, чтобы WKUserContentController не удерживал контроллер навсегда

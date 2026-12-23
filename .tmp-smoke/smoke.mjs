@@ -1,21 +1,17 @@
 // node smoke.mjs <webkit|chromium> <served 0|1> <папка для снимков>
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 const { chromium, webkit } = await import(process.env.PW || 'playwright');
 const [kind, served, out] = process.argv.slice(2), www = path.resolve(process.env.WWW || 'www');
 fs.mkdirSync(out, { recursive: true });
-const T = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const lost = new Set();
-http.createServer((q, r) => {
-  const u = decodeURIComponent(q.url.split('?')[0]).slice(1) || 'index.html', f = path.join(www, u);
-  if (!+served && /^assets\/gta(sa)?\//.test(u) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { if (!/^assets\/gta/.test(u) || +served) lost.add(u); r.writeHead(404); return r.end(); }
-  r.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
-}).listen(8131);
-const log = [], say = (...a) => { const s = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); log.push(s); console.log(s); };
-const b = await (kind === 'webkit' ? webkit : chromium).launch(kind === 'webkit' ? {} : { executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const srv = (await import('node:child_process')).spawn('node', ['server/server.js'], { env: { ...process.env, PORT: '8131' }, stdio: 'inherit' });
+await new Promise((r) => setTimeout(r, 2500));
+const log = [], say = (...a) => { const s = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); log.push(s); console.log(s); fs.writeFileSync(path.join(out, 'log.txt'), log.join('\n')); };
+const b = await (kind === 'webkit' ? webkit : chromium).launch(kind === 'webkit' ? {} : { executablePath: process.env.CHROME || undefined, args: process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] : ['--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: { width: 844, height: 390 } }), page = await ctx.newPage();
 await ctx.route(/onrender\.com|githubusercontent|broker|emqx|mqtt|hivemq/, (r) => r.abort());
+page.on('response', (r) => { if (r.status() >= 400) lost.add(r.status() + ' ' + r.url().slice(0, 120)); });
 page.on('pageerror', (e) => say('PAGEERROR', String(e.stack || e).slice(0, 600)));
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) say('[' + m.type() + ']', m.text().slice(0, 300)); });
 let n = 0;
@@ -61,4 +57,4 @@ try {
 } catch (e) { say('СБОЙ', String(e.stack || e).slice(0, 900)); await shot('fail'); say('экран', await js(() => document.querySelector('.screen.active')?.innerText.slice(0, 400)).catch(() => '')); process.exitCode = 1; }
 say('404:', [...lost]);
 fs.writeFileSync(path.join(out, 'log.txt'), log.join('\n'));
-await b.close(); process.exit();
+await b.close(); srv.kill(); process.exit();

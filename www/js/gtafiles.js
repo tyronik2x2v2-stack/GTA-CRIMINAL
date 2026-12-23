@@ -9,6 +9,9 @@ const DIR = 'assets/gta/', DB = 'vx_gta';
 const SAME = { m5f90: 'sultan', humvee: 'fbiranch' };
 export const carKey = (model) => SAME[model] || model;
 const selfShell = () => !!(window.VxNative || window.vxPost); // оболочка качает файлы сама
+// Google Диск не отдаёт файлы страницам. Их передаёт приложение iPhone (tools/ios/main.m) или сервер игры (server/server.js) — адрес один и тот же;
+// прежнее приложение iPhone этого не умеет, для него есть официальный сервер.
+const SOURCES = ['', 'https://vexorium.onrender.com/'];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // ---------- хранилище ----------
@@ -63,12 +66,12 @@ export async function gtaNeed() {
   if (selfShell() || await isServed()) return 0;
   return (await missing()).reduce((s, p) => s + p.size, 0);
 }
-async function pull(p, onBytes) {
+async function pull(url, p, onBytes) {
   const u = new Uint8Array(p.size), ctl = new AbortController(); let n = 0, timer = 0;
-  const alive = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 45000); };
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), n ? 45000 : 90000); };
   try {
     alive();
-    const r = await fetch(p.url, { signal: ctl.signal, credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw httpError(r.status, 'файлы игры');
+    const r = await fetch(url, { signal: ctl.signal, credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw httpError(r.status, 'файлы игры');
     for (const s = r.body.getReader(); ;) {
       const { done, value } = await s.read(); if (done) break;
       alive(); if (n + value.length > u.length) throw new GameError('data', 'файлы игры: другой размер');
@@ -80,15 +83,22 @@ async function pull(p, onBytes) {
   if (sum && [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('') !== p.sha) throw new GameError('data', 'файлы игры повреждены при скачивании');
   return u;
 }
+async function pullAny(p, onBytes) {
+  const urls = SOURCES.map((s) => s + 'gtapack/' + p.id); let err = null;
+  for (let i = 0; i < 3 && urls.length; i++) {
+    if (i) await wait(1500 * i);
+    for (const u of [...urls]) {
+      try { return await pull(u, p, onBytes); } catch (e) { if (e.kind === 'missing') urls.splice(urls.indexOf(u), 1); if (!err || e.kind !== 'missing') err = e; }
+    }
+  }
+  throw err;
+}
 let running = null;
 export const gtaDownload = (onProgress) => (running ??= (async () => {
   const l = await missing(), all = l.reduce((s, p) => s + p.size, 0) || 1; let had = 0;
   navigator.storage?.persist?.().catch(() => {});
   for (const p of l) {
-    let u = null;
-    for (let i = 0; !u; i++) {
-      try { u = await pull(p, (n) => onProgress?.((had + n) / all * 0.94, had + n, all)); } catch (e) { if (i >= 2 || e.kind === 'missing') throw e; await wait(1500 * (i + 1)); }
-    }
+    const u = await pullAny(p, (n) => onProgress?.((had + n) / all * 0.94, had + n, all));
     const files = packFiles(u);
     for (let i = 0; i < files.length; i += 40) {
       await write('files', files.slice(i, i + 40).map(([name, at, packed, size]) => [name, { size, data: u.slice(at, at + packed).buffer }]));
