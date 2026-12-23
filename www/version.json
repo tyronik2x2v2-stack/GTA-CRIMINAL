@@ -1,10 +1,11 @@
 {
- "version": "4.8.1",
+ "version": "4.9.0",
  "date": "2026-12-23",
  "notes": [
-  "BMW M5 F90 вернулась: открываются все двери, капот и багажник, мнутся детали, бьются стёкла и фары, свои номера и цвет",
-  "У кого BMW была куплена, она снова в телефоне → Транспорт",
-  "Полный привод и новая езда по правилам GTA San Andreas"
+  "Новый HUD: здоровье, броня и сытость с цифрами, круглый значок оружия с патронами, деньги и банк, звёзды розыска",
+  "Всплывающие суммы, новый уровень, PayDay, название района и машины, красный край экрана при уроне",
+  "Быстрое меню: документы, анимации, инвентарь, транспорт (на ПК — B)",
+  "В колесе оружия настоящие картинки, кнопка огня больше не закрывает меню"
  ],
  "shell": 1,
  "shells": {
@@ -14,8 +15,8 @@
  "files": [
   {
    "path": "index.html",
-   "size": 35345,
-   "hash": "35cc9700e532be751af9e05235ff4cf8285ed91c345315631b83699f7e22652d"
+   "size": 36138,
+   "hash": "43f91b802d7b3c22cb414883f5fdf11f107db3221fc1367a03a2961de5df06ec"
   },
   {
    "path": "account-email.html",
@@ -538,14 +539,29 @@
    "hash": "09841904453bd165f19fde9ceb996d5f0dce05ffed44c033d08458d601f1e1f6"
   },
   {
+   "path": "css/hud.css",
+   "size": 12732,
+   "hash": "d943eabb882660f8c9bf54d68de7dbc1301baa4c02dd2adfeece60e157a7e051"
+  },
+  {
    "path": "css/map.css",
    "size": 6626,
    "hash": "fd57a15e3286c6eaed7686e8140a32947aa473ae4d96c2cd7a0af59ea2a834ac"
   },
   {
    "path": "css/style.css",
-   "size": 94234,
-   "hash": "f1d1bb63a5bc0aad1ac15c12890a673f4bbe7ee0b894e019fe26f916ac408142"
+   "size": 94381,
+   "hash": "ea8c3c07b5e76b6e899f4a39d6d4c2d790ed56af89e70195565cd4be0ccadbed"
+  },
+  {
+   "path": "fonts/russo-one-cyrillic-400-normal.woff2",
+   "size": 4492,
+   "hash": "ae0eadf1b084ac50848e104486c8e929b4b702d8103a1ee064aa3d223dca7ed5"
+  },
+  {
+   "path": "fonts/russo-one-latin-400-normal.woff2",
+   "size": 7344,
+   "hash": "8a6b754cd3bc5ad2bf0d0308bbd9c1b7f6b4ecdd915982ffedf50ed18fed4a46"
   },
   {
    "path": "icons/icon-192.png",
@@ -629,8 +645,8 @@
   },
   {
    "path": "js/crime.js",
-   "size": 14517,
-   "hash": "f31b07ea9f68acbfa68d155988e4bba95bff13e939ff8bcd4d79a20ecba29fbc"
+   "size": 14373,
+   "hash": "b932eaf7cebd5ecfcf538b326f1f93afb2b6c447ad758f4e78fcb1b8015074ef"
   },
   {
    "path": "js/daily.js",
@@ -644,8 +660,8 @@
   },
   {
    "path": "js/duel.js",
-   "size": 14699,
-   "hash": "38489f47b38be246f004f406d1fd7b6ac60f1fb05f61045aa4f9ea76d0e48c92"
+   "size": 14851,
+   "hash": "0759f73a7963ff46e8c2c8e19569c16d0bb537fc7cb2043b8abba9b0286b3859"
   },
   {
    "path": "js/entities.js",
@@ -684,8 +700,8 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 73630,
-   "hash": "a54370c0be27cba512305a5b922c33c19177f1cb3758c1aa4eed04c0750ed50a"
+   "size": 73674,
+   "hash": "22e66ddcda31c4fdc66af789cb9d4b2ba6a70f194e74c5ce20ffa6d0d64bb1ec"
   },
   {
    "path": "js/gtaanim.js",
@@ -738,9 +754,19 @@
    "hash": "5c062ac6a84a32f4558a7c550d60fc97e761447ac79a40f47b7085e28d1bbec6"
   },
   {
+   "path": "js/gunpics.js",
+   "size": 3104,
+   "hash": "f64854dd73186251bcf4b22782afc9907f66536d3251bd8b4241e9de4259047b"
+  },
+  {
+   "path": "js/hud.js",
+   "size": 6038,
+   "hash": "c6fb6e7831e0b12b2e5b5524707f55204ebd06be17cc8efdb473f4143b1e6c38"
+  },
+  {
    "path": "js/input.js",
-   "size": 13054,
-   "hash": "994c56047ec562abd1a06733e8f3eeb6057cd902263d7923a4d67f3daa737b6f"
+   "size": 13055,
+   "hash": "5e50cc4d9b1bfe3eedc77f2f60b8db4490b6de2b687f5533d9cace8daf38c7b1"
   },
   {
    "path": "js/interact.js",
@@ -759,8 +785,8 @@
   },
   {
    "path": "js/layout.js",
-   "size": 13444,
-   "hash": "75c2000d683ae8e0d6f338bc057ebcead92495507041d8ec4d015e3b41271baf"
+   "size": 13451,
+   "hash": "ee78066ea1a1cfcffa71c5fd648e332101c55790c22dceb3195b00753c3fcb11"
   },
   {
    "path": "js/main.js",
@@ -823,6 +849,11 @@
    "hash": "b6eb0f3573425e8160efa1cf7c5a3d8177bd6aa7257592b35381eec6d6cf1cf1"
   },
   {
+   "path": "js/quick.js",
+   "size": 4372,
+   "hash": "315db12b7234c43cb461f4242cb26ca00aef0a95d8ac7f46a263611b7f8d97eb"
+  },
+  {
    "path": "js/relay.js",
    "size": 17727,
    "hash": "08962a1ea9282a26ca89f5641c534e4a91dc658ee2c4e520cb4a52ba379c714c"
@@ -845,7 +876,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "a3ee5775a8b68e05b48c23221c94e85d152c20a57b66d723cd1c830bdab5099f"
+   "hash": "9c6d217b89570a4a62db7101471c5bcc1eb2eecce3264298b9033c3f8d962210"
   },
   {
    "path": "js/storage.js",
@@ -869,13 +900,13 @@
   },
   {
    "path": "js/tutorial.js",
-   "size": 8248,
-   "hash": "35f7a74361d2c83f2b62acaec0a9e8387836d314e8e811f0acd0ada9f7dfd944"
+   "size": 8565,
+   "hash": "3114195a3d4a8bcfb4cd2875d4390cec6e7666d9c7ef768012a86b36c09e631f"
   },
   {
    "path": "js/ui.js",
-   "size": 7220,
-   "hash": "c2db249a280d951cea599c695525588bf0ddcebbad2dc834db73aa5071fc7961"
+   "size": 5814,
+   "hash": "357cc03ee5f2d0e390049715a54fd1e4b7507cde2744a18643b69bbb77612acb"
   },
   {
    "path": "js/updater.js",
@@ -889,8 +920,8 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 59742,
-   "hash": "92169ed98e52a8acc849d70b7a96deff38a0cedd59dafde02fcad2b0c05e43eb"
+   "size": 59018,
+   "hash": "968c9905bbf54eca07cbbb7313695fa7474b4b312936bcbabe5bacf9b110e2b2"
   },
   {
    "path": "js/world.js",

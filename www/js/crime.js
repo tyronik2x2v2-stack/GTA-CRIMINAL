@@ -2,6 +2,7 @@
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { dragOut } from './carentry.js';
 import { $, notify } from './ui.js';
+import { drawStars } from './hud.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
@@ -66,10 +67,7 @@ export class Crime {
   }
 
   renderStars() {
-    const el = $('hud-wanted');
-    if (!el) return;
-    el.textContent = this.wanted ? STAR_FULL.repeat(this.wanted) + STAR_EMPTY.repeat(5 - this.wanted) : '';
-    el.classList.toggle('hidden', !this.wanted);
+    drawStars(this.wanted);
   }
 
   update(dt) {

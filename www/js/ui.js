@@ -2,6 +2,7 @@
 import { G, fmtMoney, clamp } from './state.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
+import { drawHud } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
 export { $ };
@@ -84,35 +85,9 @@ export const msgBox = (title, text, ok = 'Понятно') => dialog({ title, te
 export const confirmBox = (title, text, ok = 'Да', cancel = 'Нет') => dialog({ title, text, ok, cancel }).then((r) => r.ok);
 
 // ---------- HUD ----------
-let lastHud = '';
-let lastCash = null, driveMode = 'foot', lockShown = null;
+let driveMode = 'foot', lockShown = null;
 export function updateHud() {
-  const p = G.profile, pl = G.player;
-  const hh = Math.floor(G.time / 60), mm = Math.floor(G.time % 60);
-  const time = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  const key = [time, p.cash, Math.round(p.health), Math.round(p.armor || 0), Math.round(p.hunger), Math.round(pl.stamina), p.level, p.exp].join('|');
-  if (key !== lastHud) {
-    lastHud = key;
-    $('hud-time').textContent = time;
-    $('hud-name').textContent = p.name;
-    $('hud-id').textContent = 'ID ' + (G.playerId ?? '—');
-    $('ph-time').textContent = time;
-    const m = $('hud-money');
-    if (lastCash != null && p.cash !== lastCash) { m.classList.remove('up', 'down'); void m.offsetWidth; m.classList.add(p.cash > lastCash ? 'up' : 'down'); }
-    lastCash = p.cash;
-    m.innerHTML = '<span class="cur">$</span>';
-    m.append(fmtMoney(p.cash).slice(1));
-    $('hb-health').style.width = p.health + '%';
-    $('hb-health').classList.toggle('low', p.health < 25);
-    $('hbar-armor').classList.toggle('hidden', !(p.armor > 0));
-    $('hb-armor').style.width = (p.armor || 0) + '%';
-    $('hb-hunger').style.width = p.hunger + '%';
-    $('hb-hunger').classList.toggle('low', p.hunger < 20);
-    $('hb-stam').style.width = pl.stamina + '%';
-    $('hud-lvl').textContent = p.level;
-    $('hud-exp').textContent = `${p.exp}/${expNeed(p.level)}`;
-    $('hb-exp').style.width = clamp((p.exp / expNeed(p.level)) * 100, 0, 100) + '%';
-  }
+  const pl = G.player; drawHud();
   const v = pl.vehicle;
   $('speedo').classList.toggle('hidden', !v);
   const air = v?.spec?.kind === 'heli' || v?.spec?.kind === 'plane', rider = !!v && (pl.vehicleSeat || 0) > 0;
@@ -141,7 +116,7 @@ export function updateHud() {
     $('sp-hp').style.color = v.hp < 250 ? '#ff5a4a' : v.hp < 650 ? '#ffb347' : '';
   }
 }
-export const expNeed = (lvl) => 4 + lvl * 2;
+export { expNeed } from './hud.js';
 
 // ---------- Миникарта и большая карта — в map.js ----------
 export { drawMinimap, openBigMap, closeBigMap } from './map.js';

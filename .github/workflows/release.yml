@@ -52,7 +52,7 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "BMW M5 F90 вернулась: открываются все двери, капот и багажник, мнутся детали, бьются стёкла и фары, свои номера и цвет;У кого BMW была куплена, она снова в телефоне → Транспорт;Полный привод и новая езда по правилам GTA San Andreas"
+          node tools/build-version.mjs "$VERSION" "Новый HUD: здоровье, броня и сытость с цифрами, круглый значок оружия с патронами, деньги и банк, звёзды розыска;Всплывающие суммы, новый уровень, PayDay, название района и машины, красный край экрана при уроне;Быстрое меню: документы, анимации, инвентарь, транспорт (на ПК — B);В колесе оружия настоящие картинки, кнопка огня больше не закрывает меню"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';
