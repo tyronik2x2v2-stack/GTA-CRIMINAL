@@ -7,6 +7,7 @@ import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import { loadGtaAnims, setRig, dropRig } from './gtaanim.js';
 import { gtaGlb, gtaTexture, gtaJson, carKey } from './gtafiles.js';
+import { isOwn } from './owncars.js';
 import { RESIDENTS } from './population.js';
 import { CAR_MODELS } from './models.js'; // только во время работы: модули ссылаются друг на друга
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
@@ -180,13 +181,14 @@ function fleetTexture(name, srgb = true) {
   }).catch((e) => { fleetTex.delete(name); throw e; }));
   return fleetTex.get(name);
 }
-export const fleetHas = (model) => !!A.fleet?.has(carKey(model));
+export const fleetHas = (model) => isOwn(model) ? !brokenOwn.has(model) : !!A.fleet?.has(carKey(model));
+const brokenOwn = new Set(); // своя модель не прочиталась: в списках её нет
 export function loadFleet(name) {
   const model = carKey(name);
   fleetUsed.set(model, performance.now());
   if (A.cars[model]) return Promise.resolve(A.cars[model]);
   if (!fleetHas(model)) return Promise.reject(new Error('Нет модели ' + model));
-  if (!fleetWait.has(model)) fleetWait.set(model, gtaGlb(loader, `fleet/${model}.glb`).then(async (g) => {
+  if (!fleetWait.has(model)) fleetWait.set(model, (isOwn(model) ? loader.loadAsync(`assets/cars/${model}.glb`).catch((e) => { brokenOwn.add(model); throw e; }) : gtaGlb(loader, `fleet/${model}.glb`)).then(async (g) => {
     const jobs = [];
     g.scene.traverse((o) => {
       if (!o.isMesh) return;

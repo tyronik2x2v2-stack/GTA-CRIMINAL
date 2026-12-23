@@ -1,11 +1,10 @@
 {
- "version": "4.8.0",
+ "version": "4.8.1",
  "date": "2026-12-23",
  "notes": [
-  "Машины едут по физике GTA San Andreas: в прыжке нос опускается, машину крутит, она падает на бок и на крышу, горит и взрывается",
-  "Машина больше не уходит под землю после прыжка",
-  "Новые кнопки: педали газа и тормоза (он же задний ход), стрелки руля, ручник, большая кнопка бега",
-  "Перевёрнутую машину видят все игроки, её можно раскачать рулём или поставить на колёса"
+  "BMW M5 F90 вернулась: открываются все двери, капот и багажник, мнутся детали, бьются стёкла и фары, свои номера и цвет",
+  "У кого BMW была куплена, она снова в телефоне → Транспорт",
+  "Полный привод и новая езда по правилам GTA San Andreas"
  ],
  "shell": 1,
  "shells": {
@@ -27,6 +26,11 @@
    "path": "assets/breakables.json",
    "size": 1202869,
    "hash": "4975743c037c2cbc7047991a9bfd5371b68dc5b1f4c1041aadbbd4439cb5131f"
+  },
+  {
+   "path": "assets/cars/m5f90.glb",
+   "size": 2864676,
+   "hash": "9f7f06980f655ab85df3e23f4ac50f9bbf7f237e1b33c06c1f1bbe398347783c"
   },
   {
    "path": "assets/city/handprops.glb",
@@ -575,8 +579,8 @@
   },
   {
    "path": "js/assets.js",
-   "size": 28856,
-   "hash": "87257189f4c44a2133cf7f981ebb69d10d6e3ada53a33940f2b43f0ffe9e5c22"
+   "size": 29159,
+   "hash": "7c3e65217152705e38021f9325c11c0d916fc16b24529c4a4a05ae4722872e87"
   },
   {
    "path": "js/audio.js",
@@ -690,8 +694,8 @@
   },
   {
    "path": "js/gtafiles.js",
-   "size": 10160,
-   "hash": "6c5532291f8c762d1ae37ad4fe493e856d90768c9e5ec11c8e56a7c9c26ba8be"
+   "size": 10143,
+   "hash": "5f88f0983d77c23da28d6e5d4ef6c197d47def4e0c060a17727e1ceaef541ab0"
   },
   {
    "path": "js/gtasa-col.js",
@@ -770,8 +774,8 @@
   },
   {
    "path": "js/models.js",
-   "size": 19900,
-   "hash": "841d9ec41605d22e2bfb20e62a784e7230a2ce7b332ee5ecf4e07da60aaf339c"
+   "size": 20088,
+   "hash": "8f6b71bc498beab7d2f1ce4da525864671e014c59c39f9939a32980ad3c5733d"
   },
   {
    "path": "js/net.js",
@@ -782,6 +786,11 @@
    "path": "js/notifications.js",
    "size": 5464,
    "hash": "e5ab30cd9b878e1a9b3280c060fc636bd90aaed42dfde6c58920a258b887bea0"
+  },
+  {
+   "path": "js/owncars.js",
+   "size": 1160,
+   "hash": "eb2d060b76bd3a5f9c9af0bbe8b737d64bbffaa7eb6ce0315743c75cba117ee3"
   },
   {
    "path": "js/parachute.js",
@@ -836,7 +845,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "2dfec4b9e2b0e5cf3c804ae61499ca34ac874eea87c03d18937319a532ac4ad2"
+   "hash": "a3ee5775a8b68e05b48c23221c94e85d152c20a57b66d723cd1c830bdab5099f"
   },
   {
    "path": "js/storage.js",

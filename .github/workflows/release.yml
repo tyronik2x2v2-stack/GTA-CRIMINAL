@@ -52,7 +52,7 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Машины едут по физике GTA San Andreas: в прыжке нос опускается, машину крутит, она падает на бок и на крышу, горит и взрывается;Машина больше не уходит под землю после прыжка;Новые кнопки: педали газа и тормоза (он же задний ход), стрелки руля, ручник, большая кнопка бега;Перевёрнутую машину видят все игроки, её можно раскачать рулём или поставить на колёса"
+          node tools/build-version.mjs "$VERSION" "BMW M5 F90 вернулась: открываются все двери, капот и багажник, мнутся детали, бьются стёкла и фары, свои номера и цвет;У кого BMW была куплена, она снова в телефоне → Транспорт;Полный привод и новая езда по правилам GTA San Andreas"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';

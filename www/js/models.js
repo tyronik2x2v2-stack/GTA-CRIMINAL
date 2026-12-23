@@ -5,6 +5,7 @@ import { gtaAnimate, holdProp } from './gtaanim.js';
 import { A, createCharacter, createCarModel, aimBone, fleetHas } from './assets.js';
 import { carKey } from './gtafiles.js';
 import { FLEET } from './fleet.js';
+import { OWN } from './owncars.js';
 import { RESIDENTS } from './population.js';
 import { clamp } from './state.js';
 
@@ -265,7 +266,6 @@ export const CAR_MODELS = {
   moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
-  m5f90:   { name: 'Sultan Competition', price: 320000, maxSpeed: 85, accel: 15.5, kind: 'car', len: 4.99, wid: 1.93, h: 1.48, seats: 5, tank: 68 },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];
@@ -283,8 +283,10 @@ for (const [m, r] of Object.entries(FLEET)) {
     snd: [drive, idle], horn: [horn, pitch], police: /^(copcar|copbike|fbi|enforcer|swat|polmav|predator|barracks|rhino)/.test(m), taxi: m === 'cabbie', noFuel: type === 'bmx' || kind === 'train',
   };
 }
+// свои машины (owncars.js): звук и сигнал — от похожей машины GTA
+for (const [m, r] of Object.entries(OWN)) { const l = FLEET[r.like]; CAR_MODELS[m] = { own: true, fleet: true, kind: 'car', type: 'car', turn: 1, grip: r.grip0 / 0.7, snd: [l[16], l[17]], horn: [l[18], l[19]], ...r }; }
 // у машин с прежними именами звук — от оригинальной модели
-for (const [m, src] of Object.entries({ scooter: 'faggio', moto: 'pcj600', hatch: 'blistac', sedan: 'premier', suv: 'landstal', sport: 'infernus', muscle: 'buffalo', taxi: 'taxi', van: 'burrito', police: 'copcarla', pickup: 'bobcat', lux: 'washing', m5f90: carKey('m5f90'), humvee: carKey('humvee') })) {
+for (const [m, src] of Object.entries({ scooter: 'faggio', moto: 'pcj600', hatch: 'blistac', sedan: 'premier', suv: 'landstal', sport: 'infernus', muscle: 'buffalo', taxi: 'taxi', van: 'burrito', police: 'copcarla', pickup: 'bobcat', lux: 'washing', humvee: carKey('humvee') })) {
   const r = FLEET[src]; if (r) Object.assign(CAR_MODELS[m], { snd: [r[16], r[17]], horn: [r[18], r[19]], src, mass: r[7], dmg: r[13], turnMass: r[21], ride: r[22], grip0: r[10], lock: r[12] }); // масса, момент, стойкость и подвеска — его же из handling.cfg
   if (r && carKey(m) !== m) Object.assign(CAR_MODELS[m], { len: r[4], wid: Math.min(r[5], 2.4), h: r[6] }); // модель из общего парка
 }
