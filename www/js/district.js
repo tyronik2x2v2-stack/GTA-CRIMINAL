@@ -4,6 +4,7 @@ import { A, loadFleet, fleetHas, trimFleet, loadChar, residentHas } from './asse
 import { carKey } from './gtafiles.js';
 import { PEOPLE, DRIVES, RESIDENTS } from './population.js';
 import { CAR_MODELS } from './models.js';
+import { RU_CARS, RU_LAND } from './owncars.js';
 
 // район → [группа, доля, …]
 const Z = {
@@ -36,7 +37,8 @@ const COPS = { la: ['lapd1', 'copcarla'], sf: ['sfpd1', 'copcarsf'], lv: ['lvpd1
 // ---------- машины ----------
 const badCar = (m) => !fleetHas(m) || CAR_MODELS[m].kind !== 'car' || CAR_MODELS[m].len > 14 || /^(rc|combine|dumper|rhino|kart|mower|caddy|baggage|tug|forklift)/.test(m);
 export function carFor(x, z) {
-  const c = cityAt(x, z); if (Math.random() < 0.05 && fleetHas(COPS[c][1])) return COPS[c][1];
+  const c = cityAt(x, z), cop = Math.random() < 0.4 ? 'dps2109' : COPS[c][1]; if (Math.random() < 0.06 && fleetHas(cop)) return cop;
+  const ru = Math.random() < 0.22 && pick(/^(desert|country)$/.test(c) ? RU_LAND : RU_CARS); if (ru && fleetHas(ru)) return ru;
   for (let i = 0; i < 8; i++) { const g = groupAt(x, z), l = DRIVES[g === 'out_of_town_factory_workers' ? 'out_of_town_factory' : g]; const m = l && pick(l); if (m && !badCar(m)) return m; }
   return null;
 }

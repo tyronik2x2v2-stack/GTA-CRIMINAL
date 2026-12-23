@@ -472,7 +472,7 @@ async function auth(ws, m, ip, tries) {
 }
 
 // число мест у транспорта GTA SA (у остальных — 4)
-const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 };
+const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5, gaz3110: 5, vesta: 5, gazm1: 5, paz3205: 6, gaz66: 2 };
 for (const [n, l] of Object.entries({ 1: 'predator rhino rcbandit squalo pizzaboy speeder reefer tropic pcj600 faggio freeway rcbaron rcraider sanchez quad coastg dinghy rustler bmx marquis baggage dozer jetmax rcgoblin bike mtbike cropdust stunt hydra fcr900 nrg500 copbike forklift tractor combine vortex rctiger kart mower sweeper bf400 tug wayfarer dodo rccam launch', 2: 'bravura buffalo linerun dumper firetruk trash manana infernus voodoo mule cheetah leviathn esperant bobcat mrwhoop bfinject hunter banshee barracks hotknife artict1 previon stallion romero packer monster seaspar tram artict2 turismo flatbed yankee caddy skimmer sparrow hermes sabre zr350 walton comet maverick vcnmav rancher virgo hotring sandking blistac polmav benson mesa hotrina hotrinb rnchlure supergt journey beagle petro rdtrain majestic buccanee shamal cement towtruck fortune cadrona fbitruck feltzer remingtn slamvan blade freight streak bullet clover sadler firela hustler cargobob tampa utility nevada yosemite windsor monstera monsterb uranus jester elegy raindanc flash bandito freiflat streakc duneride broadway tornado at400 dft30 petrotr euros hotdog club freibox artict3 androm copcarru picador swatvan alpha phoenix sadlshit bagboxa bagboxb tugstair farmtr1 utiltr1' })) for (const m of l.split(' ')) SEATS[m] = Math.max(1, Math.min(5, +n));
 
 function handle(p, m) {

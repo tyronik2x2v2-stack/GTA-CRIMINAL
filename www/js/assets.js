@@ -487,9 +487,10 @@ export function createCarModel(model, color) {
   paint.clearcoatRoughness = 0.06;
   paint.roughness = 0.25;
   paint.envMapIntensity = 1.15;
+  if (gta.matt) { paint.clearcoat = 0; paint.roughness = 0.75; paint.envMapIntensity = 0.7; } // рабочие машины с картинкой на кузове не блестят
   if (color) paint.color.set(color);
   const hsl = paint.color.getHSL({});
-  paint.metalness = hsl.l > 0.55 ? 0.15 : hsl.s < 0.15 ? 0.6 : 0.45;
+  paint.metalness = gta.matt ? 0.05 : hsl.l > 0.55 ? 0.15 : hsl.s < 0.15 ? 0.6 : 0.45;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.add(root);
