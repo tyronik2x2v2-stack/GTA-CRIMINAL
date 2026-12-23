@@ -43,7 +43,7 @@ APP=$WORK/Payload/Vexorium.app
 rm -rf "$WORK/Payload" && mkdir -p "$APP"
 cp "$WORK/Vexorium" "$APP/"
 [ -z "${MAPSUMS:-}" ] || cp "$MAPSUMS" "$APP/map.sum"
-cp -r "$ROOT/www" "$APP/www" && rm -rf "$APP/www/sw.js" "$APP/www/assets/gtasa" "$APP/www/assets/cars/"{bmw_f90_m5_mobile_24mb.glb,car-destruction*}
+cp -r "$ROOT/www" "$APP/www" && rm -rf "$APP/www/sw.js" "$APP/www/assets/gtasa"
 # www/assets/gta (анимации и машины GTA SA, tools/gtasa/build-anims.mjs и build-cars.mjs) попадает в сборку, если папка есть
 TAG=unsigned; [ ! -d "$APP/www/assets/gta" ] || TAG=gta-PRIVATE; [ -z "${MAPURLS:-}" ] || TAG=map-PRIVATE
 if [ -n "${GTASA:-}" ]; then

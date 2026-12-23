@@ -266,7 +266,7 @@ export class Net {
 
   addRemote(p) {
     if (p.id === G.playerId || G.remotes.has(p.id)) return;
-    const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id, look: { random: false } });
+    const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id });
     ped.x = ped.tx = p.x || 0; ped.z = ped.tz = p.z || 0; ped.tr = 0;
     ped.f = p.f || ''; ped.wanted = ped.w = p.w || 0;
     this.retag(ped);

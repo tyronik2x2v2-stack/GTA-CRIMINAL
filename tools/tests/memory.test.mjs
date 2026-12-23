@@ -7,10 +7,11 @@ const root = new URL('../../', import.meta.url), read = (f) => fs.readFileSync(n
 const assets = read('www/js/assets.js'), game = read('www/js/game.js'), map = read('www/js/gtasa-map.js');
 
 test('на старте читаются не все персонажи', () => {
-  const all = eval(assets.match(/const CHARS = (\[.*?\]);/s)[1]), b = eval('(' + assets.match(/CHAR_BUDGET = (\{.*?\} \});/s)[1] + ')');
-  assert.ok(b.low.total < b.medium.total && b.medium.total <= all.length / 2, 'предел моделей в памяти');
+  const b = eval('(' + assets.match(/CHAR_LIMIT = (\{.*?\});/s)[1] + ')');
+  assert.ok(b.low < b.medium && b.medium < b.high && b.high <= 40, 'предел моделей в памяти');
   const load = assets.slice(assets.indexOf('export async function loadAssets'), assets.indexOf('export async function loadCity'));
-  assert.match(load, /startChars\(/); assert.doesNotMatch(load, /of CHARS\)/);
+  assert.match(load, /of new Set\(\[\.\.\.BASE/); assert.doesNotMatch(load, /A\.residents\)/);
+  assert.match(game, /trimChars\(charsInScene\(\)\)/);
 });
 test('встроенный город читается, только если карта не открылась', () => {
   assert.equal(game.split('loadCity(').length, 2);

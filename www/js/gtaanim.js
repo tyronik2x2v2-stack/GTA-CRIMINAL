@@ -1,6 +1,8 @@
 // Анимации GTA San Andreas: загрузка, наложение на скелеты игры и выбор движения по состоянию персонажа.
-// Данные лежат в assets/gta/anims.json (личная часть сборки). Если файла нет, работают прежние позы.
+// Данные лежат в assets/gta/anims.json. Других движений у игры нет.
 import * as THREE from '../lib/three.module.min.js';
+import { gtaJson } from './gtafiles.js';
+import { GameError } from './errors.js';
 
 const LOWER = new Set(['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase']);
 const baseName = (n) => n.replace(/^mixamorig/, '');
@@ -12,13 +14,12 @@ export const gtaReady = () => !!DATA;
 export const hasClip = (n) => !!DATA?.clips[n];
 export const clipLen = (n) => DATA?.clips[n]?.d || 1;
 export function loadGtaAnims() {
-  return (loading ??= fetch('assets/gta/anims.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
-    if (j?.v !== 1 || !j.clips) return false;
+  return (loading ??= gtaJson('anims.json').then((j) => {
+    if (j?.v !== 1 || !j.clips) throw new GameError('data', 'assets/gta/anims.json');
     for (const c of Object.values(j.clips)) { c.q = b64(c.q); c.p = b64(c.p); }
     j.at = Object.fromEntries(j.bones.map((b, i) => [b, i]));
     DATA = j;
-    return true;
-  }).catch(() => false));
+  }).catch((e) => { loading = null; throw e; }));
 }
 export function setRig(type, rig) { rigs.set(type, { ...rig, clips: new Map() }); }
 

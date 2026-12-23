@@ -3,13 +3,12 @@ import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
 import { gtaReady } from './gtaanim.js';
 import { Ped, Vehicle, nearbyVehicles } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
-import { CAR_COLORS, SKINS, missingModel } from './models.js';
+import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
 import { aiAngle } from './gtasa-world.js';
 
 // скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
-// прохожие одеты в то, что уже прочитано: читать ради них все модели нельзя, не хватит памяти
-export const civilSkins = () => { const l = SKINS.filter((s) => !s.hidden && !s.start), have = l.filter((s) => !missingModel(s.id)); return (have.length ? have : l).map((s) => s.id); };
+export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
 const bumSkins = () => SKINS.filter((s) => s.start).map((s) => s.id);
 const CRIMES = ['Ограбление', 'Угон транспорта', 'Нападение', 'Хулиганство', 'Кража', 'Мошенничество', 'Неуплата штрафа'];
 
@@ -168,7 +167,6 @@ export class AI {
     const beggar = !isBot && Math.random() < 0.08 && bumSkins().length;
     const skin = beggar ? pick(bumSkins()) : pick(civilSkins());
     const opts = { kind: isBot ? 'bot' : 'npc' };
-    if (beggar) opts.look = { random: false };
     if (isBot) {
       opts.name = randomRpName();
       opts.id = randi(2, 999);

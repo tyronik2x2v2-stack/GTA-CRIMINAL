@@ -1,10 +1,10 @@
 # Vexorium
 
-**Скачать для Android (прямая ссылка, всегда последняя версия):** https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/raw/claude/happy-euler-evrbgb/download/Vexorium.apk
+**Скачать последнюю версию:** [Windows](https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/Vexorium-PC.zip) · [Android](https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/Vexorium.apk) · [iPhone, без подписи](https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/Vexorium.ipa)
 
 Мобильная ролевая игра в открытом городе, в стиле RP-серверов: ник в формате `Имя_Фамилия`, RP-чат с `/me`, `/do`, `/try`, работы, PayDay, автосалон, дома, права, банк. Работает на **iPhone, Android** и в браузере ПК. Есть **лаунчер** с проверкой и загрузкой обновлений, выбором сервера и настройками, а также **онлайн-сервер** для игры с друзьями.
 
-Графика: реалистичные персонажи со скелетной анимацией (ходьба, бег, ожидание + процедурные позы: нести ящик, копать, махать, сидеть), 9 машин и 17 уличных объектов, смоделированных в Blender, фотореалистичное освещение (HDR-окружение, тональная компрессия ACES, физическое небо, мягкие тени), PBR-текстуры дорог, тротуаров и фасадов с ночной подсветкой окон. Звуки синтезируются через WebAudio.
+Графика: люди, машины, оружие и движения GTA San Andreas. Игра скачивает их сама по списку `www/assets/private.json`; своих моделей у неё нет.
 
 ## Как запустить
 
@@ -89,22 +89,21 @@ www/            клиент игры (то, что устанавливаетс
   js/net.js       сетевой клиент
 server/         Node.js сервер (статика + WebSocket)
 tools/          генерация version.json и иконок
-  blender/        скрипты Blender (Python, bpy): машины cars.py, уличные объекты props.py
+  blender/        скрипты Blender (Python, bpy): уличные объекты props.py, предметы в руках handprops.py
   textures.py     генерация текстур дорог, тротуаров, фасадов, витрин
 ```
 
 ### Как пересобрать ассеты
 ```bash
 pip install bpy pillow numpy      # Blender как Python-модуль
-python3 tools/blender/cars.py     # → www/assets/cars/*.glb
 python3 tools/blender/props.py    # → www/assets/city/props.glb
 python3 tools/textures.py         # → www/assets/tex/*.jpg
 node tools/build-version.mjs 2.0.1 "что нового"   # обновить список файлов для лаунчера
 ```
 
 ## Источники и лицензии ресурсов
-- Машины, уличные объекты, текстуры — сделаны для проекта (скрипты в `tools/`).
-- Персонажи `man.glb` — аватар Ready Player Me, `woman.glb` (Michelle) и `police.glb` (Soldier), анимации — Mixamo (Adobe); взяты из примеров three.js, используются внутри игры (не как отдельные ассеты).
+- Уличные объекты и текстуры — сделаны для проекта (скрипты в `tools/`).
+- Люди, машины, оружие, движения и карта — GTA San Andreas (Rockstar Games): в репозитории их нет, игра скачивает их отдельно.
 - HDR-панорамы неба — Poly Haven (CC0).
 - Движок — three.js (MIT).
 

@@ -1,6 +1,7 @@
 // Жители и машины районов GTA San Andreas: в Гантоне ходят с Гроув-стрит, в центре — бизнесмены, на пляже — отдыхающие.
 import { G, pick } from './state.js';
-import { A, loadFleet, fleetHas, trimFleet, loadResident, residentHas, trimResidents } from './assets.js';
+import { A, loadFleet, fleetHas, trimFleet, loadChar, residentHas } from './assets.js';
+import { carKey } from './gtafiles.js';
 import { PEOPLE, DRIVES, RESIDENTS } from './population.js';
 import { CAR_MODELS } from './models.js';
 
@@ -57,12 +58,11 @@ export function castPed(p) {
   if (!A.residents?.size || p.kind !== 'npc' || p.beggar || p.act || p.vehicle || p.cast === 'wait') return;
   const n = residentFor(p.x, p.z); if (!n) return;
   p.cast = 'wait';
-  loadResident(n).then(() => { p.cast = null; if (p.disposed || p.act || p.vehicle || p.down > 0) return; p.lookOpts = {}; p.setSkin(1000 + RESIDENTS[n][0]); p.resident = n; }).catch(() => { p.cast = null; });
+  loadChar('p_' + n).then(() => { p.cast = null; if (p.disposed || p.act || p.vehicle || p.down > 0) return; p.setSkin(1000 + RESIDENTS[n][0]); p.resident = n; }).catch(() => { p.cast = null; });
 }
 
 let t = 0;
 export function trimModels(dt) {
   t += dt; if (t < 15) return; t = 0;
-  trimFleet(new Set(G.vehicles.map((v) => v.model)));
-  trimResidents(new Set([...G.peds, ...G.remotes.values(), G.player].map((p) => p?.h?.type).filter(Boolean)));
+  trimFleet(new Set(G.vehicles.map((v) => carKey(v.model))));
 }

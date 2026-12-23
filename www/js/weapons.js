@@ -653,7 +653,6 @@ body.in-duel #btn-weapon{display:none}
     if (d > 160) return;
     if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50, ped === G.player ? null : ped);
     if (ped !== G.player) ped.h.recoil = 1;
-    if (W.prop === 'shotgun') ped.h.pump = 1;
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;
     const from = new THREE.Vector3(ped.x + fx * m - fz * 0.15, (ped.y || 0) + 1.42, ped.z + fz * m + fx * 0.15);

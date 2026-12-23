@@ -515,6 +515,8 @@ body.in-duel #chat { opacity: 0.45; }
 .hero-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 6px; }
 .hero-chips span { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.6px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.08); color: #d6d7df; }
 .skin-panel { position: absolute; inset: 0; }
+.skin-wait { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 22%; text-align: center; font-size: 13px; line-height: 1.5; color: #b9a9b2; }
+.skin-wait.hidden { display: none; }
 #skin-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .skin-arr { position: absolute; z-index: 2; top: 50%; margin-top: -24px; width: 44px; height: 48px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14); background: rgba(14,10,16,0.75); color: #fff; display: grid; place-items: center; cursor: pointer; transition: 0.12s; }
 .skin-arr.l { left: 10px; } .skin-arr.r { right: 10px; }

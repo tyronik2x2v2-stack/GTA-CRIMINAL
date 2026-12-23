@@ -54,7 +54,7 @@ const fk = (local) => {
 const ref = fk((f) => f); // поза привязки: Y вверх, лицом в +Z
 
 // --- эталонная T-поза игры ---
-const ag = readFileSync(new URL('../../www/assets/chars/anims.glb', import.meta.url));
+const ag = readFileSync(new URL('../../www/assets/rig.glb', import.meta.url));
 const jl = ag.readUInt32LE(12), J = JSON.parse(ag.subarray(20, 20 + jl)), BIN = ag.subarray(20 + jl + 8);
 const T = J.animations.find((a) => a.name === 'TPose'), loc = J.nodes.map((n) => ({ q: Q(n.rotation || [0, 0, 0, 1]), p: V(n.translation || [0, 0, 0]), s: n.scale?.[0] ?? 1 }));
 const acc = (i, n) => { const a = J.accessors[i], v = J.bufferViews[a.bufferView], o = (v.byteOffset || 0) + (a.byteOffset || 0); if (a.componentType === 5122) return [...Array(n)].map((_, k) => BIN.readInt16LE(o + k * 2) / 32767); return [...Array(n)].map((_, k) => BIN.readFloatLE(o + k * 4)); };

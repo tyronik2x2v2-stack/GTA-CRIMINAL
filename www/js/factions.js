@@ -119,7 +119,7 @@ export class Factions {
 
   spawnMember(g, x, z, home) {
     const F = FACTIONS[g];
-    const m = new Ped(skinOf(g) ?? 1, { kind: 'gang', name: randomRpName(), id: randi(300, 999), tagColor: F.color, sub: F.tag, look: { random: false } });
+    const m = new Ped(skinOf(g) ?? 1, { kind: 'gang', name: randomRpName(), id: randi(300, 999), tagColor: F.color, sub: F.tag });
     m.x = x; m.z = z; m.gang = g; m.home = home ? { x, z } : null;
     m.ry = Math.random() * 6;
     m.idleAnim = home && Math.random() < 0.35 ? 'sit' : 'walk';

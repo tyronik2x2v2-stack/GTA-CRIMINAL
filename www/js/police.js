@@ -11,7 +11,7 @@ import { isLaw } from './factions.js';
 
 const MAX_UNITS = 6;          // одновременно преследующих (пешие + машины)
 const COP_COLOR = '#5c7cfa';
-const skinId = (f) => (skinBy?.(f) || SKINS.find((s) => s.faction === f) || SKINS.find((s) => s.model === 'police') || SKINS[0]).id;
+const skinId = (f) => (skinBy?.(f) || SKINS.find((s) => s.faction === f) || SKINS[0]).id;
 const RANKS = ['Офицер', 'Сержант', 'Лейтенант', 'Капрал'];
 
 export class Police {
@@ -40,7 +40,7 @@ export class Police {
   }
 
   spawnCop(x, z, role, swat = false) {
-    const c = new Ped(skinId(swat ? 'swat' : 'police'), { kind: 'cop', name: randomRpName(), id: randi(300, 999), tagColor: COP_COLOR, sub: swat ? 'SWAT' : 'Полиция', look: { random: false } });
+    const c = new Ped(skinId(swat ? 'swat' : 'police'), { kind: 'cop', name: randomRpName(), id: randi(300, 999), tagColor: COP_COLOR, sub: swat ? 'SWAT' : 'Полиция' });
     c.x = x; c.z = z;
     c.role = role;
     c.swat = swat;

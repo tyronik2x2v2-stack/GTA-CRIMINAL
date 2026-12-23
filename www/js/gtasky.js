@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { G, clamp, lerp } from './state.js';
 import { UNPOST } from './gtasa-map.js';
 import { gplay, hold } from './gtasound.js';
+import { gtaJson } from './gtafiles.js';
 
 const HOURS = [0, 5, 6, 7, 12, 19, 20, 22, 24], SLOT = 11 * 60; // погода меняется раз в 11 минут
 // район → [погода, вес, осадки]
@@ -17,7 +18,7 @@ const REGION = {
 let SKY = null, dome = null, drops = null, cur = null, from = null, k = 1, lastT = 0, flash = 0, nextBolt = 6, covered = 0, coverT = 0;
 export const weather = { name: '', rain: 0, sand: 0, storm: 0, cloud: 0, dark: 0, force: null, far: 1 };
 
-export async function loadSky() { if (SKY) return true; try { const r = await fetch('assets/gta/sky.json'); if (r.ok) { const l = await r.json(); SKY = new Map(l.map((w) => [w.n, w.h])); } } catch { /* закрытая часть не скачана */ } return !!SKY; }
+export async function loadSky() { if (SKY) return true; try { SKY = new Map((await gtaJson('sky.json')).map((w) => [w.n, w.h])); } catch { /* закрытая часть не скачана */ } return !!SKY; }
 const hash = (n) => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 function regionAt(x, z) {
   // границы городов и пустыни из info.zon
