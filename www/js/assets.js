@@ -460,9 +460,9 @@ export function createCarModel(model, color) {
   const root = g.scene.clone(true), gta = root.children[0]?.userData.gta ? root.children[0].userData : null;
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
+  if (gta) { const kit = root.getObjectByName('kit'); if (kit) kit.visible = false; } // детали для аварий, см. carparts.js
   const wheels = [], front = [], sirenMats = [];
   root.traverse((o) => {
-    // Damage bakes a private copy of the body on first impact, so geometry stays shared here.
     if (!gta && o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
       o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
     }
@@ -506,5 +506,5 @@ export function createCarModel(model, color) {
   const radius = wheels[0]?.parent?.position.y;
   const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
   const spot = (p) => (p ? { x: p[0], y: p[1], z: p[2] } : null);
-  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), gta: gta?.gta };
+  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), engine: spot(gta?.engine), cap: spot(gta?.cap), gta: gta?.gta };
 }

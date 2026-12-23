@@ -376,7 +376,7 @@ body.in-duel #btn-weapon{display:none}
       end = ray.point.clone();
       if (t) end.add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.3, 0.6), rand(-0.6, 0.6)));
       else if (ray.solid) this.spark(end);
-      if (ray.car && !W.stun) this.hitCar(ray.car, W);
+      if (ray.car && !W.stun) this.hitCar(ray.car, W, ray.point);
     }
     if (!end) end = new THREE.Vector3(pl.x + fx * W.range + rand(-1, 1), (pl.y || 0) + 1.4 + rand(-0.4, 0.4), pl.z + fz * W.range + rand(-1, 1));
     this.shotFx(pl, end, k);
@@ -432,9 +432,9 @@ body.in-duel #btn-weapon{display:none}
     return { point: at(best), dist: best - near, ped, head, car, solid };
   }
 
-  hitCar(v, W) {
+  hitCar(v, W, at) {
     if (v.kind === 'remote') return;
-    v.damage(randi(W.dmg[0], W.dmg[1]) * 0.6);
+    if (!v.dmg.shot(at)) v.damage(randi(W.dmg[0], W.dmg[1]));
     if (v.kind === 'traffic' || v.kind === 'owned') this.discharge();
   }
 

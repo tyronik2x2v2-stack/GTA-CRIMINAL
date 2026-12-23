@@ -109,8 +109,8 @@ export class GtaWorld {
     v.sunk = false; if (w != null && v.y > w - 5 && (g == null || g < w - 1.4)) { g = w - 1.4; v.sunk = v.y < w - 0.8; }
     if (g == null) { v.y = this.resolveY(v.x, v.z); return; }
     const y0 = v.y; v.vy = (v.vy || 0) - G0 * dt; const p = y0 + v.vy * dt;
-    if (dt <= 0) { if (Math.abs(g - y0) < 2) v.y = g; v.vy = 0; } else if (p <= g + 0.03 || Math.abs(v.speed) < 3 && y0 - g < 0.4) {
-      if (v.vy < -11 && y0 - g < 1) v.damage((-v.vy - 11) * 14);
+    if (dt <= 0) { if (Math.abs(g - y0) < 2) v.y = g; v.vy = 0; } else if (p <= g + 0.03 || Math.abs(v.speed) < 3 && y0 - g < 0.4 && v.vy < 1) {
+      if (v.vy < -9 && y0 - g < 1) v.dmg.land(-v.vy);
       v.y = g > y0 ? y0 + (g - y0) * Math.min(1, dt * 22) : g; v.air = false;
       const lim = Math.abs(v.speed) * 0.6; v.vy = clamp(v.vy < -1 ? (v.y - y0) / dt : v.vy + ((v.y - y0) / dt - v.vy) * 0.3, -lim - 1, lim);
     } else { v.y = p; v.air = true; }

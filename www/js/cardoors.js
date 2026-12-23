@@ -25,7 +25,7 @@ const isGlass = (n) => /glass/i.test(n);
 const skipNode = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (/^wheel_/.test(p.name)) return true; return false; };
 
 // отрезать от многоугольника часть внутри плоскости: [внутри, снаружи]; вершина — массив чисел, x,y,z первые
-function clip(poly, f) {
+export function clip(poly, f) {
   const a = [], b = [], n = poly.length;
   for (let i = 0; i < n; i++) {
     const p = poly[i], q = poly[(i + 1) % n], dp = f(p), dq = f(q);
@@ -151,7 +151,7 @@ function cut(model, root) {
 }
 
 let cardMat = null;
-// Заменить у машины кузов на разрезанный и навесить две передние двери. Вызывается при посадке и при первом ударе.
+// Заменить у машины кузов на разрезанный и навесить две передние двери. Вызывается при посадке и при первой аварии.
 export function ensureDoors(v) {
   if (v.doors !== undefined) return v.doors;
   v.doors = null;
@@ -209,6 +209,7 @@ export function setDoor(v, s, k) {
   const p = v.doors?.[s];
   if (!p) return;
   p.userData.open = k;
+  p.userData.hold = performance.now(); // дверь в руках у человека — сама не качается
   p.rotation.y = -s * OPEN * k;
 }
 

@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
-import { VehicleDamage } from './vehicledamage.js';
+import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 
@@ -254,7 +254,7 @@ export class Vehicle {
     this._driver = d;
     if (d && d === G.player && this.dmg && !this.dmg.ready && !this.dmg.failed) setTimeout(() => { if (this._driver === d) this.dmg.prepare(); }, 120);
   }
-  get mass() { return this.spec.mass ?? clamp(this.spec.len * this.spec.wid * this.spec.h * 105, 180, 4500); }
+  get mass() { return handling(this)[0]; }
   moving() { return Math.abs(this.speed) > 0.01 || Math.abs(this.slx) + Math.abs(this.slz) > 0.05 || Math.abs(this.spin) > 0.02; }
   repair() { this._fixing = true; this.dmg.repair(); this._fixing = false; this.tilt.vp = this.tilt.vr = 0; }
 
@@ -266,11 +266,10 @@ export class Vehicle {
     this.handbrake = !!handbrake;
     const sp = this.spec;
     const pf = this.dmg.perf();
-    this.dmg.tick(dt);
     const max = sp.maxSpeed * pf.top;
     // Повреждённые/спущенные шины уменьшают сцепление в повороте.
     this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
-    if (!this.engine || this.fuel <= 0 || this.hp <= 0 || this.dmg.stalled) throttle = 0;
+    if (!this.engine || this.fuel <= 0 || this.hp <= 0) throttle = 0;
     if (brake) {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 30 * dt);
     } else if (handbrake) {
@@ -428,7 +427,7 @@ export class Vehicle {
       if (ts > 4) {
         this.scrapeT = 0.3;
         const c = this.localContact(-ux, -uz);
-        this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, 0.1 + ts * 0.008, true);
+        this.dmg.scrape(c.x, c.y, c.z);
         const k = Math.min(1, ts / 20); this.speed *= 1 - 0.04 * k;
       }
     }
@@ -463,7 +462,7 @@ export class Vehicle {
     const bike = this.spec.kind === 'bike';
     this.tilt.vp += clamp(-c.dz * 0.6 * sev, -0.8, 0.8);
     this.tilt.vr += clamp(c.dx * 0.5 * sev, -0.8, 0.8);
-    if (sev > 0 && this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, 0, c.dz, sev, false);
+    if (this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, c.dz, dv);
     const pl = G.player;
     if (dv > 3 && pl && Math.hypot(pl.x - this.x, pl.z - this.z) < 60) this.playCrashSound(clamp(dv / 22, 0.15, 1));
     if (this.driver && this.driver === pl) {

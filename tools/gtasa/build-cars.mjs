@@ -33,20 +33,21 @@ function role(m, wheel) {
   if (t === 'vehicletyres128') return { n: 'Tire', tex: t };
   if (wheel) return { n: 'Rim', tex: t || null, c: t ? null : [r, g, b] };
   if (t === 'carplate') return { n: 'Plate', uv: 'plate' };
+  if (t === 'vehicleshatter128') return { n: 'Shatter', tex: t, blend: 0.95 }; // треснувшее лобовое
   if (a < 200) return { n: 'Glass' };
   const prime = k === '60,255,0', second = k === '255,0,175';
   if (t === 'vehiclepoldecals128') return { n: 'Decal', tex: t, cut: true, c: prime ? [14, 14, 16] : [242, 242, 240] };
   if (prime || second) return { n: second ? 'Paint2' : 'Paint', tex: 'vehiclegrunge256', uv: t === 'vehiclegrunge256' ? null : 'white' };
   if (t === 'vehiclelights128') {
-    if (k === '255,175,0' || k === '0,255,200') return { n: 'HeadLight', tex: t, glow: 1 };
-    if (k === '185,255,0' || k === '255,60,0') return { n: 'TailLight', tex: t, glow: 1 };
+    if (k === '255,175,0' || k === '0,255,200') return { n: 'HeadLight', tex: t, glow: 1, lamp: k === '255,175,0' ? 'lamp_FL' : 'lamp_FR' };
+    if (k === '185,255,0' || k === '255,60,0') return { n: 'TailLight', tex: t, glow: 1, lamp: k === '185,255,0' ? 'lamp_RL' : 'lamp_RR' };
     return { n: 'Lens', tex: t };
   }
   if (/interior|dash|steering|wood/.test(t)) return { n: /dash|steering/.test(t) ? 'Dash' : 'Interior', tex: t, cut: a < 250 };
   if (t === 'carpback') return { n: 'Trim', c: [40, 40, 42] };
   return { n: 'Trim', tex: t || null, cut: a < 250 && !!t, c: t ? null : [r, g, b] };
 }
-const LOOK = { Paint: [0.45, 0.25], Paint2: [0.3, 0.3], Glass: [0.1, 0.04], Tire: [0, 0.85], Rim: [0.55, 0.38], Trim: [0.25, 0.45], Interior: [0, 0.85], Dash: [0, 0.7], HeadLight: [0.2, 0.2], TailLight: [0.1, 0.25], Lens: [0.2, 0.25], Plate: [0, 0.5], Decal: [0, 0.45], SirenRed: [0.1, 0.2], SirenBlue: [0.1, 0.2] };
+const LOOK = { Paint: [0.45, 0.25], Paint2: [0.3, 0.3], Glass: [0.1, 0.04], Tire: [0, 0.85], Rim: [0.55, 0.38], Trim: [0.25, 0.45], Interior: [0, 0.85], Dash: [0, 0.7], HeadLight: [0.2, 0.2], TailLight: [0.1, 0.25], Lens: [0.2, 0.25], Shatter: [0, 0.35], Plate: [0, 0.5], Decal: [0, 0.45], SirenRed: [0.1, 0.2], SirenBlue: [0.1, 0.2] };
 
 function build(name, [src, c2]) {
   const nodes = parseDffNodes(img.get(src + '.dff')), txd = [...parseTxd(img.get(src + '.txd')), ...generic];
@@ -78,12 +79,12 @@ function build(name, [src, c2]) {
       const f = cr(...p), fl = Math.hypot(...f); if (fl < 1e-9) continue;
       const nn = id.map((j) => { if (!g.normal) return f.map((v) => v / fl); const v = at(j, g.normal, 0), l = Math.hypot(...v) || 1; return v.map((q) => q / l); });
       // проблесковый маяк патрульной: верх крыши
-      if (name === 'police' && node === 'body' && r.n !== 'Glass') { const zc = (p[0][2] + p[1][2] + p[2][2]) / 3, xc = (p[0][0] + p[1][0] + p[2][0]) / 3; if (zc > BAR && r.n !== 'Paint' && r.n !== 'Paint2') r = { n: xc < 0 ? 'SirenRed' : 'SirenBlue' }; }
-      if (r.n === 'Glass' && !bike && node === 'body' && (p[0][2] + p[1][2] + p[2][2]) / 3 + up < roof * 0.56) r = { n: 'Lens', c: [235, 240, 245], blend: 0.16 }; // стёкла фар — не окна
+      if (name === 'police' && (node === 'body' || node === 'shell') && r.n !== 'Glass') { const zc = (p[0][2] + p[1][2] + p[2][2]) / 3, xc = (p[0][0] + p[1][0] + p[2][0]) / 3; if (zc > BAR && r.n !== 'Paint' && r.n !== 'Paint2') r = { n: xc < 0 ? 'SirenRed' : 'SirenBlue' }; }
+      if (r.n === 'Glass' && !bike && !/^(door|wheel|screen)/.test(node) && (p[0][2] + p[1][2] + p[2][2]) / 3 + origin[2] + up < roof * 0.56) r = { n: 'Lens', c: [235, 240, 245], blend: 0.16 }; // стёкла фар — не окна
       const uv = id.map((j) => (r.uv === 'white' || !g.uv ? [0.1, 0.12] : [g.uv[j * 2], g.uv[j * 2 + 1]]));
       // X вправо, Y вперёд, Z вверх → X вправо, Y вверх, нос в −Z (как у остальных машин игры)
       const P = p.flatMap((v) => [v[0] * turn, v[2], -v[1] * turn]), N = nn.flatMap((v) => [v[0] * turn, v[2], -v[1] * turn]);
-      put(node, r.n + '|' + (r.tex || '') + '|' + (r.c || ''), r, P, N, uv.flat());
+      put(node === 'shell' && r.lamp ? r.lamp : node, r.n + '|' + (r.tex || '') + '|' + (r.c || ''), r, P, N, uv.flat());
     }
   };
   let BAR = 9, roof = 0;
@@ -94,6 +95,19 @@ function build(name, [src, c2]) {
     if (!n.geo || /_dam$|_vlo$|^ug_|^wheel|^extra/.test(n.name)) continue;
     const door = doorNode(n), o = door ? dummy(door === 'door_L' ? 'door_lf_dummy' : 'door_rf_dummy') : [0, 0, 0];
     addGeo(door || 'body', n.geo, n.world, o, false);
+  }
+  // Набор для аварий: кузов без навесных деталей (shell), сами детали целые и битые, фары по одной
+  const PANEL = { door_lf_dummy: 'door_L', door_rf_dummy: 'door_R', door_lr_dummy: 'door_RL', door_rr_dummy: 'door_RR', bonnet_dummy: 'hood', boot_dummy: 'trunk', bump_front_dummy: 'bump_F', bump_rear_dummy: 'bump_R', windscreen_dummy: 'screen' };
+  const panels = {};
+  if (!bike) for (const n of nodes) {
+    if (!n.geo || /_vlo$|^ug_|^wheel|^extra/.test(n.name)) continue;
+    let key = null, dam = false, at = null;
+    for (let x = n; x; x = nodes[x.parent]) { if (/_dam$/.test(x.name)) dam = true; if (/^ug_/.test(x.name)) key = 'skip'; if (!key && PANEL[x.name]) { key = PANEL[x.name]; at = x.name; } }
+    if (key === 'skip' || (!key && dam)) continue;
+    if (!key) { addGeo('shell', n.geo, n.world, [0, 0, 0], false); continue; }
+    panels[key] ??= dummy(at);
+    if (!dam && /^door_[LR]$/.test(key)) continue; // целые передние двери уже есть
+    addGeo(key + (dam ? '_dam' : '_ok'), n.geo, n.world, panels[key], false);
   }
   for (const w of Object.keys(spots)) {
     const g = wheelGeo(w), rr = rawR(g.geo);
@@ -128,7 +142,7 @@ function build(name, [src, c2]) {
     const t = r.tex && texture(r.tex); if (r.tex && t != null) pbr.baseColorTexture = { index: t };
     if (r.glow) { m.emissiveFactor = r.n === 'HeadLight' ? [0.55, 0.52, 0.42] : [0.5, 0.05, 0.03]; m.emissiveTexture = { index: texture('vehiclelightson128') }; }
     if (/^Siren/.test(r.n)) m.emissiveFactor = r.n === 'SirenRed' ? [1, 0.05, 0.03] : [0.08, 0.2, 1];
-    if (r.blend) { m.alphaMode = 'BLEND'; pbr.baseColorFactor[3] = r.blend; }
+    if (r.blend) { m.alphaMode = 'BLEND'; (pbr.baseColorFactor ??= [1, 1, 1, 1])[3] = r.blend; }
     if (r.cut) { m.alphaMode = 'MASK'; m.alphaCutoff = 0.4; }
     if (/^(Trim|Interior|Dash|Rim|Lens)$/.test(r.n)) m.doubleSided = true;
     if (r.n === 'Paint') { m.extensions = { KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0.06 } }; J.extensionsUsed = ['KHR_materials_clearcoat']; }
@@ -157,17 +171,24 @@ function build(name, [src, c2]) {
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (const [n, m] of groups) if (n === 'body') for (const g of m.values()) for (let i = 0; i < g.p.length; i += 3) for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], g.p[i + k]); box[k + 3] = Math.max(box[k + 3], g.p[i + k]); }
   const r3 = (v) => +v.toFixed(3);
-  const root = node({ name: 'gta_' + src, rotation: [0, 1, 0, 0], children: [], extras: { gta: src, bike, seat: seat && [r3(Math.abs(seat[0])), r3(seat[2] + up), r3(seat[1])], back: back && [r3(Math.abs(back[0])), r3(back[2] + up), r3(back[1])], dim: [r3(box[3] - box[0]), r3(box[4] + up), r3(box[5] - box[2])], radius: r3(radius) } });
+  const spot = (n) => { const d = dummy(n); return d ? [r3(-d[0]), r3(d[2] + up), r3(d[1])] : undefined; }; // точка в осях игры
+  const root = node({ name: 'gta_' + src, rotation: [0, 1, 0, 0], children: [], extras: { gta: src, bike, seat: seat && [r3(Math.abs(seat[0])), r3(seat[2] + up), r3(seat[1])], back: back && [r3(Math.abs(back[0])), r3(back[2] + up), r3(back[1])], engine: spot('engine'), cap: spot('petrolcap'), dim: [r3(box[3] - box[0]), r3(box[4] + up), r3(box[5] - box[2])], radius: r3(radius) } });
   const kids = J.nodes[root].children;
   kids.push(node({ name: 'body', translation: [0, +up.toFixed(4), 0], mesh: mesh('body') }));
   for (const d of ['door_L', 'door_R']) if (groups.has(d)) kids.push(node({ name: d, translation: pos(dummy(d === 'door_L' ? 'door_lf_dummy' : 'door_rf_dummy')), mesh: mesh(d) }));
+  if (groups.has('shell')) {
+    const kit = [];
+    for (const k of ['shell', 'lamp_FL', 'lamp_FR', 'lamp_RL', 'lamp_RR']) if (groups.has(k)) kit.push(node({ name: k, translation: [0, +up.toFixed(4), 0], mesh: mesh(k) }));
+    for (const [k, d] of Object.entries(panels)) kit.push(node({ name: 'P_' + k, translation: pos(d), children: ['_ok', '_dam'].filter((x) => groups.has(k + x)).map((x) => node({ name: k + x, mesh: mesh(k + x) })) }));
+    kids.push(node({ name: 'kit', children: kit }));
+  }
   for (const [w, d] of Object.entries(spots)) { const sp = node({ name: w + '_spin', mesh: mesh(w + '_spin') }); kids.push(node({ name: w, translation: pos(d), children: [sp] })); }
   J.buffers.push({ byteLength: len });
   let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc((4 - (js.length & 3)) & 3, 32)]);
   const head = Buffer.alloc(20); head.write('glTF', 0, 'latin1'); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + js.length + len, 8); head.writeUInt32LE(js.length, 12); head.write('JSON', 16, 'latin1');
   const bh = Buffer.alloc(8); bh.writeUInt32LE(len, 0); bh.write('BIN\0', 4, 'latin1');
   writeFileSync(`${outDir}/${name}.glb`, Buffer.concat([head, js, bh, ...bin]));
-  console.log(`${name} ← ${src}: ${tris} треугольников, ${((28 + js.length + len) / 1024) | 0} КБ, размеры ${J.nodes[root].extras.dim}, колесо ${radius}, двери ${groups.has('door_L')}`);
+  console.log(`${name} ← ${src}: ${tris} треугольников, ${((28 + js.length + len) / 1024) | 0} КБ, размеры ${J.nodes[root].extras.dim}, колесо ${radius}, детали: ${Object.keys(panels).map((k) => k + (groups.has(k + '_dam') ? '' : '(без битой)')).join(' ')}`);
 }
 const names = Object.keys(CARS).filter((n) => !only.length || only.includes(n));
 for (const n of names) build(n, CARS[n]);

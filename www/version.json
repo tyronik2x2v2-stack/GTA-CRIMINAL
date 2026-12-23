@@ -1,13 +1,11 @@
 {
- "version": "4.4.0",
+ "version": "4.5.0",
  "date": "2026-12-23",
  "notes": [
-  "Анимации как в GTA San Andreas: ходьба, бег, удары, падения",
-  "Машины GTA San Andreas с открывающимися дверями",
-  "Посадка и угон как в GTA: водителя вытаскивают из машины",
-  "Прицеливание с захватом цели, стрельба по людям, машинам и стенам",
-  "Новая модель BMW M5 F90",
-  "Капот и багажник снова отлетают при авариях"
+  "Повреждения как в GTA San Andreas: детали бьются, болтаются и отрываются",
+  "Прочность машин по данным GTA: пар, чёрный дым, пожар и взрыв через 5 секунд",
+  "Открытые двери, капот и бампер качаются на ходу",
+  "Можно прострелить колесо, выстрел в лючок бака взрывает машину"
  ],
  "shell": 1,
  "files": [
@@ -828,13 +826,13 @@
   },
   {
    "path": "js/ai.js",
-   "size": 24503,
-   "hash": "0046acaa273aa6136331a77238cebf57751887406e067d8c8d489a8fcae78ade"
+   "size": 24518,
+   "hash": "7a5e081c162d56d5efde77cec7f626c673be9516d2baf0a08cc0291c0a8b1bb7"
   },
   {
    "path": "js/assets.js",
-   "size": 27332,
-   "hash": "a53e7ce13ddad1aab14414582b5420a230fc9ce90ae70802ba41301995fa69fc"
+   "size": 27426,
+   "hash": "517b4bcd3797b866c4d67f9c0ff60b628d412db501e467914a0aa562f60966c3"
   },
   {
    "path": "js/audio.js",
@@ -843,13 +841,18 @@
   },
   {
    "path": "js/cardoors.js",
-   "size": 12628,
-   "hash": "a64cbe76e0b7538ece7a2445ebb2f7f077a109971fc62a00e32983367801768c"
+   "size": 12759,
+   "hash": "b90c12c291bc27892738f5e94a17ce4ec0d0c8c75fc107ab5658a8b27ec35529"
   },
   {
    "path": "js/carentry.js",
    "size": 10598,
    "hash": "49cca774798772b5d340bc3001f4c2f5884602770c631884af84d8e88a9ca518"
+  },
+  {
+   "path": "js/carparts.js",
+   "size": 17190,
+   "hash": "7e6ceb3a72f77c381add5083beebb579aa2da5c1aee10c57850ca869a9d6ae7f"
   },
   {
    "path": "js/chat.js",
@@ -873,8 +876,8 @@
   },
   {
    "path": "js/entities.js",
-   "size": 25405,
-   "hash": "5798379bb580bbff685c5cbabb961c65d46abf9e9ca716b989099c9c4cfaf611"
+   "size": 25246,
+   "hash": "edc0c2debeb79c87967fca559caa7daba3834ec589669a182431107b4440459c"
   },
   {
    "path": "js/factions.js",
@@ -883,8 +886,8 @@
   },
   {
    "path": "js/fx.js",
-   "size": 15709,
-   "hash": "12f006fd4468867373dd922cb4e9ac02f1f2328b07a22ea03c3d29c45a5a6e82"
+   "size": 16172,
+   "hash": "4e923e7e9850c12fe0c739f5e78772dc3152bb522613b4d8a85d18365654c18b"
   },
   {
    "path": "js/game.js",
@@ -928,8 +931,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 21727,
-   "hash": "1d2f4fad34af6ca667c94b1760f84f39127e9a5ce86e4ab593cd356e7be4befa"
+   "size": 21728,
+   "hash": "57b1ee2db0da707bc2ee6526e4038c1dedb44fc9894217bbc3995ee8c036ee2d"
   },
   {
    "path": "js/gunmodels.js",
@@ -1024,7 +1027,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "12b4a8b36c7aa393298535e128c7007deed330c354338bb7a06dc114df20041a"
+   "hash": "e075dc9964a3458de6c5adfd21d348b797cf1b948c17c0b55e631fb2220ae8c0"
   },
   {
    "path": "js/storage.js",
@@ -1063,13 +1066,13 @@
   },
   {
    "path": "js/vehicledamage.js",
-   "size": 37299,
-   "hash": "f925d46f74bfce180cf971a3e05873b9e99f82099177dea5f770bcd1aa95509f"
+   "size": 24697,
+   "hash": "e72c3f60f861f082d111290cfb25217051b85559fdddabf586273a3eb5fdcf8c"
   },
   {
    "path": "js/weapons.js",
-   "size": 50749,
-   "hash": "0f285d0407469944426e95c77312ff64cf1bb0a2a638cfca6aab34c87cff01d0"
+   "size": 50779,
+   "hash": "a49f7bc0495b3ee266bef7e8b25db3dc413ecdd4705f8e0a030270b6cc469876"
   },
   {
    "path": "js/world.js",

@@ -59,7 +59,7 @@ export class AI {
   placeCar(v, anywhere) {
     const p = G.player;
     v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null;
-    if (v.hp < 400) v.hp = 1000;
+    if (v.hp < 1000 || v.dmg.count) v.repair();
     if (G.world.gta) { G.world.placeCar(v, anywhere ? 30 : 80, anywhere ? 200 : 220); return; }
     for (let tries = 0; tries < 30; tries++) {
       const i = randi(0, N), j = randi(0, N);
