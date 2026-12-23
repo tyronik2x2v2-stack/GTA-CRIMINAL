@@ -1,0 +1,51 @@
+[
+  {
+    "id": "map1",
+    "url": "https://drive.usercontent.google.com/download?id=16BZ38Cf4_jE2iBpNxBAGoIvrIKa4jBZ1&export=download&confirm=t",
+    "size": 92738498,
+    "sha": "e511fe9070e03359b4477277890ba11fa3eadc0df1489f4970f4898ea85cc844",
+    "list": "6007b7d3b2d723ba46dae93e08bb236192869fc08de3caf62e7bd30db11868c6",
+    "dir": "gtasa"
+  },
+  {
+    "id": "map2",
+    "url": "https://drive.usercontent.google.com/download?id=1fwWvnupzFKSMPLPSKi3n9TZ_HrOqPal9&export=download&confirm=t",
+    "size": 91943677,
+    "sha": "817c7e034e58f047efcc18c5b7db721da4d0ca298accef12ecdf608a23746d7e",
+    "list": "c7fdf55be8524ba82e888363bce2de9883311062a623af4157fd40138df186ea",
+    "dir": "gtasa"
+  },
+  {
+    "id": "map3",
+    "url": "https://drive.usercontent.google.com/download?id=1V6cCoaIMtkBOMbxz-Mrzf5m21wUWNwdS&export=download&confirm=t",
+    "size": 92308789,
+    "sha": "9a7ef89d051fef0b2b73b53ca5f6985bf57b03479adffc4bbb023b033d0838b3",
+    "list": "de99150806c156c2299b939e2060581e5c3ddbe4ca0c4fcbab4e282906ebb9d3",
+    "dir": "gtasa"
+  },
+  {
+    "id": "map4",
+    "url": "https://drive.usercontent.google.com/download?id=1IV0wrY4SSpwUfixwHhNOCOGFx_BJKKSk&export=download&confirm=t",
+    "size": 92270620,
+    "sha": "f4b75c4019f2bbcf43c03f2fc3c185bbe9e7fdbc11e28d2edb0da457ef9f1edf",
+    "list": "82fc72fca36708b62e933776668b3dbe904e0eb57d040801a4cb6802e73732dc",
+    "dir": "gtasa"
+  },
+  {
+    "id": "gta1",
+    "url": "https://drive.usercontent.google.com/download?id=1BMmooWAss2unAprHPEfQp1VDGt0LVc3J&export=download&confirm=t",
+    "size": 3566201,
+    "sha": "90ad8c468d9d1d7835548a8cadc8b888c15f3584dfdaab9b9211240b74266f34",
+    "list": "b623dfa6fd4e049c81066abbf242928c05723d93152ac1a2885c346419430408",
+    "dir": "gta"
+  },
+  {
+    "id": "gta2",
+    "url": "https://drive.usercontent.google.com/download?id=1Q8ujAeoRtV3nG5A7EN9J3EfR_A7BbJQM&export=download&confirm=t",
+    "size": 53868478,
+    "sha": "98df0b51361c92ebd0f3b6e39a4df8d297a3e954bca6dc727ecb80ee9b982172",
+    "list": "e69c7c07834a85198cdfaff8da9d9a4ae18ce8c35f7dda913c74250d706b5062",
+    "dir": "gta",
+    "over": true
+  }
+]
