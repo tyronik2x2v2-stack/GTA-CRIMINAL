@@ -1,15 +1,16 @@
 {
- "version": "4.7.4",
+ "version": "4.7.5",
  "date": "2026-12-23",
  "notes": [
-  "Карта GTA San Andreas скачивается без кода",
-  "Кнопка «Обновить» проверяет и устанавливает карту",
-  "Старые версии показывают уведомление о новой версии"
+  "Игра занимает заметно меньше памяти: модели персонажей загружаются по мере надобности",
+  "Нехватка памяти, места, сбой сети и повреждённый файл больше не путаются — показывается настоящая причина",
+  "Скачанные части карты второй раз не загружаются",
+  "После сбоя игра открывается сама и не сбрасывает графику"
  ],
  "shell": 1,
  "shells": {
-  "pc": 2,
-  "android": 2
+  "pc": 3,
+  "android": 3
  },
  "files": [
   {
@@ -839,13 +840,13 @@
   },
   {
    "path": "js/ai.js",
-   "size": 24518,
-   "hash": "7a5e081c162d56d5efde77cec7f626c673be9516d2baf0a08cc0291c0a8b1bb7"
+   "size": 24793,
+   "hash": "f61a390bb377975161ee3e060369942f196e01558c9775ef4fa1c4a72a7ed7da"
   },
   {
    "path": "js/assets.js",
-   "size": 31712,
-   "hash": "d09763e2c7ca10218ef808d3e7233328c5c3ce94b538ffb390216e73ce01a3b1"
+   "size": 39124,
+   "hash": "cf4ef4aac422d86218b856b0f6d28a8948f520167cb792c8f062c39ac0662ae3"
   },
   {
    "path": "js/audio.js",
@@ -878,6 +879,11 @@
    "hash": "c6c98410f8542a3f8f08b2c8c9da2efad7ab173ee3b49b988602625b9acd14bd"
   },
   {
+   "path": "js/crash.js",
+   "size": 2901,
+   "hash": "12eac95798a36722d55dec2c39a6f6e5704ce89d932d550a9e251c226df4b2c3"
+  },
+  {
    "path": "js/crime.js",
    "size": 13739,
    "hash": "c25b2017d2e2307a6403202d73d1ec254d9dde3fa883dc1bc5a0879746985ff9"
@@ -899,8 +905,13 @@
   },
   {
    "path": "js/entities.js",
-   "size": 27472,
-   "hash": "9a62d4a331a4bfc5aebebe35fe74d84585a6daca14d86504b060d7fc4eb2f376"
+   "size": 28911,
+   "hash": "bd60467e19d2d41cc699dc0d0f34da6e3b1da98f5b4e32172ea5cef1c976cd86"
+  },
+  {
+   "path": "js/errors.js",
+   "size": 2800,
+   "hash": "b545caa9b337400ee6eb7086fa1da970f79c095867175be1cc38ad1cc34810ff"
   },
   {
    "path": "js/factions.js",
@@ -919,8 +930,8 @@
   },
   {
    "path": "js/game.js",
-   "size": 23423,
-   "hash": "02b28144ace08db55304c078c17ed9a668624f64ac291eb89079234ce0874ae1"
+   "size": 24664,
+   "hash": "c517a8929e44ff302187996e8f7c27d9101849e570e00f652a678096407d9376"
   },
   {
    "path": "js/gameplay.js",
@@ -939,8 +950,8 @@
   },
   {
    "path": "js/gtasa-map.js",
-   "size": 21961,
-   "hash": "80ec49f40b4cf16512f67f629a2d6a786d0546f11403ae1ec0c902311cb64acc"
+   "size": 24837,
+   "hash": "c12d1524fcd3bf84d9da16b73372eb7135ae0a3b9616d08131b814d5f89f205a"
   },
   {
    "path": "js/gtasa-names.js",
@@ -989,13 +1000,13 @@
   },
   {
    "path": "js/interiors.js",
-   "size": 76757,
-   "hash": "dd5a3e55cbd1719c1d553eb6f9a431d1298c5c7e9d14d40cc345024933bac969"
+   "size": 76799,
+   "hash": "f856bceb000fbc3dcb333666d6ee5458ec0de94e8237ffe07e27588598a007a4"
   },
   {
    "path": "js/launcher.js",
-   "size": 7338,
-   "hash": "f13abfd8bc3b7b87c4b62535ea5374937a82d8dc04a3e51a07dfaa14e0d32458"
+   "size": 8337,
+   "hash": "9f87cb9e50bedaef1587c19412521e8adc7b4866ddd1a5788328dfe221797cbf"
   },
   {
    "path": "js/layout.js",
@@ -1004,8 +1015,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 41697,
-   "hash": "dae53dbd77a1626aaad93ccc9565831fa6770c56935e1cc41eeee66d145c420a"
+   "size": 42423,
+   "hash": "ea426cf6e24e45d6fe1962f22799dbef4adfb2708365ac42dfe469a4ea259a8c"
   },
   {
    "path": "js/map.js",
@@ -1014,8 +1025,8 @@
   },
   {
    "path": "js/models.js",
-   "size": 44446,
-   "hash": "7da49d53fb11023f60eb442840dac5dfdea00bf9dce6870b3593b00a2c13b9a1"
+   "size": 44895,
+   "hash": "9b06e31421c94324af8bd67879983bea531c704325185d7e6d1100a760a573bd"
   },
   {
    "path": "js/net.js",
@@ -1044,8 +1055,8 @@
   },
   {
    "path": "js/player.js",
-   "size": 19069,
-   "hash": "687e7a5f351a2d2c46917ecb93373f5f53cbda015a78b2ac358aa64b45e02e43"
+   "size": 19045,
+   "hash": "d913379fcb160c0e695df8049ea3670ddc001e919e22068ae28c490914c8c58f"
   },
   {
    "path": "js/police.js",
@@ -1075,7 +1086,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "7306df17aeb702062dc0c9338e30c046be148abd5404f17ca9bb639f7ccc02ee"
+   "hash": "1a02294312623ba293e0d55948ecf326f107caa0065664bcb639ee8f8d93f3db"
   },
   {
    "path": "js/storage.js",
@@ -1094,8 +1105,8 @@
   },
   {
    "path": "js/textures.js",
-   "size": 9446,
-   "hash": "6f183eba1f11e4b06e192ea2659aed894a515bb843f0bd06f91bf7ea4417be64"
+   "size": 9652,
+   "hash": "6d3a8c18eead73e402fc7213a019073a5ef631ea63e144fd0343744eec2f265e"
   },
   {
    "path": "js/tutorial.js",
@@ -1109,8 +1120,8 @@
   },
   {
    "path": "js/updater.js",
-   "size": 13922,
-   "hash": "361e4c473c1c2014c5d02d220e2e0c4e7328c8f2ac82b9d50ae9f7b388e0b783"
+   "size": 13974,
+   "hash": "51f178705ed630b223991ac89fafc84429132508076dbd8e1923d324b393aaea"
   },
   {
    "path": "js/vehicledamage.js",
