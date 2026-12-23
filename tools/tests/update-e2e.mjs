@@ -99,6 +99,8 @@ try {
     shell.start(); await enter();
     let s = await see();
     ok('без кода: сразу играть', s.btn === 'ИГРАТЬ', s);
+    ok('игроку код не показан', await js("return document.querySelector('#map-key').classList.contains('hidden')"), s);
+    await js("for (let i = 0; i < 7; i++) document.querySelector('#menu-ver').click(); return 1"); await sleep(500); // так код открывает владелец
     const code = async (k) => { await js("document.querySelector('#map-key').click(); return 1"); await js(`document.querySelector('#dlg-input').value = '${k}'; document.querySelector('#dlg-ok').click(); return 1`); };
     await code('ab'.repeat(32)); await sleep(1500);
     ok('чужой код не подходит', (await see()).btn === 'ИГРАТЬ' && (await js("return document.querySelector('#map-key').className")) === '');

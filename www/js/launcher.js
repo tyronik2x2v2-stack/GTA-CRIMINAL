@@ -52,7 +52,7 @@ export async function runChecks() {
   if (token !== run) return;
   pill.upd = needPatch ? 'warn' : 'ok'; pill.files = 'wait';
   step('проверка файлов');
-  if (selfShell()) $('map-key').classList.toggle('hidden', await filesOpen());
+  if (selfShell()) $('map-key').classList.toggle('hidden', !owner || await filesOpen());
   paint(0.05, 'Проверяю файлы игры...');
   if (selfShell()) { mapSize = await filesNeed(); needMap = mapSize > 0; }
   else { mapSize = window.vxMapSize || 0; needMap = !!mapSize && !(await hasMap()); }
@@ -100,6 +100,13 @@ export async function pollUpdate() {
   if (busy) return;
   needPatch = true; pill.upd = 'warn'; paint();
 }
+// Ввод кода игрокам не показываем: владелец открывает его семью нажатиями на номер версии
+let owner = false, taps = 0, tapAt = 0;
+async function ownerTap() {
+  if (!selfShell() || owner) return;
+  const now = Date.now(); taps = now - tapAt < 1500 ? taps + 1 : 1; tapAt = now;
+  if (taps >= 7) { owner = true; $('map-key').classList.toggle('hidden', await filesOpen()); }
+}
 async function askKey() {
   if (busy) return;
   const r = await dialog({ title: 'Код доступа', text: 'Открывает карту и машины GTA SA. Вводится один раз, дальше всё качается кнопкой «Обновить».', input: { placeholder: 'Вставьте код' }, ok: 'Готово' });
@@ -108,5 +115,6 @@ async function askKey() {
 }
 export function initLauncher() {
   $('map-files').onclick = (e) => { e.preventDefault(); sfx.click(); post('mapfiles'); };
+  $('menu-ver').onclick = ownerTap;
   $('map-key').onclick = (e) => { e.preventDefault(); sfx.click(); askKey(); };
 }
