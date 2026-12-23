@@ -1,11 +1,11 @@
 {
- "version": "4.7.5",
+ "version": "4.7.6",
  "date": "2026-12-23",
  "notes": [
-  "Игра занимает заметно меньше памяти: модели персонажей загружаются по мере надобности",
-  "Нехватка памяти, места, сбой сети и повреждённый файл больше не путаются — показывается настоящая причина",
-  "Скачанные части карты второй раз не загружаются",
-  "После сбоя игра открывается сама и не сбрасывает графику"
+  "Все люди, машины, оружие и движения — из GTA San Andreas",
+  "Прежние модели и анимации удалены из игры полностью",
+  "Файлы игры скачиваются по кнопке «Обновить» без кода",
+  "На iPhone для машин и жителей GTA может понадобиться новая сборка: игра сама предложит её скачать"
  ],
  "shell": 1,
  "shells": {
@@ -15,273 +15,13 @@
  "files": [
   {
    "path": "index.html",
-   "size": 30060,
-   "hash": "1735fd2086715b71d65a089a0aa2d75003202147b0adc5f4be99e8fa3dca6213"
+   "size": 30203,
+   "hash": "6f75fd76953c49bbbca5b262b27714ec54595bb1b8d623b9fea99c77c1fbca1c"
   },
   {
    "path": "account-email.html",
    "size": 2262,
    "hash": "efa0fa5567b66f605f94ae5dbfaab4467ee53074c1b6e760c64601ecec918a8d"
-  },
-  {
-   "path": "assets/cars/hatch.glb",
-   "size": 451744,
-   "hash": "4464fabb46985da14b55c860522caa8e21cf60b14d9f6ec3ef63e63e04ec561c"
-  },
-  {
-   "path": "assets/cars/humvee.glb",
-   "size": 3909764,
-   "hash": "fc07a4214fa2c0959761906fd1d008b4e8f6df9eee56eb2aab8c97f00c029e87"
-  },
-  {
-   "path": "assets/cars/lux.glb",
-   "size": 449580,
-   "hash": "e27555c37e73af094a39c0f18364039639c6e3878d8a76089743fed226250071"
-  },
-  {
-   "path": "assets/cars/m5f90.glb",
-   "size": 1970492,
-   "hash": "65427ae4a5330d9cb683228f0bb511176b4f197441b2edab76c6afb11725eec1"
-  },
-  {
-   "path": "assets/cars/moto.glb",
-   "size": 225336,
-   "hash": "8ac5cf1d08fe73f776cefeba76f9521264b9069662f2753cc867ef8ce16a66c8"
-  },
-  {
-   "path": "assets/cars/muscle.glb",
-   "size": 467704,
-   "hash": "faa348b2b1610877aba55d416f08f61ce04b17a312e8b9faff0b862b4fda9131"
-  },
-  {
-   "path": "assets/cars/pickup.glb",
-   "size": 450820,
-   "hash": "2fde2088990f67789a4cfc21f6ffe5a666daa38286c64af5edda870c063d7cd5"
-  },
-  {
-   "path": "assets/cars/police.glb",
-   "size": 482672,
-   "hash": "1172ada41cc3e6dcd561a795ad474ef6d52af03e7976e7c34cf3b3e51b2243b9"
-  },
-  {
-   "path": "assets/cars/scooter.glb",
-   "size": 228076,
-   "hash": "a365984e61058912aefd2fdc39ae90d75cd7c1e9640949ddc7d4aa2dd0165916"
-  },
-  {
-   "path": "assets/cars/sedan.glb",
-   "size": 435224,
-   "hash": "e46790aca3c76cf6e3d8340d748bff1aa04d41fdb13f1222c48b7888aea8b076"
-  },
-  {
-   "path": "assets/cars/sport.glb",
-   "size": 432280,
-   "hash": "11b81ec69eb479e0c5664a71acd18f09acfd0db737bd390771324fd0fe5725c6"
-  },
-  {
-   "path": "assets/cars/suv.glb",
-   "size": 474308,
-   "hash": "b27946523ec7d00563c3434f4b0ac2776558108819aacb9fc976c01512cd59d6"
-  },
-  {
-   "path": "assets/cars/taxi.glb",
-   "size": 455872,
-   "hash": "2a758bcd524559ffcb58eb9c402422b80e419f0b895167336b8737aaf4c6438f"
-  },
-  {
-   "path": "assets/cars/van.glb",
-   "size": 407168,
-   "hash": "54ff9e7b632a447dd7f68d76064b11308539f992f9f129cf9b4ed521a4e44f40"
-  },
-  {
-   "path": "assets/chars/anims.glb",
-   "size": 159952,
-   "hash": "90ccbc90c30cd63088426e06e7c9c4234d1534a4b80574e6b055d1f9d6509385"
-  },
-  {
-   "path": "assets/chars/army.glb",
-   "size": 683412,
-   "hash": "71643fc166de2d2d1badc843f4924104ac9751e8954ba03084af81b0e667b34e"
-  },
-  {
-   "path": "assets/chars/bomzh.glb",
-   "size": 565596,
-   "hash": "4cabc708afd4d04bb89d17cc48a99dafce527dea2739857dad65d35f70dfc69d"
-  },
-  {
-   "path": "assets/chars/civ_biz.glb",
-   "size": 608760,
-   "hash": "ab47b5629413f113bfd50949f2178ebbb7cfe25c3544cb861631baad2117a647"
-  },
-  {
-   "path": "assets/chars/civ_bomber.glb",
-   "size": 634968,
-   "hash": "c673b0ffac351224119226a5a521db774f381e037b40eafd61d9cba1caef8adc"
-  },
-  {
-   "path": "assets/chars/civ_brownleather.glb",
-   "size": 622332,
-   "hash": "99996d74d442c674de68a5a82b4eebe4b1e45b4d4c228dd8582ee64552ecf268"
-  },
-  {
-   "path": "assets/chars/civ_dandy.glb",
-   "size": 603964,
-   "hash": "cadf71c25c21de59546d00a0cef7c94d5246739e25355e60f56bf67bb907a17b"
-  },
-  {
-   "path": "assets/chars/civ_denim.glb",
-   "size": 640204,
-   "hash": "c770c4cd630cad4a22c167517c84c3ae97e3be2467e7ecfeca1cc6b38323a629"
-  },
-  {
-   "path": "assets/chars/civ_flannel.glb",
-   "size": 751796,
-   "hash": "0fde2693d4e689242b8ab69baf32ef3a2b1eaa05e1593d9e9edb4483f467fb1e"
-  },
-  {
-   "path": "assets/chars/civ_hoodie.glb",
-   "size": 611048,
-   "hash": "eb1e92b03f50abddfbad8e4a4a2ed8ce5b3eb12e86935a7b9ec27b5504da946b"
-  },
-  {
-   "path": "assets/chars/civ_leather.glb",
-   "size": 627752,
-   "hash": "ab36cbb00668bffa92e4549834cc0e0080a9c729b961956b325f3f79f14b4f90"
-  },
-  {
-   "path": "assets/chars/civ_plaid.glb",
-   "size": 681864,
-   "hash": "38de41a151c10955f33bcec7fb7b75d217eccacd939bfda0f003f21a3009f0dd"
-  },
-  {
-   "path": "assets/chars/civ_polo.glb",
-   "size": 681164,
-   "hash": "b0f829fa1e9158e6941fdecfc15c10203e57eb66ea6577b5815524fe5f676b5a"
-  },
-  {
-   "path": "assets/chars/civ_sport.glb",
-   "size": 644016,
-   "hash": "e66a35b02c2796369f50d3b59679d5e55e2f48eb249014d1b9b44db1e8c871c9"
-  },
-  {
-   "path": "assets/chars/civ_street.glb",
-   "size": 609544,
-   "hash": "7649cd03a585e410e78fd781baeb877b9db2e3ee0a88c613919820963960918e"
-  },
-  {
-   "path": "assets/chars/civ_suit.glb",
-   "size": 648872,
-   "hash": "2669336c71ba0e3aa2c5dfc111773d89ea1a49739a45c87e0597f24577646d32"
-  },
-  {
-   "path": "assets/chars/civ_summer.glb",
-   "size": 688680,
-   "hash": "4f5b08240c7c0b43428b3ac2386f97c7330f244d62de0d5b0f6e1ecc2fb2e7b8"
-  },
-  {
-   "path": "assets/chars/civ_track.glb",
-   "size": 643504,
-   "hash": "f33696704c89092ff0fd4c27f1033bd69cb93220f1359baf150a7623bfd9c4f9"
-  },
-  {
-   "path": "assets/chars/civ_trackjkt.glb",
-   "size": 655936,
-   "hash": "c8568b89751f6529623d64ad44179cf6dfd74d421be7d8490038278ac0b9957a"
-  },
-  {
-   "path": "assets/chars/civ_worker.glb",
-   "size": 657040,
-   "hash": "1243232d2282f294704c6c66420f211036094aa724328106dfbd8fc2dba2efd8"
-  },
-  {
-   "path": "assets/chars/cop.glb",
-   "size": 605592,
-   "hash": "cdd23b981fef4da8333dd4951d9846c69bfce02e0f4e27a3598ec2a5adb44993"
-  },
-  {
-   "path": "assets/chars/fbi.glb",
-   "size": 647480,
-   "hash": "9f0a36c7abc7a843f962d8fdbcd2e252e04e81fa9c68c45ca3235e050aa96ee3"
-  },
-  {
-   "path": "assets/chars/fire.glb",
-   "size": 646096,
-   "hash": "25b18874bac0d3a413251bd0ed497192c6675efb3ff7b35a1390c3f58a3d8579"
-  },
-  {
-   "path": "assets/chars/gang_east.glb",
-   "size": 659932,
-   "hash": "08e3b3aad6ad525a2372d11e4e490270b220f664417782e403999f37193a488e"
-  },
-  {
-   "path": "assets/chars/gang_north.glb",
-   "size": 642792,
-   "hash": "9a8b4e773b78b80cf970f0ee28bcbcd566379920405748de56b8d2c650f62637"
-  },
-  {
-   "path": "assets/chars/gang_south.glb",
-   "size": 636488,
-   "hash": "d3e5a4ba737dc9bdfe0c851f8d37f17d16d9314c0840a4e0cd60fcfc952630af"
-  },
-  {
-   "path": "assets/chars/gov.glb",
-   "size": 639804,
-   "hash": "658c1c819a29d1eace048b69e63ab8a47bcef3e728b887e54603d03459d6dfc1"
-  },
-  {
-   "path": "assets/chars/mafia.glb",
-   "size": 645644,
-   "hash": "e6ae6f82276e0b35c398dd5f740b1f3f16701501d78270f39b1bce6217533229"
-  },
-  {
-   "path": "assets/chars/man.glb",
-   "size": 698568,
-   "hash": "07181d05cd4cd65a175f35088478ac32de4a3638cb58d8e4d5ab0bb8e31d2ad5"
-  },
-  {
-   "path": "assets/chars/medic.glb",
-   "size": 656032,
-   "hash": "bee106a561933b56a05f2170b72d6df8298a883936fa1ce734c242ffbd5d007b"
-  },
-  {
-   "path": "assets/chars/police.glb",
-   "size": 681872,
-   "hash": "5e3dad1f017cca226276f42a1246eed0134ac0a96f71da737b0e6865369663dd"
-  },
-  {
-   "path": "assets/chars/reporter.glb",
-   "size": 707036,
-   "hash": "204502f284f2cac8f1f48d23d4f8e9e77898b73293f4411b76b115c755907577"
-  },
-  {
-   "path": "assets/chars/w_business.glb",
-   "size": 447956,
-   "hash": "69fc3030a3bf557edc676a2a7aae6d922b1224c54133e8698258157affdf3ac2"
-  },
-  {
-   "path": "assets/chars/w_fashion.glb",
-   "size": 476668,
-   "hash": "f89b962303f010b1717b8d17dc9441c8f4e7b40e77d8d84c38fde5516dc953fa"
-  },
-  {
-   "path": "assets/chars/w_homeless.glb",
-   "size": 457636,
-   "hash": "5a92da8c20618840418ba9577df39c69c32ef8538d8c5c7b4559719ea5e14b2e"
-  },
-  {
-   "path": "assets/chars/w_student.glb",
-   "size": 508844,
-   "hash": "9823ba666c3341ec6b491eb1f525b923a0ed7d95cd47b687b813738a47c45377"
-  },
-  {
-   "path": "assets/chars/w_surfer.glb",
-   "size": 494644,
-   "hash": "d60fca3e7990df753d16a1deb9655dda6335fb21396d8f94470b55cad7d08f6b"
-  },
-  {
-   "path": "assets/chars/woman.glb",
-   "size": 1847632,
-   "hash": "b3200b35eeed76217ef53924f140231cc3ef45e2f10c5491fc11ae162a53ed50"
   },
   {
    "path": "assets/city/handprops.glb",
@@ -292,26 +32,6 @@
    "path": "assets/city/props.glb",
    "size": 749612,
    "hash": "35cbca07e307947f2c9e970c6d24b8d6f95eed5f72edd706ee41280b48c43047"
-  },
-  {
-   "path": "assets/csgo_blue_fbi_skinned.glb",
-   "size": 2428476,
-   "hash": "cbda98ac99ba7f44c7296d05a6c4cfdde9cca6058412c74e050b7d8c974416fc"
-  },
-  {
-   "path": "assets/csgo_blue_fbi.glb",
-   "size": 9114740,
-   "hash": "4fac00c4f379394bdab7e46cfb5ce8189e3548130d6085527cd86b147abca020"
-  },
-  {
-   "path": "assets/fbi_humvee_mobile.glb",
-   "size": 3909764,
-   "hash": "fc07a4214fa2c0959761906fd1d008b4e8f6df9eee56eb2aab8c97f00c029e87"
-  },
-  {
-   "path": "assets/fbi_humvee.glb",
-   "size": 6299868,
-   "hash": "cd19f0587e5331fe2f0db2b85547fa688cb57d594e9959ca147b72b2bfad2184"
   },
   {
    "path": "assets/hdr/day.hdr",
@@ -330,8 +50,13 @@
   },
   {
    "path": "assets/private.json",
-   "size": 1564,
-   "hash": "10858877304175b503fb86ea66d6084023a83769eb7c193cd67844cddb9d4e48"
+   "size": 2311,
+   "hash": "26051980773a8df5970c60c3abdb2521030e590d5ae30b85a6c13f7e7ab855b5"
+  },
+  {
+   "path": "assets/rig.glb",
+   "size": 23980,
+   "hash": "d62c06fddafe185c20593216d0f9814c4ea1416e83b9792019ec317751536149"
   },
   {
    "path": "assets/sfx/amb_city.m4a",
@@ -810,8 +535,8 @@
   },
   {
    "path": "css/style.css",
-   "size": 88979,
-   "hash": "78b38a61feb4cb8e8b5e6e035094a83528435e12c04b0790866b2cf7fa3376b1"
+   "size": 89221,
+   "hash": "b2d0844d6b654c29e411ae949dbcabff38d9cc8f7be9f79464bb4f4e46f708b3"
   },
   {
    "path": "icons/icon-192.png",
@@ -840,13 +565,13 @@
   },
   {
    "path": "js/ai.js",
-   "size": 24793,
-   "hash": "f61a390bb377975161ee3e060369942f196e01558c9775ef4fa1c4a72a7ed7da"
+   "size": 24471,
+   "hash": "0587c7310346fd34cc0ddc1c2ee370d7e462e37422da8dc8a5dc676ff4d11d94"
   },
   {
    "path": "js/assets.js",
-   "size": 39124,
-   "hash": "cf4ef4aac422d86218b856b0f6d28a8948f520167cb792c8f062c39ac0662ae3"
+   "size": 28017,
+   "hash": "a1efe8c088d20d34daf8bbc05d1edec11e3f742831b45d33a849077fd5c73211"
   },
   {
    "path": "js/audio.js",
@@ -855,8 +580,8 @@
   },
   {
    "path": "js/cardoors.js",
-   "size": 12759,
-   "hash": "b90c12c291bc27892738f5e94a17ce4ec0d0c8c75fc107ab5658a8b27ec35529"
+   "size": 2119,
+   "hash": "a9abefabcb01aa27e095526fd65f3a46d9bd6c842847daabdead891d23ea2af6"
   },
   {
    "path": "js/carentry.js",
@@ -865,8 +590,8 @@
   },
   {
    "path": "js/carparts.js",
-   "size": 17190,
-   "hash": "7e6ceb3a72f77c381add5083beebb579aa2da5c1aee10c57850ca869a9d6ae7f"
+   "size": 3750,
+   "hash": "d7a2873dedd30a11586c09b92f63d84757d18d51387812366ff110f2d40b5f42"
   },
   {
    "path": "js/chat.js",
@@ -895,18 +620,18 @@
   },
   {
    "path": "js/district.js",
-   "size": 6127,
-   "hash": "93646679e7e6578f83198f36b44e6f6574498dcf94e49d41cf5fe89e13ab9f1d"
+   "size": 6031,
+   "hash": "384ea1c420626ffd3702a6bf9b745b65259a5344f382ba00c8cce594eb103dce"
   },
   {
    "path": "js/duel.js",
-   "size": 14724,
-   "hash": "d9d5498421580fd83442b1b4733b242e643c73bfc87b2a8c8602638de711e7c1"
+   "size": 14699,
+   "hash": "38489f47b38be246f004f406d1fd7b6ac60f1fb05f61045aa4f9ea76d0e48c92"
   },
   {
    "path": "js/entities.js",
-   "size": 28911,
-   "hash": "bd60467e19d2d41cc699dc0d0f34da6e3b1da98f5b4e32172ea5cef1c976cd86"
+   "size": 28411,
+   "hash": "061e9228644963b66c88c4cb8eb405ae779d67b32abc7f30bf7d93f936eb3b99"
   },
   {
    "path": "js/errors.js",
@@ -915,8 +640,8 @@
   },
   {
    "path": "js/factions.js",
-   "size": 49831,
-   "hash": "4240bd6cb2cd1af90eb3e9f736b3d512b8e768150efa489d2c2e9fc936352eda"
+   "size": 49806,
+   "hash": "70ac54022edeace9a1a29b009e940cccd8e817e80ad5520822b814a747c546d7"
   },
   {
    "path": "js/fleet.js",
@@ -940,8 +665,13 @@
   },
   {
    "path": "js/gtaanim.js",
-   "size": 14130,
-   "hash": "cfe9ac6525d267fb522bfa9bdb8112289378973ed8fa71346d5f25f107751704"
+   "size": 14153,
+   "hash": "441d19fc2cd355c2e70a58db7535a74ab3cf0e539641a18c101e6af76f8c1959"
+  },
+  {
+   "path": "js/gtafiles.js",
+   "size": 10160,
+   "hash": "6c5532291f8c762d1ae37ad4fe493e856d90768c9e5ec11c8e56a7c9c26ba8be"
   },
   {
    "path": "js/gtasa-col.js",
@@ -975,18 +705,13 @@
   },
   {
    "path": "js/gtasky.js",
-   "size": 10208,
-   "hash": "2b59782c1e679cde5fb4f91c871d685f9c19e7109ae7ffb69f636f40adfb59f1"
+   "size": 10189,
+   "hash": "399473a9f273e50a9c51b42038721727d589954f2473e764092bf504ae5edc01"
   },
   {
    "path": "js/gtasound.js",
-   "size": 12728,
-   "hash": "e062274c54c65fef141481bd15efd49553a693b156ddba16890c665c2bc099dd"
-  },
-  {
-   "path": "js/gunmodels.js",
-   "size": 4914,
-   "hash": "95fd4b300e277c55765a4e0aacb0e20eeb7fa991e6c6d505d1f330acc3fb8db2"
+   "size": 12804,
+   "hash": "0b755ddfdeb5a1b00de0fe16677879d8febe032aa472069879448018608293d0"
   },
   {
    "path": "js/input.js",
@@ -1000,13 +725,13 @@
   },
   {
    "path": "js/interiors.js",
-   "size": 76799,
-   "hash": "f856bceb000fbc3dcb333666d6ee5458ec0de94e8237ffe07e27588598a007a4"
+   "size": 76720,
+   "hash": "684008f2d9451b92a8b3280eab97d70fb3780eef65b7ae9d9b1deb31833e9b7b"
   },
   {
    "path": "js/launcher.js",
-   "size": 8337,
-   "hash": "9f87cb9e50bedaef1587c19412521e8adc7b4866ddd1a5788328dfe221797cbf"
+   "size": 9283,
+   "hash": "f157cde6b6444d5d30b372db75852593e3bec93c2ebe83ca743a28e8958c3a8c"
   },
   {
    "path": "js/layout.js",
@@ -1015,8 +740,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 42423,
-   "hash": "ea426cf6e24e45d6fe1962f22799dbef4adfb2708365ac42dfe469a4ea259a8c"
+   "size": 42753,
+   "hash": "e8596855dadc12700172ac44200dfb63020d4f90bdc4ed6bd4966e25a26534ac"
   },
   {
    "path": "js/map.js",
@@ -1025,13 +750,13 @@
   },
   {
    "path": "js/models.js",
-   "size": 44895,
-   "hash": "9b06e31421c94324af8bd67879983bea531c704325185d7e6d1100a760a573bd"
+   "size": 19666,
+   "hash": "a723408e95ede0ed1275eccb6994cb1f271db053534febc74896caacbb5da999"
   },
   {
    "path": "js/net.js",
-   "size": 23642,
-   "hash": "1d6c690e57c18a78624d6e1cc0315b47c55ac2c8b2ec4e213609d4db399b211e"
+   "size": 23617,
+   "hash": "9fa92289c43099fdfc6cd63224a768ac74d230f77dc31d5bf0338a1fae094d2a"
   },
   {
    "path": "js/notifications.js",
@@ -1060,8 +785,8 @@
   },
   {
    "path": "js/police.js",
-   "size": 19124,
-   "hash": "97e5d9621cf44a0994582becde064824e0600b1bc3609b4e316ef6eb5716d3e3"
+   "size": 19056,
+   "hash": "320df2e7b69e30265c6fd92908a3fe2dd52c3fbf09343a08a3e8b6a5f3baf82c"
   },
   {
    "path": "js/population.js",
@@ -1086,7 +811,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "1a02294312623ba293e0d55948ecf326f107caa0065664bcb639ee8f8d93f3db"
+   "hash": "deab07aac2f5ae648272836747553e6f2a39ba77013cddf0b06a4ef8ef0c6538"
   },
   {
    "path": "js/storage.js",
@@ -1120,23 +845,23 @@
   },
   {
    "path": "js/updater.js",
-   "size": 13974,
-   "hash": "51f178705ed630b223991ac89fafc84429132508076dbd8e1923d324b393aaea"
+   "size": 14573,
+   "hash": "45c3f22d65e58624ba1023a3387dab97c68f570c7b25ac8aea81d016305fee1f"
   },
   {
    "path": "js/vehicledamage.js",
-   "size": 24750,
-   "hash": "34c063e4892a58cca69bb65d1e937707080cc369a3c84cf7b3d10de0f78245b1"
+   "size": 24759,
+   "hash": "2ef0758022152a386e8327379ffdaa3edad464155a965f71bdad55b87eea3560"
   },
   {
    "path": "js/weapons.js",
-   "size": 59804,
-   "hash": "10b94043b48691fe2605afb26908e52d475e4c0b6c1cc99a23bd4395633fefaa"
+   "size": 59758,
+   "hash": "f425391db849172444f99893ed52a7e7b0deb915798041a9020fa7034ebae5b0"
   },
   {
    "path": "js/world.js",
-   "size": 90243,
-   "hash": "0d22de6d750e1dac5db6b73b7ea064402481b1f0e2dba96bde52aed492981ba3"
+   "size": 88193,
+   "hash": "8f875aba7a4bb34fa5370e734ac08baa56075e8eac83a92a7fe2322452f7a8f9"
   },
   {
    "path": "js/zones.js",
@@ -1217,6 +942,11 @@
    "path": "lib/addons/utils/SkeletonUtils.js",
    "size": 8822,
    "hash": "0ab720eaf4875a706ee377bcaa253fb015f1b0cb75f5f23396fbad3696ceb585"
+  },
+  {
+   "path": "lib/inflate.js",
+   "size": 3879,
+   "hash": "e6bbdcc038b09a062321c2f93f48bad96d099c7ba278a0c17b52471efc36ffca"
   },
   {
    "path": "lib/three.module.min.js",
