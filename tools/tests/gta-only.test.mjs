@@ -1,0 +1,40 @@
+// Только модели и движения GTA SA: прежние не должны вернуться ни файлами, ни запасным вариантом в коде
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { RESIDENTS } from '../../www/js/population.js';
+import { packFiles, unpack } from '../../www/js/gtafiles.js';
+
+const root = new URL('../../', import.meta.url), read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
+const js = fs.readdirSync(new URL('www/js/', root)).filter((f) => f.endsWith('.js'));
+
+test('в игре нет прежних моделей людей, машин и движений', () => {
+  const glb = fs.readdirSync(new URL('www/', root), { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f.endsWith('.glb') && !/^assets\/gta(sa)?\//.test(f));
+  assert.deepEqual(glb.sort(), ['assets/city/handprops.glb', 'assets/city/props.glb', 'assets/rig.glb']);
+  const rig = fs.readFileSync(new URL('www/assets/rig.glb', root)), J = JSON.parse(rig.subarray(20, 20 + rig.readUInt32LE(12)));
+  assert.deepEqual(J.animations.map((a) => a.name), ['TPose']); // только эталонная поза, без движений и моделей
+  assert.equal(J.meshes, undefined);
+  for (const f of js) assert.doesNotMatch(read('www/js/' + f), /assets\/(chars|cars)\/|GUN_MODELS|\bA\.clips|fallback: \{/, f);
+});
+test('каждый скин — житель GTA, номера и пол прежние', () => {
+  const s = read('www/js/models.js'), list = [...s.slice(s.indexOf('export const SKINS'), s.indexOf('].map(([name, ped')).matchAll(/^ {2}\['[^']+', '([a-z0-9]+)', \d+(.*)\],$/gm)];
+  assert.equal(list.length, 46);
+  const female = new Set([5, 6, 7, 9, 16, 31, 32, 33, 34, 44, 45]);
+  list.forEach(([, ped], i) => { assert.ok(RESIDENTS[ped], ped); assert.equal(RESIDENTS[ped][1], female.has(i) ? 'f' : 'm', `скин ${i}`); });
+  assert.deepEqual(list.map((x, i) => [i, x[2]]).filter((x) => /start/.test(x[1])).map((x) => x[0]), [0, 16]); // стартовые номера знает сервер
+});
+test('страница распаковывает пакеты того же вида, что и приложения', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-')), src = path.join(dir, 'in');
+  const files = { 'peds/index.json': '["a"]', 'пусто.txt': '', 'big.bin': Buffer.from(Array.from({ length: 200000 }, (_, i) => (i * i) >> 3 & 255)) };
+  for (const [f, d] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true }); fs.writeFileSync(path.join(src, f), d); }
+  execFileSync('node', [new URL('tools/private/packs.mjs', root).pathname, 'pack', src, path.join(dir, 'p.bin')]);
+  const u = new Uint8Array(fs.readFileSync(path.join(dir, 'p.bin'))), l = packFiles(u);
+  assert.deepEqual(l.map((x) => x[0]).sort(), Object.keys(files).sort());
+  for (const [name, at, packed, size] of l) assert.deepEqual(Buffer.from(unpack(u.slice(at, at + packed).buffer, size)), Buffer.from(files[name]), name);
+  assert.throws(() => packFiles(u.subarray(0, u.length - 5)), /повреждён/);
+  assert.throws(() => packFiles(new TextEncoder().encode('<html>страница ошибки вместо файла</html>')), /повреждён/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

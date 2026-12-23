@@ -4,6 +4,7 @@ import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, missingModel, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
 import { A, loadFleet, loadChar, freeCharacter } from './assets.js';
+import { carKey } from './gtafiles.js';
 import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
@@ -72,7 +73,7 @@ export function nearbyVehicles(x, z, radius = 18) {
 
 export class Ped {
   constructor(skin, opts = {}) {
-    this.h = makeHuman(skin, opts.look || { random: opts.kind === 'npc' });
+    this.h = makeHuman(skin);
     this.group = this.h.group;
     this.x = opts.x || 0; this.z = opts.z || 0; this.y = opts.y || 0; if (opts.y != null) this.hintY = opts.y;
     this.ry = opts.ry || 0;
@@ -87,25 +88,20 @@ export class Ped {
     this.kind = opts.kind || 'npc';  // npc | bot | remote | player | cop | gang
     this.radius = 0.4;
     this.skin = skin;
-    this.lookOpts = opts.look || { random: opts.kind === 'npc' };
     this.onceT = 0;       // таймер одноразовой анимации (удар, дубинка)
     if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
     G.scene.add(this.group);
     this.wear();
   }
-  // Своя модель читается, когда персонаж появился; до этого на нём замена. Прохожие берут то, что уже в памяти.
+  // Своя модель читается, когда персонаж появился; до этого на нём обычный горожанин
   wear() {
-    const skin = this.skin, key = missingModel(skin); if (!key || this.lookOpts?.random) return false;
+    const skin = this.skin, key = missingModel(skin); if (!key) return false;
     const ready = (n = 0) => {
       if (this.disposed || this.skin !== skin) return;
       if (this.act && n < 40) { setTimeout(() => ready(n + 1), 250); return; } // садится в машину — переодеть после
       this.dress();
     };
-    loadChar(key, this.kind === 'player').then(() => ready(), (e) => {
-      if (this.kind === 'player') console.warn('[персонаж]', e.message || e);
-      if (!this.wearing) ready();
-      if (e.busy) { this.wearing = true; setTimeout(() => { if (!this.disposed && this.skin === skin) this.wear(); }, 20000); } // место освободится, когда соседи уйдут
-    });
+    loadChar(key).then(() => ready(), (e) => { console.warn('[персонаж]', e.message || e); ready(); });
     return true;
   }
   setTag(name, color = '#fff', sub = '') {
@@ -115,16 +111,14 @@ export class Ped {
     this.group.add(this.tag);
   }
   // Смена скина на лету (магазин одежды, форма фракции, сетевые игроки)
-  setSkin(skin, look) {
-    if (look) this.lookOpts = look;
+  setSkin(skin) {
     this.skin = skin;
     if (!this.wear()) this.dress(); // пока модель читается, остаётся прежняя одежда
   }
   dress() {
-    this.wearing = false;
     const vis = this.group.visible, skin = this.skin;
     G.scene.remove(this.group); freeCharacter(this.h);
-    this.h = makeHuman(skin, this.lookOpts);
+    this.h = makeHuman(skin);
     this.group = this.h.group;
     this.group.visible = vis;
     if (this.tag) this.group.add(this.tag);
@@ -270,14 +264,14 @@ export class Vehicle {
   }
   // модель парка GTA читается по мере надобности: сначала заготовка, потом сама машина
   loadModel() {
-    loadFleet(this.model).then(() => this.remodel()).catch((e) => { console.warn('[транспорт]', this.model, e); if (this.disposed) return; this.model0 = this.model; A.fleet?.delete(this.model); this.remodel(); });
+    loadFleet(this.model).then(() => this.remodel()).catch((e) => { console.warn('[транспорт]', this.model, e); if (this.disposed) return; this.model0 = this.model; A.fleet?.delete(carKey(this.model)); this.remodel(); });
   }
   remodel() {
     if (this.disposed) return;
     const vis = this.group.visible, net = this.dmg?.netStr;
     G.scene.remove(this.group); this.dmg?.dispose();
     this.m = makeCar(this.model, this.color); this.group = this.m.group; this.group.visible = vis;
-    this.doors = null; this.hasSiren = !!this.m.sirenMats?.length;
+    this.doors = undefined; this.hasSiren = !!this.m.sirenMats?.length;
     this.dmg = new VehicleDamage(this); if (this.kind === 'remote' && net) this.dmg.importNet(net);
     if (this.tuning) this.onModel?.(this);
     G.scene.add(this.group); this.sync();

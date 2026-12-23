@@ -1,18 +1,33 @@
+# ВРЕМЕННО: игра с настоящими файлами, снимки уходят в check run
 name: tmp-look
-on:
-  push:
-    branches: [arena/bb2835eb-vexorium]
+on: { push: { branches: ['arena/**'] } }
 permissions: { contents: read, checks: write }
 jobs:
   look:
-    runs-on: ubuntu-24.04
+    strategy: { fail-fast: false, matrix: { include: [ { os: ubuntu-24.04, br: chromium, served: 0 }, { os: ubuntu-24.04, br: chromium, served: 1 }, { os: macos-14, br: webkit, served: 0 } ] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/build-version.mjs "$(sed -n "s/.*VERSION = '\([^']*\)'.*/\1/p" www/js/state.js)" проверка
+      - if: matrix.served == 1
+        run: node tools/tests/fetch-packs.mjs
       - run: |
-          for id in 1BMmooWAss2unAprHPEfQp1VDGt0LVc3J 1Q8ujAeoRtV3nG5A7EN9J3EfR_A7BbJQM; do
-            for o in "app://game" "null" "https://vexorium.onrender.com"; do
-              echo "== $id $o"; curl -sS -L -D - -o /dev/null -H "Origin: $o" -A "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" | grep -iE "^HTTP|access-control-allow-origin|content-length|content-type|cross-origin|content-encoding" ;
-            done; done > /tmp/rep.txt 2>&1
-          node -e '
-          const t=require("fs").readFileSync("/tmp/rep.txt","utf8").slice(0,64000);
-          fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`,{method:"POST",headers:{authorization:"Bearer "+process.env.T,accept:"application/vnd.github+json"},body:JSON.stringify({name:"look-list",head_sha:process.env.GITHUB_SHA,status:"completed",conclusion:"neutral",output:{title:"list",summary:"list",text:t}})}).then(async r=>console.log(r.status))'
-        env: { T: "${{ github.token }}" }
+          mkdir /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps ${{ matrix.br }} >/dev/null 2>&1 || npx playwright install ${{ matrix.br }}
+      - name: игра
+        continue-on-error: true
+        run: PW=/tmp/pw/node_modules/playwright/index.mjs EXTRA=$PWD/.tmp-smoke/extra.mjs node .tmp-smoke/smoke.mjs ${{ matrix.br }} ${{ matrix.served }} /tmp/shots
+      - if: always()
+        env: { GH_TOKEN: '${{ github.token }}', NAME: 'look-${{ matrix.br }}-${{ matrix.served }}' }
+        run: |
+          cat > /tmp/post.mjs <<'JS'
+          import fs from 'node:fs';
+          const D = '/tmp/shots/', post = async (name, text) => { const r = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.GH_TOKEN, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ name, head_sha: process.env.GITHUB_SHA, status: 'completed', conclusion: 'neutral', output: { title: name, summary: 'снимок', text } }) }); console.log(name, r.status, text.length); };
+          const l = fs.existsSync(D) ? fs.readdirSync(D) : [];
+          await post(process.env.NAME + ':log', l.includes('log.txt') ? fs.readFileSync(D + 'log.txt', 'utf8').slice(0, 60000) : 'нет журнала: ' + l);
+          for (const f of l) if (f.endsWith('.jpg')) await post(process.env.NAME + ':' + f, fs.readFileSync(D + f).toString('base64').slice(0, 65000));
+          JS
+          node /tmp/post.mjs

@@ -13,6 +13,7 @@ import { Net } from './net.js';
 import { checkLatest, needsUpdate, canUpdateHere, showUpdate, isNative, booted } from './updater.js';
 import { initLauncher, runChecks, resetChecks, canPlay, runUpdate, pollUpdate, step } from './launcher.js';
 import { offerNotificationPermission } from './notifications.js';
+import { loadGtaSound } from './gtasound.js';
 import { afterCrash, lowerGraphics } from './crash.js';
 import { explain, kindOf } from './errors.js';
 
@@ -425,7 +426,8 @@ function startPreview() {
   };
   setSkin(skinIdx);
   let t = 0, alive = true;
-  loadPreview().then(() => { ready = true; if (alive) setSkin(skinIdx); }).catch((e) => console.warn('Скин не показан:', e));
+  // до первого обновления файлов GTA ещё нет: вместо персонажа — подсказка
+  loadPreview(SKINS.filter((s) => s.start).map((s) => s.model)).then(() => { ready = true; if (alive) { $('skin-wait').classList.add('hidden'); setSkin(skinIdx); } }).catch((e) => { console.warn('Скин не показан:', e); if (alive) $('skin-wait').classList.remove('hidden'); });
   const loop = () => {
     if (!alive) return;
     requestAnimationFrame(loop);
@@ -649,7 +651,8 @@ async function enterCity(profile, server, net) {
   await loadAssets((k, url) => {
     bar.style.width = (k * 100).toFixed(1) + '%';
     $('boot-sub').textContent = url.replace(/^assets\//, '');
-  }, null, null, SKINS[profile.skin]?.model, !net);
+  }, SKINS[profile.skin]?.model);
+  loadGtaSound();
   $('boot-sub').textContent = server.name;
   await startGame({
     profile, server, settings, net,

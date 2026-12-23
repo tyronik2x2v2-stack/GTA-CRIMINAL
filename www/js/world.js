@@ -503,34 +503,6 @@ export class World {
     if (collide) this.addCollider(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
   }
 
-  // Импортированная архитектура: подгоняем GLB по габаритам квартала и ставим основание на тротуар.
-  addAssetModel(key, x, z, w, d, h, collide = true, ry = 0) {
-    const source = A.city[key]?.scene;
-    if (!source) return null;
-    const object = source.clone(true);
-    object.rotation.y = ry;
-    object.updateMatrixWorld(true);
-    const sourceBox = new THREE.Box3().setFromObject(object);
-    const sourceSize = sourceBox.getSize(new THREE.Vector3());
-    if (sourceSize.x < 0.01 || sourceSize.y < 0.01 || sourceSize.z < 0.01) return null;
-    object.scale.set(w / sourceSize.x, h / sourceSize.y, d / sourceSize.z);
-    object.updateMatrixWorld(true);
-    const fitted = new THREE.Box3().setFromObject(object);
-    const center = fitted.getCenter(new THREE.Vector3());
-    object.position.x += x - center.x;
-    object.position.z += z - center.z;
-    object.position.y += SIDEWALK_H - fitted.min.y;
-    object.traverse((part) => {
-      if (!part.isMesh) return;
-      part.castShadow = this.quality === 'high';
-      part.receiveShadow = false;
-      part.frustumCulled = true;
-    });
-    this.props.add(object);
-    if (collide) this.addCollider(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 'bld');
-    return object;
-  }
-
   // Уличные объекты вдоль тротуара квартала: фонари, урны, гидранты, скамейки
   streetProps(cx, cz) {
     const o = LOT / 2 - 0.75;
@@ -592,10 +564,7 @@ export class World {
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
           if (Math.random() < 0.2) { this.parkingLot(cx + sx * 14, cz + sz * 14); continue; }
           const bx0 = cx + sx * 14, bz0 = cz + sz * 14;
-          const customTower = bx === 5 && bz === 6 && sx === -1 && sz === -1
-            ? this.addAssetModel('building_nyc', bx0, bz0, 22, 22, 28)
-            : null;
-          if (!customTower) this.building(bx0, bz0, rand(20, 25), rand(20, 25), rand(10, 28), pal(randi(0, 5)));
+          this.building(bx0, bz0, rand(20, 25), rand(20, 25), rand(10, 28), pal(randi(0, 5)));
         }
         break;
       }
@@ -606,19 +575,14 @@ export class World {
           const id = this.houses.length;
           const price = 25000 + randi(0, 10) * 2500 + (bx >= 7 ? 20000 : 0);
           const w = 13, dd = 11, h = randi(0, 2) ? 7 : 3.5;
-          const customHouse = bx === 2 && bz === 9 && sx === 1 && sz === -1
-            ? this.addAssetModel('building_japanese', hx, hz, 13, 11, 8)
-            : null;
-          if (!customHouse) this.building(hx, hz, w, dd, h, 'h' + randi(0, 3));
+          this.building(hx, hz, w, dd, h, 'h' + randi(0, 3));
           this.prop(pick(['tree1', 'tree2', 'tree3']), hx + sx * 9, SIDEWALK_H, hz - sz * 2, rand(0, 6), rand(0.8, 1.1), 0.4);
           if (Math.random() < 0.5) this.prop('planter', hx - 4, SIDEWALK_H, hz + sz * (dd / 2 + 1.2), 0, 1);
-          if (!customHouse) {
-            const roof = new THREE.ConeGeometry(Math.hypot(w, dd) / 2 + 0.5, 3.5, 4);
-            roof.rotateY(Math.PI / 4);
-            roof.scale(w / Math.hypot(w, dd) * 1.42, 1, dd / Math.hypot(w, dd) * 1.42);
-            roof.translate(hx, SIDEWALK_H + h + 1.75, hz);
-            this.bucket('houseRoof', roof);
-          }
+          const roof = new THREE.ConeGeometry(Math.hypot(w, dd) / 2 + 0.5, 3.5, 4);
+          roof.rotateY(Math.PI / 4);
+          roof.scale(w / Math.hypot(w, dd) * 1.42, 1, dd / Math.hypot(w, dd) * 1.42);
+          roof.translate(hx, SIDEWALK_H + h + 1.75, hz);
+          this.bucket('houseRoof', roof);
           const ex = hx, ez = hz + sz * (dd / 2 + 2);
           // дверь
           const door = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.4), mat('#5a3a22'));
@@ -697,13 +661,10 @@ export class World {
           this.props.add(car.group);
           this.addCollider(cx - 24 + i * 11, cz + 1.5, cx - 20 + i * 11, cz + 6.5, 'prop');
         });
-        // Новая импортированная модель выставлена в автосалоне; на слабых устройствах остаётся обычный спорткар.
-        if (!this.addAssetModel('car_black', cx + 22, cz + 4, 5.2, 2.1, 1.7, false, 0.5)) {
-          const showcase = makeCar('sport', '#20252c');
-          showcase.group.position.set(cx + 22, SIDEWALK_H, cz + 4);
-          showcase.group.rotation.y = 0.5;
-          this.props.add(showcase.group);
-        }
+        const showcase = makeCar('sport', '#20252c');
+        showcase.group.position.set(cx + 22, SIDEWALK_H, cz + 4);
+        showcase.group.rotation.y = 0.5;
+        this.props.add(showcase.group);
         this.addCollider(cx + 20, cz + 1.5, cx + 24, cz + 6.5, 'prop');
         this.poi('dealer', 'Автосалон', cx, cz + 16, '#4dabf7', '🚗');
         break;

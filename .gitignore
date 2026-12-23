@@ -5,6 +5,8 @@ node_modules/
 dist/
 build/
 release/
+/download/
+__pycache__/
 server/data/
 /www/assets/gtasa/
 # исходные ресурсы GTA SA и приватные сборки с ними — только локально

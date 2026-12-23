@@ -2,12 +2,14 @@
 // Качает и сверяет файлы оболочка приложения (tools/ios/main.m, tools/pc/patch.go, tools/android/java/VxCore.java); готовое второй раз не скачивается.
 import { $, dialog, toast } from './ui.js';
 import { sfx } from './audio.js';
+import { gtaNeed, gtaDownload } from './gtafiles.js';
+import { explain } from './errors.js';
 import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed, filesOpen, enterKey } from './updater.js';
 
 // отметка для отчёта о вылете: на каком шаге была игра
 export const step = (text) => post('step', { text });
 
-let needMap = false, needPatch = false, badMap = 0, blocked = '', busy = false, updating = false, checked = false, failed = '', size = 0, mapSize = 0;
+let needMap = false, needPatch = false, badMap = 0, blocked = '', busy = false, updating = false, checked = false, failed = '', size = 0, mapSize = 0, pageSize = 0;
 let run = 0;
 const pill = { acc: 'ok', upd: '', files: '' };
 
@@ -24,7 +26,7 @@ function paint(k = 0, text = '') {
   $('play-upd').textContent = blocked || text || (failed ? 'Не получилось: ' + failed
     : badMap ? `Восстановить файлы карты: ${badMap}`
     : needPatch && (!needMap || selfShell()) ? `Новая версия${size ? ' · ' + fmtMb(size) : ''}`
-    : needMap ? `${selfShell() ? 'Скачать файлы игры' : 'Скачать карту'} · ${fmtMb(mapSize)}` : '');
+    : needMap ? `Скачать файлы игры · ${fmtMb(mapSize)}` : '');
   $('map-files').classList.toggle('hidden', !(needMap && !badMap && failed && !busy && window.webkit));
   for (const [id, st] of Object.entries(pill)) $('ck-' + id).className = 'ck ' + st;
 }
@@ -62,8 +64,8 @@ export async function runChecks(full = false) {
   step('проверка файлов');
   if (selfShell()) $('map-key').classList.toggle('hidden', !owner || await filesOpen());
   paint(0.05, 'Проверяю файлы игры...');
-  if (selfShell()) { mapSize = await filesNeed(); needMap = mapSize > 0; }
-  else { mapSize = window.vxMapSize || 0; needMap = mapSize > 0; }
+  if (selfShell()) { await gtaNeed(); mapSize = await filesNeed(); needMap = mapSize > 0; }
+  else { pageSize = await gtaNeed().catch(() => 0); mapSize = (window.vxMapSize || 0) + pageSize; needMap = mapSize > 0; }
   const r = await verify(token, full);
   if (token !== run) return;
   if (full) { if (r?.map) askDeepCheck(); else try { localStorage.removeItem(DEEP); } catch { /* ничего */ } } // после восстановления сверяем ещё раз
@@ -76,7 +78,7 @@ export async function runChecks(full = false) {
   // после обновления версии сразу докачиваем её файлы, второй раз нажимать не нужно
   let auto = false;
   try { auto = !!sessionStorage.getItem('vx_auto'); sessionStorage.removeItem('vx_auto'); } catch { /* ничего */ }
-  if (auto && selfShell() && needMap && !needPatch) runUpdate();
+  if (auto && needMap && !needPatch) runUpdate();
 }
 // другой аккаунт или выход: незаконченная проверка больше не нужна
 export function resetChecks() { run++; if (!updating) { busy = false; checked = false; } }
@@ -87,7 +89,13 @@ export function runUpdate() {
   busy = updating = true; failed = '';
   const map = needMap && !(needPatch && selfShell()); // ПК и Android: сначала новая версия, в ней свежий список файлов
   step(map ? 'скачивание карты' : 'скачивание обновления');
-  if (map) { paint(0, 'Подключаюсь...'); post('map', { repair: badMap ? 1 : 0 }); } else { paint(0, 'Проверяю файлы...'); startUpdate(); }
+  if (map) { paint(0, 'Подключаюсь...'); if (pageSize) pullPage(); else post('map', { repair: badMap ? 1 : 0 }); } else { paint(0, 'Проверяю файлы...'); startUpdate(); }
+}
+// iPhone и браузер: машины, жителей, оружие и движения качает сама страница, карту — приложение
+async function pullPage() {
+  try { await gtaDownload((k, n, all) => paint(k, k < 1 ? `Скачиваю машины и жителей: ${fmtMb(n)} из ${fmtMb(all)}` : 'Готово')); } catch (e) { console.warn('[файлы GTA]', e); stop(explain(e)); return; }
+  mapSize -= pageSize; pageSize = 0;
+  if (window.vxMapSize || badMap) { paint(0, 'Подключаюсь...'); post('map', { repair: badMap ? 1 : 0 }); } else window.vxMapDone();
 }
 const stop = (e) => { busy = updating = false; failed = e; step('меню'); paint(); };
 setUpdateUi((k, text) => { if (!updating) return; if (k === null) stop(text); else paint(k, text); });

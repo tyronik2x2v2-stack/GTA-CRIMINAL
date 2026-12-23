@@ -1,0 +1,118 @@
+// Файлы GTA San Andreas (assets/gta): люди, машины, оружие, движения, звуки, небо.
+// ПК и Android скачивают их сами, и страница читает их обычным адресом. На iPhone и в браузере их качает сама страница
+// по тому же открытому списку (assets/private.json) и держит в памяти устройства (IndexedDB) — новая сборка приложения не нужна.
+import { inflateSync } from '../lib/inflate.js';
+import { GameError, httpError } from './errors.js';
+
+const DIR = 'assets/gta/', DB = 'vx_gta';
+// эти машины игры — те же модели, что и в общем парке
+const SAME = { m5f90: 'sultan', humvee: 'fbiranch' };
+export const carKey = (model) => SAME[model] || model;
+const selfShell = () => !!(window.VxNative || window.vxPost); // оболочка качает файлы сама
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// ---------- хранилище ----------
+let db = null;
+const ask = (r) => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+function open() {
+  return (db ??= new Promise((ok, bad) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('files'); r.result.createObjectStore('packs'); };
+    r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); };
+    r.onerror = () => bad(r.error);
+  }).catch((e) => { db = null; throw e; }));
+}
+const read = async (store, key) => ask((await open()).transaction(store).objectStore(store).get(key));
+async function write(store, list) {
+  const t = (await open()).transaction(store, 'readwrite'), s = t.objectStore(store);
+  for (const [k, v] of list) s.put(v, k);
+  await new Promise((ok, bad) => { t.oncomplete = ok; t.onabort = t.onerror = () => bad(t.error || new Error('Запись прервана')); });
+}
+
+// ---------- пакет ----------
+// Список файлов пакета (формат — tools/ios/mappack.h): [имя, начало сжатых данных, их длина, размер файла]
+export function packFiles(u) {
+  const v = new DataView(u.buffer, u.byteOffset, u.byteLength), text = new TextDecoder(), bad = () => { throw new GameError('data', 'пакет файлов игры повреждён'); }, out = [];
+  if (u.length < 24 || text.decode(u.subarray(0, 8)) !== 'VXMAP01\n') bad();
+  let o = 24;
+  for (let i = v.getUint32(20, true); i > 0; i--) {
+    if (o + 14 > u.length) bad();
+    const nl = v.getUint16(o, true), size = v.getUint32(o + 2, true), packed = v.getUint32(o + 6, true), at = o + 14 + nl;
+    o = at + packed; if (o > u.length) bad();
+    out.push([text.decode(u.subarray(at - nl, at)), at, packed, size]);
+  }
+  return out;
+}
+export const unpack = (data, size) => inflateSync(new Uint8Array(data), { out: new Uint8Array(size) });
+
+// ---------- скачивание ----------
+let packs = null;
+async function packList() {
+  if (packs) return packs;
+  const r = await fetch('assets/private.json', { cache: 'no-store' }); if (!r.ok) throw httpError(r.status, 'список файлов');
+  return (packs = (await r.json()).packs.filter((p) => p.dir === 'gta'));
+}
+// отдаёт ли файлы сама программа (ПК, Android, сервер разработчика)
+let served = null;
+const isServed = () => (served ??= fetch(DIR + 'peds/index.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((l) => Array.isArray(l) && l.length > 0).catch(() => false));
+const missing = async () => { const out = []; for (const p of await packList()) if (await read('packs', p.id) !== p.sha) out.push(p); return out; };
+
+// Сколько ещё нужно скачать странице (0 — всё на месте или качает оболочка)
+export async function gtaNeed() {
+  served = null; // оболочка могла только что докачать файлы
+  if (selfShell() || await isServed()) return 0;
+  return (await missing()).reduce((s, p) => s + p.size, 0);
+}
+async function pull(p, onBytes) {
+  const u = new Uint8Array(p.size), ctl = new AbortController(); let n = 0, timer = 0;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 45000); };
+  try {
+    alive();
+    const r = await fetch(p.url, { signal: ctl.signal, credentials: 'omit', cache: 'no-store' }); if (!r.ok) throw httpError(r.status, 'файлы игры');
+    for (const s = r.body.getReader(); ;) {
+      const { done, value } = await s.read(); if (done) break;
+      alive(); if (n + value.length > u.length) throw new GameError('data', 'файлы игры: другой размер');
+      u.set(value, n); n += value.length; onBytes(n);
+    }
+  } finally { clearTimeout(timer); }
+  if (n !== u.length) throw new GameError(n < 1e6 ? 'http' : 'net', 'файлы игры получены не полностью');
+  const sum = await globalThis.crypto?.subtle?.digest('SHA-256', u).catch(() => null); // без защищённого адреса недоступно: остаются размер и разбор пакета
+  if (sum && [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('') !== p.sha) throw new GameError('data', 'файлы игры повреждены при скачивании');
+  return u;
+}
+let running = null;
+export const gtaDownload = (onProgress) => (running ??= (async () => {
+  const l = await missing(), all = l.reduce((s, p) => s + p.size, 0) || 1; let had = 0;
+  navigator.storage?.persist?.().catch(() => {});
+  for (const p of l) {
+    let u = null;
+    for (let i = 0; !u; i++) {
+      try { u = await pull(p, (n) => onProgress?.((had + n) / all * 0.94, had + n, all)); } catch (e) { if (i >= 2 || e.kind === 'missing') throw e; await wait(1500 * (i + 1)); }
+    }
+    const files = packFiles(u);
+    for (let i = 0; i < files.length; i += 40) {
+      await write('files', files.slice(i, i + 40).map(([name, at, packed, size]) => [name, { size, data: u.slice(at, at + packed).buffer }]));
+    }
+    await write('packs', [[p.id, p.sha]]); // отметка — последней: оборванная запись начнётся заново
+    had += p.size;
+  }
+  onProgress?.(1, all, all);
+})().finally(() => { running = null; }));
+
+// ---------- чтение ----------
+export async function gtaBytes(name) {
+  if (await isServed()) {
+    for (let i = 0; ; i++) {
+      try { const r = await fetch(DIR + name); if (!r.ok) throw httpError(r.status, DIR + name); return await r.arrayBuffer(); } catch (e) { if (i >= 2 || e.kind === 'missing') throw e; await wait(500 * (i + 1)); }
+    }
+  }
+  const f = await read('files', name).catch(() => null);
+  if (!f) throw new GameError('missing', 'нет файла ' + DIR + name + ', обновите игру');
+  return unpack(f.data, f.size).buffer;
+}
+export const gtaJson = async (name) => JSON.parse(new TextDecoder().decode(await gtaBytes(name)));
+export async function gtaGlb(loader, name) { const g = await loader.parseAsync(await gtaBytes(name), ''); delete g.parser; return g; }
+export async function gtaTexture(loader, name) {
+  const url = URL.createObjectURL(new Blob([await gtaBytes(name)], { type: /\.jpe?g$/.test(name) ? 'image/jpeg' : /\.webp$/.test(name) ? 'image/webp' : 'image/png' }));
+  try { return await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
+}

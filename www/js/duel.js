@@ -109,7 +109,7 @@ export class Duel {
     pl.camYaw = sp.ry + Math.PI;
     pl.anim = 'aim';
     if (this.offline) {
-      const bot = new Ped(12, { kind: 'npc', name: m.name, x: osp.x, z: osp.z, ry: osp.ry, tagColor: '#ff8787', look: { random: false } });
+      const bot = new Ped(12, { kind: 'npc', name: m.name, x: osp.x, z: osp.z, ry: osp.ry, tagColor: '#ff8787' });
       bot.anim = 'aim';
       bot.hp = 100;
       bot.fireT = 2;

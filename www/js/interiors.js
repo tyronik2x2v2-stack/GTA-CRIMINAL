@@ -1322,13 +1322,11 @@ export class Interiors {
     if (!T.staff) {
       T.staff = T.npcs.map((n) => {
         let skin = NPC_SKIN[n.skin];
-        let look = { random: false };
         if (skin == null) {
           const civ = SKINS.filter((s) => !s.hidden && !s.start);
           skin = civ[(Math.abs(Math.round(n.x * 13 + n.z * 7))) % civ.length].id;
-          look = { random: true };
         }
-        const p = new Ped(skin, { kind: 'npc', look });
+        const p = new Ped(skin, { kind: 'npc' });
         p.intStaff = true; p.onDress = () => this.layersOn(p.group);
         p.local = n;
         p.anim = 'walk';

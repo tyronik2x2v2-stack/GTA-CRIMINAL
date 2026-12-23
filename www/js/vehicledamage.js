@@ -58,7 +58,7 @@ export class VehicleDamage {
   // ---------- детали ----------
   prepare() {
     if (this.ready) return true;
-    if (this.failed) return false;
+    if (this.failed || this.v.m.blank) return false; // модель ещё читается
     try {
       this.parts = buildParts(this.v);
       const m = this.v.m;
@@ -85,7 +85,6 @@ export class VehicleDamage {
     for (const o of p.dam) o.visible = !!p.d;
     if (!p.dam.length && !glass) for (const o of p.ok) o.visible = true;
     p.pivot.visible = !p.g;
-    if (p.fill) p.fill.visible = !!(p.o || p.g);
     if (!p.o || p.g) { p.a = p.w = p.tear = 0; }
     this.pose(p);
   }

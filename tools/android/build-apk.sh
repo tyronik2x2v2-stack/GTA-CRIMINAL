@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${WORK:-/tmp/vexorium-apk}
 mkdir -p "$WORK"
 cp "$ROOT/package.json" "$ROOT/capacitor.config.json" "$WORK/"
-rm -rf "$WORK/www" && cp -r "$ROOT/www" "$WORK/www" && rm -rf "$WORK/www/assets/gtasa" "$WORK/www/assets/gta" "$WORK/www/assets/cars/"{bmw_f90_m5_mobile_24mb.glb,car-destruction*} # личное и исходники
+rm -rf "$WORK/www" && cp -r "$ROOT/www" "$WORK/www" && rm -rf "$WORK/www/assets/gtasa" "$WORK/www/assets/gta" # личное и исходники
 cd "$WORK"
 [ -d node_modules ] || npm install --no-audit --no-fund
 [ -d android ] || npx cap add android

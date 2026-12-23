@@ -1,29 +1,23 @@
 // Загрузка 3D-ресурсов (GLB-модели, текстуры, HDR) и создание экземпляров.
 import * as THREE from '../lib/three.module.min.js';
-import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { gradeTexture, compactDevice } from './textures.js';
 import { G } from './state.js';
 import { kindOf, GameError } from './errors.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import { loadGtaAnims, setRig, dropRig } from './gtaanim.js';
+import { gtaGlb, gtaTexture, gtaJson, carKey } from './gtafiles.js';
 import { RESIDENTS } from './population.js';
 import { CAR_MODELS } from './models.js'; // только во время работы: модули ссылаются друг на друга
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 
-export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
+export const A = { rig: null, chars: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
 
-// Персонажи. Раскрытые текстуры одной модели — до 18 МБ, всех тридцати семи — 576 МБ: на iPhone и Android этого хватает,
-// чтобы система закрыла страницу игры при свободной памяти устройства. Поэтому на старте читаются только нужные модели,
-// остальные — когда персонаж появился рядом, а давно не нужные выгружаются.
-const CHARS = ['man', 'woman', 'police', 'bomzh', 'cop', 'gang_north', 'gang_south', 'medic', 'fbi', 'army', 'mafia', 'reporter', 'gov', 'gang_east', 'fire', 'civ_hoodie', 'civ_suit', 'civ_sport', 'civ_worker', 'civ_leather', 'civ_street', 'civ_track', 'civ_biz', 'civ_plaid', 'civ_flannel', 'w_student', 'w_business', 'w_fashion', 'w_surfer', 'w_homeless', 'civ_bomber', 'civ_trackjkt', 'civ_denim', 'civ_polo', 'civ_summer', 'civ_dandy', 'civ_brownleather'];
-// сколько моделей: прохожих на старте, всего в памяти
-export const CHAR_BUDGET = { low: { civil: 3, total: 11 }, medium: { civil: 6, total: 18 }, high: { civil: 22, total: 37 } };
-const budget = () => CHAR_BUDGET[G.settings?.graphics] || CHAR_BUDGET.medium;
-const CARS = ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto', 'm5f90', 'humvee'];
-// модели и текстуры встроенного города: с картой GTA San Andreas не нужны и не читаются
-const CITY = ['props', 'building_nyc', 'building_japanese', 'car_black'];
-const BIG_CITY = ['building_nyc', 'building_japanese', 'car_black'];
+// Люди, машины и оружие — только из файлов GTA San Andreas (assets/gta). Своих моделей у игры нет: если файлов нет, игра не запускается,
+// а лаунчер их скачивает. Модели читаются, когда персонаж или машина появились рядом, а давно не нужные выгружаются.
+const BASE = ['wmyst', 'wfyst']; // стоят на месте тех, чья модель ещё читается
+export const CHAR_LIMIT = { low: 16, medium: 26, high: 40 }; // сколько моделей людей держать в памяти
+const CARS = ['sedan', 'hatch', 'suv', 'muscle', 'van', 'scooter', 'sport', 'taxi', 'police', 'pickup', 'lux', 'moto'];
 
 const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
@@ -61,25 +55,18 @@ async function runJobs(jobs, onProgress, step) {
 // ---------- картинки моделей ----------
 const SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'specularIntensityMap', 'specularColorMap'];
 const matsOf = (root) => { const s = new Set(); root?.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m) s.add(m); }); return s; };
-export const texturesOf = (root) => { const s = new Set(); for (const m of matsOf(root)) for (const k of SLOTS) if (m[k]?.isTexture) s.add(m[k]); return s; };
-let inGame = false; // окно регистрации рисует другой WebGL: до города картинки ещё понадобятся
+const texturesOf = (root) => { const s = new Set(); for (const m of matsOf(root)) for (const k of SLOTS) if (m[k]?.isTexture) s.add(m[k]); return s; };
 const opts = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-// Цветокоррекция и размер под устройство. Исходный снимок и рабочий холст освобождаются сразу;
-// при release картинка закрывается, как только попала в видеопамять, — вторая копия в памяти не нужна.
-export async function fitModel(root, kind, release = false) {
-  const low = G.settings?.graphics === 'low', compact = compactDevice(), swap = new Map(), live = new Map();
+// Цветокоррекция и размер под устройство. Исходный снимок и рабочий холст освобождаются сразу.
+async function fitModel(root, kind) {
+  const low = G.settings?.graphics === 'low', compact = compactDevice(), swap = new Map();
   for (const m of matsOf(root)) for (const k of SLOTS) {
     const t = m[k]; if (!t?.isTexture) continue;
     if (!swap.has(t)) swap.set(t, await fitTexture(t, k === 'map' ? kind : null, k === 'map' ? (compact ? 512 : 1024) : low ? 256 : compact ? 512 : 1024));
     m[k] = swap.get(t);
   }
-  const out = new Set(swap.values()); for (const t of out) live.set(t.source, (live.get(t.source) || 0) + 1);
-  const keep = new Set([...out].map((t) => t.image));
+  const keep = new Set([...swap.values()].map((t) => t.image));
   for (const t of swap.keys()) if (!keep.has(t.image)) t.image?.close?.();
-  if (release) for (const t of out) t.onUpdate = () => {
-    if (!inGame) return; t.onUpdate = null;
-    const n = live.get(t.source) - 1; live.set(t.source, n); if (n <= 0) t.image?.close?.();
-  };
 }
 async function fitTexture(t, kind, max) {
   const g = kind ? gradeTexture(t, kind) : t, img = g.image;
@@ -94,65 +81,47 @@ async function fitTexture(t, kind, max) {
     return r;
   } catch (e) { if (kindOf(e) === 'memory') throw e; return g; }
 }
-// модель прочитана: разобранный файл и копии картинок загрузчика больше не нужны
-async function openModel(url, kind, release) {
-  let gltf;
-  try { gltf = await loadRetry((u) => loader.loadAsync(u), url); }
-  catch (e) { if (!url.startsWith('assets/gta/')) throw e; gltf = await loader.loadAsync(url.replace('gta/', '')); }
-  delete gltf.parser;
-  if (gltf.scene?.children[0]?.userData.gta) shareTextures(gltf.scene); else await fitModel(gltf.scene, kind, release);
+// модель встроенного города прочитана: разобранный файл и копии картинок загрузчика больше не нужны
+async function openModel(url, kind) {
+  const gltf = await loadRetry((u) => loader.loadAsync(u), url);
+  delete gltf.parser; await fitModel(gltf.scene, kind);
   return gltf;
 }
 function freeModel(g) {
-  for (const t of texturesOf(g.scene)) { t.onUpdate = null; t.dispose(); t.image?.close?.(); }
+  for (const t of texturesOf(g.scene)) { t.dispose(); t.image?.close?.(); }
   g.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material)) m.dispose(); } });
 }
 
-// Стартовые скины для окна регистрации: до «Играть» остальные модели не загружаются, чтобы лаунчер был лёгким
-export const loadPreview = () => loadAssets(null, null, ['bomzh', 'w_homeless']);
-
-const shuffle = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
-// модели на старте: основа, свой скин и (без сервера) прохожие в пределах бюджета, вперемешку мужские и женские
-export function startChars(skin, civil = true) {
-  const l = ['man', 'woman']; if (CHARS.includes(skin)) l.push(skin);
-  if (civil) {
-    const m = shuffle(CHARS.filter((c) => c.startsWith('civ_'))), w = shuffle(CHARS.filter((c) => c.startsWith('w_') && c !== 'w_homeless')), n = budget().civil;
-    for (let i = 0; i < n && (m.length || w.length); i++) l.push((i % 4 === 1 && w.length ? w : m.length ? m : w).pop());
-  }
-  return [...new Set(l)];
+// скелет игры в эталонной позе: по нему движения GTA ложатся на любую модель
+const loadRig = async () => (A.rig ||= await loadRetry((u) => loader.loadAsync(u), 'assets/rig.glb'));
+const list = async (name) => { const l = await gtaJson(name); if (!Array.isArray(l) || !l.length) throw new GameError('missing', 'assets/gta/' + name); return new Set(l); };
+async function loadPeople() {
+  await loadRig();
+  await loadGtaAnims();
+  A.residents ||= await list('peds/index.json');
 }
+// Стартовые персонажи для окна регистрации: до «Играть» остальное не загружается, чтобы лаунчер был лёгким
+export async function loadPreview(keys) { await loadPeople(); await Promise.all(keys.map((k) => loadChar(k))); }
 
-export async function loadAssets(onProgress, renderer, onlyChars = null, startSkin = null, civil = true) {
+export async function loadAssets(onProgress, skin = null) {
+  await loadPeople();
+  A.fleet = await list('fleet/index.json');
   const jobs = [];
-  if (!onlyChars) inGame = true;
-  if (!A.animsGltf) jobs.push(['anims', 'assets/chars/anims.glb', async (u) => { A.animsGltf = await openModel(u, 'anims'); }]);
-  for (const c of onlyChars || startChars(startSkin, civil)) jobs.push(['char', `assets/chars/${c}.glb`, () => readChar(c)]);
-  if (!onlyChars) {
-    // машины GTA San Andreas, если они есть в сборке; остальные — свои
-    const gtaCars = await fetch('assets/gta/cars/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
-    for (const c of CARS) jobs.push(['car', `assets/${gtaCars.includes(c) ? 'gta/' : ''}cars/${c}.glb`, async (u) => { A.cars[c] = await openModel(u, 'car'); }]);
-    jobs.push(['city', 'assets/city/handprops.glb', async (u) => { A.city.handprops = await openModel(u, 'city'); }]);
-    for (const k of ['day', 'night']) jobs.push(['hdr', `assets/hdr/${k}.hdr`, async (u) => { A.hdr[k] = await loadRetry((x) => new RGBELoader().loadAsync(x), u); }]);
-  }
-  const gta = loadGtaAnims();
+  for (const k of new Set([...BASE.map((n) => 'p_' + n), skin])) if (k) jobs.push(['char', k, () => loadChar(k)]);
+  for (const c of CARS) if (!A.cars[c]) jobs.push(['car', `assets/gta/cars/${c}.glb`, async () => { const g = await gtaGlb(loader, `cars/${c}.glb`); shareTextures(g.scene); A.cars[c] = g; }]);
+  if (!A.guns) jobs.push(['guns', 'assets/gta/guns.glb', async () => { A.guns = (await gtaGlb(loader, 'guns.glb')).scene; }]);
+  if (!A.city.handprops) jobs.push(['city', 'assets/city/handprops.glb', async (u) => { A.city.handprops = await openModel(u, 'city'); }]);
+  for (const k of ['day', 'night']) if (!A.hdr[k]) jobs.push(['hdr', `assets/hdr/${k}.hdr`, async (u) => { A.hdr[k] = await loadRetry((x) => new RGBELoader().loadAsync(x), u); }]);
   const res = await runJobs(jobs, onProgress, ([, url, run]) => run(url));
-  await gta;
-  try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
-  if (!A.chars.man && !A.chars.woman && !onlyChars) throw res.error || new GameError('missing', 'модели персонажей');
-  if (onlyChars) return res;
-  if (!A.guns) A.guns = await new GLTFLoader().loadAsync('assets/gta/guns.glb').then((g) => g.scene).catch(() => null);
-  A.fleet = new Set(await fetch('assets/gta/fleet/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
-  A.residents = new Set(await fetch('assets/gta/peds/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []));
-  try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
+  if (!A.guns || CARS.some((c) => !A.cars[c]) || BASE.some((n) => !A.chars['p_' + n])) throw res.error || new GameError('missing', 'assets/gta');
+  prepareCars();
   return res;
 }
 
 // Встроенный город: читается, только если карты GTA San Andreas нет
 export async function loadCity(onProgress, renderer) {
-  const lowMemoryDevice = typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 2;
-  const lowCoreDevice = typeof navigator !== 'undefined' && (Number(navigator.hardwareConcurrency) || 4) <= 2;
-  const skipBig = lowMemoryDevice || lowCoreDevice || G.settings?.graphics === 'low', jobs = [];
-  for (const c of CITY) if (!A.city[c] && !(skipBig && BIG_CITY.includes(c))) jobs.push(['city', `assets/city/${c}.glb`, async (u) => { A.city[c] = await openModel(u, 'city'); }]);
+  const jobs = [];
+  if (!A.city.props) jobs.push(['city', 'assets/city/props.glb', async (u) => { A.city.props = await openModel(u, 'city'); }]);
   const tex = (name, ext = 'jpg') => { if (!A.tex[name]) jobs.push(['tex', `assets/tex/${name}.${ext}`, async (url) => {
     const t = await loadRetry((u) => texLoader.loadAsync(u), url);
     t.colorSpace = /_n$/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
@@ -166,32 +135,28 @@ export async function loadCity(onProgress, renderer) {
   return runJobs(jobs, onProgress, ([, url, run]) => run(url));
 }
 
-// ---------- персонажи по мере надобности ----------
+// ---------- люди: читаются по одному, когда понадобились ----------
 const charWait = new Map(), charUsed = new Map();
-export const charKnown = (key) => CHARS.includes(key);
-function readChar(key) {
+export function loadChar(key) {
   charUsed.set(key, performance.now());
   if (A.chars[key]) return Promise.resolve(A.chars[key]);
-  if (!charWait.has(key)) charWait.set(key, openModel(`assets/chars/${key}.glb`, 'char', true).then((g) => (A.chars[key] = g)).finally(() => charWait.delete(key)));
+  const n = key.slice(2);
+  if (!A.residents?.has(n)) return Promise.reject(new GameError('missing', `assets/gta/peds/${n}.glb`));
+  if (!charWait.has(key)) charWait.set(key, gtaGlb(loader, `peds/${n}.glb`).then((g) => { A.chars[key] = g; prepareCharacters(); return g; }).finally(() => charWait.delete(key)));
   return charWait.get(key);
 }
-// must — модель нужна обязательно (сам игрок); остальные сверх бюджета остаются в замене
-export async function loadChar(key, must = false) {
-  if (A.chars[key]) { charUsed.set(key, performance.now()); return A.chars[key]; }
-  if (!charKnown(key)) throw new Error('Нет модели ' + key);
-  const room = () => CHARS.filter((c) => A.chars[c] || charWait.has(c)).length < budget().total;
-  if (!must && !charWait.has(key) && !room()) { trimChars(charsInScene(), 0); if (!room()) throw Object.assign(new Error('Бюджет моделей занят: ' + key), { busy: true }); }
-  const g = await readChar(key); prepareCharacters(); return g;
-}
+export const residentHas = (n) => !!A.residents?.has(n);
 // модели, которые сейчас есть в сцене (и сотрудники закрытых интерьеров): их выгружать нельзя
 export function charsInScene() { const s = new Set(); G.scene?.traverse((o) => { if (o.userData.char) s.add(o.userData.char); }); return s; }
-export function trimChars(inUse, spare = 1) {
-  const now = performance.now(), base = (k) => k === 'man' || k === 'woman';
-  const l = [...charUsed].filter(([k, t]) => A.chars[k] && !base(k) && !inUse.has(k) && now - t > 5000).sort((a, b) => a[1] - b[1]);
-  let n = CHARS.filter((c) => A.chars[c]).length - budget().total + 1 - spare;
-  for (const [k] of l) { if (n-- <= 0) break; dropChar(k); }
+export function trimChars(inUse) {
+  const now = performance.now(), all = [...charUsed].filter(([k]) => A.chars[k]);
+  let n = all.length - (CHAR_LIMIT[G.settings?.graphics] || CHAR_LIMIT.medium);
+  for (const [k, t] of all.sort((a, b) => a[1] - b[1])) {
+    if (n <= 0) break;
+    if (BASE.includes(k.slice(2)) || inUse.has(k) || now - t < 15000) continue;
+    const g = A.chars[k]; delete A.chars[k]; charUsed.delete(k); dropRig(k); freeModel(g); n--;
+  }
 }
-function dropChar(k) { const g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; charUsed.delete(k); dropRig(k); freeModel(g); }
 
 // Общие текстуры машин GTA (кузов, фары, шины) — одна копия в памяти на все модели
 const shared = new Map();
@@ -210,17 +175,18 @@ function shareTextures(root) {
 const fleetTex = new Map(), fleetWait = new Map(), fleetUsed = new Map();
 function fleetTexture(name, srgb = true) {
   if (!/\.\w+$/.test(name)) name += '.png';
-  if (!fleetTex.has(name)) fleetTex.set(name, texLoader.loadAsync('assets/gta/fleet/tex/' + name).then((t) => {
+  if (!fleetTex.has(name)) fleetTex.set(name, gtaTexture(texLoader, 'fleet/tex/' + name).then((t) => {
     t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   }).catch((e) => { fleetTex.delete(name); throw e; }));
   return fleetTex.get(name);
 }
-export const fleetHas = (model) => !!A.fleet?.has(model);
-export function loadFleet(model) {
+export const fleetHas = (model) => !!A.fleet?.has(carKey(model));
+export function loadFleet(name) {
+  const model = carKey(name);
   fleetUsed.set(model, performance.now());
   if (A.cars[model]) return Promise.resolve(A.cars[model]);
   if (!fleetHas(model)) return Promise.reject(new Error('Нет модели ' + model));
-  if (!fleetWait.has(model)) fleetWait.set(model, loader.loadAsync(`assets/gta/fleet/${model}.glb`).then(async (g) => {
+  if (!fleetWait.has(model)) fleetWait.set(model, gtaGlb(loader, `fleet/${model}.glb`).then(async (g) => {
     const jobs = [];
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
@@ -248,23 +214,6 @@ export function trimFleet(inUse, limit = 40) {
   }
 }
 
-// ---------- Жители GTA: читаются по одному ----------
-const resWait = new Map(), resUsed = new Map();
-export const residentHas = (n) => !!A.residents?.has(n);
-export function loadResident(n) {
-  const key = 'p_' + n; resUsed.set(key, performance.now());
-  if (A.chars[key]) return Promise.resolve(A.chars[key]);
-  if (!residentHas(n)) return Promise.reject(new Error('Нет модели ' + n));
-  if (!resWait.has(n)) resWait.set(n, loader.loadAsync(`assets/gta/peds/${n}.glb`).then((g) => { A.chars[key] = g; prepareCharacters(); return g; }).finally(() => resWait.delete(n)));
-  return resWait.get(n);
-}
-export function trimResidents(inUse, limit = 34) {
-  const l = [...resUsed].filter(([k]) => A.chars[k] && !inUse.has(k)).sort((a, b) => a[1] - b[1]);
-  for (let i = 0; i < l.length + inUse.size - limit && i < l.length; i++) {
-    const [k] = l[i], g = A.chars[k]; delete A.chars[k]; delete A.clips[k]; resUsed.delete(k); dropRig(k); freeModel(g);
-  }
-}
-
 // ---------- Персонажи ----------
 function findHips(root) {
   let h = null;
@@ -282,7 +231,7 @@ function snapshot(root) {
   return q;
 }
 
-// Применить первый кадр клипа к скелету (для эталонной T-позы)
+// Применить первый кадр клипа к скелету (эталонная T-поза)
 function poseFromClip(root, clip) {
   const mixer = new THREE.AnimationMixer(root);
   mixer.clipAction(clip).play();
@@ -290,20 +239,14 @@ function poseFromClip(root, clip) {
   return mixer;
 }
 
-// Перенос анимаций между разными скелетами через мировые повороты относительно T-позы
+// Подготовка моделей к движениям GTA: мировые повороты костей относительно общей T-позы. Сами клипы строит gtaanim.js
+const rigged = new WeakSet();
 function prepareCharacters() {
-  const src = A.animsGltf;
-  if (!src) return;
-  const sroot = src.scene;
-  const sTPose = src.animations.find((c) => c.name === 'TPose');
-  const sHips = findHips(sroot);
-  if (!sTPose || !sHips) { console.warn('Пропущена подготовка анимаций: нет TPose или Hips'); return; }
+  const src = A.rig, sroot = src.scene, sTPose = src.animations.find((c) => c.name === 'TPose');
   const sBones = {};
   sroot.traverse((o) => { sBones[baseName(o.name)] = o; });
   // эталон источника
   let m = poseFromClip(sroot, sTPose);
-  const sRef = snapshot(sroot);
-  const sHipsRef = sHips.getWorldPosition(new THREE.Vector3());
   m.stopAllAction(); m.uncacheRoot(sroot);
 
   // направления костей источника (кость → единственный дочерний) в эталонной позе
@@ -317,14 +260,11 @@ function prepareCharacters() {
   const sLat = sPos('RightUpLeg').sub(sPos('LeftUpLeg')).setY(0).normalize();
 
   for (const [key, g] of Object.entries(A.chars)) {
-    if (A.clips[key]) continue; // подготовлен для окна регистрации
+    if (rigged.has(g)) continue;
     const root = g.scene;
     if (!root || !findHips(root)) { console.warn('Пропущена модель персонажа без Hips:', key); continue; }
     const saved = new Map();
     root.traverse((o) => saved.set(o, [o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
-    const tTPose = g.animations.find((c) => c.name === 'TPose');
-    let tm = null;
-    if (tTPose) tm = poseFromClip(root, tTPose);
     root.updateMatrixWorld(true);
     const tBones = {};
     root.traverse((o) => { tBones[baseName(o.name)] = o; });
@@ -350,12 +290,10 @@ function prepareCharacters() {
       o.updateMatrixWorld(true);
     }
     const tRef = snapshot(root);
-    if (tm) { tm.stopAllAction(); tm.uncacheRoot(root); }
     for (const [o, [p, q, sc]] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }
     root.updateMatrixWorld(true);
     const tHips = findHips(root);
     const tHipsRestWorld = tHips.getWorldPosition(new THREE.Vector3());
-    const ratio = tHipsRestWorld.y / Math.max(0.01, sHipsRef.y);
     // порядок обхода: родители раньше детей
     const order = [];
     tHips.traverse((o) => order.push(o));
@@ -368,96 +306,20 @@ function prepareCharacters() {
       parentQ: tHips.parent.getWorldQuaternion(new THREE.Quaternion()), toLocal: (v) => v.applyMatrix4(parentInv),
       face: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), flip ? Math.PI : 0),
     });
-    const clips = {};
-    for (const clip of src.animations) {
-      if (clip.name === 'TPose' || key.startsWith('p_')) continue; // жителям GTA хватает анимаций GTA
-      const times = clip.tracks[0].times;
-      const values = new Map(order.map((o) => [o, new Float32Array(times.length * 4)]));
-      const hipsPos = new Float32Array(times.length * 3);
-      const sm = new THREE.AnimationMixer(sroot);
-      sm.clipAction(clip).play();
-      const world = new Map();
-      const tmpQ = new THREE.Quaternion(), inv = new THREE.Quaternion();
-      for (let i = 0; i < times.length; i++) {
-        sm.setTime(times[i]);
-        sroot.updateMatrixWorld(true);
-        world.clear();
-        for (const o of order) {
-          const n = baseName(o.name);
-          const parentW = world.get(o.parent) || o.parent.getWorldQuaternion(new THREE.Quaternion());
-          let W;
-          if (sBones[n] && sRef[n] && tRef[n]) {
-            const Ws = sBones[n].getWorldQuaternion(new THREE.Quaternion());
-            const D = Ws.multiply(inv.copy(sRef[n]).invert());
-            W = R.clone().multiply(D).multiply(Rinv).multiply(tRef[n]);
-          } else {
-            W = parentW.clone().multiply(saved.get(o)[1]);
-          }
-          world.set(o, W);
-          const local = tmpQ.copy(parentW).invert().multiply(W);
-          local.toArray(values.get(o), i * 4);
-        }
-        // вертикальное покачивание бёдер
-        const dy = (sHips.getWorldPosition(new THREE.Vector3()).y - sHipsRef.y) * ratio;
-        const wp = tHipsRestWorld.clone(); wp.y += dy;
-        tHips.parent.worldToLocal(wp).toArray(hipsPos, i * 3);
-      }
-      sm.stopAllAction(); sm.uncacheRoot(sroot);
-      const tracks = [];
-      for (const o of order) tracks.push(new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', times, values.get(o)));
-      tracks.push(new THREE.VectorKeyframeTrack(tHips.name + '.position', times, hipsPos));
-      const name = clip.name.toLowerCase();
-      clips[name] = new THREE.AnimationClip(name, clip.duration, tracks);
-    }
-    A.clips[key] = clips;
+    rigged.add(g);
     root.traverse((o) => {
       if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; }
     });
   }
 }
 
-const SKIN_TONES = ['#ffffff', '#f3d6c0', '#d9b090', '#a87858'];
-
-// look: { top, bottom, shoes, skin } — цвета-множители для текстур одежды
-export function createCharacter(type = 'man', look = null) {
-  const sourceKey = A.chars[type] ? type : A.chars.man ? 'man' : Object.keys(A.chars)[0];
-  const g = sourceKey ? A.chars[sourceKey] : null;
-  if (!g || !g.scene) throw new Error('Не загружена ни одна 3D-модель персонажа');
-  const root = SkeletonUtils.clone(g.scene);
-  if (look) {
-    root.traverse((o) => {
-      if (!o.isMesh) return;
-      const n = o.material.name || '';
-      let c = null;
-      if (/Outfit_Top/.test(n)) c = look.top;
-      else if (/Outfit_Bottom/.test(n)) c = look.bottom;
-      else if (/Outfit_Footwear/.test(n)) c = look.shoes;
-      else if (/Wolf3D_(Skin|Body)/.test(n)) c = look.skin != null ? SKIN_TONES[look.skin % SKIN_TONES.length] : null;
-      else if (/Ch03_Body/.test(n)) c = look.top ? new THREE.Color(look.top).lerp(new THREE.Color('#ffffff'), 0.6) : null;
-      else if (/Vanguard/.test(n) && look.top) c = new THREE.Color(look.top).lerp(new THREE.Color('#ffffff'), 0.5);
-      if (c) { o.material = o.material.clone(); o.material.userData.own = true; o.material.color.set(c); }
-    });
-  }
-  const mixer = new THREE.AnimationMixer(root);
-  const clips = A.clips[type] || A.clips[sourceKey] || A.clips.man || {};
-  const actions = {};
-  for (const [k, c] of Object.entries(clips)) actions[k] = mixer.clipAction(c);
-  let current = null, currentName;
-  const play = (name, fade = 0.25, speed = 1) => {
-    const a = actions[name];
-    if (!a) return;
-    a.timeScale = speed;
-    if (current === a) return;
-    a.reset().setEffectiveWeight(1).fadeIn(fade).play();
-    if ((name === 'walk' && currentName === 'run') || (name === 'run' && currentName === 'walk')) {
-      a.time = current.time / current.getClip().duration * a.getClip().duration;
-    }
-    currentName = name;
-    if (current) current.fadeOut(fade);
-    current = a;
-  };
-  play('idle', 0);
-  // модель смотрит в +Z (полицейский исходно смотрит в -Z)
+// новый человек с моделью key (p_<имя в GTA>); модель должна быть уже прочитана
+export function createCharacter(key) {
+  const g = A.chars[key];
+  if (!g) throw new Error('Не загружена модель персонажа ' + key);
+  charUsed.set(key, performance.now());
+  const root = SkeletonUtils.clone(g.scene), mixer = new THREE.AnimationMixer(root);
+  // модель смотрит в +Z
   root.updateMatrixWorld(true);
   const bones = {};
   root.traverse((o) => { if (o.isBone || /Hips|Spine|Arm|Hand|Head|Leg/.test(o.name)) bones[baseName(o.name)] = o; });
@@ -467,14 +329,14 @@ export function createCharacter(type = 'man', look = null) {
     if (l.x < r.x) root.rotation.y = Math.PI;
   }
   const group = new THREE.Group();
-  group.add(root); group.userData.char = sourceKey;
-  return { group, root, mixer, actions, play, type, bones, rigKey: sourceKey, woman: /^(woman|w_)/.test(sourceKey) || RESIDENTS[sourceKey.slice(2)]?.[1] === 'f' && sourceKey.startsWith('p_') };
+  group.add(root); group.userData.char = key;
+  return { group, root, mixer, type: key, bones, rigKey: key, woman: RESIDENTS[key.slice(2)]?.[1] === 'f' };
 }
 
-// Персонаж ушёл или переоделся: свои материалы и текстуры костей освобождаются, модель остаётся для остальных
+// Персонаж ушёл или переоделся: текстуры костей освобождаются, модель остаётся для остальных
 export function freeCharacter(ch) {
   ch.mixer.stopAllAction(); ch.mixer.uncacheRoot(ch.root);
-  ch.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh && o.material?.userData?.own) o.material.dispose(); });
+  ch.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
 }
 
 // Направить кость (bone → child) в заданном мировом направлении (после обновления микшера)
@@ -571,47 +433,15 @@ function plateTexture() {
   return plateCache[Math.floor(Math.random() * plateCache.length)];
 }
 
-// Build one machined alloy per source rim. Keep the tyre, hub bolts, brakes and
-// steering hierarchy from the GLB, including its mirrored local axle direction.
-const alloys = new WeakMap();
-function alloy(source, spokes) {
-  if (alloys.has(source)) return alloys.get(source);
-  source.computeBoundingBox();
-  const { min, max } = source.boundingBox;
-  const r = (max.z - min.z) / 2;
-  if (r < 0.12 || r > 0.4) return source;
-  const side = max.x > -min.x ? 1 : -1;
-  const face = side > 0 ? max.x : min.x;
-  const parts = [];
-  const ring = (radius, thickness, x) => new THREE.TorusGeometry(radius, thickness, 6, 32)
-    .rotateY(Math.PI / 2).translate(x, 0, 0);
-  parts.push(ring(r * 0.96, r * 0.04, face - side * 0.01));
-  parts.push(new THREE.CylinderGeometry(r * 0.26, r * 0.26, 0.04, 20)
-    .rotateZ(Math.PI / 2).translate(face - side * 0.024, 0, 0));
-  for (let i = 0; i < spokes; i++) {
-    for (const split of [-1, 1]) {
-      parts.push(new THREE.BoxGeometry(0.022, r * 0.8, r * 0.085)
-        .rotateX(split * 0.17).translate(face - side * 0.015, r * 0.59, split * r * 0.09)
-        .rotateX(i * Math.PI * 2 / spokes));
-    }
-  }
-  const geometry = mergeGeometries(parts);
-  alloys.set(source, geometry);
-  return geometry;
-}
-
 export function createCarModel(model, color) {
-  const g = A.cars[model];
+  const g = A.cars[carKey(model)];
   if (!g) return null;
-  const root = g.scene.clone(true), gta = root.children[0]?.userData.gta ? root.children[0].userData : null;
+  const root = g.scene.clone(true), gta = root.children[0].userData;
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
-  if (gta) { const kit = root.getObjectByName('kit'); if (kit) kit.visible = false; } // детали для аварий, см. carparts.js
+  const kit = root.getObjectByName('kit'); if (kit) kit.visible = false; // детали для аварий, см. carparts.js
   const wheels = [], front = [], sirenMats = [], rotors = [];
   root.traverse((o) => {
-    if (!gta && o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
-      o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
-    }
     if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
     if (o.isMesh && o.material?.name === 'Paint') {
       if (!paintSet) { paint.copy(o.material); paintSet = true; }
@@ -624,8 +454,7 @@ export function createCarModel(model, color) {
     if (o.isMesh && o.material) {
       const sourceMats = Array.isArray(o.material) ? o.material : [o.material];
       const ownMats = sourceMats.map((m) => {
-        const humveeBeacon = model === 'humvee' && m?.name === 'MediumBlue';
-        if (/Siren/i.test(m?.name || '') || humveeBeacon) { const own = m.clone(); if (humveeBeacon) { own.name = 'SirenBlue'; own.emissive?.set(0x185bff); own.emissiveIntensity = 0; } sirenMats.push(own); return own; }
+        if (/Siren/i.test(m?.name || '')) { const own = m.clone(); sirenMats.push(own); return own; }
         if (/HeadLight|TailLight|TaxiSign/i.test(m?.name || '')) A.lightMats.add(m);
         return m;
       });
@@ -653,5 +482,5 @@ export function createCarModel(model, color) {
   const radius = wheels[0]?.parent?.position.y;
   const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
   const spot = (p) => (p ? { x: p[0], y: p[1], z: p[2] } : null);
-  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), engine: spot(gta?.engine), cap: spot(gta?.cap), gta: gta?.gta, rotors };
+  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta.radius || rollingRadius, seat: spot(gta.seat), back: spot(gta.back), engine: spot(gta.engine), cap: spot(gta.cap), gta: gta.gta, rotors };
 }

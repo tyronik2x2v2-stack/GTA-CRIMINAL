@@ -1,23 +1,25 @@
 // Звуки GTA SA: моторы, выстрелы, удары, гудки, сирены, шаги, вода, крики.
-// Файлы (assets/gta/snd) есть только у тех, кто скачал закрытую часть; без них играют прежние звуки (audio.js).
+// Файлы лежат в assets/gta/snd; если какого-то звука нет, играет звук из audio.js.
 import { G, clamp } from './state.js';
 import { input } from './input.js';
+import { gtaBytes, gtaJson } from './gtafiles.js';
 
-const DIR = 'assets/gta/snd/', buf = new Map(), last = {};
-let X = null, index = null, vars = {}, voices = new Map(), loops = new Map(), pickT = 0;
+const buf = new Map(), last = {};
+let busy = false, X = null, index = null, vars = {}, voices = new Map(), loops = new Map(), pickT = 0;
 
 export async function initGtaSound(ctx, out) {
-  if (X) return; X = { ctx, out };
-  try { const r = await fetch(DIR + 'index.json'); if (!r.ok) return; index = await r.json(); } catch { return; }
+  if (index || busy) return; X = { ctx, out }; busy = true;
+  try { index = await gtaJson('snd/index.json'); } catch { return; } finally { busy = false; }
   for (const k in index) { const m = /^(.*)_(\d+)$/.exec(k); if (m && !/^e\d/.test(k)) (vars[m[1]] ??= []).push(k); }
   for (const k of ['step_hard', 'step_grass', 'gun_pistol', 'gun_smg', 'gun_rifle', 'gun_shotgun', 'punch', 'crash', 'thud', 'glass', 'explode', 'splash', 'pain_m', 'pain_f']) for (const v of vars[k] || []) load(v);
   for (const k of ['tail_pistol', 'tail_smg', 'tail_rifle', 'tail_shotgun', 'horn0', 'siren', 'skid', 'scrape', 'fire', 'explode_far']) load(k);
 }
+export const loadGtaSound = () => { if (X) initGtaSound(X.ctx, X.out); }; // файлы скачаны уже после запуска
 export const gtaReady = () => !!index;
 function load(n) {
   let b = buf.get(n); if (b !== undefined) return b instanceof Promise ? null : b;
   if (!index?.[n]) return null;
-  buf.set(n, fetch(DIR + n + '.wav').then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((a) => new Promise((ok, bad) => { const p = X.ctx.decodeAudioData(a, ok, bad); p?.catch?.(bad); })).then((v) => { buf.set(n, v); }).catch(() => buf.set(n, null)));
+  buf.set(n, gtaBytes('snd/' + n + '.wav').then((a) => new Promise((ok, bad) => { const p = X.ctx.decodeAudioData(a, ok, bad); p?.catch?.(bad); })).then((v) => { buf.set(n, v); }).catch(() => buf.set(n, null)));
   return null;
 }
 function choose(n) { const l = vars[n]; if (!l) return n; let i = Math.random() * l.length | 0; if (l[i] === last[n]) i = (i + 1) % l.length; return (last[n] = l[i]); }

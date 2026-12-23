@@ -11,7 +11,7 @@ cp "$ROOT"/tools/pc/{main,pack,patch,delta,packs,selfupdate,why}.go "$ROOT/tools
 printf %s "${VXKEY:-}" > "$WORK/src/key.txt"
 # DELTA=файл из delta.mjs — вместе с NEED_MAP: exe соберёт новую версию из старых vex*.bin
 # NEED_MAP=1 — маленький exe без игры внутри: он берёт её из Vexorium.ipa или vex1.bin… рядом с собой
-if [ -n "${NEED_MAP:-}" ]; then mkdir -p "$WORK/src/www" && echo 1 > "$WORK/src/www/need-map"; [ -z "${DELTA:-}" ] || cp "$DELTA" "$WORK/src/www/delta.gz"; else cp -r "$ROOT/www" "$WORK/src/www"; rm -rf "$WORK/src/www/assets/gtasa" "$WORK/src/www/assets/gta" "$WORK/src/www/assets/cars/"{bmw_f90_m5_mobile_24mb.glb,car-destruction*}; fi
+if [ -n "${NEED_MAP:-}" ]; then mkdir -p "$WORK/src/www" && echo 1 > "$WORK/src/www/need-map"; [ -z "${DELTA:-}" ] || cp "$DELTA" "$WORK/src/www/delta.gz"; else cp -r "$ROOT/www" "$WORK/src/www"; rm -rf "$WORK/src/www/assets/gtasa" "$WORK/src/www/assets/gta"; fi
 cd "$WORK/src"
 # иконка и манифест Windows
 python3 - "$ROOT/www/img/logo.jpg" "$WORK/src/icon.png" <<'PY'
