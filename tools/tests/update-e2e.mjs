@@ -40,7 +40,7 @@ const shell = kind === 'android' ? {
   ls(f) { return adb('shell', `run-as ${PKG} sh -c 'ls no_backup/vx/${f}'`); },
   page: 'https://localhost/',
 } : {
-  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('pwsh', ['-NoProfile', '-Command', `Expand-Archive -Force '${path.join(dir, 'old.zip')}' '${path.join(dir, 'un')}'`]); fs.copyFileSync(path.join(dir, 'un', 'Vexorium', 'Vexorium.exe'), exe); },
+  prepare() { for (const h of ['HKCU', 'HKLM']) try { execFileSync('reg', ['add', h + '\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', 'Vexorium.exe', '/t', 'REG_SZ', '/d', '--remote-debugging-port=9222', '/f']); } catch { /* нет прав */ } fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('pwsh', ['-NoProfile', '-Command', `Expand-Archive -Force '${path.join(dir, 'old.zip')}' '${path.join(dir, 'un')}'`]); fs.copyFileSync(path.join(dir, 'un', 'Vexorium', 'Vexorium.exe'), exe); },
   start() { spawn(exe, { detached: true, stdio: 'ignore', env: { ...process.env, LOCALAPPDATA: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' } }).unref(); },
   stop() { try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Vexorium.exe']); } catch { /* не запущена */ } },
   port: () => 9222,
@@ -49,6 +49,8 @@ const shell = kind === 'android' ? {
   ls(f) { return fs.readdirSync(this.where(f)).join('\n'); },
   page: 'http://127.0.0.1:',
 };
+
+const peek = (s) => new Promise((ok) => { s.onmessage = (m) => ok(JSON.parse(m.data).result?.result?.value); setTimeout(ok, 5000); s.send(JSON.stringify({ id: 2, method: 'Runtime.evaluate', params: { expression: "document.querySelector('.screen.active')?.innerText.slice(0, 300)", returnByValue: true } })); });
 
 // выполнить код в странице игры
 async function js(code, wait = 90000) {
@@ -66,20 +68,22 @@ async function js(code, wait = 90000) {
         });
         if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'ошибка страницы');
         if (r.result?.result?.value !== undefined && r.result.result.value !== false) return r.result.result.value;
+        js.seen = JSON.stringify(await peek(s));
         why = 'условие не выполнено';
       } finally { s.onclose = null; s.close(); }
     } catch (e) { why = e.message; }
-    if (Date.now() > end) throw new Error(`${why}\n  код: ${code}\n  запросы: ${hits.slice(-12).join(', ')}\n  лаунчер: ${await js.last?.().catch(() => '?')}`);
+    if (Date.now() > end) throw new Error(`${why}\n  код: ${code}\n  запросы: ${hits.slice(-12).join(', ')}\n  лаунчер: ${js.seen}`);
     await sleep(500);
   }
 }
-const state = "const q = (s) => document.querySelector(s); const b = q('#btn-play'); const S = { ver: (await import('/js/state.js')).VERSION, scr: q('.screen.active')?.id, btn: b.querySelector('.pl-t > span').textContent, sub: q('#play-upd').textContent, ck: ['acc','upd','files'].map((i) => q('#ck-' + i).className.slice(3)).join() };";
+const state = "const q = (s) => document.querySelector(s); const b = q('#btn-play'); const S = { ver: (await import('/js/state.js')).VERSION, scr: q('.screen.active')?.id, btn: b.querySelector('.pl-t > span').textContent, sub: q('#play-upd').textContent, err: q('#auth-err').textContent, ck: ['acc','upd','files'].map((i) => q('#ck-' + i).className.slice(3)).join() };";
 const see = () => js(state + 'return JSON.stringify(S)').then(JSON.parse);
 const until = (cond, ms) => js(`${state} return (${cond}) && JSON.stringify(S)`, ms).then(JSON.parse);
 const enter = async () => { // вход в аккаунт, как у игрока: первый раз регистрация, дальше пароль
   await until("S.scr === 'auth' || S.scr === 'menu'", 180000);
-  await js(`${state} q('#vx-notify-later')?.click(); if (S.scr === 'menu') return 1; const reg = !localStorage.getItem('e2e'); const p = reg ? '#reg' : '#login';
-    q(p + '-name').value = 'Test_Player'; q(p + '-pass').value = 'pass1234'; q(reg ? '#btn-reg' : '#btn-login').click(); localStorage.setItem('e2e', '1'); return 1;`);
+  await js(`${state} q('#vx-notify-later')?.click(); if (S.scr === 'menu') return 1; if (window.tried > Date.now() - 4000) return false; window.tried = Date.now(); const reg = !localStorage.getItem('e2e'); const p = reg ? '#reg' : '#login';
+    q(p + '-name').value = 'Test_Player'; q(p + '-pass').value = 'pass1234'; q(reg ? '#btn-reg' : '#btn-login').click(); return false;`); // пока ищутся серверы, вход просит подождать — нажимаем ещё раз
+  await js("localStorage.setItem('e2e', '1'); return 1");
   await until("S.scr === 'menu' && !b.classList.contains('busy')", 60000);
 };
 const press = () => js("document.querySelector('#btn-play').click(); return 1");
@@ -194,7 +198,10 @@ try {
   console.log(`::notice title=${kind}: всё работает::${steps.join('%0A')}`);
 } catch (e) {
   let more = '';
-  try { more = kind === 'android' ? adb('logcat', '-d', '-t', '400').split('\n').filter((l) => /Capacitor|chromium|AndroidRuntime|criminalrp|PackageInstaller/.test(l)).slice(-25).join('\n') : ''; } catch { /* без журнала */ }
+  try {
+    more = kind === 'android' ? adb('shell', `dumpsys activity exit-info ${PKG} | grep -E 'reason=|description' | head -8`) + adb('logcat', '-b', 'crash', '-d', '-t', '40')
+      : execFileSync('pwsh', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | ? { $_.Name -match 'vexorium|webview2' } | % { $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }"], { encoding: 'utf8' });
+  } catch { /* без журнала */ }
   const text = `${steps.join('\n')}\nОШИБКА: ${e.message}\n${more}`;
   console.log(text);
   console.log(`::error title=${kind}::${text.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A').slice(0, 6000)}`);
