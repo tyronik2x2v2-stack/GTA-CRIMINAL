@@ -2,6 +2,7 @@
 // Склады оружия организаций, оружейный магазин (нужна лицензия), стрельба по NPC и игрокам
 // (онлайн попадания проверяет сервер), ответный огонь полиции при высоком розыске.
 import * as THREE from '../lib/three.module.min.js';
+import { gunIcon } from './gunpics.js';
 import { G, clamp, rand, randi, fmtMoney } from './state.js';
 import { makeMarker } from './entities.js';
 import { dialog, msgBox, confirmBox, notify, $ } from './ui.js';
@@ -147,9 +148,6 @@ export class Weapons {
   buildUi() {
     const css = document.createElement('style');
     css.textContent = `
-#wpn-hud{position:absolute;right:calc(max(16px,env(safe-area-inset-right)) + 150px);bottom:140px;z-index:5;pointer-events:none;text-align:right;font-weight:800;color:#fff;text-shadow:0 1px 3px #000;font-size:12px;line-height:1.25}
-#wpn-hud b{display:block;font-size:19px;color:#ffd43b}
-#wpn-hud.reload b{color:#ff8787}
 #wpn-wheel{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(rgba(0,0,0,.3),rgba(0,0,0,.72));animation:wwIn .14s ease-out}
 @keyframes wwIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 #wpn-wheel .ring{position:relative;width:300px;height:300px}
@@ -169,11 +167,6 @@ export class Weapons {
 body.in-duel #btn-weapon{display:none}
 `;
     document.head.appendChild(css);
-    const hud = document.createElement('div');
-    hud.id = 'wpn-hud';
-    hud.className = 'hidden';
-    ($('game') || document.body).appendChild(hud);
-    this.hud = hud;
     // удержание кнопки огня — автоматический огонь
     const fb = $('btn-fire');
     if (fb) {
@@ -211,7 +204,7 @@ body.in-duel #btn-weapon{display:none}
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${S} ${S}`); svg.setAttribute('class', 'wsvg');
     const ring = document.createElement('div');
-    ring.className = 'ring';
+    ring.className = 'ring' + (n > 8 ? ' many' : '');
     ring.appendChild(svg);
     const secs = [];
     const arc = (a0, a1, r0, r1) => {
@@ -232,7 +225,7 @@ body.in-duel #btn-weapon{display:none}
       lab.style.top = S / 2 + Math.sin(mid) * (R - 16) + 'px';
       const W = WEAPONS[k];
       lab.innerHTML = '<i></i><span></span>';
-      lab.children[0].textContent = W ? W.icon : '✋';
+      lab.children[0].replaceWith(gunIcon(k));
       lab.children[1].textContent = W ? W.name : 'Кулаки';
       ring.appendChild(lab);
       secs.push({ k, path, lab, mid });
@@ -251,7 +244,7 @@ body.in-duel #btn-weapon{display:none}
       sel = i;
       secs.forEach((s2, j) => { s2.path.classList.toggle('on', j === i); s2.lab.classList.toggle('on', j === i); });
       const k = slots[i], W = WEAPONS[k];
-      center.children[0].textContent = W ? W.icon : '✋';
+      center.children[0].replaceWith(gunIcon(k));
       center.children[1].textContent = W ? W.name : 'Кулаки';
       center.children[2].textContent = W?.type === 'gun' ? `${this.loaded[k] ?? Math.min(W.mag, this.p.weapons[k] || 0)} / ${Math.max(0, (this.p.weapons[k] || 0) - (this.loaded[k] ?? 0))}` : W ? 'Ближний бой' : 'Убрать оружие';
     };
@@ -724,15 +717,16 @@ body.in-duel #btn-weapon{display:none}
     this.shotFx(c, hit ? new THREE.Vector3(pl.x, (pl.y || 0) + 1.3, pl.z) : null, c.swat ? 'rifle' : 'pistol');
     if (hit) {
       pl.hurt(c.swat ? randi(8, 13) : randi(6, 10), 'В вас стреляет полиция!');
-      this.flash();
     }
     return true;
   }
 
-  flash() {
-    const f = $('duel-flash');
-    if (!f) return;
-    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  // что показать в HUD: оружие, патроны в обойме и в запасе, перезарядка 0..1
+  hudInfo() {
+    if (G.duel?.active) return G.duel.hudInfo();
+    const k = this.cur, W = WEAPONS[k]; if (!W) return {};
+    if (W.type !== 'gun') return { k }; const mag = this.loaded[k] ?? Math.min(W.mag, this.p.weapons[k] || 0);
+    return { k, mag, max: W.mag, left: Math.max(0, (this.p.weapons[k] || 0) - mag), reload: this.reloadT > 0 ? clamp(1 - this.reloadT / W.reload, 0, 1) : -1 };
   }
 
   // ---------- сеть ----------
@@ -755,12 +749,10 @@ body.in-duel #btn-weapon{display:none}
           chat.addLine(`${m.name}[${m.from}] применил к вам электрошокер`, '#ff8787');
           pl.anim = 'lie'; pl.busy = Math.min(5, Number(m.stun) || 3);
           setTimeout(() => { if (pl.anim === 'lie' && !this.gp.dead) pl.anim = 'walk'; }, pl.busy * 1000);
-          this.flash();
           break;
         }
         pl.hurt(clamp(Number(m.dmg) || 0, 0, 100), WEAPONS[m.w]?.boom ? 'Взрыв' : `В вас стреляет ${m.name}[${m.from}]`);
         sfx.punch?.();
-        this.flash();
         break;
       case 'hitok':
         this.hitMark(!!m.head);
@@ -935,7 +927,6 @@ body.in-duel #btn-weapon{display:none}
     if (duel) {
       this.endAim(); input.armed = false;
       pl.h.weapon = 'pistol'; pl.h.userProp = null;
-      this.hud.classList.add('hidden');
       return;
     }
     const onFoot = !pl.vehicle && !gp.dead;
@@ -944,7 +935,7 @@ body.in-duel #btn-weapon{display:none}
     pl.h.userProp = W && onFoot && pl.anim !== 'cuffed' && !pl.carry ? W.prop : null;
     const gun = !!W && W.type === 'gun' && onFoot && pl.anim !== 'cuffed';
     $('btn-fire')?.classList.toggle('hidden', !gun);
-    $('btn-aim')?.classList.toggle('hidden', !gun);
+    $('btn-aim')?.classList.toggle('hidden', !gun); $('game').classList.toggle('armed', gun);
     input.armed = gun;
     if (!gun && input.aimBtn) { input.aimBtn = false; $('btn-aim')?.classList.remove('on', 'pressed'); }
     const want = gun && input.enabled && !!(input.aimBtn || input.aimMouse || input.keys.has('KeyZ')) && this.canShoot();
@@ -960,14 +951,6 @@ body.in-duel #btn-weapon{display:none}
       if (!this.clickDone && pl.h.reloadP > 0.6) { this.clickDone = true; sfx.click?.(); }
       if (this.reloadT <= 0) { this.reloadT = 0; pl.h.reloadP = -1; if (k) this.loaded[k] = Math.min(W.mag, p.weapons[k] || 0); }
     } else pl.h.reloadP = -1;
-    // HUD патронов
-    if (gun) {
-      const mag = this.loaded[k] ?? 0, total = p.weapons[k] || 0;
-      const txt = `${W.icon} ${W.name}|${this.reloadT > 0 ? 'Перезарядка' : `${mag} / ${Math.max(0, total - mag)}`}`;
-      if (this.hudTxt !== txt) { this.hudTxt = txt; const [a, b] = txt.split('|'); this.hud.innerHTML = ''; this.hud.append(a); const bb = document.createElement('b'); bb.textContent = b; this.hud.appendChild(bb); }
-      this.hud.classList.toggle('reload', this.reloadT > 0);
-      this.hud.classList.remove('hidden');
-    } else this.hud.classList.add('hidden');
     if (!gun) {
       this.trigger = false;
       if (pl.anim === 'aim') pl.anim = 'walk';

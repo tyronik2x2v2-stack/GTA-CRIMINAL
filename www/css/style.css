@@ -929,8 +929,9 @@ body.in-duel #chat { opacity: 0.45; }
 #btn-enter { width: calc(56px * var(--k)); height: calc(56px * var(--k)); right: calc(80px * var(--k)); bottom: calc(74px * var(--k)); }
 #btn-anim { right: calc(164px * var(--k)); bottom: calc(2px * var(--k)); }
 #btn-weapon { right: calc(146px * var(--k)); bottom: calc(58px * var(--k)); }
-#btn-fire { width: calc(76px * var(--k)); height: calc(76px * var(--k)); right: 0; bottom: calc(166px * var(--k)); }
-#btn-aim { width: calc(56px * var(--k)); height: calc(56px * var(--k)); right: calc(82px * var(--k)); bottom: calc(140px * var(--k)); }
+#btn-fire { width: calc(74px * var(--k)); height: calc(74px * var(--k)); right: 0; bottom: calc(91px * var(--k)); }
+#game.armed:not(.lay-edit) #btn-punch { display: none !important; } /* с оружием в руках на месте удара — огонь */
+#btn-aim { width: calc(56px * var(--k)); height: calc(56px * var(--k)); right: calc(82px * var(--k)); bottom: calc(134px * var(--k)); }
 /* за рулём */
 .cb.pedal { border-radius: 20px; }
 #btn-gas { width: calc(82px * var(--k)); height: calc(102px * var(--k)); right: 0; bottom: 0; }

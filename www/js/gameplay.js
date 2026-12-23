@@ -8,6 +8,8 @@ import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { special, flies } from './crafts.js';
 import { fleetHas } from './assets.js';
 import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
+import { moneyWhy, banner } from './hud.js';
+import { initQuick } from './quick.js';
 import { chat } from './chat.js';
 import { sfx, engineSound } from './audio.js';
 import { FX } from './fx.js';
@@ -57,7 +59,7 @@ export class Gameplay {
     G.factions = new Factions(this);
     G.street = new Street(this);
     on('punch', () => G.crime.punch());
-    on('anim', () => this.animMenu());
+    on('anim', () => this.animMenu()); initQuick(on);
     if (!this.p.introShown) {
       this.p.introShown = true;
       // новичка встречает пошаговое обучение (tutorial.js) — окно приветствия только для тех, кто его уже прошёл
@@ -235,8 +237,8 @@ export class Gameplay {
   }
 
   addMoney(v, reason = '') {
-    this.p.cash += v;
-    if (v > 0) { sfx.money(); notify(`+${fmtMoney(v)} ${reason}`, 'ok', 2500); track('earn', v); }
+    this.p.cash += v; moneyWhy(reason);
+    if (v > 0) { sfx.money(); track('earn', v); }
   }
 
   spend(v) {
@@ -263,9 +265,9 @@ export class Gameplay {
     chat.sys('___________________________________');
     if (p.exp >= expNeed(p.level)) {
       p.exp = 0; p.level++;
-      notify(`Поздравляем! Новый уровень: ${p.level}`, 'ok', 5000);
       chat.sys(`Поздравляем! Вы достигли ${p.level} уровня!`);
-    } else notify('PayDay! Опыт +1', 'info');
+    }
+    banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal)} · опыт +1`, 'pay');
   }
 
   // ---------- Смерть / здоровье ----------

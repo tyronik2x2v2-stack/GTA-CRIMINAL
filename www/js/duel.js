@@ -132,6 +132,8 @@ export class Duel {
     if (on) { $('duel-me').textContent = G.profile.name; $('duel-opp').textContent = this.oppName; }
   }
 
+  hudInfo() { return { k: 'pistol', mag: this.ammo, max: MAG, left: '∞', reload: this.reloadT > 0 ? clamp(1 - this.reloadT / RELOAD, 0, 1) : -1 }; }
+
   updateHud() {
     $('duel-hp-me').style.width = clamp(this.hp, 0, 100) + '%';
     $('duel-hp-opp').style.width = clamp(this.oppHp, 0, 100) + '%';

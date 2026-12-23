@@ -1,0 +1,78 @@
+/* ===== HUD 4.9: косые полоски, круглый значок оружия, деньги, розыск ===== */
+@font-face { font-family: 'Russo One'; font-display: swap; src: url(../fonts/russo-one-cyrillic-400-normal.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Russo One'; font-display: swap; src: url(../fonts/russo-one-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+:root { --fh: 'Russo One', 'Arial Black', Arial, sans-serif; --edge: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+#hud { --s: 1; gap: calc(3px * var(--s)); min-width: 0; font-family: var(--fh); color: #fff; text-shadow: var(--edge), 0 2px 5px rgba(0,0,0,.55); }
+#hud .ic { filter: none; }
+.hud-who { display: flex; align-items: center; justify-content: flex-end; gap: calc(7px * var(--s)); line-height: 1; }
+.hud-who .hud-name { font: 400 calc(12px * var(--s))/1 var(--fh); max-width: calc(150px * var(--s)); }
+.hud-who .hud-id { font: 400 calc(10.5px * var(--s))/1 var(--fh); padding: 3px 6px; border-radius: 4px; background: linear-gradient(180deg, var(--vx), var(--vx2)); text-shadow: none; transform: skewX(-12deg); }
+.hud-who .hud-time { font: 400 calc(12px * var(--s))/1 var(--fh); color: #ffe08a; margin-right: 0; text-shadow: inherit; letter-spacing: 0; }
+.hud-main { display: flex; align-items: center; gap: calc(9px * var(--s)); }
+.hud-vit { display: flex; flex-direction: column; gap: calc(4px * var(--s)); }
+/* полоска: наклон у рамки, цифра внутри прямая */
+.vb { display: flex; align-items: center; gap: calc(6px * var(--s)); }
+.vb .ic { width: calc(15px * var(--s)); height: calc(15px * var(--s)); stroke-width: 2.6; color: #fff; filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 1px #000); }
+.vb:nth-child(2) { margin-left: calc(-4px * var(--s)); margin-right: calc(4px * var(--s)); } .vb:nth-child(3) { margin-left: calc(-8px * var(--s)); margin-right: calc(8px * var(--s)); }
+.vt { position: relative; width: calc(126px * var(--s)); height: calc(15px * var(--s)); overflow: hidden; transform: skewX(-15deg); border-radius: 3px; background: rgba(8,8,12,.62); box-shadow: 0 0 0 1.5px rgba(0,0,0,.72), 0 2px 6px rgba(0,0,0,.35); }
+.vt i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .35s; box-shadow: inset 0 calc(4px * var(--s)) 0 rgba(255,255,255,.2), inset 0 calc(-3px * var(--s)) 0 rgba(0,0,0,.16); }
+.vt b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: calc(8px * var(--s)); font: 400 calc(11px * var(--s))/1 var(--fh); transform: skewX(15deg); text-shadow: var(--edge); }
+.vb.hp i { background: #f0283c; } .vb.hp .ic { color: #ff4055; }
+.vb.ar i { background: #5f8fd0; } .vb.ar .ic { color: #a9cbff; } .vb.ar.zero { opacity: .62; }
+.vb.fd i { background: #f08c1c; } .vb.fd .ic { color: #ffb14d; }
+.vb.low .vt { animation: vbLow .8s infinite; } .vb.low .ic { animation: vbBeat .8s infinite; }
+@keyframes vbLow { 50% { box-shadow: 0 0 0 1.5px #ff3045, 0 0 12px rgba(255,48,69,.8); } }
+@keyframes vbBeat { 30% { transform: scale(1.25); } }
+.vst { height: calc(3px * var(--s)); width: calc(126px * var(--s)); margin-left: calc(9px * var(--s)); border-radius: 2px; background: rgba(8,8,12,.55); overflow: hidden; transition: opacity .5s; } .vst i { display: block; height: 100%; background: #5bd0ff; transition: width .2s; } .vst.full { opacity: 0; }
+/* оружие */
+#hud-gun { position: relative; pointer-events: auto; width: calc(66px * var(--s)); height: calc(66px * var(--s)); padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 35%, rgba(58,60,74,.86), rgba(12,12,18,.86) 72%); box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 4px 12px rgba(0,0,0,.45); display: grid; place-items: center; color: #fff; flex: none; }
+#hud-gun .gr { position: absolute; inset: 0; transform: rotate(-90deg); } #hud-gun circle { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 4; }
+#hud-gun #gun-ring { stroke: #ffd43b; stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: butt; transition: stroke-dashoffset .12s linear; }
+#hud-gun.reload #gun-ring { stroke: #ff8a3d; } #hud-gun.empty { animation: vbLow .8s infinite; }
+#gun-pic { width: 88%; height: 88%; object-fit: contain; filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 2px rgba(0,0,0,.7)); margin-top: -8%; } #gun-pic.hidden, #gun-fist.hidden, #gun-ammo.hidden { display: none; }
+#gun-fist { width: 52%; height: 52%; }
+#hud-gun.swap #gun-pic, #hud-gun.swap #gun-fist { animation: gunIn .22s ease-out; } @keyframes gunIn { from { transform: translateX(-14px) scale(.7); opacity: 0; } }
+#hud-gun.pressed { transform: scale(.93); }
+#gun-ammo { position: absolute; left: 50%; bottom: calc(-3px * var(--s)); transform: translateX(-50%); white-space: nowrap; display: flex; align-items: baseline; gap: 3px; padding: 2px 7px 3px; border-radius: 9px; background: rgba(6,6,10,.86); text-shadow: none; line-height: 1; }
+#gun-mag { font: 400 calc(14px * var(--s))/1 var(--fh); color: #ffd43b; } #gun-left { font: 400 calc(10px * var(--s))/1 var(--fh); color: #c9ccd6; }
+.reload #gun-mag, .empty #gun-mag { color: #ff7a6b; }
+/* деньги */
+.hud-cash { position: relative; display: flex; align-items: baseline; justify-content: flex-end; gap: calc(12px * var(--s)); flex-direction: row-reverse; margin-top: calc(3px * var(--s)); line-height: 1; }
+#hud .hud-money { font: 400 calc(23px * var(--s))/1 var(--fh); color: #7be08a; letter-spacing: .3px; text-shadow: var(--edge), 0 2px 5px rgba(0,0,0,.6); }
+.hud-bank { display: flex; align-items: center; gap: 4px; font-size: calc(11.5px * var(--s)); color: #dfe3ec; } .hud-bank svg { width: calc(13px * var(--s)); height: calc(13px * var(--s)); fill: none; stroke: #ffe08a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px #000); }
+#hud-deltas { position: absolute; right: calc(100% + 12px); top: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; z-index: 5; }
+.hd { font: 400 calc(17px * var(--s))/1 var(--fh); white-space: nowrap; animation: hdUp 2.6s ease-out forwards; } .hd small { font: 700 calc(11px * var(--s))/1 system-ui, sans-serif; color: #fff; margin-left: 6px; }
+.hd.up { color: #6df08a; } .hd.down { color: #ff7272; }
+@keyframes hdUp { 0% { transform: translateY(16px) scale(.6); opacity: 0; } 12% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
+/* розыск */
+#hud-wanted { display: flex; gap: calc(3px * var(--s)); } #hud-wanted.hidden { display: none; }
+#hud-wanted i { width: calc(19px * var(--s)); height: calc(19px * var(--s)); background: rgba(10,10,16,.72); clip-path: polygon(50% 2%, 62% 36%, 98% 37%, 69% 59%, 80% 95%, 50% 74%, 20% 95%, 31% 59%, 2% 37%, 38% 36%); }
+#hud-wanted i.on { background: linear-gradient(180deg, #fff0a0, #ffc21a 55%, #e08a00); } #hud-wanted.blink i.on { animation: wblink .8s steps(2) infinite; } #hud-wanted.pop { animation: starPop .4s ease-out; } @keyframes starPop { 40% { transform: scale(1.25); } }
+/* уровень */
+.hud-lvl { display: flex; align-items: center; justify-content: flex-end; gap: calc(5px * var(--s)); margin: 0; font: 400 calc(10.5px * var(--s))/1 var(--fh); text-shadow: var(--edge); }
+.hud-lvl small { color: #ff8a95; font-size: calc(9px * var(--s)); } .hud-lvl b { font-weight: 400; font-size: calc(13px * var(--s)); } .hud-lvl span { color: #dfe3ec; font-size: calc(9.5px * var(--s)); }
+.xp { width: calc(84px * var(--s)); height: calc(5px * var(--s)); border-radius: 2px; transform: skewX(-15deg); background: rgba(8,8,12,.62); box-shadow: 0 0 0 1px rgba(0,0,0,.6); overflow: hidden; } .xp i { display: block; height: 100%; background: linear-gradient(90deg, #ff3045, #ff8a5a); transition: width .4s; }
+#hud #top-buttons { margin-top: calc(4px * var(--s)); text-shadow: none; }
+@media (max-height: 420px) { #hud { --s: .92; } } @media (max-height: 350px), (max-width: 660px) { #hud { --s: .82; } } @media (min-width: 1200px) and (min-height: 640px) { #hud { --s: 1.22; } }
+/* урон, крупные надписи */
+#hurt { position: absolute; inset: 0; z-index: 27; pointer-events: none; } #hurt::before, #hurt::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(214,14,34,.36) 78%, rgba(190,0,20,.8)); }
+#hurt.low::before { animation: hurtLow 1.3s ease-in-out infinite; } #hurt.hit::after { animation: hurtHit .55s ease-out; } @keyframes hurtHit { 12% { opacity: var(--h, .6); } } @keyframes hurtLow { 0%, 100% { opacity: .16; } 50% { opacity: .42; } }
+#hud-banner { position: absolute; left: 50%; top: 21%; z-index: 26; pointer-events: none; transform: translate(-50%, 0) scale(.9); opacity: 0; text-align: center; font-family: var(--fh); transition: opacity .25s; padding: 10px 70px 12px; background: linear-gradient(90deg, transparent, rgba(8,6,10,.72) 25% 75%, transparent); }
+#hud-banner b { display: block; font: 400 30px/1.05 var(--fh); letter-spacing: 1px; text-transform: uppercase; color: #ffd43b; text-shadow: var(--edge), 0 0 18px rgba(255,190,40,.55); } #hud-banner span { display: block; margin-top: 5px; font: 700 13px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+#hud-banner.pay b { color: #7be08a; text-shadow: var(--edge), 0 0 18px rgba(70,220,110,.5); } #hud-banner.on { opacity: 1; animation: banIn .35s cubic-bezier(.2,1.4,.5,1) forwards; } @keyframes banIn { from { transform: translate(-50%, 0) scale(.5); } to { transform: translate(-50%, 0) scale(1); } }
+#area-title { position: absolute; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; pointer-events: none; opacity: 0; white-space: nowrap; font: italic 400 25px/1 var(--fh); color: #f3ead0; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 3px 9px rgba(0,0,0,.6); }
+#area-title.car { color: #8fd39b; } #area-title.on { animation: areaIn 4s ease-out forwards; } @keyframes areaIn { 0% { opacity: 0; transform: translateX(-42%); } 10% { opacity: 1; transform: translateX(-50%); } 80% { opacity: 1; } 100% { opacity: 0; } }
+#game.in-car #area-title { bottom: 136px; }
+@media (max-height: 420px) { #area-title { font-size: 21px; } #game.in-car #area-title { bottom: 128px; } #hud-banner b { font-size: 24px; } }
+/* цифры и заголовки — тем же шрифтом */
+#sp-speed, #sp-gear { font-family: var(--fh); font-weight: 400; } #sp-speed { font-size: 30px; }
+.dlg-title, .phone-screen h3, .pause-name, #busted { font-family: var(--fh); font-weight: 400; }
+/* колесо оружия */
+.gunpic { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 0 1px #000) drop-shadow(0 2px 3px #000); } i > .gunpic { width: 30px; height: 30px; } #wpn-wheel .ws .gunpic { margin: -6px 0 -7px; } #wpn-wheel .mid .gunpic { margin: -4px 0; }
+#wpn-wheel .ring.many .ws span { display: none; } #wpn-wheel .ring.many .ws { margin-top: -20px; }
+/* быстрое меню */
+#quick { position: absolute; inset: 0; z-index: 41; display: grid; place-items: center; background: radial-gradient(rgba(0,0,0,.35), rgba(0,0,0,.75)); animation: fadeIn .14s; touch-action: none; user-select: none; -webkit-user-select: none; }
+.q-ring { position: relative; width: min(88vh, 350px); height: min(88vh, 350px); border-radius: 50%; background: radial-gradient(circle, transparent 33%, rgba(16,14,20,.82) 33.5% 69.5%, transparent 70%); animation: qIn .18s cubic-bezier(.2,1.3,.5,1); } @keyframes qIn { from { transform: scale(.75); } }
+.q-mid { position: absolute; inset: 34%; display: grid; place-items: center; text-align: center; border-radius: 50%; background: radial-gradient(#2a2730, #0d0b10); box-shadow: 0 0 0 2px rgba(255,48,69,.6); font: 400 13px/1.15 var(--fh); color: #fff; padding: 6px; }
+.q-it { position: absolute; width: 25%; height: 25%; transform: translate(-50%, -50%); border: 0; border-radius: 18px; background: transparent; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 700 10.5px/1.1 system-ui, sans-serif; pointer-events: none; transition: .1s; }
+.q-it svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .q-it.on { background: linear-gradient(180deg, var(--vx), var(--vx2)); transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 6px 20px rgba(255,48,69,.45); }
