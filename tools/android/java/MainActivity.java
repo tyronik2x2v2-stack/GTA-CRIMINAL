@@ -11,11 +11,14 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.io.File;
+import java.io.IOException;
 
 public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     registerPlugin(VxUpdatePlugin.class);
+    dropOldCache();
     super.onCreate(savedInstanceState);
     // игра: экран не гаснет
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -27,6 +30,15 @@ public class MainActivity extends BridgeActivity {
     }
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     hideSystemBars();
+  }
+
+  // Прежние версии хранили копию игры в кэше страницы (service worker), и он отдавал старые файлы вместо обновлённых.
+  // Удаляем один раз, до запуска WebView; сохранения (localStorage) лежат отдельно.
+  private void dropOldCache() {
+    File mark = new File(getNoBackupFilesDir(), "sw-cleared");
+    if (mark.exists()) return;
+    VxCore.wipe(new File(getApplicationInfo().dataDir, "app_webview/Default/Service Worker"));
+    try { mark.createNewFile(); } catch (IOException e) { /* повторим при следующем запуске */ }
   }
 
   @Override

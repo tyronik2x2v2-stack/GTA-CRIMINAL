@@ -35,35 +35,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Установка Capacitor
-        run: npm install
-      - name: Создание Android-проекта
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
-          fi
-          node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
-          npx cap add android
-          npx cap sync android
-      - name: Ландшафтная ориентация и полноэкранный режим
-        run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' $MANIFEST
-      - name: Иконки
-        run: |
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            for f in ic_launcher ic_launcher_round ic_launcher_foreground; do
-              [ -f android/app/src/main/res/mipmap-$d/$f.png ] && cp www/icons/icon-192.png android/app/src/main/res/mipmap-$d/$f.png || true
-            done
-          done
-          # адаптивная иконка обрезала бы круглый логотип — используем обычные png
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
       - name: Сборка APK
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Переименование
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Vexorium.apk
+        run: |
+          WORK=$RUNNER_TEMP/apk tools/android/build-apk.sh
+          cp download/Vexorium.apk Vexorium.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Vexorium-android

@@ -5,9 +5,11 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-// Версия оболочки (iPhone, ПК), нужной игре. Увеличивать вместе с patchShell (tools/pc/patch.go) и kPatchShell (tools/ios/main.m):
-// тогда вместо докачки файлов игра попросит установить новую сборку.
+// Версия оболочки, нужной игре: растёт, когда новой игре мало докачать файлы.
+// SHELL — общая: увеличивать вместе с patchShell (tools/pc/patch.go), SHELL (tools/android/java/VxCore.java) и kPatchShell (tools/ios/main.m).
+// SHELLS — отдельно для ПК и Android: они заменят себя сами сборкой из последнего релиза, iPhone это не затронет.
 const SHELL = 1;
+const SHELLS = { pc: 1, android: 1 };
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 const skip = new Set(['version.json', 'sw.js']);
@@ -33,5 +35,5 @@ const files = [];
 })(root);
 files.sort((a, b) => (a.path === 'index.html' ? -1 : b.path === 'index.html' ? 1 : a.path.localeCompare(b.path)));
 
-writeFileSync(join(root, 'version.json'), JSON.stringify({ version, date: new Date().toISOString().slice(0, 10), notes, shell: SHELL, files }, null, 1));
+writeFileSync(join(root, 'version.json'), JSON.stringify({ version, date: new Date().toISOString().slice(0, 10), notes, shell: SHELL, shells: SHELLS, files }, null, 1));
 console.log(`version.json: v${version}, ${files.length} файлов, ${(files.reduce((s, f) => s + f.size, 0) / 1024).toFixed(0)} КБ`);

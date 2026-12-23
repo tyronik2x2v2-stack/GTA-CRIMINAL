@@ -1,16 +1,22 @@
 {
- "version": "4.5.1",
+ "version": "4.6.0",
  "date": "2026-12-23",
  "notes": [
-  "Исправлено: кнопка «Обновить» появляется, даже если онлайн-сервер работает на старой версии",
-  "Повреждения машин как в GTA San Andreas"
+  "Android и ПК обновляются прямо в игре: одна кнопка, скачивается только новое",
+  "Если связь пропала или игру закрыли, загрузка продолжится с того же места",
+  "Если новая версия не запустится, игра сама вернётся к прежней",
+  "ПК и Android: карта и машины GTA SA открываются кодом доступа, один раз"
  ],
  "shell": 1,
+ "shells": {
+  "pc": 1,
+  "android": 1
+ },
  "files": [
   {
    "path": "index.html",
-   "size": 29708,
-   "hash": "0e919bc45d55ffcd3c4fffe2a0fa603393a1f9f442c58c7c451df2186b78cb30"
+   "size": 29787,
+   "hash": "60d38ae5c9009f7a76744d80a2c78e2aa67b3a9538f832f82a38ffe5e81a1b7a"
   },
   {
    "path": "account-email.html",
@@ -316,6 +322,11 @@
    "path": "assets/hdr/night.hdr",
    "size": 1672754,
    "hash": "4f597078024bd81429431e872d466d8808653ad62a8bc8c61d8052af7466c3aa"
+  },
+  {
+   "path": "assets/private.enc",
+   "size": 1652,
+   "hash": "b7a2d6bea36b52691199cdeab12f61ec3ce0183b4ce8b8b5e51beb4d764d7153"
   },
   {
    "path": "assets/sfx/amb_city.m4a",
@@ -954,8 +965,8 @@
   },
   {
    "path": "js/launcher.js",
-   "size": 5344,
-   "hash": "eb2fb5b0319274b35000a529b6795afd9180f63224befebeed0f3a4d790d8363"
+   "size": 6871,
+   "hash": "a0a57890db7ef69eefb5e668ca4b022570f9c4933fe91d645063c0857e7dc6a9"
   },
   {
    "path": "js/layout.js",
@@ -964,8 +975,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 41140,
-   "hash": "da41f8e650ce14fdacaf256030568268362d18b961b0c1392b8145d254d80c02"
+   "size": 41606,
+   "hash": "05b312886a5964b838fb70e6ead93338d252445c65ad1956176674c9fd0f66f9"
   },
   {
    "path": "js/map.js",
@@ -1025,7 +1036,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "6a778bf19c9edc4e18872a0eb815a60dd43060d3202cc6288b3ac7ce0a3f424e"
+   "hash": "fa01daa91188fa24216c9d98ba6eff1485957f2a060a7e7822cb821dd6dafa11"
   },
   {
    "path": "js/storage.js",
@@ -1059,8 +1070,8 @@
   },
   {
    "path": "js/updater.js",
-   "size": 10479,
-   "hash": "b90438ebebd1b2d00f91dc887e383ddec3d1bb00d357f2f21774bb4f06350a03"
+   "size": 12690,
+   "hash": "3ffdfb672dc88e4efc2bf806ec7533862bf620c50517b7c2fd486a25894cd7b1"
   },
   {
    "path": "js/vehicledamage.js",

@@ -29,7 +29,10 @@ const patchURL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/
 type manifest struct {
 	Version string `json:"version"`
 	Shell   int    `json:"shell"`
-	Files   []struct {
+	Shells  struct {
+		PC int `json:"pc"`
+	} `json:"shells"`
+	Files []struct {
 		Path string `json:"path"`
 		Size int64  `json:"size"`
 		Hash string `json:"hash"`
@@ -39,10 +42,12 @@ type manifest struct {
 type patchState struct {
 	Dir   string `json:"dir"`
 	Tries int    `json:"tries"`
+	Sum   string `json:"sum,omitempty"` // SHA-256 списка файлов этой версии
 }
 
 type patcher struct {
 	base  func(name string) ([]byte, error) // файл встроенной игры
+	find  func(name string) string          // личный файл (карта и машины GTA SA) или ""
 	next  http.Handler
 	dir   string
 	url   string
@@ -75,7 +80,7 @@ func cmpVer(a, b string) int {
 }
 
 func goodPath(p string) bool {
-	return p != "" && !strings.ContainsAny(p, "\\:") && !strings.HasPrefix(p, "/") && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../") && !strings.HasPrefix(p, "assets/gtasa/") && p != "version.json"
+	return p != "" && !strings.ContainsAny(p, "\\:") && !strings.HasPrefix(p, "/") && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../") && !strings.HasPrefix(p, "assets/gtasa/") && !strings.HasPrefix(p, "assets/gta/") && p != "version.json"
 }
 
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -97,7 +102,7 @@ func newPatcher(dir, url string, next http.Handler, base func(string) ([]byte, e
 		}
 		return p
 	}
-	p.save(patchState{p.state.Dir, p.state.Tries + 1})
+	p.save(patchState{p.state.Dir, p.state.Tries + 1, p.state.Sum})
 	return p
 }
 
@@ -132,9 +137,49 @@ func (p *patcher) active() string {
 
 // booted: игра дошла до меню — обновление рабочее
 func (p *patcher) booted() {
-	if d := p.active(); d != "" {
-		_ = p.save(patchState{d, 0})
+	p.mu.RLock()
+	s := p.state
+	p.mu.RUnlock()
+	if s.Dir != "" && s.Tries != 0 {
+		s.Tries = 0
+		_ = p.save(s)
 	}
+}
+
+// read: файл игры с учётом скачанного обновления
+func (p *patcher) read(name string) ([]byte, error) {
+	if d := p.active(); d != "" {
+		if b, err := os.ReadFile(filepath.Join(p.dir, d, filepath.FromSlash(name))); err == nil {
+			return b, nil
+		}
+	}
+	return p.base(name)
+}
+
+// verify сверяет скачанное обновление; испорченное удаляется, игра возвращается к встроенной версии. false — было испорчено
+func (p *patcher) verify() bool {
+	p.mu.RLock()
+	s := p.state
+	p.mu.RUnlock()
+	if s.Dir == "" {
+		return true
+	}
+	raw, err := os.ReadFile(filepath.Join(p.dir, s.Dir, "version.json"))
+	ok := err == nil && (s.Sum == "" || sum(raw) == s.Sum)
+	var m manifest
+	if ok = ok && json.Unmarshal(raw, &m) == nil && len(m.Files) > 0; ok {
+		for _, f := range m.Files {
+			if b, err := p.read(f.Path); !goodPath(f.Path) || err != nil || sum(b) != f.Hash {
+				ok = false
+				break
+			}
+		}
+	}
+	if !ok {
+		_ = p.save(patchState{})
+		_ = os.RemoveAll(filepath.Join(p.dir, s.Dir))
+	}
+	return ok
 }
 
 func (p *patcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -148,10 +193,19 @@ func (p *patcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if p.find != nil {
+		if f := p.find(name); f != "" {
+			if o, err := os.Open(f); err == nil {
+				defer o.Close()
+				http.ServeContent(w, r, path.Base(name), time.Time{}, o)
+				return
+			}
+		}
+	}
 	p.next.ServeHTTP(w, r)
 }
 
-func (p *patcher) get(name string, limit int64) ([]byte, error) {
+func (p *patcher) get(name string, limit int64, progress func(int64)) ([]byte, error) {
 	u := p.url
 	for i, s := range strings.Split(name, "/") {
 		if i > 0 {
@@ -170,7 +224,7 @@ func (p *patcher) get(name string, limit int64) ([]byte, error) {
 			last = errors.New("нет сети")
 			continue
 		}
-		b, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		b, err := io.ReadAll(io.LimitReader(counter{r.Body, progress, new(int64)}, limit+1))
 		r.Body.Close()
 		if r.StatusCode != 200 {
 			last = fmt.Errorf("HTTP %d", r.StatusCode)
@@ -188,12 +242,25 @@ func (p *patcher) get(name string, limit int64) ([]byte, error) {
 	return nil, last
 }
 
+type counter struct {
+	io.Reader
+	say func(int64)
+	n   *int64
+}
+
+func (c counter) Read(b []byte) (int, error) {
+	n, err := c.Reader.Read(b)
+	*c.n += int64(n)
+	c.say(*c.n)
+	return n, err
+}
+
 func (p *patcher) run(progress func(float64)) error {
 	if !p.busy.TryLock() {
 		return errors.New("обновление уже идёт")
 	}
 	defer p.busy.Unlock()
-	raw, err := p.get("version.json", 4<<20)
+	raw, err := p.get("version.json", 4<<20, func(int64) {})
 	if err != nil {
 		return err
 	}
@@ -201,7 +268,7 @@ func (p *patcher) run(progress func(float64)) error {
 	if json.Unmarshal(raw, &m) != nil || !verRe.MatchString(m.Version) || len(m.Files) == 0 {
 		return errors.New("неверный список файлов")
 	}
-	if m.Shell > patchShell {
+	if max(m.Shell, m.Shells.PC) > patchShell {
 		return errors.New("для этой версии нужно установить игру заново")
 	}
 	cur := p.active()
@@ -219,8 +286,14 @@ func (p *patcher) run(progress func(float64)) error {
 	var jobs []job
 	var total, done int64
 	stage := filepath.Join(p.dir, m.Version+".tmp")
-	_ = os.RemoveAll(stage)
-	defer os.RemoveAll(stage)
+	// скачанное до обрыва остаётся в stage и второй раз не качается; остатки других версий удаляем
+	if l, _ := filepath.Glob(filepath.Join(p.dir, "*.tmp")); l != nil {
+		for _, f := range l {
+			if f != stage {
+				_ = os.RemoveAll(f)
+			}
+		}
+	}
 	put := func(name string, b []byte) error {
 		f := filepath.Join(stage, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
@@ -246,11 +319,21 @@ func (p *patcher) run(progress func(float64)) error {
 				continue
 			}
 		}
-		jobs = append(jobs, job{f.Path, f.Hash, f.Size})
 		total += f.Size
+		if b, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(f.Path))); err == nil && sum(b) == f.Hash {
+			done += f.Size
+			continue
+		}
+		jobs = append(jobs, job{f.Path, f.Hash, f.Size})
 	}
+	var last time.Time
 	for _, j := range jobs {
-		b, err := p.get(j.path, j.size)
+		b, err := p.get(j.path, j.size, func(n int64) {
+			if time.Since(last) > 200*time.Millisecond {
+				last = time.Now()
+				progress(float64(done+min(n, j.size)) / float64(max(total, 1)))
+			}
+		})
 		if err != nil {
 			return err
 		}
@@ -271,7 +354,7 @@ func (p *patcher) run(progress func(float64)) error {
 	if err := os.Rename(stage, dst); err != nil {
 		return errors.New("не удалось сохранить обновление")
 	}
-	if err := p.save(patchState{m.Version, 1}); err != nil {
+	if err := p.save(patchState{m.Version, 1, sum(raw)}); err != nil {
 		return errors.New("не удалось сохранить обновление")
 	}
 	if cur != "" {

@@ -6,10 +6,12 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${WORK:-$(mktemp -d)}"
 VER="$(node -e "console.log(require('$ROOT/www/version.json').version)")"
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
-cp "$ROOT/tools/pc/main.go" "$ROOT/tools/pc/pack.go" "$ROOT/tools/pc/patch.go" "$ROOT/tools/pc/delta.go" "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
+cp "$ROOT"/tools/pc/{main,pack,patch,delta,packs,selfupdate}.go "$ROOT/tools/pc/go.mod" "$ROOT/tools/pc/go.sum" "$WORK/src/"
+# VXKEY=ключ — личная сборка: сама скачает карту и машины GTA SA по списку www/assets/private.enc (не публиковать)
+printf %s "${VXKEY:-}" > "$WORK/src/key.txt"
 # DELTA=файл из delta.mjs — вместе с NEED_MAP: exe соберёт новую версию из старых vex*.bin
 # NEED_MAP=1 — маленький exe без игры внутри: он берёт её из Vexorium.ipa или vex1.bin… рядом с собой
-if [ -n "${NEED_MAP:-}" ]; then mkdir -p "$WORK/src/www" && echo 1 > "$WORK/src/www/need-map"; [ -z "${DELTA:-}" ] || cp "$DELTA" "$WORK/src/www/delta.gz"; else cp -r "$ROOT/www" "$WORK/src/www"; fi
+if [ -n "${NEED_MAP:-}" ]; then mkdir -p "$WORK/src/www" && echo 1 > "$WORK/src/www/need-map"; [ -z "${DELTA:-}" ] || cp "$DELTA" "$WORK/src/www/delta.gz"; else cp -r "$ROOT/www" "$WORK/src/www"; rm -rf "$WORK/src/www/assets/gtasa" "$WORK/src/www/assets/gta" "$WORK/src/www/assets/cars/"{bmw_f90_m5_mobile_24mb.glb,car-destruction*}; fi
 cd "$WORK/src"
 # иконка и манифест Windows
 python3 - "$ROOT/www/img/logo.jpg" "$WORK/src/icon.png" <<'PY'
@@ -43,5 +45,6 @@ T или Enter — чат, N — двигатель, L — замок, H — с�
 EOF
 mkdir -p "$ROOT/download"
 rm -f "$ROOT/download/Vexorium-PC.zip"
-(cd "$WORK" && zip -qr -9 "$ROOT/download/Vexorium-PC.zip" Vexorium)
+# zipfile помечает русские имена как UTF-8; архив от zip Windows распаковывала с ошибкой
+(cd "$WORK" && python3 -c "import zipfile as z; a = z.ZipFile('$ROOT/download/Vexorium-PC.zip', 'w', z.ZIP_DEFLATED, compresslevel=9); [a.write('Vexorium/' + n) for n in ('Vexorium.exe', 'Прочитай меня.txt')]; a.close()")
 ls -la "$ROOT/download/Vexorium-PC.zip"

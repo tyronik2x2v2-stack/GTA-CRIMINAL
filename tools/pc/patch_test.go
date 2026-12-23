@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,8 +17,8 @@ type tree map[string]string
 
 func (t tree) manifest(v string, shell int) string {
 	l := []map[string]any{}
-	for n, s := range t {
-		l = append(l, map[string]any{"path": n, "size": len(s), "hash": sum([]byte(s))})
+	for _, n := range slices.Sorted(maps.Keys(t)) {
+		l = append(l, map[string]any{"path": n, "size": len(t[n]), "hash": sum([]byte(t[n]))})
 	}
 	b, _ := json.Marshal(map[string]any{"version": v, "shell": shell, "files": l})
 	return string(b)
