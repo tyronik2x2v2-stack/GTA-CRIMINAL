@@ -606,7 +606,13 @@ static NSString *gRoot; // читается только из главного �
 // что приложение умеет — видно странице до запуска её скриптов
 - (void)baseScripts:(NSString *)extra {
   double size = 0;
-  for (NSDictionary *p in [MapLoader parts]) if (![MapFiles hasPrivatePack:p]) size += [p[@"size"] doubleValue];
+  NSArray *packs = [MapLoader parts];
+  BOOL hasProgress = NO;
+  for (NSDictionary *p in packs) if ([MapFiles hasPrivatePack:p]) { hasProgress = YES; break; }
+  // Полная карта, установленная старым iOS-лаунчером вручную, уже готова — не скачиваем её заново.
+  if (![MapFiles installed] || hasProgress) {
+    for (NSDictionary *p in packs) if (![MapFiles hasPrivatePack:p]) size += [p[@"size"] doubleValue];
+  }
   NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxVerify=1;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
   WKUserContentController *c = self.web.configuration.userContentController;
   [c removeAllUserScripts];
