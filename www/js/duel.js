@@ -314,6 +314,7 @@ export class Duel {
       if (r.hit) b.strafe = -b.strafe;
       b.speed = Math.hypot(nx - b.x, nz - b.z) / Math.max(dt, 1e-3);
       b.x = nx; b.z = nz;
+      b.h.moveS = b.strafe * sp; b.h.moveF = b.fwd * sp;
       b.fireT -= dt;
       if (b.fireT <= 0 && this.hp > 0) {
         b.fireT = rand(0.7, 1.3);
@@ -326,7 +327,7 @@ export class Duel {
           if (this.hp <= 0) this.end(false, this.oppName, 'вас подстрелили');
         }
       }
-    } else b.speed = 0;
+    } else { b.speed = 0; b.h.moveF = b.h.moveS = 0; }
     b.sync(dt);
   }
 }

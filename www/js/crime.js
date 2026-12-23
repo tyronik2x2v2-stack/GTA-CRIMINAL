@@ -1,5 +1,6 @@
 // Преступность: уровень розыска (0–5 звёзд), драки, угоны, ограбления, взлом машин.
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
+import { dragOut } from './carentry.js';
 import { $, notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
@@ -150,25 +151,31 @@ export class Crime {
 
   // ---------- Угон ----------
   // Машина трафика с водителем: водителя выкидывают
-  carjack(v) {
+  // delayed: водителя вытащат анимацией, возвращается функция, которая это делает
+  carjack(v, delayed = false) {
     const pl = G.player;
     v.ai = null;
     v.stolen = true;
     v.kind = 'stolen';
     v.engine = true;
     v.speed = 0;
+    const eject = () => {
     const [x, z] = v.exitPoint();
     const civ = G.ai?.civilian?.(x, z);
     if (civ) {
-      G.ai.knockDown(civ, 2.5);
+      G.ai.knockDown(civ, delayed ? 6 : 2.5);
+      if (delayed) dragOut(civ, v);
       civ.flee = 10; civ.fleeFrom = pl;
       chat.addLine(pick(['Водитель: «Эй! Это моя машина!»', 'Водитель: «Помогите, угоняют!»', 'Водитель: «Ты что творишь?!»']), '#ffffff');
     }
     chat.me(this.p.name, 'открыл дверь и выкинул водителя из машины');
     sfx.punch?.();
+    };
+    if (!delayed) eject();
     const isPolice = v.model === 'police';
     if (isPolice) this.commit('Угон полицейского автомобиля', 3);
     else this.witnessed('Угон транспорта', 2, 0.9);
+    return eject;
   }
 
   // Взлом запертой машины (мини-игра)

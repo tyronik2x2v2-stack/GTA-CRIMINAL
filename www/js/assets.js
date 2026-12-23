@@ -4,6 +4,7 @@ import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { gradeTexture } from './textures.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
+import { loadGtaAnims, setRig } from './gtaanim.js';
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
@@ -64,6 +65,7 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
     }
     throw lastError;
   };
+  const gta = loadGtaAnims();
   const step = async ([kind, url, set]) => {
     try {
       if (kind === 'tex') {
@@ -98,6 +100,7 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
   const concurrency = memory <= 2 ? 1 : memory <= 4 || cores <= 4 ? 2 : 4;
   await Promise.all(Array.from({ length: concurrency }, async () => { while (queue.length) await step(queue.shift()); }));
   if (failed) console.warn('Не удалось загрузить ресурсов:', failed, 'из', jobs.length, failedUrls);
+  await gta;
   try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
   try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
   return { failed, total: jobs.length, failedUrls };
@@ -197,6 +200,15 @@ function prepareCharacters() {
     // порядок обхода: родители раньше детей
     const order = [];
     tHips.traverse((o) => order.push(o));
+    // данные для наложения анимаций GTA: клипы строятся по мере надобности (gtaanim.js)
+    const parentInv = tHips.parent.matrixWorld.clone().invert();
+    const flip = tLat.x > 0; // персонаж смотрит в −Z, createCharacter развернёт его лицом в +Z
+    const G2 = R.clone().multiply(new THREE.Quaternion(0, 1, 0, 0)); // клипы GTA смотрят в +Z, исходный скелет — в −Z
+    setRig(key, {
+      R: G2, Rinv: G2.clone().invert(), tRef, order, rest: new Map(order.map((o) => [o, saved.get(o)[1]])), hips: tHips, hipsWorld: tHipsRestWorld.clone(), ratio: tHipsRestWorld.y,
+      parentQ: tHips.parent.getWorldQuaternion(new THREE.Quaternion()), toLocal: (v) => v.applyMatrix4(parentInv),
+      face: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), flip ? Math.PI : 0),
+    });
     const clips = {};
     for (const clip of src.animations) {
       if (clip.name === 'TPose') continue;
@@ -297,7 +309,7 @@ export function createCharacter(type = 'man', look = null) {
   }
   const group = new THREE.Group();
   group.add(root);
-  return { group, root, mixer, actions, play, type, bones };
+  return { group, root, mixer, actions, play, type, bones, rigKey: sourceKey, woman: /^(woman|w_)/.test(sourceKey) };
 }
 
 // Направить кость (bone → child) в заданном мировом направлении (после обновления микшера)
@@ -429,8 +441,7 @@ export function createCarModel(model, color) {
   let paintSet = false, plateMat = null;
   const wheels = [], front = [], sirenMats = [];
   root.traverse((o) => {
-    // Generic damage bakes a private copy on first impact. BMW damage edits in place.
-    if (o.isMesh && model === 'm5f90') o.geometry = o.geometry.clone();
+    // Damage bakes a private copy of the body on first impact, so geometry stays shared here.
     if (o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
       o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
     }

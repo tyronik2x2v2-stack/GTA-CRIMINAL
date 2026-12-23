@@ -334,6 +334,9 @@ input:focus, select:focus { border-color: #ff9f1c; }
 #duel-count { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); font-weight: 900; font-size: 64px; font-family: inherit; color: #fff; text-shadow: 0 4px 24px rgba(255,48,69,0.8); pointer-events: none; z-index: 31; }
 #xhair { position: absolute; left: 50%; top: 42%; width: 26px; height: 26px; transform: translate(-50%, -50%); pointer-events: none; z-index: 29; }
 #xhair.hidden { display: none; }
+#xhair.scope { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 0 3px #000, inset 0 0 3px #000; box-sizing: border-box; }
+#xhair.scope::before { left: 14px; top: 11px; height: 8px; } #xhair.scope::after { top: 14px; left: 11px; width: 8px; }
+#xhair.scope.lock { border-color: #ff4d4d; }
 #xhair::before, #xhair::after { content: ''; position: absolute; background: rgba(255,255,255,0.9); box-shadow: 0 0 3px #000; }
 #xhair::before { left: 12px; top: 0; width: 2px; height: 26px; }
 #xhair::after { top: 12px; left: 0; height: 2px; width: 26px; }
@@ -345,7 +348,10 @@ input:focus, select:focus { border-color: #ff9f1c; }
 @keyframes dflash { from { opacity: 1; } to { opacity: 0; } }
 .cb.fire { background: radial-gradient(circle at 40% 35%, #ff5a6a, #b3121c) !important; color: #fff; width: 74px !important; height: 74px !important; }
 #controls .cb.fire { position: absolute; right: calc(100% + 14px); bottom: 70px; }
-.cb.fire.hidden { display: none; }
+.cb.fire.hidden, .cb.aim.hidden { display: none; }
+#controls .cb.aim { position: absolute; right: calc(100% + 22px); bottom: 156px; }
+#controls .cb.aim.on { background: radial-gradient(circle at 40% 35%, #ffe066, #c98500); color: #1a1200; }
+body.in-duel #btn-aim { display: none; }
 body.in-duel #btn-punch, body.in-duel #btn-enter, body.in-duel #btn-anim { display: none; }
 body.in-duel #chat { opacity: 0.45; }
 
@@ -658,7 +664,7 @@ body.in-duel #chat { opacity: 0.45; }
 #game.lay-custom [data-lay] { opacity: var(--btn-op, 0.8); }
 #game.lay-custom #top-buttons[data-lay] { opacity: 1; pointer-events: auto; z-index: 4; }
 #game.lay-custom #joystick[data-lay] { z-index: 2; }
-#game.lay-showx #btn-fire, #game.lay-showx #btn-action { display: flex !important; }
+#game.lay-showx #btn-aim, #game.lay-showx #btn-fire, #game.lay-showx #btn-action { display: flex !important; }
 #game.lay-edit.lay-foot .foot-ctrl { display: grid !important; } #game.lay-edit.lay-foot .car-ctrl { display: none !important; }
 #game.lay-edit.lay-car .car-ctrl { display: grid !important; } #game.lay-edit.lay-car .foot-ctrl { display: none !important; }
 #game.lay-edit #controls, #game.lay-edit #joystick, #game.lay-edit #top-buttons { visibility: hidden; }

@@ -4,6 +4,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, rand } from './state.js';
 import { FX } from './fx.js';
+import { ensureDoors, setDoor } from './cardoors.js';
 
 export const HP_MAX = 1000;
 const MAX_DENT = 0.75;          // максимальное смещение вершины от исходной позиции, м
@@ -209,7 +210,11 @@ export class VehicleDamage {
     if (this.ready) return true;
     if (this.failed) return false;
     try {
-      if (this.v.model === 'm5f90' && this.v.m.damageMeshes?.length) this.prepBMW(); else this.prepGeneric();
+      // двери вырезаются до запекания кузова, чтобы открывались и на битой машине
+      const D = ensureDoors(this.v), was = D && [1, -1].map((s) => D[s].userData.open);
+      if (D) { setDoor(this.v, 1, 0); setDoor(this.v, -1, 0); }
+      this.prepGeneric();
+      if (D) { setDoor(this.v, 1, was[0]); setDoor(this.v, -1, was[1]); }
       this.prepTires();
       this.ready = true;
     } catch (e) { console.warn('Разрушения: кузов не подготовлен', e); this.failed = true; }
@@ -221,14 +226,6 @@ export class VehicleDamage {
     if (PAINT.test(mesh.material.name) && !mesh.userData.vxOwnMat && mesh.material.name !== 'Paint') { mesh.material = mesh.material.clone(); mesh.userData.vxOwnMat = true; }
     mesh.material.vertexColors = true; mesh.material.needsUpdate = true;
   }
-  prepBMW() {
-    for (const m of this.v.m.damageMeshes || []) {
-      if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals();
-      this.ensurePaint(m, m.geometry.attributes.position.count);
-      m.frustumCulled = false;
-      this.parts.push(new Part(m, 'paint'));
-    }
-  }
   prepGeneric() {
     const v = this.v, root = v.m.root;
     const bike = v.spec.kind === 'bike';
@@ -237,7 +234,9 @@ export class VehicleDamage {
     const src = [];
     root.traverse((o) => {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
-      for (let p = o; p && p !== root; p = p.parent) if (SKIP_NODE.test(p.name)) return;
+      let door = null;
+      for (let p = o; p && p !== root; p = p.parent) { if (SKIP_NODE.test(p.name)) return; if (p.userData.door) door = p; }
+      o.userData.vxDoor = door;
       if (SKIP_MAT.test(o.material.name || '')) return;
       src.push(o);
     });
@@ -248,7 +247,7 @@ export class VehicleDamage {
       g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
       const vertexLimit = G.settings?.graphics === 'low' ? 3200 : 9000;
       if (g.attributes.position.count < vertexLimit) g = subdivide(g);
-      items.push({ o, g, name: o.material.name || '', mat: o.material });
+      items.push({ o, g, door: o.userData.vxDoor, name: o.material.name || '', mat: o.material });
       o.parent.remove(o);
     }
     const add = (g, it, kind, parent = root, origin = null) => {
@@ -257,6 +256,7 @@ export class VehicleDamage {
       m.userData.vxOwnGeo = true;
       if (kind === 'paint') this.ensurePaint(m, g.attributes.position.count);
       parent.add(m);
+      if (it.door && parent === root) { origin = it.door.position; g.translate(-origin.x, -origin.y, -origin.z); it.door.add(m); }
       const pt = new Part(m, kind, origin);
       this.parts.push(pt);
       return pt;
@@ -271,8 +271,9 @@ export class VehicleDamage {
       if (bike) { it.skip = false; continue; }
       for (const [key, g] of splitGeo(it.g, (cx, cy, cz, nx, ny, nz) => (Math.abs(nz) >= Math.abs(nx) ? (nz > 0 ? 'F' : 'B') : (nx > 0 ? 'L' : 'R')))) {
         if (g.attributes.position.count < 6) continue;
+        g.computeBoundingBox(); const box = g.boundingBox.clone();
         const pt = add(g, it, 'glass');
-        g.computeBoundingBox(); g.computeBoundingSphere();
+        g.boundingBox.copy(box); g.computeBoundingSphere();
         const center = g.boundingBox.getCenter(new THREE.Vector3());
         const nrm = new THREE.Vector3(); const na = g.attributes.normal.array;
         for (let i = 0; i < na.length; i += 3) nrm.add(new THREE.Vector3(na[i], na[i + 1], na[i + 2]));

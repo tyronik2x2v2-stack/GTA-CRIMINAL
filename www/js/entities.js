@@ -4,6 +4,7 @@ import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
 import { VehicleDamage } from './vehicledamage.js';
+import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 
 let nextId = 1;
@@ -124,7 +125,17 @@ export class Ped {
     this.onceDur = dur;
   }
   sync(dt) {
+    // посадка, выход, водителя вытаскивают — движением управляет carentry.js
+    if (this.act && this.kind !== 'player') { if (this.vehicle) this.act.finish(false); else if (this.act.update(dt)) return; }
+    if (this.kind === 'remote' && this.anim !== this.wasAnim) {
+      const a = this.wasAnim = this.anim;
+      if ((a === 'enterCar' || a === 'exitCar') && !this.vehicle && !this.act && remoteEntry(this, a === 'exitCar')) return;
+    }
+    this.walkSync(dt);
+  }
+  walkSync(dt) {
     this.t += dt;
+    this.h.isPlayer = this.kind === 'player' || this.kind === 'remote' || this.kind === 'bot';
     this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
@@ -133,6 +144,14 @@ export class Ped {
     if (this.vehicle) {
       const v = this.vehicle;
       this.y = v.y; this._sx = this.x; this._sz = this.z; this.fall = 0;
+      // люди сидят в машине на своих местах, водитель держит руль
+      if (canAnimate(this, v)) {
+        const cam = G.camera.position;
+        if (this.kind === 'player' || (cam.x - v.x) ** 2 + (cam.z - v.z) ** 2 < 2500) seated(this, v, dt, this.vehicleSeat || 0);
+        else this.group.visible = false;
+        this.inCar = true;
+        return;
+      }
       // на скутере водителя видно: сидит на седле
       if (v.spec?.kind === 'bike' && v.driver === this) {
         this.group.visible = true;
@@ -152,6 +171,7 @@ export class Ped {
     this.prevRy = this.ry;
     const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
+    if (this.inCar) { this.inCar = false; this.group.rotation.set(0, this.ry, 0); }
     this.group.rotation.z = this.lean;
     this.group.visible = true;
     this.y = this.floorY ?? (G.world.gta ? G.world.settle(this, dt) : G.world.groundY(this.x, this.z)); // floorY — пол интерьера (interiors.js)

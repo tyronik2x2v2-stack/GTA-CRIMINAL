@@ -1,6 +1,7 @@
 // Процедурные 3D-модели: люди и транспорт.
 import * as THREE from '../lib/three.module.min.js';
 import { nameTexture } from './textures.js';
+import { gtaAnimate, holdProp } from './gtaanim.js';
 import { A, createCharacter, createCarModel, aimBone } from './assets.js';
 import { GUN_MODELS } from './gunmodels.js';
 import { randi, clamp } from './state.js';
@@ -101,6 +102,7 @@ export function makeHuman(skinId = 0, overrides = {}) {
   ch.prop = null;
   ch.setProp = (name) => setHandProp(ch, name);
   ch.state = '';
+  ch.gait = /gang|street|track|hoodie/.test(model) ? (Math.random() < 0.5 ? 'walk_gang1' : 'walk_gang2') : Math.random() < 0.12 ? 'walk_old' : 'walk_civi';
   ch.group.traverse((o) => { if (o.isMesh && /Teeth|Beard/.test(o.name)) o.visible = false; });
   if (model === 'bomzh') dressBum(ch);
   return ch;
@@ -272,13 +274,23 @@ function keyArm(b, L, t, keys) {
 }
 const V = (out, f, u, sd) => out.copy(_fwd).multiplyScalar(f).addScaledVector(_up, u).addScaledVector(_side, sd).normalize();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _t1 = new THREE.Quaternion(), _t2 = new THREE.Quaternion(), _t3 = new THREE.Quaternion();
+function tiltBone(bone, angle) { // вверх — положительный угол
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldQuaternion(_t1); bone.parent.getWorldQuaternion(_t2);
+  bone.quaternion.copy(_t2.invert().multiply(_t3.setFromAxisAngle(_side, -angle)).multiply(_t1));
+  bone.updateWorldMatrix(false, true);
+}
 
 // Анимация: клипы idle/walk/run + процедурные позы поверх
 export function animateHuman(h, dt, t, speed, state = 'walk') {
   // Keep footfalls stable when input fluctuates around the walk/run threshold.
   h.gaitSpeed = (h.gaitSpeed ?? speed) + (speed - (h.gaitSpeed ?? speed)) * (1 - Math.exp(-14 * dt));
   speed = h.gaitSpeed;
-  const moving = speed > (h.walking ? 0.12 : 0.24);
+  const wasMoving = h.walking, moving = speed > (wasMoving ? 0.12 : 0.24);
+  // движения из GTA San Andreas; если их нет в сборке — прежние клипы и позы
+  const gta = gtaAnimate(h, dt, t, speed, state);
+  if (!gta) {
   h.walking = moving;
   h.running = speed > (h.running ? 3.65 : 4.15);
   const still = state === 'sit' || state === 'ride' || state === 'lie' || state === 'enterCar' || state === 'exitCar' || state === 'cuffed' && !moving || state === 'beg' || state === 'handsup' || state === 'tired';
@@ -287,6 +299,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   else if (h.running && state !== 'carry' && state !== 'cuffed') h.play('run', 0.25, clamp(speed / 6, 0.7, 1.3));
   else h.play('walk', 0.25, clamp(speed / 1.7, 0.6, 1.5));
   h.mixer.update(dt);
+  }
   if (h.recoil) h.recoil = Math.max(0, h.recoil - dt * 5);
   if (h.pump) h.pump = Math.max(0, h.pump - dt * 1.4);
   h.root.position.y = 0;
@@ -300,9 +313,12 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _fwd.set(0, 0, 1).transformDirection(h.group.matrixWorld);
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
-  const wantProp = state === 'ride' ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
+  const wantProp = state === 'ride' || state === 'drive' || h.clip ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
   if (h.propName !== wantProp) setHandProp(h, wantProp);
-  switch (state) {
+  if (gta?.done) {
+    // наклон корпуса вслед за прицелом по высоте
+    if (state === 'aim' && h.aimPitch && (h.reloadP ?? -1) < 0) tiltBone(b.Spine1 || b.Spine, h.aimPitch);
+  } else switch (state) {
     case 'carry':
       for (const s of [1, -1]) arm(b, s > 0, V(_a, 0.8, -0.55, s * 0.15), V(_b, 1, 0.15, -s * 0.45));
       break;
@@ -474,7 +490,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   h.previousYaw = yaw;
   const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) / Math.max(dt, 0.001), -5, 5);
   h.turn = (h.turn || 0) + (turn - (h.turn || 0)) * (1 - Math.exp(-10 * dt));
-  if (groundState) {
+  if (groundState && !gta?.done) {
     const lift = clamp((h.verticalSpeed ?? 0) / 5.5, -1, 1);
     const air = h.air ? clamp((h.jumpHeight ?? 1) / 0.32, 0, 1) : 0;
     const land = h.landing > 0 ? Math.sin(Math.PI * clamp(h.landing / 0.25, 0, 1)) : 0;
@@ -510,6 +526,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   // смена оружия: рука идёт от кобуры/спины вверх
   if (h.drawT > 0) {
     h.drawT = Math.max(0, h.drawT - dt);
+    h.group.updateWorldMatrix(false, true);
     if (state === 'walk' || state === '' || state === 'aim') {
       const k = h.drawT / 0.4, e = 1 - k * k;
       arm(b, false, V(_a, 0.1 + e * 0.6, -1 + e * 0.6, -0.35 + k * 0.15), V(_b, 0.2 + e * 0.8, -0.6 + e * 0.7, 0.1));
@@ -523,6 +540,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
     h.group.worldToLocal(_p1);
     h.prop.position.copy(_p1);
     h.prop.rotation.set(0, 0, 0);
+    if (gta?.done && WEAPON_PROPS[h.propName] || gta?.done && (h.propName === 'baton' || h.propName === 'taser')) { holdProp(h, hand); return; }
     if (h.propName === 'baton') h.prop.rotation.x = 1.2;
     if (h.propName === 'phone') h.prop.rotation.set(0, Math.PI / 2, 0);
     if (state === 'aim' && (h.reloadP ?? -1) >= 0 && h.propName !== 'bat' && h.propName !== 'baton') h.prop.rotation.set(0.55, 0, 0.5 * Math.sin(h.reloadP * Math.PI));
@@ -561,7 +579,7 @@ export const CAR_MODELS = {
   moto:    { name: 'Мотоцикл «Стриж»', price: 24000, maxSpeed: 40, accel: 14, kind: 'bike', len: 2.1, wid: 0.75, h: 1.15, seats: 1, tank: 18 },
   pickup:  { name: 'Пикап «Ранчо»', price: 42000, maxSpeed: 31, accel: 9.5, kind: 'car', len: 5.3, wid: 2.05, h: 1.85, seats: 4, tank: 80 },
   lux:     { name: 'Седан «Премьер»', price: 150000, maxSpeed: 40, accel: 12, kind: 'car', len: 5.2, wid: 1.95, h: 1.5, seats: 4, tank: 75 },
-  m5f90:   { name: 'BMW M5 G90 Competition', price: 320000, maxSpeed: 85, accel: 15.5, kind: 'car', len: 5.096, wid: 1.97, h: 1.51, seats: 5, tank: 68 },
+  m5f90:   { name: 'BMW M5 F90 Competition', price: 320000, maxSpeed: 85, accel: 15.5, kind: 'car', len: 4.99, wid: 1.93, h: 1.48, seats: 5, tank: 68 },
 };
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];

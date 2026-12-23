@@ -13,6 +13,7 @@ export const LAYOUT_ITEMS = [
   { id: 'btn-action', name: 'Кнопка действия', grp: 'both' },
   { id: 'btn-enter', name: 'Сесть / выйти', grp: 'both' },
   { id: 'btn-fire', name: 'Огонь', grp: 'foot' },
+  { id: 'btn-aim', name: 'Прицел', grp: 'foot' },
   { id: 'btn-punch', name: 'Удар', grp: 'foot' },
   { id: 'btn-run', name: 'Бег', grp: 'foot' },
   { id: 'btn-anim', name: 'Анимации', grp: 'foot' },
@@ -22,6 +23,7 @@ export const LAYOUT_ITEMS = [
   { id: 'btn-lock', name: 'Замок дверей', grp: 'car' },
   { id: 'btn-horn', name: 'Сигнал', grp: 'car' },
   { id: 'btn-brake', name: 'Тормоз', grp: 'car' },
+  { id: 'btn-handbrake', name: 'Ручник', grp: 'car' },
 ];
 
 const STYLE_KEYS = ['position', 'left', 'top', 'right', 'bottom', 'margin', 'translate', 'scale', 'opacity'];
@@ -59,7 +61,7 @@ function defOpacity(id) {
 }
 
 // Замер текущих позиций элементов в режиме «пешком» и «в машине»
-const SOMETIMES = ['btn-fire', 'btn-action']; // кнопки, которые появляются только по ситуации
+const SOMETIMES = ['btn-fire', 'btn-aim', 'btn-action']; // кнопки, которые появляются только по ситуации
 function measure() {
   const game = $('game');
   const res = {};
@@ -90,6 +92,7 @@ function measure() {
       else if (!G.settings?.layout?.[id]) {
         const pu = res['btn-punch'], en = res['btn-enter'];
         if (id === 'btn-fire') Object.assign(m, { cx: pu.cx - pu.w / 2 - m.w / 2 - 60, cy: pu.cy - 10 });
+        else if (id === 'btn-aim') Object.assign(m, { cx: pu.cx - pu.w / 2 - 97, cy: pu.cy - 96 });
         else Object.assign(m, { cx: Math.min(en.cx, innerWidth - m.w / 2 - 12), cy: Math.max(m.h, Math.min(pu.cy, en.cy) - 58) });
       }
       res[id] = m;

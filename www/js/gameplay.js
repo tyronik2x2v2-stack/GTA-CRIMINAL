@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
+import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
@@ -306,11 +307,13 @@ export class Gameplay {
     if (v.kind === 'remote' || (v.driver && v.driver !== pl)) { this.enterPassenger(v); return; }
     const mine = v.owner === this.p.name;
     if (v.kind === 'remote') { notify('Это транспорт другого игрока', 'err'); return; }
-    let stolen = false;
+    let stolen = false, jack = null;
     if (v.kind === 'traffic') {
       // угон с водителем
       if (v.pursuit) { const i = G.police.cars.indexOf(v); if (i >= 0) G.police.cars.splice(i, 1); v.pursuit = null; }
-      G.crime.carjack(v);
+      jack = canAnimate(pl, v) && v.spec.kind !== 'bike';
+      const eject = G.crime.carjack(v, jack);
+      if (jack) jack = eject;
       stolen = true;
     } else if (v.kind === 'parked') {
       if (v.locked) { notify('Машина закрыта. Взломать: /lockpick (нужна отмычка, магазин 24/7)', 'err'); return; }
@@ -327,8 +330,16 @@ export class Gameplay {
     }
     // Персонаж подходит к водительской двери и садится с плавной анимацией.
     if (v.entering && v.entering !== pl) { notify('Кто-то уже садится в эту машину', 'err'); return; }
-    const [doorX, doorZ] = v.exitPoint();
     v.entering = pl;
+    v.onDamage = () => {};
+    if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
+    if (canAnimate(pl, v)) {
+      pl.anim = 'enterCar'; pl.busy = 1;
+      const act = enterCar(pl, v, 0, jack ? { onPull: () => jack() } : {});
+      pl.vehicleAction = { type: 'enter', vehicle: v, seat: 0, time: 1, duration: 1, stolen, act };
+      return;
+    }
+    const [doorX, doorZ] = v.exitPoint();
     pl.x = doorX; pl.z = doorZ;
     pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
     pl.vehicleAction = { type: 'enter', vehicle: v, time: 1.4, duration: 1.4, stolen };
@@ -336,8 +347,6 @@ export class Gameplay {
     pl.busy = 1.4;
     pl.h.actionP = 0;
     sfx.door('open');
-    v.onDamage = () => {};
-    if (!v.engine) notify(stolen ? 'Заведите напрямую: 🔑 (/engine)' : 'Нажмите 🔑 чтобы завести двигатель (/engine)', 'info');
   }
 
   enterPassenger(v) {
@@ -357,6 +366,12 @@ export class Gameplay {
       if ((!occupant || occupant === pl) && !remoteOccupied && !reserved) { seat = n; break; }
     }
     if (!seat) { notify('Все пассажирские места заняты', 'err'); return false; }
+    if (canAnimate(pl, v)) {
+      v.passengers.set(seat, pl);
+      pl.anim = 'enterCar'; pl.busy = 1;
+      pl.vehicleAction = { type: 'enter', vehicle: v, seat, time: 1, duration: 1, act: enterCar(pl, v, seat) };
+      return true;
+    }
     const [doorX, doorZ] = v.exitPoint(seat);
     pl.x = doorX; pl.z = doorZ;
     pl.ry = Math.atan2(v.x - doorX, v.z - doorZ);
@@ -369,7 +384,7 @@ export class Gameplay {
 
   exitVehicle(force = false) {
     const pl = G.player, v = pl.vehicle;
-    if (!v) return;
+    if (!v) { if (force && pl.vehicleAction?.act) { pl.anim = 'walk'; pl.update(0); } return; }
     if (!force && Math.abs(v.speed) > 4) { notify('Остановитесь, чтобы выйти', 'err'); return; }
     const seat = pl.vehicleSeat || 0;
     const [x, z] = v.exitPoint(seat);
@@ -378,6 +393,14 @@ export class Gameplay {
     else v.passengers.delete(seat);
     pl.vehicle = null; pl.vehicleSeat = null;
     pl.x = r.x; pl.z = r.z; pl.ry = v.ry;
+    if (!force && canAnimate(pl, v)) {
+      if (seat === 0) engineSound(false);
+      pl.anim = 'exitCar'; pl.busy = 1;
+      const a = pl.vehicleAction = { type: 'exit', vehicle: v, seat, time: 1, duration: 1 };
+      // дверь можно не закрывать: достаточно пойти дальше, как в GTA
+      a.act = leaveCar(pl, v, seat, { skipClose: () => a.push, done: () => { const q = G.world.collide(pl.x, pl.z, 0.4, v.y); pl.x = q.x; pl.z = q.z; } });
+      return;
+    }
     if (!force) {
       pl.vehicleAction = { type: 'exit', vehicle: v, time: 1.2, duration: 1.2 };
       pl.anim = 'exitCar'; pl.busy = 1.2; pl.h.actionP = 0;

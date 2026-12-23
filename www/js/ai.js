@@ -1,5 +1,6 @@
 // ИИ: трафик, пешеходы и «игроки»-боты, которые общаются в чате.
 import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
+import { gtaReady } from './gtaanim.js';
 import { Ped, Vehicle, nearbyVehicles } from './entities.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
@@ -271,6 +272,8 @@ export class AI {
       p.down -= dt;
       p.speed = 0;
       p.anim = 'lie';
+      // последние полторы секунды персонаж поднимается с земли
+      if (p.down < 1.4 && !p.act && gtaReady()) { p.anim = 'getup'; p.h.upP = 1 - p.down / 1.4; }
       if (p.down <= 0) {
         p.down = 0; p.health = 100; p.anim = 'walk';
         if (!p.cuffed && p.kind !== 'cop' && p.kind !== 'gang') { p.flee = rand(8, 12); p.fleeFrom = G.player; }

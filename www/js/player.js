@@ -5,6 +5,7 @@ import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
 import { readMove, consumeCam, input } from './input.js';
 import { engineSound, sfx } from './audio.js';
+import { setDoor } from './cardoors.js';
 
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
@@ -68,11 +69,33 @@ export class Player extends Ped {
     // Во время посадки/выхода блокируем управление и проигрываем переходную позу.
     if (this.vehicleAction) {
       const a = this.vehicleAction;
-      a.time = Math.max(0, a.time - dt);
-      this.busy = a.time;
-      this.h.actionP = 1 - a.time / a.duration;
-      this.speed = 0; this.cur = 0;
-      this.sync(dt);
+      this.cur = 0;
+      if (a.act) {
+        // анимация GTA: длительность зависит от пути до двери. Кнопкой движения подход можно отменить
+        const mv = readMove();
+        a.push = Math.hypot(mv.mx, mv.my) > 0.4;
+        const gone = this.anim !== 'enterCar' && this.anim !== 'exitCar';
+        if (gone || (a.push && a.act.step === 'walk')) { a.act.finish(false); a.cancelled = true; }
+        else a.time = a.act.update(dt) ? 1 : 0;
+        if (a.time > 0) { this.camYaw -= cdx * sens; this.camPitch = clamp(this.camPitch + cdy * sens, -0.2, 1.2); }
+        if (a.act && !a.act.ok && a.time <= 0) a.cancelled = true;
+        if (a.cancelled) {
+          a.time = 0;
+          if (a.vehicle.entering === this) a.vehicle.entering = null;
+          if (a.vehicle.passengers.get(a.seat) === this) a.vehicle.passengers.delete(a.seat);
+          this.vehicleAction = null; this.busy = 0;
+          if (!gone) this.anim = 'walk';
+          this.sync(0); this.updateCamera(dt);
+          return;
+        }
+        this.busy = a.time;
+      } else {
+        a.time = Math.max(0, a.time - dt);
+        this.busy = a.time;
+        this.h.actionP = 1 - a.time / a.duration;
+        this.speed = 0;
+        this.sync(dt);
+      }
       if (a.time <= 0) {
         if (a.type === 'enter') {
           this.vehicle = a.vehicle;
@@ -85,7 +108,7 @@ export class Player extends Ped {
           this.applyCamView?.();
         }
         // Закрываем дверь после завершения посадки/выхода, а не в начале движения.
-        sfx.door('close');
+        if (!a.act) sfx.door('close');
         this.vehicleAction = null;
         this.busy = 0;
         this.h.actionP = undefined;
@@ -141,8 +164,10 @@ export class Player extends Ped {
       let dz = fwdZ * my + rightZ * mx;
       const dl = Math.hypot(dx, dz);
       dx /= dl; dz /= dl;
-      target = (run ? 6.5 : 2.4) * Math.min(1, len) * (this.carry ? 0.8 : 1);
-      this.ry = angleLerp(this.ry, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
+      // с поднятым оружием персонаж идёт боком и спиной, не отворачиваясь от цели
+      const strafe = this.anim === 'aim';
+      target = (strafe ? (run ? 3.4 : 2.1) : run ? 6.5 : 2.4) * Math.min(1, len) * (this.carry ? 0.8 : 1);
+      if (!strafe) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
       this.mdx = dx; this.mdz = dz;
     }
     // плавный разгон и торможение (инерция шага)
@@ -157,6 +182,11 @@ export class Player extends Ped {
     }
     target = this.cur;
     this.speed = target;
+    if (this.mdx != null) {
+      const sr = Math.sin(this.ry), cr = Math.cos(this.ry);
+      this.h.moveF = this.cur * (this.mdx * sr + this.mdz * cr);
+      this.h.moveS = this.cur * (this.mdx * cr - this.mdz * sr);
+    }
     // шаги: по пройденному расстоянию (длина шага при беге больше)
     if (target > 0.5 && this.jumpY <= 0.001) {
       this.stepD = (this.stepD || 0) + target * dt;
@@ -179,14 +209,17 @@ export class Player extends Ped {
     if (!G.interior) for (const v of G.vehicles) {
       const dx = this.x - v.x, dz = this.z - v.z;
       const d = Math.hypot(dx, dz);
-      const r = v.spec.len * 0.45;
-      if (d < r && d > 0.01 && Math.abs(v.y - this.y) < 2.2) {
-        if (Math.abs(v.speed) > 8 && v.driver !== this) {
-          this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
-          this.move((dx / d) * 3, (dz / d) * 3);
-        } else {
-          this.move((dx / d) * (r - d) * 0.5, (dz / d) * (r - d) * 0.5);
-        }
+      if (d > v.spec.len || Math.abs(v.y - this.y) > 2.2 || this.jumpY > v.spec.h) continue;
+      // кузов — прямоугольник: у двери можно стоять вплотную
+      const sn = Math.sin(v.ry), cs = Math.cos(v.ry), lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      const px = v.spec.wid / 2 + 0.3 - Math.abs(lx), pz = v.spec.len / 2 + 0.3 - Math.abs(lz);
+      if (px <= 0 || pz <= 0) continue;
+      if (Math.abs(v.speed) > 8 && v.driver !== this) {
+        this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
+        this.move((dx / (d || 1)) * 3, (dz / (d || 1)) * 3);
+      } else {
+        const ox = px < pz ? Math.sign(lx || 1) * px : 0, oz = px < pz ? 0 : Math.sign(lz || 1) * pz;
+        this.move(ox * cs + oz * sn, -ox * sn + oz * cs);
       }
     }
     if (this.carry) this.anim = 'carry';
@@ -221,6 +254,7 @@ export class Player extends Ped {
     const throttle = mv.my;
     const steer = mv.mx;
     v.drive(dt, throttle, steer, mv.brake, mv.handbrake);
+    if (v.doors && Math.abs(v.speed) > 1.5) for (const s of [1, -1]) { const k = v.doors[s].userData.open; if (k > 0) setDoor(v, s, Math.max(0, k - dt * 3)); }
     this.x = v.x; this.z = v.z;
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed);
@@ -266,7 +300,7 @@ export class Player extends Ped {
     cam.position.copy(p);
     cam.lookAt(p.x + dx, p.y + dy + this.kick * 0.16, p.z + dz);
     // при ходьбе тело разворачивается туда, куда смотрим
-    if (this.speed < 0.1 && !this.vehicle) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 3));
+    if (this.speed < 0.1 && !this.vehicle && this.anim !== 'aim') this.ry = angleLerp(this.ry, Math.atan2(dx, dz), Math.min(1, dt * 3));
   }
 
   updateCamera(dt) {
@@ -281,7 +315,7 @@ export class Player extends Ped {
     const ty = (inCar ? this.vehicle.y + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
     const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
-    const fov = 65 + fast * (inCar ? 10 : 6);
+    const fov = 65 + fast * (inCar ? 10 : 6) - (this.aimZoom || 0) * (this.aimK || 0);
     if (Math.abs(G.camera.fov - fov) > 0.05) {
       G.camera.fov += (fov - G.camera.fov) * (1 - Math.exp(-dt * 4));
       G.camera.updateProjectionMatrix();
