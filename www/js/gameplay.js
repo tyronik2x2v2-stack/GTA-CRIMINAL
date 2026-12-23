@@ -737,7 +737,7 @@ export class Gameplay {
     const secs = new Map(); for (const e of all) { const k = e[1].fleet ? e[1].section : 'Машины Vexorium'; (secs.get(k) || secs.set(k, []).get(k)).push(e); }
     let list = all;
     if (secs.size > 1) {
-      const keys = [...secs.keys()], q = await dialog({ title: 'Автосалон', text: money(), items: keys.map((k) => { const l = secs.get(k); return { label: k, right: `${l.length} · от ${fmtMoney(Math.min(...l.map((e) => e[1].price)))}` }; }), ok: 'Открыть' });
+      const own = (k) => (secs.get(k)[0][1].own ? 0 : 1), keys = [...secs.keys()].sort((a, b) => own(a) - own(b) || (a < b ? 1 : -1) * !own(a)), q = await dialog({ title: 'Автосалон', text: money(), items: keys.map((k) => { const l = secs.get(k); return { label: k, right: `${l.length} · от ${fmtMoney(Math.min(...l.map((e) => e[1].price)))}` }; }), ok: 'Открыть' });
       if (!q.ok) return; list = secs.get(keys[q.index]);
     }
     list.sort((a, b) => a[1].price - b[1].price);
@@ -901,7 +901,7 @@ export class Gameplay {
       const sp = type === 'taxi' ? w.taxiSpawn : type === 'bus' ? w.busSpawn : w.vanSpawn;
       const s = this.roadSpotNear(sp.x, sp.z);
       if (!s) { notify('Парковка занята — подойдите чуть позже', 'err'); this.quitJob(); return; }
-      const v = new Vehicle(type === 'taxi' ? 'taxi' : 'van', type === 'taxi' ? '#f5c518' : type === 'bus' ? '#f2c230' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
+      const v = new Vehicle(type === 'taxi' ? (Math.random() < 0.5 ? 'taxi' : 'taxi2109') : type === 'bus' ? 'paz3205' : 'van', type === 'taxi' ? '#f5c518' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
       G.job.vehicle = v;
       G.job.step = -1;
       G.job.target = { x: s.x, z: s.z };
