@@ -6,7 +6,7 @@ import { GameError, httpError } from './errors.js';
 
 const DIR = 'assets/gta/', DB = 'vx_gta';
 // эти машины игры — те же модели, что и в общем парке
-const SAME = { m5f90: 'sultan', humvee: 'fbiranch' };
+const SAME = { humvee: 'fbiranch' };
 export const carKey = (model) => SAME[model] || model;
 const selfShell = () => !!(window.VxNative || window.vxPost); // оболочка качает файлы сама
 // Google Диск не отдаёт файлы страницам. Их передаёт приложение iPhone (tools/ios/main.m) или сервер игры (server/server.js) — адрес один и тот же;

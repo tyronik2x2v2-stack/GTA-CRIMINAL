@@ -7,17 +7,29 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RESIDENTS } from '../../www/js/population.js';
 import { packFiles, unpack, withInfo } from '../../www/js/gtafiles.js';
+import { OWN } from '../../www/js/owncars.js';
 
 const root = new URL('../../', import.meta.url), read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
 const js = fs.readdirSync(new URL('www/js/', root)).filter((f) => f.endsWith('.js'));
 
 test('в игре нет прежних моделей людей, машин и движений', () => {
   const glb = fs.readdirSync(new URL('www/', root), { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f.endsWith('.glb') && !/^assets\/gta(sa)?\//.test(f));
-  assert.deepEqual(glb.sort(), ['assets/city/handprops.glb', 'assets/city/props.glb', 'assets/rig.glb']);
+  // кроме своих машин из owncars.js
+  assert.deepEqual(glb.sort(), [...Object.keys(OWN).map((m) => `assets/cars/${m}.glb`), 'assets/city/handprops.glb', 'assets/city/props.glb', 'assets/rig.glb'].sort());
   const rig = fs.readFileSync(new URL('www/assets/rig.glb', root)), J = JSON.parse(rig.subarray(20, 20 + rig.readUInt32LE(12)));
   assert.deepEqual(J.animations.map((a) => a.name), ['TPose']); // только эталонная поза, без движений и моделей
   assert.equal(J.meshes, undefined);
-  for (const f of js) assert.doesNotMatch(read('www/js/' + f), /assets\/(chars|cars)\/|GUN_MODELS|\bA\.clips|fallback: \{/, f);
+  for (const f of js) assert.doesNotMatch(read('www/js/' + f), /assets\/chars\/|GUN_MODELS|\bA\.clips|fallback: \{/, f);
+});
+test('свои машины собраны как машины GTA: колёса, двери, битые детали', () => {
+  for (const [m, r] of Object.entries(OWN)) {
+    assert.ok(m.length <= 10, 'сервер режет номер машины до 10 знаков: ' + m); // server.js: clip(m.v.m, 10)
+    const b = fs.readFileSync(new URL(`www/assets/cars/${m}.glb`, root)), J = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), names = new Set(J.nodes.map((n) => n.name)), top = J.nodes[J.scenes[0].nodes[0]];
+    assert.ok(b.length < 3.2e6, `${m}: ${b.length} байт`); assert.equal(top.extras.own, m); assert.equal(r.ride.length, 14, m);
+    for (const n of ['body', 'kit', 'shell', 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR', 'wheel_FL_spin']) assert.ok(names.has(n), `${m}: нет ${n}`);
+    for (const p of ['door_L', 'door_R', 'P_door_L', 'P_door_R', 'P_hood', 'P_bump_F']) if (r.parts !== false) assert.ok(names.has(p), `${m}: нет ${p}`);
+    const [wid, , len] = top.extras.dim; assert.ok(Math.abs(len - r.len) < 0.12, `${m}: длина ${len}`); assert.ok(r.wid <= wid + 0.05, `${m}: ширина ${wid}`);
+  }
 });
 test('каждый скин — житель GTA, номера и пол прежние', () => {
   const s = read('www/js/models.js'), list = [...s.slice(s.indexOf('export const SKINS'), s.indexOf('].map(([name, ped')).matchAll(/^ {2}\['[^']+', '([a-z0-9]+)', \d+(.*)\],$/gm)];
