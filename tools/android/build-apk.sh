@@ -18,6 +18,8 @@ cp "$ROOT"/tools/android/java/*.java android/app/src/main/java/com/criminalrp/ga
 grep -q REQUEST_INSTALL_PACKAGES $M || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $M
 grep -q UPDATE_PACKAGES_WITHOUT $M || sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />|' $M
 grep -q 'VxShell' $M || sed -i 's|</application>|    <receiver android:name=".VxShell$Result" android:exported="false" />\n    </application>|' $M
+# эмодзи из служб Google игре не нужны, а при их перезапуске система закрывала бы и игру
+grep -q EmojiCompat $M || sed -i -e '0,/<manifest /s|<manifest |<manifest xmlns:tools="http://schemas.android.com/tools" |' -e 's|</application>|    <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">\n            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />\n        </provider>\n    </application>|' $M
 # VXKEY=ключ — личная сборка: сама скачает карту и машины GTA SA по списку www/assets/private.enc (не публиковать)
 mkdir -p android/app/src/main/assets && printf %s "${VXKEY:-}" > android/app/src/main/assets/vxkey.txt
 # постоянный ключ подписи: обновление ставится поверх старой версии только с тем же ключом

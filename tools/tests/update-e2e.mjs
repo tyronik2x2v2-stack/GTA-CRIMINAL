@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const [kind, dir] = process.argv.slice(2), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PKG = 'com.criminalrp.game';
-let ver = '8.0.0', speed = 0, hits = [];
+let ver = '8.0.0', speed = 0, hits = [], fell = 0;
 http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]).slice(1), range = +(/bytes=(\d+)-/.exec(q.headers.range || '')?.[1] || 0);
   const f = u.startsWith('www/') ? path.join(dir, 'serve', ver, u.slice(4)) : u === 'Vexorium.apk' ? path.join(dir, 'new.apk') : u === 'Vexorium-PC.zip' ? path.join(dir, 'new.zip') : path.join(dir, u);
@@ -64,14 +64,14 @@ async function js(code, wait = 90000) {
         await new Promise((ok, no) => { s.onopen = ok; s.onerror = () => no(new Error('ws')); });
         const r = await new Promise((ok, no) => {
           s.onmessage = (m) => ok(JSON.parse(m.data)); s.onclose = () => no(new Error('закрыто')); setTimeout(() => no(new Error('нет ответа')), 20000);
-          s.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true } }));
+          s.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(async () => { if (document.readyState !== 'complete') return false; /* import до карты модулей ломает запуск страницы */ ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true } }));
         });
         if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'ошибка страницы');
         if (r.result?.result?.value !== undefined && r.result.result.value !== false) return r.result.result.value;
         js.seen = JSON.stringify(await peek(s));
         why = 'условие не выполнено';
       } finally { s.onclose = null; s.close(); }
-    } catch (e) { why = e.message; }
+    } catch (e) { why = e.message; if (kind === 'android' && /pidof/.test(why) && !fell++) { steps.push('система закрыла игру, открыта снова'); shell.start(); } }
     if (Date.now() > end) throw new Error(`${why}\n  код: ${code}\n  запросы: ${hits.slice(-12).join(', ')}\n  лаунчер: ${js.seen}`);
     await sleep(500);
   }
@@ -81,7 +81,7 @@ const see = () => js(state + 'return JSON.stringify(S)').then(JSON.parse);
 const until = (cond, ms) => js(`${state} return (${cond}) && JSON.stringify(S)`, ms).then(JSON.parse);
 const enter = async () => { // вход в аккаунт, как у игрока: первый раз регистрация, дальше пароль
   await until("S.scr === 'auth' || S.scr === 'menu'", 180000);
-  await js(`${state} q('#vx-notify-later')?.click(); if (S.scr === 'menu') return 1; if (window.tried > Date.now() - 4000) return false; window.tried = Date.now(); const reg = !localStorage.getItem('e2e'); const p = reg ? '#reg' : '#login';
+  await js(`${state} q('#vx-notify-later')?.click(); if (S.scr === 'menu') return 1; const off = [...document.querySelectorAll('#auth-srv button')].find((e) => /оффлайн/i.test(e.textContent)); if (!off) return false; off.click(); /* настоящий сервер не трогаем */ if (window.tried > Date.now() - 4000) return false; window.tried = Date.now(); const reg = !localStorage.getItem('e2e'); const p = reg ? '#reg' : '#login';
     q(p + '-name').value = 'Test_Player'; q(p + '-pass').value = 'pass1234'; q(reg ? '#btn-reg' : '#btn-login').click(); return false;`); // пока ищутся серверы, вход просит подождать — нажимаем ещё раз
   await js("localStorage.setItem('e2e', '1'); return 1");
   await until("S.scr === 'menu' && !b.classList.contains('busy')", 60000);
