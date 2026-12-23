@@ -1,5 +1,5 @@
 {
- "version": "4.7.3",
+ "version": "4.7.4",
  "date": "2026-12-23",
  "notes": [
   "Карта GTA San Andreas скачивается без кода",
@@ -1075,7 +1075,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "2e965401a4fb30f73e96b2cf863fa9194aae6213b10c8bda62b356422edfbc22"
+   "hash": "7306df17aeb702062dc0c9338e30c046be148abd5404f17ca9bb639f7ccc02ee"
   },
   {
    "path": "js/storage.js",
