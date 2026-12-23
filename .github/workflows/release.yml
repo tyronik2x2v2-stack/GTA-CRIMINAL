@@ -74,9 +74,10 @@ jobs:
       - name: Read version and build manifest
         id: version
         run: |
-          VERSION=$(node -p "require('./www/version.json').version")
+          VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
+          test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION"
+          node tools/build-version.mjs "$VERSION" "Карта GTA San Andreas скачивается без кода;Кнопка «Обновить» проверяет и устанавливает карту;Старые версии показывают уведомление о новой версии"
 
       - name: Build Android APK
         run: |
@@ -92,8 +93,8 @@ jobs:
 
       - name: Build unsigned iOS IPA
         run: |
-          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
-          cp "dist/Vexorium-${{ steps.version.outputs.value }}-unsigned.ipa" dist/Vexorium.ipa
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
+          cp "dist/Vexorium-${{ steps.version.outputs.value }}-map-PRIVATE.ipa" dist/Vexorium.ipa
 
       - name: Publish release with Windows and mobile builds
         uses: softprops/action-gh-release@v3
@@ -106,7 +107,7 @@ jobs:
 
             Что нового — в окне обновления игры.
 
-            Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned).
+            Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned). Карта GTA San Andreas загружается отдельно кнопкой «Обновить» без кода доступа.
           files: |
             dist/Vexorium.apk
             dist/Vexorium.ipa
