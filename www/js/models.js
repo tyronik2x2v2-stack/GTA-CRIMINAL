@@ -117,7 +117,7 @@ function setHandProp(h, name) {
   h.group.add(o);
 }
 
-const _fwd = new THREE.Vector3(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _side = new THREE.Vector3();
 const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3();
 
 // Направить руку: плечо → направление d1, предплечье → d2 (s: 1 = левая, -1 = правая)

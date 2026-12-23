@@ -45,3 +45,15 @@ test('описание модели меняется, а её данные ос�
   assert.deepEqual(JSON.parse(r.subarray(20, 20 + m)).images, [{ uri: 'blob:http://игра/1' }]);
   assert.deepEqual(r.subarray(20 + m), b.subarray(20 + n));
 });
+test('файлы GTA странице передают приложение iPhone и сервер по одному адресу', async () => {
+  assert.match(read('www/js/gtafiles.js'), /s \+ 'gtapack\/' \+ p\.id/);
+  assert.match(read('tools/ios/main.m'), /hasPrefix:@"\/gtapack\/"/);
+  const src = read('server/server.js'), from = src.indexOf('async function sendPack'), body = src.slice(from, src.indexOf('\n}\n', from) + 2);
+  // чужой номер не должен превращать сервер в открытый посредник; 404 виден странице с другого адреса
+  const send = new Function('readFile', 'join', 'WWW', 'fetch', `return ${body}`)(async () => read('www/assets/private.json'), path.join, 'www', () => { throw new Error('запрос наружу'); });
+  for (const id of ['нет', 'map1', '../server.js']) {
+    const got = {};
+    await send(id, { on() {}, once() {} }, { on() {}, once() {}, writeHead(code, h) { got.code = code; got.h = h; }, end() {} });
+    assert.equal(got.code, 404, id); assert.equal(got.h['access-control-allow-origin'], '*');
+  }
+});

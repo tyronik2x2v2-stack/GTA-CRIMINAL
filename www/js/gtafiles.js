@@ -84,13 +84,15 @@ async function pull(url, p, onBytes) {
   return u;
 }
 async function pullAny(p, onBytes) {
-  const urls = SOURCES.map((s) => s + 'gtapack/' + p.id); let err = null;
+  const urls = SOURCES.map((s) => s + 'gtapack/' + p.id), own = urls[0]; let err = null;
   for (let i = 0; i < 3 && urls.length; i++) {
     if (i) await wait(1500 * i);
     for (const u of [...urls]) {
       try { return await pull(u, p, onBytes); } catch (e) { if (e.kind === 'missing') urls.splice(urls.indexOf(u), 1); if (!err || e.kind !== 'missing') err = e; }
     }
   }
+  // приложение этого адреса не знает, а сервер не помог: повтор не поможет, нужна новая сборка (без интернета — обычная ошибка сети)
+  if (!urls.includes(own) && navigator.onLine !== false) throw err.kind === 'missing' ? err : new GameError('missing', 'файлы игры: ' + err.message);
   throw err;
 }
 let running = null;

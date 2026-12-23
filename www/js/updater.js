@@ -133,6 +133,7 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
 export function needShell() {
   if (platform() !== 'ios') return;
   fresh = true; showUpdate(VERSION, ['Для машин и жителей GTA нужна новая сборка приложения']);
+  $('upd-ver').textContent = `Новая сборка приложения v${VERSION}`;
 }
 
 // Сообщение об обновлении прямо во время игры: проверяем каждые 3 минуты, прогресс сохраняем до перезапуска
