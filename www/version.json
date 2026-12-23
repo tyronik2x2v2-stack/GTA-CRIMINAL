@@ -1,11 +1,12 @@
 {
- "version": "4.9.0",
+ "version": "4.10.0",
  "date": "2026-12-23",
  "notes": [
-  "Новый HUD: здоровье, броня и сытость с цифрами, круглый значок оружия с патронами, деньги и банк, звёзды розыска",
-  "Всплывающие суммы, новый уровень, PayDay, название района и машины, красный край экрана при уроне",
-  "Быстрое меню: документы, анимации, инвентарь, транспорт (на ПК — B)",
-  "В колесе оружия настоящие картинки, кнопка огня больше не закрывает меню"
+  "Русские машины: ВАЗ-2107, ВАЗ-2109, Волга ГАЗ-3110, Lada Vesta, ГАЗ-М1 Эмка, ПАЗ-32053 и ГАЗ-66 — раздел «Русские машины» в автосалоне",
+  "У пяти легковых открываются двери, капот и багажник, видны салон и повреждения",
+  "Русские машины ездят в городском потоке, за городом встречаются ГАЗ-66 и «Эмка»",
+  "Патрульная «девятка» ДПС с мигалками и такси «девятка»",
+  "Водитель маршрутки теперь работает на ПАЗе, таксист может получить «девятку»"
  ],
  "shell": 1,
  "shells": {
@@ -15,8 +16,8 @@
  "files": [
   {
    "path": "index.html",
-   "size": 36138,
-   "hash": "43f91b802d7b3c22cb414883f5fdf11f107db3221fc1367a03a2961de5df06ec"
+   "size": 36529,
+   "hash": "b2de0bd24b5d6a0153e3558fc7f4975ee7a6b6dbbc4de7aae4f8c291e5834c48"
   },
   {
    "path": "account-email.html",
@@ -29,9 +30,59 @@
    "hash": "4975743c037c2cbc7047991a9bfd5371b68dc5b1f4c1041aadbbd4439cb5131f"
   },
   {
+   "path": "assets/cars/CREDITS.md",
+   "size": 1556,
+   "hash": "59d8129be3454f09bf1b408fbbe4e7d09c01c3e3adc1aed9299a7e621fd543f1"
+  },
+  {
+   "path": "assets/cars/dps2109.glb",
+   "size": 921656,
+   "hash": "d81ef86bea77e2a16d3d69a84e7f4325ac9a47d8fc09a867c35e9d591999bdf7"
+  },
+  {
+   "path": "assets/cars/gaz3110.glb",
+   "size": 797464,
+   "hash": "5984b35619c75a57bf21ac3fe93613ab0e675a6f41fa9001d5baed51d7cf0540"
+  },
+  {
+   "path": "assets/cars/gaz66.glb",
+   "size": 352668,
+   "hash": "bf09f1536af165530eeb855e6129deb9550d7853a1200a276382afa24a91a708"
+  },
+  {
+   "path": "assets/cars/gazm1.glb",
+   "size": 614700,
+   "hash": "0326849743122c49fccdfe794db2b2997c831fbd4d78f43fc527026e855bb78c"
+  },
+  {
    "path": "assets/cars/m5f90.glb",
    "size": 2864676,
    "hash": "9f7f06980f655ab85df3e23f4ac50f9bbf7f237e1b33c06c1f1bbe398347783c"
+  },
+  {
+   "path": "assets/cars/paz3205.glb",
+   "size": 265424,
+   "hash": "a16632ca0a04444028b2e2882e523a21b533a5156e3ac533f9e90d8b52cd399d"
+  },
+  {
+   "path": "assets/cars/taxi2109.glb",
+   "size": 858100,
+   "hash": "3863115dba4519fda4eecfc9dbcb29213b2d31f42120ba7131ab20a097fdb0d6"
+  },
+  {
+   "path": "assets/cars/vaz2107.glb",
+   "size": 1815900,
+   "hash": "f26ba8bd71d22f7f9318e45a51fc911cefdd24ad2f0180f3d478fdddd29d1654"
+  },
+  {
+   "path": "assets/cars/vaz2109.glb",
+   "size": 1187940,
+   "hash": "ab60bc0f2b02cf1359be8af0ea9ce4f6ef63a8072f2fa1eb14c7412cfd1a7b94"
+  },
+  {
+   "path": "assets/cars/vesta.glb",
+   "size": 1153304,
+   "hash": "643d6905355b1873e7a79fdd94922b887469d273f026225ecd069f0c28888ba0"
   },
   {
    "path": "assets/city/handprops.glb",
@@ -595,8 +646,8 @@
   },
   {
    "path": "js/assets.js",
-   "size": 29159,
-   "hash": "7c3e65217152705e38021f9325c11c0d916fc16b24529c4a4a05ae4722872e87"
+   "size": 29362,
+   "hash": "c7c7a31439eb8edc66053d1823e96c02d35e9206dd553048b326184f5ebb9282"
   },
   {
    "path": "js/audio.js",
@@ -655,8 +706,8 @@
   },
   {
    "path": "js/district.js",
-   "size": 6031,
-   "hash": "384ea1c420626ffd3702a6bf9b745b65259a5344f382ba00c8cce594eb103dce"
+   "size": 6246,
+   "hash": "72b16bd64b13a5936e5f98093608a82ccade9a160db9e97444275dd5c9b5e1cd"
   },
   {
    "path": "js/duel.js",
@@ -700,8 +751,8 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 73674,
-   "hash": "22e66ddcda31c4fdc66af789cb9d4b2ba6a70f194e74c5ce20ffa6d0d64bb1ec"
+   "size": 73819,
+   "hash": "3707a5b7a3257b0194b426e559e0e8adb210ca6641fe372c54289d97cef234d2"
   },
   {
    "path": "js/gtaanim.js",
@@ -815,8 +866,8 @@
   },
   {
    "path": "js/owncars.js",
-   "size": 1160,
-   "hash": "eb2d060b76bd3a5f9c9af0bbe8b737d64bbffaa7eb6ce0315743c75cba117ee3"
+   "size": 5230,
+   "hash": "df26ced69511d6a51e58811f8af8392905061a7b6666ce452bd54986a7b792be"
   },
   {
    "path": "js/parachute.js",
@@ -875,8 +926,8 @@
   },
   {
    "path": "js/state.js",
-   "size": 1410,
-   "hash": "9c6d217b89570a4a62db7101471c5bcc1eb2eecce3264298b9033c3f8d962210"
+   "size": 1411,
+   "hash": "fd66bbbbd4005262357aacf91dfcc5e05a1b3d60a20c6e452aea621b52833a80"
   },
   {
    "path": "js/storage.js",
