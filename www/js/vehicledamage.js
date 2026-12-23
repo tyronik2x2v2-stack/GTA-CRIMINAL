@@ -1,26 +1,22 @@
-// Повреждения транспорта по правилам GTA San Andreas.
-// Кузов не мнётся по вершинам: у каждой детали есть состояния «целая → битая → болтается → оторвана».
-// Сила удара = масса × потеря скорости, стойкость машины — из handling.cfg (масса и множитель урона).
+// Физика разрушений транспорта GTA San Andreas (CAutomobile::VehicleDamage, CDamageManager, CDoor, CBouncingPanel).
+// Сила удара I = 1,05 × масса в точке удара × скорость сближения, скорость в единицах движка (1 = 50 м/с).
+// Кузов не мнётся по вершинам: удар переводит деталь в следующее состояние — целая → битая → болтается → оторвана.
 // Прочность 1000: ниже 650 идёт пар, к 250 он чернеет, ниже 250 машина горит и через 5 секунд взрывается.
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, rand } from './state.js';
 import { FX } from './fx.js';
 import { buildParts, PANELS, LAMPS } from './carparts.js';
+import { Body, addBody, bodies, boxPoints, wheelPoints, GRAVITY } from './rigid.js';
 
 export const HP_MAX = 1000;
 const STEAM_HP = 650, BLACK_HP = 390, FIRE_HP = 250, FIRE_TIME = 5;
-const MIN_FORCE = 25;      // слабее — без последствий
-const BREAK_FORCE = 150;   // с этой силы деталь переходит в следующее состояние
-// чувствительность деталей к удару
-const SOFT = { bump: 2.5, door: 3.2, hood: 1.4, trunk: 1.6, lamp: 1.7, screen: 0.7 };
+const U = 50;               // скорость 1 в движке = 50 м/с, шаг 1/50 с
+const BREAK = 150;          // с этой силы деталь переходит в следующее состояние
+// чувствительность деталей (afPanelDamageMultByGroup), у лобового стекла ещё ×0,6
+const SOFT = { bump: 2.5, door: 3.2, hood: 1.4, trunk: 2.5, lamp: 2.8, screen: 2.5 * 0.6 };
 
-// handling.cfg: масса, кг, и множитель урона от столкновений
-const HANDLING = {
-  scooter: [350, 0.11], moto: [500, 0.15], hatch: [1000, 0.5], sedan: [1600, 0.24], suv: [1700, 0.23], sport: [1400, 0.72],
-  muscle: [1500, 0.5], taxi: [1450, 0.51], van: [1900, 0.5], police: [1600, 0.24], pickup: [1700, 0.2], lux: [1850, 0.6],
-  humvee: [2500, 0.25], m5f90: [1900, 0.5], // Patriot и своя машина: масса M5 настоящая, стойкость как у Buffalo
-};
-export const handling = (v) => HANDLING[v.model] || (v.spec.fleet ? [v.spec.mass, v.spec.dmg] : null) || [clamp(v.spec.len * v.spec.wid * v.spec.h * 105, 180, 4500), 0.5];
+// handling.cfg: масса, кг, множитель урона от столкновений и момент инерции
+export const handling = (v) => { const s = v.spec, m = s.mass || clamp(s.len * s.wid * s.h * 105, 180, 4500); return [m, s.dmg ?? 0.5, s.turnMass || m * 2.5]; };
 
 let lampMats = null, charMat = null;
 const brokenLamp = (rear) => {
@@ -37,9 +33,17 @@ function burntMat(m) {
 }
 const flags = (p) => p.d | (p.o << 1) | (p.g << 2);
 
+// куда рывок a (в осях машины) крутит деталь на петле: (a × направление детали) вдоль оси петли
+function turnOf(p, ax, ay, az) {
+  const th = p.sgn * p.a, s = Math.sin(th), c = Math.cos(th), g = p.c;
+  if (p.axis === 'y') { const l = Math.hypot(g.x, g.z) || 1; return (az * (g.x * c + g.z * s) - ax * (g.z * c - g.x * s)) / l; }
+  const l = Math.hypot(g.y, g.z) || 1; return (ay * (g.y * s + g.z * c) - az * (g.y * c - g.z * s)) / l;
+}
+
 export class VehicleDamage {
   constructor(v) {
     this.v = v;
+    this.hand = handling(v);        // масса, множитель урона, момент инерции
     this.count = 0;                 // сколько раз машина получала повреждения деталей
     this.ready = false; this.failed = false;
     this.parts = null;              // детали (carparts.js), готовятся при первой аварии
@@ -47,7 +51,7 @@ export class VehicleDamage {
     this.tires = [];                // 0 целое, 1 пробито, 2 оторвано
     this.state = 'ok';              // ok | smoke | fire | wreck
     this.fireT = 0; this.wreckT = 0;
-    this.loose = false; this.lastSp = 0; this.lastRy = v.ry;
+    this.loose = false; this.last = null; this.lastRy = v.ry;
     this.acc = { smoke: 0, fire: 0 };
     this.netDirty = true; this.netStr = '';
     this.remote = v.kind === 'remote';
@@ -85,23 +89,26 @@ export class VehicleDamage {
     for (const o of p.dam) o.visible = !!p.d;
     if (!p.dam.length && !glass) for (const o of p.ok) o.visible = true;
     p.pivot.visible = !p.g;
-    if (!p.o || p.g) { p.a = p.w = p.tear = 0; }
+    if (!p.o || p.g) { p.a = p.w = 0; p.spring = null; }
     this.pose(p);
   }
   pose(p) {
     if (!p.axis) return;
+    if (p.axis === 'z') { const B = p.spring; p.pivot.rotation.set(0, B ? B.rz : 0, B ? -B.ry : 0); return; }
     p.pivot.rotation[p.axis] = p.sgn * p.a;
     if (p.axis === 'y') p.pivot.userData.open = p.a / 1.12;
   }
-  // деталь переходит в следующее состояние: битая → болтается → оторвана
-  progress(p, n = 1) {
+  // Удар по детали. Двери, капот, багажник: закрыта или открыта → битая (захлопнута) → битая и болтается → оторвана.
+  // Бамперы и стекло: битая → болтается → оторвана. Последний шаг случаен: 1 из 8, у стекла 1 из 2
+  progress(p) {
     if (!p || p.g) return false;
-    for (let i = 0; i < n && !p.g; i++) {
-      if (p.key === 'screen') { if (!p.d) p.d = 1; else p.g = 1; }
-      else if (!p.d) p.d = 1;
-      else if (!p.o) { p.o = 1; p.w = p.axis === 'z' ? 1 : rand(3, 6); }
-      else p.g = 1;
-    }
+    if (p.key === 'screen' || p.axis === 'z') {
+      if (!p.d) { p.d = 1; if (p.key === 'screen') G.sfx?.glass?.(); }
+      else if (!p.o) { p.o = 1; p.lim = rand(-0.5, -0.2); }
+      else if (Math.random() < (p.key === 'screen' ? 1 / 2 : 1 / 8)) p.g = 1; else return false;
+    } else if (!p.d) { p.d = 1; if (p.o) { p.o = 0; if (FX.near(this.v.x, this.v.z, 40)) G.sfx?.door?.('close'); } }
+    else if (!p.o) { p.o = 1; p.a = 0; p.w = p.key === 'hood' ? 0.2 : 0; }
+    else if (Math.random() < 1 / 8) p.g = 1; else return false;
     if (p.g) this.fly(p);
     this.touch(p);
     return true;
@@ -109,23 +116,43 @@ export class VehicleDamage {
   touch(p) {
     this.count = Math.max(1, this.count); this.netDirty = true;
     this.swap(true); this.show(p);
-    if (p.o && !p.g) { this.loose = true; FX.track(this.v); }
+    if (p.o && !p.g && p.axis) { if (!this.loose) { this.last = null; this.lastRy = this.v.ry; } this.loose = true; FX.track(this.v); }
   }
-  // оторванная деталь улетает с машины
-  fly(p) {
-    const v = this.v, sc = p.key === 'screen';
-    const w = this.world(p.pivot.position.x + p.c.x, p.pivot.position.y + p.c.y, p.pivot.position.z + p.c.z);
-    if (!FX.near(w.x, w.z, 120)) return;
-    if (sc) { FX.shards(w.x, w.y, w.z, 24, Math.sin(v.ry), Math.cos(v.ry)); G.sfx?.glass?.(); return; }
-    if (!FX.ready) return;
-    const obj = new THREE.Group(), src = p.dam.length ? p.dam : p.ok, f = Math.sin(v.ry), k = Math.cos(v.ry);
-    for (const o of src) { const c = o.clone(true); c.visible = true; c.position.sub(p.c); obj.add(c); }
-    const side = Math.sign(p.pivot.position.x + p.c.x) * (/^door/.test(p.key) ? 1 : 0), out = p.key === 'trunk' || p.key === 'bump_R' ? -1 : 1;
-    const vx = f * v.speed + (v.slx || 0), vz = k * v.speed + (v.slz || 0), s = rand(2, 4);
-    FX.part(obj, {
-      x: w.x, y: w.y + 0.15, z: w.z, yaw: v.ry, lie: /^door/.test(p.key) ? (p.box.max.x - p.box.min.x < p.box.max.z - p.box.min.z ? [0, Math.PI / 2] : [Math.PI / 2, 0]) : [0, 0],
-      vx: vx * 0.85 + (side ? k * side : f * out) * s, vy: rand(2.5, 5), vz: vz * 0.85 + (side ? -f * side : k * out) * s, ax: rand(-6, 6), az: rand(-6, 6),
-    });
+  // оторванная деталь становится самостоятельным телом (SpawnFlyingComponent)
+  spawn(src, at, box, { flap = false, wheel = null, raw = null } = {}) {
+    const v = this.v;
+    if (!FX.ready || !FX.near(v.x, v.z, 140)) return null;
+    const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), k = new THREE.Vector3(), obj = new THREE.Group(), inner = new THREE.Group();
+    at.updateWorldMatrix(true, false); at.matrixWorld.decompose(pos, rot, k); inner.scale.copy(k); obj.add(inner);
+    for (const o of src) { const c = o.clone(true); c.visible = true; inner.add(c); }
+    obj.position.copy(pos); obj.quaternion.copy(rot);
+    const f = Math.sin(v.ry), c = Math.cos(v.ry), sp = [(f * v.speed + (v.slx || 0)) / U, (v.vy || 0) / U, (c * v.speed + (v.slz || 0)) / U];
+    const com = wheel ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()).multiply(k), wp = com.clone().applyQuaternion(rot).add(pos);
+    const dir = new THREE.Vector3(wp.x - v.x, wp.y - v.y - 0.5, wp.z - v.z).normalize(), vel = new THREE.Vector3(sp[0] * 0.75, sp[1] > 0 ? sp[1] * 1.5 : flap ? 0.04 - sp[1] * 1.5 : sp[1] / 4, sp[2] * 0.75);
+    if (flap) { dir.y += 1; obj.position.y += Math.hypot(sp[0], sp[2]); }
+    vel.addScaledVector(dir, 1 / 10);
+    if (this.state === 'wreck' && G.camera) { // от взрыва детали летят на камеру
+      const cam = new THREE.Vector3().copy(G.camera.position).sub(new THREE.Vector3(v.x, v.y, v.z));
+      if (dir.dot(cam) > -0.5) { cam.normalize(); cam.y += 0.3; vel.addScaledVector(cam, 5 / 10); }
+    }
+    if (raw) vel.set(...raw);
+    const turn = new THREE.Vector3(0, (v.spin || 0) * 2, 0); if (wheel) turn.set(c, 0, -f).multiplyScalar(0.5 * U);
+    FX.scene.add(obj);
+    const n = bodies.length + 1;
+    return addBody(new Body(obj, {
+      m: 10, tm: wheel ? 5 : 25, air: wheel ? 0.99 : 0.97, el: 0.1, com, v: vel.multiplyScalar(U), w: turn, skip: v,
+      pts: wheel ? wheelPoints(wheel) : boxPoints(box.min.clone().multiply(k), box.max.clone().multiply(k)),
+      life: n <= 10 ? 20 : n <= 20 ? 10 : 4, drop: (B) => { FX.scene.remove(B.obj); }, onHit: (B, h) => { if (FX.near(B.p.x, B.p.z, 50)) { FX.sparks(B.p.x, B.p.y, B.p.z, 2, 0, 0, 1.5); if (h > 3) G.sfx?.sound?.('thud', { gain: clamp(h / 30, 0.05, 0.3), at: B.p }); } },
+    }));
+  }
+  fly(p, raw = null) {
+    const v = this.v;
+    if (p.key === 'screen') {
+      const w = this.world(p.pivot.position.x + p.c.x, p.pivot.position.y + p.c.y, p.pivot.position.z + p.c.z);
+      if (FX.near(w.x, w.z, 120)) { FX.shards(w.x, w.y, w.z, 24, Math.sin(v.ry), Math.cos(v.ry)); G.sfx?.glass?.(); }
+      return;
+    }
+    this.spawn(p.dam.length ? p.dam : p.ok, p.pivot, p.box, { flap: p.key === 'hood' || p.key === 'trunk', raw });
   }
   lamp(key, quiet = false) {
     const i = LAMPS.indexOf(key), o = this.parts?.lamps[key];
@@ -138,58 +165,82 @@ export class VehicleDamage {
   }
 
   // ---------- столкновения ----------
-  // точка удара и направление (внутрь кузова) в осях машины, dv — потеря скорости, м/с
-  hit(x, y, z, dx, dz, dv) {
-    const v = this.v, [mass, mul] = handling(v), imp = mass * dv / 50;
-    if (this.state === 'wreck' || imp <= MIN_FORCE) return;
-    const k = mul * 2000 / mass;
-    this.lose((imp - MIN_FORCE) * k * 0.6 * (v.driver === G.player ? 0.5 : 0.25));
-    const force = imp * k;
-    if (force * SOFT.door > BREAK_FORCE && this.prepare() && this.parts) this.crash(force, x, z, dx, dz);
-    if (FX.near(v.x, v.z, 90) && dv > 3) {
-      const w = this.world(x, y, z), c = Math.cos(v.ry), s = Math.sin(v.ry), hard = clamp(dv / 18, 0, 1.4);
-      FX.sparks(w.x, w.y, w.z, Math.round(4 + hard * 14), -(c * dx + s * dz) * 2, -(-s * dx + c * dz) * 2, 3.5);
+  // Точка удара и направление внутрь кузова в осях машины, I — сила удара.
+  // from: other — во что или в кого врезались, ax/az — рывок машины в мире, м/с
+  hit(x, y, z, dx, dz, I, { other = null, ax = 0, az = 0 } = {}) {
+    const v = this.v, [mass, mul] = this.hand, floor = 25 * mass / 1500;
+    if (this.state === 'wreck' || this.remote) return;
+    if (I > 100) this.pop(ax, az); // от резкого удара распахиваются закрытые двери
+    if (I <= floor) return;
+    const vis = FX.near(v.x, v.z, 90), w = vis && this.world(x, y, z);
+    if (vis) {
+      const c = Math.cos(v.ry), s = Math.sin(v.ry);
+      FX.sparks(w.x, w.y, w.z, Math.min(40, Math.round(I / 10) + 4), -(c * dx + s * dz) * 2, -(-s * dx + c * dz) * 2, 3.5);
+      FX.chunks(w.x, w.y, w.z, Math.min(8, Math.floor(I / 100) + 1), v.color || '#555', 3.5);
+      if (I > 150) FX.smoke(w.x, w.y, w.z, { alpha: 0.25, size: 0.5, life: 0.8, tone: 0.3, up: 0.6 });
+    }
+    if (I * 4 * SOFT.door * mul > BREAK && this.prepare() && this.parts) this.crash(I, x, z, dx, dz, mass, mul);
+    // своя машина теряет половину, машина, которую протаранил игрок, — две трети, остальные — четверть
+    this.lose((I - floor) * mul * 0.6 / (v.driver === G.player ? 2 : other?.driver && other.driver === G.player ? 1.5 : 4));
+  }
+  // Какой детали достался удар
+  crash(I, x, z, dx, dz, mass, mul) {
+    const P = this.parts.panels, L = this.v.spec.len, W = this.v.spec.wid;
+    const take = (key, k) => { if (P[key] && I * 4 * k * mul > BREAK) this.progress(P[key]); };
+    const lamp = (s) => { if (I * 4 * SOFT.lamp * mul > BREAK) this.lamp('lamp_F' + s); };
+    // лоб в лоб удар приходит в один из углов бампера, косой — в тот, которым задели
+    const side = Math.abs(dx) < 0.35 && Math.abs(x) < W * 0.2 ? (Math.random() < 0.5 ? -0.85 : 0.85) : clamp(x / (W / 2), -1, 1);
+    this.count++;
+    if (Math.abs(dz) >= Math.abs(dx) || Math.abs(z) > L * 0.44) {
+      if (z > 0) {
+        take('bump_F', SOFT.bump);
+        if (Math.abs(side) > 0.7 || Math.abs(side) > 0.5 && Math.abs(dx) > 0.5 && I > mass * 0.35) lamp(side > 0 ? 'L' : 'R'); // крыло со своей фарой
+        const b = P.bump_F, st = !b || b.g ? 3 : b.o ? 2 : b.d;
+        if (st && I > mass * 0.2) take('hood', SOFT.hood);
+        if (st >= 2 && I > mass * 0.2) take('screen', SOFT.screen);
+      } else {
+        take('bump_R', SOFT.bump);
+        if (P.door_RL && P.door_RL.back && I > mass * 0.35 && Math.abs(side) > 0.1) take(side > 0 ? 'door_RL' : 'door_RR', SOFT.door);
+        if (!P.bump_R || !P.bump_R.o && !P.bump_R.g) take('trunk', SOFT.trunk);
+      }
+    } else {
+      const s = x > 0 ? 'L' : 'R';
+      if (z > L * 0.24) lamp(s);
+      else if (z > -L * 0.32) {
+        const near = ['door_' + s, 'door_R' + s].map((q) => P[q]).filter((p) => p && !p.back).sort((a, b) => Math.abs(a.pivot.position.z + a.c.z - z) - Math.abs(b.pivot.position.z + b.c.z - z))[0];
+        if (near) take(near.key, SOFT.door);
+      }
     }
   }
-  // какие детали получают удар
-  crash(force, x, z, dx, dz) {
-    const P = this.parts.panels, steps = (f) => (f > 600 ? 2 + (Math.random() < 0.35 ? 1 : 0) : f > 400 ? 2 : f > BREAK_FORCE ? 1 : 0);
-    const take = (key, k) => { const n = steps(force * k); if (n && P[key]) this.progress(P[key], n); };
-    const lamps = (e) => { if (force * SOFT.lamp > BREAK_FORCE) for (const s of ['L', 'R']) if ((s === 'L' ? x : -x) > 0.2 || force > 260 || Math.random() < 0.35) this.lamp('lamp_' + e + s); };
-    this.count++;
-    if (Math.abs(dz) >= Math.abs(dx)) {
-      const front = dz < 0, bump = P[front ? 'bump_F' : 'bump_R'], bare = !bump || bump.d;
-      take(front ? 'bump_F' : 'bump_R', SOFT.bump);
-      // за сбитым бампером удар принимают капот или багажник
-      take(front ? 'hood' : 'trunk', (front ? SOFT.hood : SOFT.trunk) * (bare ? 1 : 0.8));
-      lamps(front ? 'F' : 'R');
-      if (front) take('screen', SOFT.screen);
-      if (!front && this.parts.panels.door_RL && this.v.spec.kind === 'van') take(x > 0 ? 'door_RL' : 'door_RR', SOFT.door * 0.6);
-    } else {
-      const s = x > 0 ? 'L' : 'R', L = this.v.spec.len;
-      const doors = ['door_' + s, 'door_R' + s].map((q) => P[q]).filter((p) => p && p.axis === 'y' && Math.abs(p.c.z) > Math.abs(p.c.x));
-      const near = doors.sort((a, b) => Math.abs(a.pivot.position.z + a.c.z - z) - Math.abs(b.pivot.position.z + b.c.z - z))[0];
-      if (z > L * 0.3) { take('bump_F', SOFT.bump * 0.7); lamps('F'); } else if (z < -L * 0.3) { take('bump_R', SOFT.bump * 0.7); lamps('R'); }
-      else if (near) take(near.key, SOFT.door);
+  // CDoor::ProcessImpact: рывок сильнее 0,1 в сторону открывания распахивает дверь или багажник
+  pop(ax, az) {
+    if (!this.parts && !(Math.hypot(ax, az) > 4 && this.prepare())) return;
+    const v = this.v, c = Math.cos(v.ry), s = Math.sin(v.ry), lx = (ax * c - az * s) / U, lz = (ax * s + az * c) / U;
+    for (const p of Object.values(this.parts?.panels || {})) {
+      if (p.o || p.g || p.key === 'hood' || p.axis !== 'x' && p.axis !== 'y') continue;
+      if (p.sgn * turnOf(p, lx, 0, lz) > 0.1 * rand(0.75, 1.5)) { p.o = 1; p.a = 0.02; p.w = 0; this.touch(p); }
     }
+  }
+  // задел сбитый предмет или оторванную деталь
+  graze(I, body) {
+    const v = this.v, c = Math.cos(v.ry), s = Math.sin(v.ry), gx = body.p.x - v.x, gz = body.p.z - v.z, x = clamp(gx * c - gz * s, -v.spec.wid / 2, v.spec.wid / 2), z = clamp(gx * s + gz * c, -v.spec.len / 2, v.spec.len / 2), l = Math.hypot(x, z) || 1;
+    this.hit(x, 0.5, z, -x / l, -z / l, I);
   }
   // трение бортом о стену: только искры
   scrape(x, y, z) { const v = this.v; if (FX.near(v.x, v.z, 70)) { const w = this.world(x, y, z); FX.sparks(w.x, w.y, w.z, 6, 0, 0, 2.5); } }
-  // приземление после прыжка; часть удара съедает подвеска
+  // приземление: удар снизу кузов не портит, его гасит подвеска
   land(dv) {
-    const v = this.v, [mass, mul] = handling(v), f = mass * (dv - 7) / 50 * (mul * 2000 / mass);
-    if (this.remote || f <= 0) return;
-    this.lose(f * 0.6 * (v.driver === G.player ? 0.5 : 0.25));
+    const v = this.v;
+    if (this.remote || dv < 9) return;
     v.tilt.vp += clamp(dv * 0.05, 0, 0.8);
-    if (f > 120 && this.prepare() && this.parts) for (const k of ['bump_F', 'bump_R']) if (Math.random() < 0.5) this.progress(this.parts.panels[k]);
-    if (v.driver === G.player) v.playCrashSound(clamp(dv / 24, 0.2, 1));
+    if (v.driver === G.player) v.playCrashSound(clamp((dv - 6) / 24, 0.15, 0.6));
   }
   // пуля: колесо спускает, лючок бака взрывает машину; true — урон кузову уже не нужен
   shot(at) {
     if (!at || this.state === 'wreck') return false;
     const v = this.v, c = Math.cos(v.ry), s = Math.sin(v.ry), dx = at.x - v.x, dz = at.z - v.z, x = dx * c - dz * s, y = at.y - v.y, z = dx * s + dz * c;
     const cap = v.m.cap;
-    if (cap && Math.hypot(cap.x - x, cap.y - y, cap.z - z) < 0.2) { this.explode(); return true; }
+    if (cap && Math.hypot(cap.x - x, cap.y - y, cap.z - z) < 0.25) { this.explode(); return true; }
     if (!this.prepare()) return false;
     const i = this.tires.findIndex((t) => t.st === 0 && Math.sign(t.at.x || x) === Math.sign(x) && Math.hypot(t.at.z - z, t.at.y - y) < t.R * 1.05);
     if (i >= 0) { this.burst(i); return true; }
@@ -208,23 +259,27 @@ export class VehicleDamage {
     t.node.position.copy(t.base); if (t.st === 1) t.node.position.y -= 0.18 * t.R;
     t.node.visible = t.st < 2;
   }
-  // взрыв рядом
-  blast(k) {
+  // Взрыв рядом: k = min(1, 2(r − d)/r). Урон 1100·k, толчок только закручивает и кренит машину
+  blast(k, x, z, force = 300) {
     if (this.remote || this.state === 'wreck') return;
-    const v = this.v;
-    this.lose(650 * k, true);
-    if (G.world.gta && k > 0.3) v.vy = Math.max(v.vy || 0, 4.5 * k);
-    if (k > 0.3 && this.prepare() && this.parts) for (const p of Object.values(this.parts.panels)) if (Math.random() < k) this.progress(p, Math.random() < k ? 2 : 1);
+    const v = this.v, [mass, , tm] = this.hand, F = force * k * Math.min(1, mass / 3000), dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz) || 1, c = Math.cos(v.ry), s = Math.sin(v.ry);
+    const lx = (dx * c - dz * s) / d, lz = (dx * s + dz * c) / d, px = -clamp(lx * d, -v.spec.wid / 2, v.spec.wid / 2), pz = -clamp(lz * d, -v.spec.len / 2, v.spec.len / 2);
+    v.spin = clamp((v.spin || 0) + (pz * lx - px * lz) * F / tm * U, -6, 6);
+    v.tilt.vp -= clamp(lz * F / tm * 14, -1.6, 1.6); v.tilt.vr += clamp(-lx * F / tm * 14, -1.6, 1.6);
+    if (!v.driver) FX.movers.add(v);
+    this.lose(1100 * k, true);
   }
 
   // ---------- прочность, пожар, взрыв ----------
   // от столкновений машина не взрывается сразу: остаётся 1 единица и начинается пожар
-  lose(n) {
+  lose(n, blast = false) {
     const v = this.v, was = v.hp;
-    if (n <= 0) return;
+    if (!(n > 0)) return;
     v.hp = Math.max(0, was - n);
-    if (v.hp <= 0 && was > 0) v.hp = 1;
+    const dead = v.hp <= 0 && was > 0;
+    if (dead) v.hp = 1;
     this.afterHpChange();
+    if (dead && blast && this.state === 'fire') this.fireT = Math.min(this.fireT, rand(1, 3)); // добил чужой взрыв — рванёт через 1–3 секунды
   }
   afterHpChange() {
     const v = this.v;
@@ -254,11 +309,12 @@ export class VehicleDamage {
     }
     if (this.prepare()) {
       this.char();
-      // у сетевой машины детали приходят от её водителя
-      const P = (!this.remote && this.parts?.panels) || {};
-      for (const p of Object.values(P)) this.progress(p, p.key === 'screen' ? 2 : Math.random() < 0.55 ? 3 : 2);
-      const front = this.tires.filter((t) => t.front && t.st < 2), t = front[(Math.random() * front.length) | 0];
-      if (t && !this.remote && v.spec.kind !== 'bike') this.loseWheel(t);
+      // двери, капот и багажник вылетают, бамперы остаются; левое переднее колесо отрывает. У сетевой машины это приходит от водителя
+      if (!this.remote) {
+        for (const p of Object.values(this.parts?.panels || {})) if (!p.g && (p.axis === 'x' || p.axis === 'y')) { p.d = p.g = 1; this.fly(p); this.touch(p); }
+        const t = this.tires.find((t) => t.front && t.left && t.st < 2);
+        if (t && v.spec.kind !== 'bike') this.loseWheel(t);
+      }
     }
     FX.explosion(wp.x, wp.y, wp.z, { vehicle: v, quiet });
     FX.track(v);
@@ -266,11 +322,7 @@ export class VehicleDamage {
   loseWheel(t, quiet = false) {
     const v = this.v;
     t.st = 2; this.netDirty = true;
-    if (!quiet && FX.ready && FX.near(v.x, v.z, 120)) {
-      const o = t.node.clone(true), w = this.world(t.at.x, t.at.y, t.at.z), s = t.left ? 1 : -1, c = Math.cos(v.ry), f = Math.sin(v.ry);
-      o.traverse((m) => { if (m.isMesh) m.material = burntMat(m.material); });
-      FX.part(o, { x: w.x, y: w.y + 0.2, z: w.z, yaw: v.ry, vx: c * s * rand(4, 8) + f * rand(-3, 4), vy: rand(4, 7), vz: -f * s * rand(4, 8) + c * rand(-3, 4), wheel: true, r: t.R });
-    }
+    if (!quiet) this.spawn(t.node.children.length || !t.node.isMesh ? [...t.node.children] : [t.node], t.node, null, { wheel: t.R });
     this.tire(t);
   }
   // сгоревший остов: всё чёрное, без стёкол и фар
@@ -293,44 +345,45 @@ export class VehicleDamage {
     if (!flat && !gone) return (this.perf0 ??= { top: 1, acc: 1, steer: 1, pull: 0, flat: 0, gone: 0 });
     return { top: clamp(1 - 0.13 * flat - 0.3 * gone, 0.25, 1), acc: clamp(1 - 0.08 * flat - 0.2 * gone, 0.3, 1), steer: clamp(1 - 0.1 * flat - 0.3 * gone, 0.4, 1), pull: pull * 0.09, flat, gone };
   }
-  // открытые двери, капот и бампер качаются от разгона, торможения, поворота и ветра
+  // Открытые двери, капот, багажник и сорванный бампер качаются от рывков машины (CDoor::Process, CBouncingPanel)
   swing(dt) {
-    const v = this.v, P = this.parts?.panels;
-    const sp = v.speed, dry = Math.atan2(Math.sin(v.ry - this.lastRy), Math.cos(v.ry - this.lastRy));
-    const Fx = clamp(-sp * dry / dt, -30, 30), acc = clamp((sp - this.lastSp) / dt, -50, 50);
-    this.lastSp = sp; this.lastRy = v.ry;
-    this.loose = false;
+    const v = this.v, P = this.parts?.panels, s = Math.sin(v.ry), c = Math.cos(v.ry), ts = dt * U, dry = Math.atan2(Math.sin(v.ry - this.lastRy), Math.cos(v.ry - this.lastRy));
+    const now = [(s * v.speed + (v.slx || 0)) / U, (v.air ? v.vy || 0 : 0) / U, (c * v.speed + (v.slz || 0)) / U, clamp(dry / ts, -0.2, 0.2)], old = this.last || now, fwd = v.speed / U;
+    this.last = now; this.lastRy = v.ry; this.loose = false;
     if (!P) return;
-    const now = performance.now(), wind = -sp * Math.abs(sp) * 0.025, lift = sp * sp * 0.03;
+    const T = performance.now();
     for (const p of Object.values(P)) {
       if (!p.o || p.g || !p.axis) continue;
       this.loose = true;
-      if (p.axis === 'z') { // бампер висит на одном креплении и бьётся об асфальт
-        p.w += ((0.12 - p.a) * 90 - p.w * 5) * dt + rand(-1, 1) * Math.min(1, Math.abs(sp) / 12) * 14 * dt;
-        p.a = clamp(p.a + p.w * dt, 0.03, p.max);
-        if (Math.abs(sp) > 7 && Math.random() < dt * 14) { const f = p.key === 'bump_F' ? 1 : -1, w = this.world(-p.sgn * v.spec.wid * 0.4, 0.08, f * v.spec.len * 0.48); if (FX.near(w.x, w.z, 45)) FX.sparks(w.x, w.y, w.z, 2, 0, 0, 1.6); }
-        this.pose(p);
-        continue;
+      const h = p.pivot.position, rx = c * h.x + s * h.z, rz = c * h.z - s * h.x, dw = now[3] - old[3];
+      const wx = now[0] - old[0] + dw * rz, wz = now[2] - old[2] - dw * rx, lx = wx * c - wz * s, lz = wx * s + wz * c, ly = now[1] - old[1];
+      if (p.axis === 'z') { // бампер держится на пружине
+        const k = p.lim || (p.lim = rand(-0.5, -0.2)), B = (p.spring ??= { y: 0, z: 0, ry: 0, rz: 0 }), damp = Math.pow(0.95, ts);
+        B.y = (B.y + clamp(ly, -0.1, 0.1) * k - 0.1 * B.ry * ts) * damp; B.z = (B.z + clamp(lz, -0.1, 0.1) * k - 0.1 * B.rz * ts) * damp;
+        B.ry += B.y * ts; B.rz += B.z * ts;
+        this.pose(p); continue;
       }
       const u = p.pivot.userData;
-      if (p.axis === 'y' && u.hold && now - u.hold < 250) { // дверь держит человек; закрыл — защёлкнулась
+      if (p.axis === 'y' && u.hold && T - u.hold < 250) { // дверь держит человек; закрыл — защёлкнулась
         p.a = (u.open || 0) * 1.12; p.w = 0;
         if (!u.open) { p.o = 0; this.netDirty = true; this.show(p); }
         continue;
       }
-      const th = p.sgn * p.a, s = Math.sin(th), c = Math.cos(th), g = p.c;
-      let q;
-      if (p.axis === 'y') { const x = g.x * c + g.z * s, z = g.z * c - g.x * s; q = 1.5 * (z * Fx - x * (wind - acc)) / (g.x * g.x + g.z * g.z); }
-      else { const y = g.y * c - g.z * s, z = g.y * s + g.z * c; q = 1.5 * (-z * (lift - 9.8) + y * (wind - acc)) / (g.y * g.y + g.z * g.z); }
-      p.w += (q * p.sgn - p.w * 0.9) * dt; p.a += p.w * dt;
-      if (p.a > p.max) { p.a = p.max; p.w *= -0.35; }
-      if (p.a < p.min) {
-        const slam = p.w < -2.5; p.a = p.min; p.w *= -0.3;
-        if (slam && p.axis === 'y' && Math.random() < 0.4) { p.o = 0; this.netDirty = true; if (FX.near(v.x, v.z, 30)) G.sfx?.door?.('close'); this.show(p); continue; }
+      const g = turnOf(p, lx, ly + GRAVITY / U / U * (p.key === 'hood' ? 0.2 : 1) * ts, lz);
+      if (Math.abs(g) > 0.001 || Math.abs(p.w) > 0.001) p.w += p.sgn * g;
+      if (p.key === 'hood') p.w += Math.sin(p.a + 0.1) * 0.05 * fwd * ts; // встречный поток поднимает капот
+      p.w = clamp(p.w * Math.pow(0.97, ts), -0.5, 0.5); p.a += p.w * ts;
+      let full = false;
+      if (p.a >= p.max) { p.a = p.max; p.w *= -0.8; full = true; }
+      else if (p.a <= 0) {
+        const slam = p.key !== 'hood' && Math.abs(p.w) > 0.1; p.a = 0; p.w *= p.key === 'hood' ? -0.9 : -0.4;
+        if (slam && !this.remote) { p.o = 0; this.netDirty = true; if (FX.near(v.x, v.z, 30)) G.sfx?.door?.('close'); this.show(p); continue; } // захлопнулась
       }
-      // на большой скорости встречный ветер срывает поднятый капот
-      p.tear = p.axis === 'x' && p.a > 0.8 && sp > 20 ? p.tear + dt : 0;
-      if (p.tear > 1.2 && !this.remote) { this.progress(p); continue; }
+      // распахнутый капот на скорости срывает ветром
+      if (p.key === 'hood' && full && fwd > 0.4 && !this.remote) {
+        const up = Math.random() < 0.5 ? 0.5 : -0.5; p.g = 1;
+        this.fly(p, [now[0] * 0.4 - c * 0.1, Math.max(0.05, now[1] * 0.4 + up), now[2] * 0.4 + s * 0.1]); this.touch(p); continue;
+      }
       this.pose(p);
     }
   }
