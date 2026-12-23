@@ -216,7 +216,7 @@ try {
     const set = await js("const s = await import('/js/storage.js'); return JSON.stringify([s.loadSettings().graphics])");
     await crash();
     await until("window.vxCrash && (S.scr === 'auth' || S.scr === 'menu')", 120000);
-    ok('причина — сбой, а не память', (await js('return window.vxCrash.memory')) === false);
+    ok('причина — сбой, а не память', (await js('return String(window.vxCrash.memory)')) === 'false');
     ok('приложение не закрывалось', pid() === was, [was, pid()]);
     ok('графика не изменена', (await js("const s = await import('/js/storage.js'); return JSON.stringify([s.loadSettings().graphics])")) === set, set);
     await enter();
