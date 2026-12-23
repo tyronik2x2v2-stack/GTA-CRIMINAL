@@ -75,7 +75,7 @@ class VxCore {
     for (int i = 0; i < 32; i++) b[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
     return b;
   }
-  boolean open() { return !list().isEmpty(); }
+  boolean open() { return key != null || !list().isEmpty(); }
   // код доступа, введённый игроком: подходит, если открывает список личных файлов
   synchronized boolean setKey(String s) {
     byte[] was = key, k = hex(s);
