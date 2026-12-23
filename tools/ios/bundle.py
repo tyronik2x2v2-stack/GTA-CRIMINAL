@@ -18,8 +18,12 @@ pl = {
     'CFBundleIcons~ipad': {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76', 'AppIcon83.5x83.5'], 'CFBundleIconName': 'AppIcon'}},
     'NSAppTransportSecurity': {'NSAllowsArbitraryLoads': True}, 'ITSAppUsesNonExemptEncryption': False,
 }
-if os.environ.get('MAPURLS'):  # откуда лаунчер скачивает карту; в репозиторий адреса не кладём
-    pl['VXMapParts'] = [{'url': p['url'], 'size': int(p['size'])} for p in json.load(open(os.environ['MAPURLS']))]
+if os.environ.get('MAPURLS'):  # общедоступный список пакетов карты; байты карты скачиваются отдельно
+    parts = json.load(open(os.environ['MAPURLS']))
+    for p in parts:
+        if not p.get('url', '').startswith('https://') or p.get('dir') not in ('gtasa', 'gta') or len(p.get('sha', '')) != 64:
+            raise SystemExit('Неверный список пакетов карты')
+    pl['VXMapParts'] = [{'id': p['id'], 'url': p['url'], 'size': int(p['size']), 'sha': p['sha'], 'dir': p['dir']} for p in parts]
 with open(f'{app}/Info.plist', 'wb') as f:
     plistlib.dump(pl, f, fmt=plistlib.FMT_BINARY)
 open(f'{app}/PkgInfo', 'w').write('APPL????')
