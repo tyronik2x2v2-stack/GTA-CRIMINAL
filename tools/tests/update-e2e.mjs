@@ -95,9 +95,15 @@ async function step(name, f) { console.log(name); hits = []; const t = Date.now(
 
 try {
   shell.prepare();
-  await step('первый запуск: игра видит недостающие личные файлы и качает их кнопкой', async () => {
+  await step('первый запуск: код доступа вводится один раз, недостающие файлы качаются кнопкой', async () => {
     shell.start(); await enter();
     let s = await see();
+    ok('без кода: сразу играть', s.btn === 'ИГРАТЬ', s);
+    const code = async (k) => { await js("document.querySelector('#map-key').click(); return 1"); await js(`document.querySelector('#dlg-input').value = '${k}'; document.querySelector('#dlg-ok').click(); return 1`); };
+    await code('ab'.repeat(32)); await sleep(1500);
+    ok('чужой код не подходит', (await see()).btn === 'ИГРАТЬ' && (await js("return document.querySelector('#map-key').className")) === '');
+    await code(fs.readFileSync(path.join(dir, 'key'), 'utf8'));
+    s = await until("S.btn === 'ОБНОВИТЬ'");
     ok('версия и кнопка', s.ver === '8.0.0' && s.btn === 'ОБНОВИТЬ' && s.sub.startsWith('Скачать файлы игры'), s);
     await press();
     s = await until("S.btn === 'ИГРАТЬ'");

@@ -136,15 +136,17 @@ func main() {
 	})
 	eval := func(js string, a ...any) { w.Dispatch(func() { w.Eval(fmt.Sprintf(js, a...)) }) }
 	// что умеет оболочка и сколько личных файлов ещё не скачано
-	_ = w.Bind("vxInfo", func() map[string]any { return map[string]any{"need": packs.needSize()} })
+	_ = w.Bind("vxInfo", func() map[string]any { return map[string]any{"need": packs.needSize(), "open": packs.opened()} })
 	// те же сообщения, что и у оболочки iPhone (tools/ios/main.m)
 	_ = w.Bind("vxPost", func(msg string) {
-		var m struct{ A string }
+		var m struct{ A, K string }
 		_ = json.Unmarshal([]byte(msg), &m)
 		go func() {
 			switch m.A {
 			case "booted":
 				fsrv.booted()
+			case "key":
+				eval("window.vxKeyDone&&vxKeyDone(%t)", packs.setKey(m.K))
 			case "patch": // только изменившиеся файлы: карта и сохранения не трогаются
 				if err := fsrv.run(func(k float64) { eval("window.vxUpdateProgress&&vxUpdateProgress(%f)", k) }); err != nil {
 					eval("window.vxUpdateError&&vxUpdateError(%s)", quote(err.Error()))

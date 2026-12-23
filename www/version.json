@@ -4,7 +4,8 @@
  "notes": [
   "Android и ПК обновляются прямо в игре: одна кнопка, скачивается только новое",
   "Если связь пропала или игру закрыли, загрузка продолжится с того же места",
-  "Если новая версия не запустится, игра сама вернётся к прежней"
+  "Если новая версия не запустится, игра сама вернётся к прежней",
+  "ПК и Android: карта и машины GTA SA открываются кодом доступа, один раз"
  ],
  "shell": 1,
  "shells": {
@@ -14,8 +15,8 @@
  "files": [
   {
    "path": "index.html",
-   "size": 29708,
-   "hash": "0e919bc45d55ffcd3c4fffe2a0fa603393a1f9f442c58c7c451df2186b78cb30"
+   "size": 29787,
+   "hash": "60d38ae5c9009f7a76744d80a2c78e2aa67b3a9538f832f82a38ffe5e81a1b7a"
   },
   {
    "path": "account-email.html",
@@ -964,8 +965,8 @@
   },
   {
    "path": "js/launcher.js",
-   "size": 6144,
-   "hash": "8f2523dffad6913266e50873339b0d7027bab169a7929bbe11588aab1466ae18"
+   "size": 6871,
+   "hash": "a0a57890db7ef69eefb5e668ca4b022570f9c4933fe91d645063c0857e7dc6a9"
   },
   {
    "path": "js/layout.js",
@@ -1069,8 +1070,8 @@
   },
   {
    "path": "js/updater.js",
-   "size": 12295,
-   "hash": "eb92cf2917b4ad79e56d490f7e4ece7896ea08246d29e24578670365fe69624d"
+   "size": 12690,
+   "hash": "3ffdfb672dc88e4efc2bf806ec7533862bf620c50517b7c2fd486a25894cd7b1"
   },
   {
    "path": "js/vehicledamage.js",

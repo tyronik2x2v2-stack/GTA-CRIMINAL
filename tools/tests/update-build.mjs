@@ -48,7 +48,7 @@ const walk = (d, f) => { for (const e of fs.readdirSync(d, { withFileTypes: true
 const serve = (v) => walk(path.join(src, 'www'), (f) => { const r = path.relative(path.join(src, 'www'), f); if (r !== 'sw.js' && !(base[r]?.equals(fs.readFileSync(f)))) w(path.join(out, 'serve', v, r), fs.readFileSync(f)); });
 
 list(item('gta1', 'gta')); version('8.0.0');
-build('old', key);
+build('old', ''); w(path.join(out, 'key'), key); // публичная сборка: код доступа вводится в игре
 walk(path.join(src, 'www'), (f) => { base[path.relative(path.join(src, 'www'), f)] = fs.readFileSync(f); });
 w(path.join(src, 'www/js/новый файл.js'), '// добавлен'); list(item('gta1', 'gta'), item('map1', 'gtasa')); version('8.0.1'); serve('8.0.1');
 const main = fs.readFileSync(path.join(src, 'www/js/main.js'));

@@ -44,7 +44,7 @@ class VxCore {
 
   private final File root;
   private final Base base;
-  private byte[] key;
+  private volatile byte[] key;
   private volatile String dir = ""; // действующая скачанная версия
   private JSONObject state = new JSONObject();
   private final AtomicBoolean patching = new AtomicBoolean(), loading = new AtomicBoolean();
@@ -58,10 +58,7 @@ class VxCore {
       key = key.trim();
       if (!key.isEmpty()) write(kf, key.getBytes("UTF-8")); // публичная оболочка потом возьмёт ключ отсюда
       else if (kf.exists()) key = new String(read(kf), "UTF-8").trim();
-      if (key.matches("[0-9a-f]{64}")) {
-        this.key = new byte[32];
-        for (int i = 0; i < 32; i++) this.key[i] = (byte) Integer.parseInt(key.substring(i * 2, i * 2 + 2), 16);
-      }
+      this.key = hex(key);
     } catch (Exception e) { /* без ключа — публичная игра */ }
     try { state = new JSONObject(new String(read(new File(root, "state.json")), "UTF-8")); } catch (Exception e) { /* обновлений не было */ }
     String d = state.optString("dir");
@@ -70,6 +67,23 @@ class VxCore {
     if (!goodVersion(d) || !new File(update(d), "version.json").exists() || tries >= 3 || cmp(baseVersion(), d) >= 0) { drop(); return; }
     save(d, tries + 1, state.optString("sum"));
     dir = d;
+  }
+
+  private static byte[] hex(String s) {
+    if (!s.matches("[0-9a-f]{64}")) return null;
+    byte[] b = new byte[32];
+    for (int i = 0; i < 32; i++) b[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+    return b;
+  }
+  boolean open() { return key != null; }
+  // код доступа, введённый игроком: подходит, если открывает список личных файлов
+  synchronized boolean setKey(String s) {
+    byte[] was = key, k = hex(s);
+    if (k == null) return false;
+    key = k;
+    if (list().isEmpty()) { key = was; return false; }
+    try { write(new File(root, "key"), s.getBytes("UTF-8")); } catch (Exception e) { /* спросим в следующий раз */ }
+    return true;
   }
 
   // ===== файлы =====

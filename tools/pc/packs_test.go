@@ -123,6 +123,13 @@ func TestPacks(t *testing.T) {
 	}
 	got := func(s *store, n string) string { b, _ := os.ReadFile(s.find(n)); return string(b) }
 
+	if e := t.TempDir(); true { // код доступа, введённый в игре
+		s := newStore(e, "", read, nil)
+		s.https = "http://"
+		if s.opened() || s.setKey("00") || s.setKey(strings.Repeat("ab", 32)) || s.opened() || !s.setKey(testKey) || s.needSize() == 0 || !newStore(e, "", read, nil).opened() {
+			t.Fatal("код доступа")
+		}
+	}
 	if s := newStore(t.TempDir(), "", read, nil); s.needSize() != 0 || s.find("assets/gta/cars/a.glb") != "" {
 		t.Fatal("публичная сборка не должна знать о личных файлах")
 	}

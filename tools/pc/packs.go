@@ -71,6 +71,25 @@ func newStore(dir, key string, read, old func(string) ([]byte, error)) *store {
 	return s
 }
 
+func (s *store) opened() bool { return s.key != nil }
+
+// код доступа, введённый игроком: подходит, если открывает список личных файлов
+func (s *store) setKey(key string) bool {
+	k, err := hex.DecodeString(key)
+	if err != nil || len(k) != 32 {
+		return false
+	}
+	was := s.key
+	s.key = k
+	if len(s.list().Packs) == 0 {
+		s.key = was
+		return false
+	}
+	_ = os.MkdirAll(s.dir, 0o755)
+	_ = os.WriteFile(filepath.Join(s.dir, "key"), []byte(key), 0o600)
+	return true
+}
+
 func (s *store) list() (l packList) {
 	if s.key == nil {
 		return

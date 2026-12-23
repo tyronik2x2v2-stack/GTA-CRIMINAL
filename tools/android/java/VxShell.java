@@ -64,18 +64,19 @@ class VxShell {
   }
 
   @JavascriptInterface
-  public String info() { return "{\"patch\":" + VxCore.SHELL + ",\"need\":" + core.need() + "}"; }
+  public String info() { return "{\"patch\":" + VxCore.SHELL + ",\"need\":" + core.need() + ",\"open\":" + core.open() + "}"; }
 
   @JavascriptInterface
   public void post(String msg) {
-    final String a;
-    try { a = new JSONObject(msg).optString("a"); } catch (Exception e) { return; }
-    new Thread(() -> run(a)).start();
+    final JSONObject m;
+    try { m = new JSONObject(msg); } catch (Exception e) { return; }
+    new Thread(() -> run(m.optString("a"), m.optString("k"))).start();
   }
 
-  private void run(String a) {
+  private void run(String a, String k0) {
     switch (a) {
       case "booted": core.booted(); break;
+      case "key": js("window.vxKeyDone&&vxKeyDone(" + core.setKey(k0) + ")"); break;
       case "patch":
         try {
           core.patch((k, t) -> { if (!often()) js("window.vxUpdateProgress&&vxUpdateProgress(" + k + ")"); });

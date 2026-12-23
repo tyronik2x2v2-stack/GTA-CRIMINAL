@@ -16,9 +16,11 @@ export function toShell(a, x) {
 }
 // ПК и Android: оболочка сама знает, какие личные файлы не скачаны, и умеет заменить саму себя
 export const selfShell = () => !!(window.VxNative || window.vxPost);
-export async function filesNeed() {
-  try { return (window.VxNative ? JSON.parse(window.VxNative.info()) : await window.vxInfo()).need || 0; } catch { return 0; }
-}
+const info = async () => { try { return window.VxNative ? JSON.parse(window.VxNative.info()) : await window.vxInfo(); } catch { return {}; } };
+export const filesNeed = async () => (await info()).need || 0;
+// карта и машины GTA SA открыты: код доступа уже введён (или встроен в сборку)
+export const filesOpen = async () => (await info()).open !== false;
+export const enterKey = (k) => new Promise((done) => { window.vxKeyDone = done; toShell('key', { k: k.toLowerCase().replace(/[^0-9a-f]/g, '') }); });
 
 const RENDER = 'https://vexorium.onrender.com/';
 const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/';

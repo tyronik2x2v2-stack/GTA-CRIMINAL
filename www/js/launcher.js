@@ -1,8 +1,8 @@
 // Лаунчер после входа в аккаунт: проверка обновлений → проверка файлов игры → «ОБНОВИТЬ» (если чего-то не хватает) → «ИГРАТЬ».
 // Качает и сверяет файлы оболочка приложения (tools/ios/main.m, tools/pc/patch.go, tools/android/java/VxCore.java); готовое второй раз не скачивается.
-import { $ } from './ui.js';
+import { $, dialog, toast } from './ui.js';
 import { sfx } from './audio.js';
-import { checkLatest, needsUpdate, canPatch, canUpdateHere, hasMap, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed } from './updater.js';
+import { checkLatest, needsUpdate, canPatch, canUpdateHere, hasMap, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed, filesOpen, enterKey } from './updater.js';
 
 // отметка для отчёта о вылете: на каком шаге была игра
 export const step = (text) => post('step', { text });
@@ -52,6 +52,7 @@ export async function runChecks() {
   if (token !== run) return;
   pill.upd = needPatch ? 'warn' : 'ok'; pill.files = 'wait';
   step('проверка файлов');
+  if (selfShell()) $('map-key').classList.toggle('hidden', await filesOpen());
   paint(0.05, 'Проверяю файлы игры...');
   if (selfShell()) { mapSize = await filesNeed(); needMap = mapSize > 0; }
   else { mapSize = window.vxMapSize || 0; needMap = !!mapSize && !(await hasMap()); }
@@ -99,4 +100,13 @@ export async function pollUpdate() {
   if (busy) return;
   needPatch = true; pill.upd = 'warn'; paint();
 }
-export function initLauncher() { $('map-files').onclick = (e) => { e.preventDefault(); sfx.click(); post('mapfiles'); }; }
+async function askKey() {
+  if (busy) return;
+  const r = await dialog({ title: 'Код доступа', text: 'Открывает карту и машины GTA SA. Вводится один раз, дальше всё качается кнопкой «Обновить».', input: { placeholder: 'Вставьте код' }, ok: 'Готово' });
+  if (!r.ok || !r.value?.trim()) return;
+  if (await enterKey(r.value)) runChecks(); else toast('Код не подошёл. Скопируйте его целиком.', 4000);
+}
+export function initLauncher() {
+  $('map-files').onclick = (e) => { e.preventDefault(); sfx.click(); post('mapfiles'); };
+  $('map-key').onclick = (e) => { e.preventDefault(); sfx.click(); askKey(); };
+}
