@@ -30,10 +30,11 @@ export const isNative = () => platform() !== 'web';
 let latest = null, checkedAt = 0;
 export async function checkLatest(force = false) {
   if (!force && latest && Date.now() - checkedAt < 60000) return latest;
-  // Нативные сборки (включая ПК) должны сначала читать удалённый манифест.
+  // Нативные сборки (включая ПК) должны сначала читать удалённый манифест, и именно из репозитория:
+  // оттуда же качаются файлы, а сервер Render может работать на старой версии и скрыть обновление.
   // Локальный version.json встроен в установленное приложение и всегда может быть устаревшим.
   const sources = isNative()
-    ? [RENDER + 'version.json', RAW + 'www/version.json', UPDATE_CHECK]
+    ? [RAW + 'www/version.json', RENDER + 'version.json', UPDATE_CHECK]
     : [UPDATE_CHECK, RENDER + 'version.json', RAW + 'www/version.json'];
   for (const url of sources) {
     const ctl = new AbortController();
