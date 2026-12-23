@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      matrix: { api: [34, 31] } # на 31 установка приложений игре не разрешена заранее: проверяем окна системы
+      matrix: { api: [35, 33, 31] } # на 31 установка приложений игре не разрешена заранее: проверяем окна системы
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
