@@ -24,6 +24,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/setup-go@v5
         with: { go-version: '1.24.x', cache-dependency-path: tools/pc/go.sum }
+      - uses: actions/cache@v4 # иначе сервер библиотек иногда отвечает 429
+        with: { path: '~/.gradle/caches', key: gradle-1 }
       - name: Модульные тесты ПК
         run: |
           mkdir /tmp/t && cp tools/pc/*.go /tmp/t && rm /tmp/t/main.go && cd /tmp/t && printf 'module x\n\ngo 1.24\n' > go.mod && go test . 
