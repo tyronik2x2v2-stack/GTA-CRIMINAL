@@ -29,6 +29,8 @@ jobs:
       - name: Модульные тесты ПК
         run: |
           mkdir /tmp/t && cp tools/pc/*.go /tmp/t && rm /tmp/t/main.go && cd /tmp/t && printf 'module x\n\ngo 1.24\n' > go.mod && go test . 
+      - name: Модульные тесты Android
+        run: tools/tests/android/run.sh
       - name: Сборка
         run: |
           set -o pipefail

@@ -18,9 +18,9 @@ for (const d of ['www', 'tools', 'package.json', 'capacitor.config.json']) fs.cp
 for (const d of ['assets/gta', 'assets/gtasa']) fs.rmSync(path.join(src, 'www', d), { recursive: true, force: true });
 // Симулируем старую оболочку 1.x и старую схему карты с ручным кодом доступа.
 fs.rmSync(path.join(src, 'www/assets/private.json'), { force: true });
-edit('tools/build-version.mjs', ['{ pc: 2, android: 2 }', '{ pc: 1, android: 1 }']);
-edit('tools/pc/patch.go', ['patchShell = 2', 'patchShell = 1']);
-edit('tools/android/java/VxCore.java', ['SHELL = 2', 'SHELL = 1']);
+edit('tools/build-version.mjs', ['{ pc: 3, android: 3 }', '{ pc: 1, android: 1 }']);
+edit('tools/pc/patch.go', ['patchShell = 3', 'patchShell = 1']);
+edit('tools/android/java/VxCore.java', ['SHELL = 3', 'SHELL = 1']);
 
 // личные файлы
 const pack = (n, files) => { for (const [f, d] of Object.entries(files)) w(path.join(out, 'raw', n, f), d); run('node', ['tools/private/packs.mjs', 'pack', path.join(out, 'raw', n), path.join(out, 'packs', n + '.bin')]); };
@@ -59,9 +59,9 @@ w(path.join(src, 'www/js/новый файл.js'), '// добавлен'); list(
 const main = fs.readFileSync(path.join(src, 'www/js/main.js'));
 fs.writeFileSync(path.join(src, 'www/js/main.js'), 'throw new Error("сломано")'); version('8.1.0'); serve('8.1.0');
 fs.writeFileSync(path.join(src, 'www/js/main.js'), main);
-edit('tools/build-version.mjs', ['{ pc: 1, android: 1 }', '{ pc: 2, android: 2 }']);
-edit('tools/pc/patch.go', ['patchShell = 1', 'patchShell = 2']);
-edit('tools/android/java/VxCore.java', ['SHELL = 1', 'SHELL = 2']);
+edit('tools/build-version.mjs', ['{ pc: 1, android: 1 }', '{ pc: 3, android: 3 }']);
+edit('tools/pc/patch.go', ['patchShell = 1', 'patchShell = 3']);
+edit('tools/android/java/VxCore.java', ['SHELL = 1', 'SHELL = 3']);
 version('8.2.0'); serve('8.2.0');
 build('new', '');
 for (const d of ['src', 'raw', 'wpc', 'l.json']) fs.rmSync(path.join(out, d), { recursive: true, force: true });

@@ -1,6 +1,6 @@
 package com.criminalrp.game;
 
-import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -9,9 +9,12 @@ import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.ByteArrayInputStream;
@@ -29,9 +32,13 @@ import org.json.JSONObject;
 // Сообщения те же, что у iPhone и ПК: booted, patch, map, verify, shell.
 class VxShell {
   static final String APK_URL = "https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/Vexorium.apk";
-  private static VxShell current; // для ответа установщика
+  private static volatile VxShell current; // действующий экран: для ответа установщика и загрузок, начатых до сбоя страницы
+  private static String gone = ""; // почему закрылась страница игры; отдаётся новой странице один раз
+  private static boolean waiting; // страницу закрыли, пока игра была свёрнута
+  private static int crashes;
+  private static long goneAt;
 
-  private final Activity act;
+  private final AppCompatActivity act;
   private final Bridge bridge;
   private final VxCore core;
   private long last;
@@ -56,7 +63,10 @@ class VxShell {
     bridge.getWebView().addJavascriptInterface(this, "VxNative");
   }
 
-  private void js(String code) { act.runOnUiThread(() -> bridge.getWebView().evaluateJavascript(code, null)); }
+  private void js(String code) {
+    VxShell to = current;
+    to.act.runOnUiThread(() -> { if (!to.act.isDestroyed()) to.bridge.getWebView().evaluateJavascript(code, null); });
+  }
   private static String q(String s) { return JSONObject.quote(String.valueOf(s)); }
   private boolean often() { long n = System.currentTimeMillis(); if (n - last < 200) return true; last = n; return false; }
   private void reload() {
@@ -64,7 +74,29 @@ class VxShell {
   }
 
   @JavascriptInterface
-  public String info() { return "{\"patch\":" + VxCore.SHELL + ",\"need\":" + core.need() + ",\"open\":" + core.open() + "}"; }
+  public String info() {
+    String c;
+    synchronized (VxShell.class) { c = gone; gone = ""; }
+    return "{\"patch\":" + VxCore.SHELL + ",\"need\":" + core.need() + ",\"open\":" + core.open() + (c.isEmpty() ? "" : ",\"crash\":" + c) + "}";
+  }
+
+  // Страница игры закрыта: сама упала (didCrash) или её убрала система, которой не хватило памяти.
+  // Без этой обработки Android закрывал всё приложение без объяснений. Мёртвую страницу оживить нельзя — экран создаётся заново.
+  private boolean pageGone(boolean crash) {
+    long now = System.currentTimeMillis();
+    boolean active = act.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    if (now - goneAt > 600000) crashes = 0;
+    goneAt = now;
+    synchronized (VxShell.class) { gone = active ? "{\"memory\":" + !crash + "}" : "{\"memory\":false,\"away\":true}"; }
+    if (!active) { waiting = true; return true; } // откроем, когда игрок вернётся
+    if (++crashes <= 3) { act.recreate(); return true; }
+    crashes = 0;
+    new AlertDialog.Builder(act).setCancelable(false).setTitle("Игра несколько раз закрылась")
+      .setMessage(crash ? "Страница игры закрывается из-за сбоя." : "Системе не хватает памяти на игру. Закройте другие приложения.")
+      .setPositiveButton("Открыть снова", (d, w) -> act.recreate()).show();
+    return true;
+  }
+  static boolean takeWaiting() { boolean w = waiting; waiting = false; return w; }
 
   @JavascriptInterface
   public void post(String msg) {
@@ -83,13 +115,13 @@ class VxShell {
           js("window.vxPatchDone&&vxPatchDone()");
           try { Thread.sleep(900); } catch (InterruptedException e) { /* сразу */ }
           reload();
-        } catch (Exception e) { js("window.vxUpdateError&&vxUpdateError(" + q(e.getMessage()) + ")"); }
+        } catch (Throwable e) { js("window.vxUpdateError&&vxUpdateError(" + q(VxCore.why(e)) + ")"); }
         break;
       case "map":
         try {
           core.install((k, t) -> { if (!often()) js("window.vxMapProgress&&vxMapProgress(" + k + "," + q(t) + ")"); });
           js("window.vxMapDone&&vxMapDone()");
-        } catch (Exception e) { js("window.vxMapError&&vxMapError(" + q(e.getMessage()) + ")"); }
+        } catch (Throwable e) { js("window.vxMapError&&vxMapError(" + q(VxCore.why(e)) + ")"); }
         break;
       case "verify":
         if (!core.verifyGame()) { reload(); break; }
@@ -103,7 +135,7 @@ class VxShell {
           new File(apk.getPath() + ".part").delete();
           VxCore.fetch(APK_URL, apk, -1, (k, t) -> { if (!often()) js("window.vxUpdateProgress&&vxUpdateProgress(" + k + ")"); });
           install(apk);
-        } catch (Exception e) { js("window.vxUpdateError&&vxUpdateError(" + q(e.getMessage()) + ")"); }
+        } catch (Throwable e) { js("window.vxUpdateError&&vxUpdateError(" + q(VxCore.why(e)) + ")"); }
         break;
       default:
     }
@@ -152,6 +184,12 @@ class VxShell {
   // Capacitor умеет отдавать либо APK, либо одну папку целиком, поэтому скачанные файлы подставляем сами
   private class Client extends BridgeWebViewClient {
     Client(Bridge b) { super(b); }
+
+    @Override
+    public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+      super.onRenderProcessGone(v, d);
+      return pageGone(d.didCrash());
+    }
 
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {

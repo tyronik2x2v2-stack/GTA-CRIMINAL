@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -46,7 +47,7 @@ func selfUpdate(tmp string, progress func(float64)) error {
 	next := exe + ".new"
 	f, err := os.Create(next) // до загрузки: можно ли писать в папку игры
 	if err != nil {
-		return errors.New("нет доступа к папке игры, переместите Vexorium.exe на рабочий стол")
+		return errors.New(diskFail(err).Error() + " (попробуйте переместить Vexorium.exe на рабочий стол)")
 	}
 	f.Close()
 	defer os.Remove(next)
@@ -87,11 +88,15 @@ func takeExe(arc, dst string) error {
 		defer r.Close()
 		o, err := os.Create(dst)
 		if err != nil {
-			return errors.New("нет места на диске")
+			return diskFail(err)
 		}
 		n, err := io.Copy(o, r) // CRC проверяет сам архив
 		if e := o.Close(); err == nil {
 			err = e
+		}
+		var disk *fs.PathError
+		if errors.As(err, &disk) {
+			return diskFail(err)
 		}
 		if err != nil {
 			return bad

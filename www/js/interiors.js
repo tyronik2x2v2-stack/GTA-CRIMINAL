@@ -1329,7 +1329,7 @@ export class Interiors {
           look = { random: true };
         }
         const p = new Ped(skin, { kind: 'npc', look });
-        p.intStaff = true;
+        p.intStaff = true; p.onDress = () => this.layersOn(p.group);
         p.local = n;
         p.anim = 'walk';
         this.layersOn(p.group);

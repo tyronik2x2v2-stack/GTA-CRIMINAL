@@ -213,6 +213,13 @@ func fetchTo(url, dst string, size int64, progress func(done, total int64)) erro
 	part := dst + ".part"
 	_ = os.MkdirAll(filepath.Dir(dst), 0o755)
 	last := errors.New("нет сети")
+	var best int64
+	done := func() error {
+		if err := os.Rename(part, dst); err != nil {
+			return diskFail(err)
+		}
+		return nil
+	}
 	for try := 0; try < 6; try++ {
 		if try > 0 {
 			time.Sleep(time.Duration(try) * retryStep)
@@ -226,18 +233,19 @@ func fetchTo(url, dst string, size int64, progress func(done, total int64)) erro
 			at = 0
 		}
 		if at == size {
-			return os.Rename(part, dst)
+			return done()
 		}
 		got, err := fetchPart(url, part, at, size, progress)
 		if err == nil {
-			return os.Rename(part, dst)
+			return done()
 		}
 		last = err
-		if got > 0 {
-			try = 0 // связь есть, просто рвётся
+		if got > best {
+			best, try = got, 0 // связь есть, просто рвётся; без продвижения вперёд повторы не бесконечны
 		}
-		if strings.Contains(err.Error(), "места") {
-			break
+		var d diskError
+		if errors.As(err, &d) {
+			break // повторное скачивание не поможет
 		}
 	}
 	return last
@@ -245,6 +253,7 @@ func fetchTo(url, dst string, size int64, progress func(done, total int64)) erro
 
 var retryStep = time.Second
 
+// возвращает, сколько байт файла уже на диске
 func fetchPart(url, part string, at, size int64, progress func(done, total int64)) (int64, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -259,7 +268,7 @@ func fetchPart(url, part string, at, size int64, progress func(done, total int64
 	}
 	r, err := http.DefaultClient.Do(q)
 	if err != nil {
-		return 0, errors.New("нет сети")
+		return 0, netFail(err)
 	}
 	defer r.Body.Close()
 	switch {
@@ -291,7 +300,7 @@ func fetchPart(url, part string, at, size int64, progress func(done, total int64
 	}
 	f, err := os.OpenFile(part, mode, 0o644)
 	if err != nil {
-		return 0, errors.New("нет места на диске")
+		return 0, diskFail(err)
 	}
 	defer f.Close()
 	buf := make([]byte, 256<<10)
@@ -301,7 +310,7 @@ func fetchPart(url, part string, at, size int64, progress func(done, total int64
 		if n > 0 {
 			stall.Reset(45 * time.Second)
 			if _, err := f.Write(buf[:n]); err != nil {
-				return got, errors.New("нет места на диске")
+				return at + got, diskFail(err)
 			}
 			got += int64(n)
 			if size >= 0 && at+got > size {
@@ -315,13 +324,13 @@ func fetchPart(url, part string, at, size int64, progress func(done, total int64
 			break
 		}
 		if e != nil {
-			return got, errors.New("загрузка прервалась")
+			return at + got, netFail(e)
 		}
 	}
 	if total >= 0 && at+got != total {
-		return got, errors.New("загрузка прервалась")
+		return at + got, errors.New("соединение прервалось")
 	}
-	return got, nil
+	return at + got, nil
 }
 
 func fileSum(f string) (string, error) {
@@ -372,6 +381,14 @@ func (s *store) installNeeded(progress func(float64, string)) error {
 		f := filepath.Join(tmp, p.Sha)
 		var last time.Time
 		if _, err := os.Stat(f); err != nil {
+			// архив и его распакованные файлы вместе занимают не меньше 2,5 размера архива
+			var have int64
+			if st, err := os.Stat(f + ".part"); err == nil {
+				have = st.Size()
+			}
+			if free, want := freeSpace(s.dir), p.Size*5/2-have; free > 0 && free < want {
+				return diskError{fmt.Sprintf("нет места на диске: свободно %.0f МБ, для этой части нужно %.0f МБ", float64(free)/1e6, float64(want)/1e6)}
+			}
 			say("Скачиваю", 0)
 			if err := fetchTo(p.URL, f, p.Size, func(k, _ int64) {
 				if time.Since(last) > 200*time.Millisecond {
@@ -383,7 +400,11 @@ func (s *store) installNeeded(progress func(float64, string)) error {
 			}
 		}
 		say("Устанавливаю", p.Size)
-		if h, err := fileSum(f); err != nil || h != p.Sha {
+		h, err := fileSum(f)
+		if err != nil {
+			return diskFail(err)
+		}
+		if h != p.Sha {
 			_ = os.Remove(f)
 			return errors.New("файл повреждён при загрузке, повторите")
 		}
@@ -402,7 +423,7 @@ func (s *store) installNeeded(progress func(float64, string)) error {
 		}
 		m[p.ID] = p.Sha
 		if err := s.setMarks(m); err != nil {
-			return errors.New("нет места на диске")
+			return diskFail(err)
 		}
 		_ = os.Remove(f)
 		done += p.Size
@@ -413,9 +434,15 @@ func (s *store) installNeeded(progress func(float64, string)) error {
 // unpack: формат описан в tools/ios/mappack.h
 func (s *store) unpack(f string, p packInfo) error {
 	bad := errors.New("файл игры повреждён")
+	short := func(err error) error { // архив кончился раньше времени или диск не читается
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return bad
+		}
+		return diskFail(err)
+	}
 	r, err := os.Open(f)
 	if err != nil {
-		return bad
+		return diskFail(err)
 	}
 	defer r.Close()
 	in := bufio.NewReaderSize(r, 1<<20)
@@ -429,7 +456,7 @@ func (s *store) unpack(f string, p packInfo) error {
 	for i := binary.LittleEndian.Uint32(h[20:]); i > 0; i-- {
 		e := make([]byte, 14)
 		if _, err := io.ReadFull(in, e); err != nil {
-			return bad
+			return short(err)
 		}
 		raw, packed := binary.LittleEndian.Uint32(e[2:]), binary.LittleEndian.Uint32(e[6:])
 		if raw > 64<<20 || packed > 64<<20 {
@@ -437,7 +464,7 @@ func (s *store) unpack(f string, p packInfo) error {
 		}
 		b := make([]byte, int(binary.LittleEndian.Uint16(e))+int(packed))
 		if _, err := io.ReadFull(in, b); err != nil {
-			return bad
+			return short(err)
 		}
 		name := string(b[:len(b)-int(packed)])
 		if !safeName(name) {
@@ -449,21 +476,21 @@ func (s *store) unpack(f string, p packInfo) error {
 		}
 		o := filepath.Join(dst, filepath.FromSlash(name))
 		if q := filepath.Dir(o); !made[q] {
-			if os.MkdirAll(q, 0o755) != nil {
-				return errors.New("нет места на диске")
+			if err := os.MkdirAll(q, 0o755); err != nil {
+				return diskFail(err)
 			}
 			made[q] = true
 		}
-		if os.WriteFile(o, d, 0o644) != nil {
-			return errors.New("нет места на диске")
+		if err := os.WriteFile(o, d, 0o644); err != nil {
+			return diskFail(err)
 		}
 		fmt.Fprintf(&sums, "%s %s\n", sum(d), name)
 	}
 	if sum(sums.Bytes()) != p.List {
 		return bad
 	}
-	if os.WriteFile(filepath.Join(s.dir, p.ID+".sum"), sums.Bytes(), 0o644) != nil {
-		return errors.New("нет места на диске")
+	if err := os.WriteFile(filepath.Join(s.dir, p.ID+".sum"), sums.Bytes(), 0o644); err != nil {
+		return diskFail(err)
 	}
 	return nil
 }

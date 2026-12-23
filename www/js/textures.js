@@ -160,6 +160,8 @@ const palette = {
   inside: [1.055, 1.01, 0.95, 1.05],
   fabric: [1.025, 1.01, 0.985, 1.11],
 };
+// на телефонах и компьютерах с небольшой памятью картинки моделей не крупнее 512
+export const compactDevice = () => typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 4;
 export function gradeTexture(texture, name) {
   if (!texture?.image || texture.isDataTexture || texture.isCompressedTexture ||
       /_(n|e)$/.test(name) || texture.colorSpace !== THREE.SRGBColorSpace) return texture;
@@ -171,7 +173,7 @@ export function gradeTexture(texture, name) {
     : /facade|house|store/.test(name) ? 'stucco' : name === 'inside' ? 'inside' : 'fabric';
   const [red, green, blue, sat] = palette[kind];
   const soft = kind === 'fabric' || kind === 'inside';
-  const compact = typeof navigator !== 'undefined' && (navigator.deviceMemory || 4) <= 4;
+  const compact = compactDevice();
   const scale = Math.min(1, (soft && !compact ? 1024 : 512) / Math.max(src.width, src.height));
   const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale));
   try {

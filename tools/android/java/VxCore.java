@@ -2,6 +2,7 @@ package com.criminalrp.game;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -31,7 +32,7 @@ import org.json.JSONObject;
 // update/<версия>/ — изменившиеся файлы игры, они важнее встроенных в APK; не дошло до меню 3 раза — возврат к встроенной версии.
 // files/gtasa, files/gta — пакеты карты и ресурсов GTA SA из assets/private.json (совместимость с private.enc сохранена).
 class VxCore {
-  static final int SHELL = 2; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
+  static final int SHELL = 3; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
   static final String PATCH_URL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/";
   static final String SECURE = "https://";
   static final int STALL = 45000;
@@ -40,6 +41,37 @@ class VxCore {
   interface Progress { void at(double k, String text); }
   static class Fail extends Exception { Fail(String m) { super(m); } }
 
+  // ===== причины сбоев =====
+  // «Не хватает места» и «нет сети» пишем, только если об этом сказала система: раньше так назывался любой сбой записи и связи
+  static String why(Throwable e) {
+    if (e instanceof Fail) return e.getMessage();
+    if (e instanceof OutOfMemoryError) return "система не выделила игре память, закройте другие приложения и повторите";
+    if (e instanceof IOException) return disk((IOException) e).getMessage();
+    return "сбой оболочки (" + e + ")";
+  }
+  private static boolean says(Throwable e, String... words) {
+    for (int i = 0; e != null && i < 6; e = e.getCause(), i++) {
+      String m = String.valueOf(e.getMessage());
+      for (String w : words) if (m.contains(w)) return true;
+    }
+    return false;
+  }
+  static Fail disk(IOException e) {
+    return new Fail(says(e, "ENOSPC", "EDQUOT", "No space left", "quota exceeded") ? "не хватает места на устройстве"
+      : says(e, "ENOMEM", "Cannot allocate memory") ? "система не выделила память"
+      : says(e, "EACCES", "EPERM", "EROFS", "Permission denied", "Read-only") ? "нет доступа к папке игры"
+      : says(e, "EMFILE", "Too many open files") ? "открыто слишком много файлов"
+      : says(e, "EIO", "Input/output error") ? "накопитель сообщил об ошибке чтения или записи"
+      : "не удалось записать или прочитать файл на устройстве");
+  }
+  static String net(IOException e) {
+    if (e instanceof java.net.SocketTimeoutException) return "сервер файлов не ответил вовремя";
+    if (e instanceof java.net.UnknownHostException || says(e, "ENETUNREACH", "Network is unreachable")) return "нет сети";
+    if (e instanceof javax.net.ssl.SSLHandshakeException || e instanceof javax.net.ssl.SSLPeerUnverifiedException) return "не удалось установить защищённое соединение, проверьте дату и время";
+    if (e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) return "сервер файлов недоступен";
+    return "соединение прервалось";
+  }
+
   static class Pack { String id, url, sha, list, dir; long size; boolean over; }
 
   private final File root;
@@ -47,7 +79,8 @@ class VxCore {
   private volatile byte[] key;
   private volatile String dir = ""; // действующая скачанная версия
   private JSONObject state = new JSONObject();
-  private final AtomicBoolean patching = new AtomicBoolean(), loading = new AtomicBoolean();
+  // общие на всё приложение: после сбоя страницы экран создаётся заново, а прежняя загрузка может ещё идти
+  private static final AtomicBoolean patching = new AtomicBoolean(), loading = new AtomicBoolean();
 
   VxCore(File root, String key, Base base) {
     this.root = root;
@@ -193,7 +226,7 @@ class VxCore {
       HttpURLConnection c = null;
       try {
         c = open(u + "?t=" + System.currentTimeMillis(), 0);
-        if (c.getResponseCode() != 200) { last = "HTTP " + c.getResponseCode(); continue; }
+        if (c.getResponseCode() != 200) { last = "сервер файлов ответил ошибкой HTTP " + c.getResponseCode(); continue; }
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         try (InputStream in = c.getInputStream()) {
           byte[] b = new byte[65536];
@@ -204,7 +237,7 @@ class VxCore {
           }
         }
         return o.toByteArray();
-      } catch (IOException e) { last = "нет сети"; } finally { if (c != null) c.disconnect(); }
+      } catch (IOException e) { last = net(e); } finally { if (c != null) c.disconnect(); }
     }
     throw new Fail(last);
   }
@@ -224,7 +257,7 @@ class VxCore {
     try { patchNow(p); } finally { patching.set(false); }
   }
   private void patchNow(Progress p) throws Fail {
-    Fail list = new Fail("неверный список файлов"), space = new Fail("не хватает места на устройстве");
+    Fail list = new Fail("неверный список файлов");
     byte[] raw = get("version.json", 4 << 20, (k, t) -> { });
     String ver;
     JSONArray fs;
@@ -252,7 +285,7 @@ class VxCore {
       try { if (sum(base.read(path)).equals(hash)) continue; } catch (IOException e) { /* нового файла в APK нет */ }
       File to = new File(stage, path), was = cur.isEmpty() ? null : new File(update(cur), path);
       if (was != null && was.isFile() && sum(was).equals(hash)) { // скачано прошлым обновлением
-        try { write(to, read(was)); } catch (IOException e) { throw space; }
+        try { write(to, read(was)); } catch (IOException e) { throw disk(e); }
         continue;
       }
       total += size;
@@ -264,16 +297,16 @@ class VxCore {
       final long at = done, size = f.optLong("size");
       byte[] b = get(f.optString("path"), size, (k, t) -> p.at((at + Math.min(k, size)) / all, ""));
       if (!sum(b).equals(f.optString("hash"))) throw new Fail("файл повреждён при загрузке, повторите через несколько минут");
-      try { write(new File(stage, f.optString("path")), b); } catch (IOException e) { throw space; }
+      try { write(new File(stage, f.optString("path")), b); } catch (IOException e) { throw disk(e); }
       done += size;
       p.at((double) done / all, "");
     }
-    try { write(new File(stage, "version.json"), raw); } catch (IOException e) { throw space; }
+    try { write(new File(stage, "version.json"), raw); } catch (IOException e) { throw disk(e); }
     File dst = update(ver);
     wipe(dst);
     if (!stage.renameTo(dst)) throw new Fail("не удалось сохранить обновление");
     save(ver, 1, sum(raw));
-    if (!state.optString("dir").equals(ver)) throw space;
+    if (!state.optString("dir").equals(ver)) throw new Fail("не удалось сохранить обновление");
     dir = ver;
     if (!cur.isEmpty()) wipe(update(cur));
   }
@@ -338,7 +371,7 @@ class VxCore {
     return m;
   }
   private void setMarks(Map<String, String> m) throws Fail {
-    try { swap(new File(root, "packs.json"), new JSONObject(m).toString().getBytes("UTF-8")); } catch (IOException e) { throw new Fail("не хватает места на устройстве"); }
+    try { swap(new File(root, "packs.json"), new JSONObject(m).toString().getBytes("UTF-8")); } catch (IOException e) { throw disk(e); }
   }
   private List<Pack> needed() {
     List<Pack> r = new ArrayList<>();
@@ -365,9 +398,15 @@ class VxCore {
     for (Pack k : todo) {
       File f = new File(tmp, k.sha);
       final long at = done;
+      if (!f.exists()) { // архив и его распакованные файлы вместе занимают не меньше 2,5 размера архива
+        long free = root.getUsableSpace(), want = k.size * 5 / 2 - new File(f.getPath() + ".part").length();
+        if (free > 0 && free < want) throw new Fail("не хватает места: свободно " + mb(free) + " МБ, для этой части нужно " + mb(want) + " МБ");
+      }
       if (!f.exists()) fetch(k.url, f, k.size, (n, t) -> p.at((at + n) / all, "Скачиваю: " + mb(at + n) + " из " + mb(all) + " МБ"));
       p.at((double) (at + k.size) / all, "Устанавливаю: " + mb(at + k.size) + " из " + mb(all) + " МБ");
-      if (!sum(f).equals(k.sha)) { f.delete(); throw new Fail("файл повреждён при загрузке, повторите"); }
+      String got = sum(f);
+      if (got.isEmpty()) throw new Fail("не удалось прочитать скачанный файл");
+      if (!got.equals(k.sha)) { f.delete(); throw new Fail("файл повреждён при загрузке, повторите"); }
       Map<String, String> m = marks();
       m.remove(k.id);
       if (!k.over) for (Pack q : list()) if (q.over && q.dir.equals(k.dir)) m.remove(q.id);
@@ -385,32 +424,37 @@ class VxCore {
     File part = new File(dst.getPath() + ".part");
     dst.getParentFile().mkdirs();
     String last = "нет сети";
+    long best = 0; // сколько байт уже было на диске: без продвижения вперёд повторы не бесконечны
     for (int t = 0; t < 6; t++) {
       pause(t);
       long at = part.length();
       if (size >= 0 && at > size) { part.delete(); at = 0; }
       if (at != size) {
         HttpURLConnection c = null;
-        boolean room = true;
+        boolean writing = false; // сбой записи или сбой связи
         long got = 0;
         try {
           c = open(url, at);
           int code = c.getResponseCode();
           if (code == 416) { part.delete(); last = "загрузка начата заново"; continue; }
-          if (code != 200 && code != 206 || size >= 0 && String.valueOf(c.getContentType()).startsWith("text/html")) { last = "сервер не отдал файл (HTTP " + code + ")"; continue; }
+          if (code != 200 && code != 206 || size >= 0 && String.valueOf(c.getContentType()).startsWith("text/html")) { last = "сервер файлов не отдал файл (HTTP " + code + ")"; continue; }
           if (code == 200) at = 0;
           else if (!String.valueOf(c.getHeaderField("Content-Range")).startsWith("bytes " + at + "-")) { part.delete(); last = "сервер отдал не ту часть файла"; continue; }
           long len = c.getHeaderField("Content-Length") == null ? -1 : Long.parseLong(c.getHeaderField("Content-Length").trim());
           long total = size >= 0 ? size : len >= 0 ? at + len : -1;
-          try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(part, at > 0)) {
-            byte[] b = new byte[262144];
-            for (int n; (n = in.read(b)) > 0; ) {
-              room = false;
-              o.write(b, 0, n);
-              room = true;
-              got += n;
-              if (size >= 0 && at + got > size) throw new Fail("файл больше ожидаемого");
-              p.at(size >= 0 ? at + got : total > 0 ? (double) (at + got) / total : 0, "");
+          try (InputStream in = c.getInputStream()) {
+            writing = true;
+            try (FileOutputStream o = new FileOutputStream(part, at > 0)) {
+              writing = false;
+              byte[] b = new byte[262144];
+              for (int n; (n = in.read(b)) > 0; ) {
+                writing = true;
+                o.write(b, 0, n);
+                writing = false;
+                got += n;
+                if (size >= 0 && at + got > size) throw new Fail("файл больше ожидаемого");
+                p.at(size >= 0 ? at + got : total > 0 ? (double) (at + got) / total : 0, "");
+              }
             }
           }
           if (total >= 0 && at + got != total) throw new IOException("обрыв");
@@ -418,13 +462,13 @@ class VxCore {
           part.delete();
           throw e;
         } catch (IOException e) {
-          if (!room) throw new Fail("не хватает места на устройстве");
-          last = got > 0 ? "загрузка прервалась" : "нет сети";
-          if (got > 0) t = 0; // связь есть, просто рвётся
+          if (writing) throw disk(e);
+          last = net(e);
+          if (at + got > best) { best = at + got; t = 0; } // связь есть, просто рвётся
           continue;
         } finally { if (c != null) c.disconnect(); }
       }
-      if (!part.renameTo(dst)) throw new Fail("не хватает места на устройстве");
+      if (!part.renameTo(dst)) throw new Fail("не удалось сохранить скачанный файл");
       return;
     }
     throw new Fail(last);
@@ -434,12 +478,12 @@ class VxCore {
   private static int i32(byte[] b, int o) { return u16(b, o) | u16(b, o + 2) << 16; }
   private static byte[] take(InputStream in, int n) throws IOException {
     byte[] b = new byte[n];
-    for (int o = 0; o < n; ) { int k = in.read(b, o, n - o); if (k <= 0) throw new IOException("обрыв"); o += k; }
+    for (int o = 0; o < n; ) { int k = in.read(b, o, n - o); if (k <= 0) throw new EOFException(); o += k; }
     return b;
   }
   // формат описан в tools/ios/mappack.h
   private void unpack(File f, Pack p) throws Fail {
-    Fail bad = new Fail("файл игры повреждён"), space = new Fail("не хватает места на устройстве");
+    Fail bad = new Fail("файл игры повреждён");
     File dst = new File(files(), p.dir);
     StringBuilder sums = new StringBuilder();
     Inflater z = new Inflater(true);
@@ -460,13 +504,13 @@ class VxCore {
         CRC32 c = new CRC32();
         c.update(d);
         if ((int) c.getValue() != i32(e, 10)) throw bad;
-        try { write(new File(dst, name), d); } catch (IOException x) { throw space; }
+        write(new File(dst, name), d);
         sums.append(sum(d)).append(' ').append(name).append('\n');
       }
       byte[] s = sums.toString().getBytes("UTF-8");
       if (!sum(s).equals(p.list)) throw bad;
-      try { write(new File(root, p.id + ".sum"), s); } catch (IOException x) { throw space; }
-    } catch (IOException | java.util.zip.DataFormatException e) { throw bad; } finally { z.end(); }
+      write(new File(root, p.id + ".sum"), s);
+    } catch (EOFException | java.util.zip.DataFormatException e) { throw bad; } catch (IOException e) { throw disk(e); } finally { z.end(); }
   }
 
   // сколько установленных личных файлов испорчено; испорченные части скачаются заново

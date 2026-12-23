@@ -13,13 +13,16 @@ import { Net } from './net.js';
 import { checkLatest, needsUpdate, canUpdateHere, showUpdate, isNative, booted } from './updater.js';
 import { initLauncher, runChecks, resetChecks, canPlay, runUpdate, pollUpdate, step } from './launcher.js';
 import { offerNotificationPermission } from './notifications.js';
+import { afterCrash, lowerGraphics } from './crash.js';
+import { explain, kindOf } from './errors.js';
 
 const settings = loadSettings();
 G.settings = settings;
-if (window.vxCrash) { // оболочка iPhone сообщила, что игре не хватило памяти
-  Object.assign(settings, { graphics: 'low', drawDistance: 120, streamDistance: 384, shadows: false });
-  saveSettings(settings);
-  try { sessionStorage.setItem('vx_lobby_notice', 'Игре не хватило памяти. Включена облегчённая графика, изменить можно в настройках.'); } catch {}
+const leaveNote = (text) => { try { sessionStorage.setItem('vx_lobby_notice', text); } catch {} };
+if (window.vxCrash) { // оболочка сообщила, что страница игры была закрыта системой
+  const r = afterCrash(window.vxCrash, settings);
+  if (r.changed) saveSettings(settings);
+  leaveNote(r.text);
 }
 const CACHE_PREFIX = 'crp-v';
 const INSTALLED_KEY = 'crp_installed_version';
@@ -623,7 +626,16 @@ async function doForgotPassword() {
 
 function err(t) { $('auth-err').textContent = t; sfx.error(); }
 
+// Игра не открылась: возвращаемся в лаунчер с настоящей причиной, а не остаёмся на экране загрузки
 async function launch(profile, server, net = null) {
+  try { await enterCity(profile, server, net); } catch (e) {
+    console.error('[запуск]', e);
+    const k = kindOf(e), name = k === 'memory' || k === 'video' ? lowerGraphics(settings) : null; if (name) saveSettings(settings);
+    leaveNote(`Игра не открылась: ${explain(e)}.` + (name ? ` Графика переключена на ${name}.` : ''));
+    step('игра не открылась: ' + k); net?.close(); location.reload();
+  }
+}
+async function enterCity(profile, server, net) {
   preview?.stop(); preview = null;
   menuMusic(false);
   show('boot');
@@ -637,7 +649,7 @@ async function launch(profile, server, net = null) {
   await loadAssets((k, url) => {
     bar.style.width = (k * 100).toFixed(1) + '%';
     $('boot-sub').textContent = url.replace(/^assets\//, '');
-  });
+  }, null, null, SKINS[profile.skin]?.model, !net);
   $('boot-sub').textContent = server.name;
   await startGame({
     profile, server, settings, net,
@@ -663,7 +675,7 @@ async function boot() {
   menuMusic(true);
   try {
     const notice = sessionStorage.getItem('vx_lobby_notice');
-    if (notice) { sessionStorage.removeItem('vx_lobby_notice'); toast(notice, 5000); }
+    if (notice) { sessionStorage.removeItem('vx_lobby_notice'); toast(notice, 9000); }
   } catch {}
   initLauncher();
   const listed = buildServers();

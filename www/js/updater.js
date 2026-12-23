@@ -6,7 +6,7 @@
 import { VERSION } from './state.js';
 
 // оболочка Android: мост доступен до запуска скриптов страницы
-if (window.VxNative) { try { window.vxPatch = JSON.parse(window.VxNative.info()).patch; window.vxVerify = 1; } catch { /* прежняя оболочка */ } }
+if (window.VxNative) { try { const i = JSON.parse(window.VxNative.info()); window.vxPatch = i.patch; window.vxVerify = 1; if (i.crash) window.vxCrash = i.crash; } catch { /* прежняя оболочка */ } }
 // сообщение оболочке: одно и то же для iPhone, ПК и Android
 export function toShell(a, x) {
   const m = { a, ...x };

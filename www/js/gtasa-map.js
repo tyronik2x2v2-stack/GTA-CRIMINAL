@@ -4,6 +4,8 @@ import * as THREE from '../lib/three.module.min.js';
 import { Collision } from './gtasa-col.js';
 import { Paths } from './gtasa-paths.js';
 import { ZONE_NAMES } from './gtasa-names.js';
+import { GameError, httpError, kindOf } from './errors.js';
+import { compactDevice } from './textures.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -37,25 +39,38 @@ export function decodeEtc(src, o, s, alpha) {
   return out;
 }
 
+const noEtc = () => { try { localStorage.removeItem('vx_noetc'); return Date.now() - Number(localStorage.getItem('vx_noetc2') || 0) < 14 * 864e5; } catch { return false; } };
+function glErrors(gl) { let first = 0; for (let i = 0, e; i < 16 && (e = gl.getError()); i++) if (!first || e === gl.OUT_OF_MEMORY) first = e; return first; }
+
 // ---------- пулы текстур: один массив на размер, слои занимаются и освобождаются по мере движения ----------
 class Textures {
   constructor(renderer, sizes, cls, base, quality) {
     this.r = renderer; this.gl = renderer.getContext(); this.cls = cls; this.base = base; this.sizes = sizes;
     // на iPhone сжатые текстуры есть всегда, а контекст пропадает и просто при сворачивании — распаковка съела бы вчетверо больше памяти
     const ios = location.protocol === 'app:';
-    this.etc = (ios || !localStorage.getItem('vx_noetc')) && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
-    if (ios && !this.etc) quality = 'low';
-    // если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами
-    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc && !ios) localStorage.setItem('vx_noetc', '1'); });
+    this.etc = (ios || !noEtc()) && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
+    if (!this.etc && (ios || compactDevice())) quality = 'low'; // распакованные текстуры занимают вчетверо больше
+    // Если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами. Но контекст пропадает и просто
+    // при сворачивании игры, поэтому считается только сбой сразу после создания текстур на открытом экране.
+    const born = performance.now();
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc && !ios && !document.hidden && performance.now() - born < 20000) localStorage.setItem('vx_noetc2', String(Date.now())); });
     this.slots = new Map(); this.pools = []; this.over = 0;
     const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
     for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
   }
   makePool(size, alpha, layers) {
-    const gl = this.gl, tex = gl.createTexture(), levels = Math.log2(size) - 1;
+    const gl = this.gl, levels = Math.log2(size) - 1;
     const fmt = this.etc ? (alpha ? 0x9278 : 0x9274) : alpha ? gl.RGBA8 : gl.RGB565;
-    this.r.state.activeTexture(gl.TEXTURE0); this.r.state.bindTexture(MAGIC, tex);
-    gl.texStorage3D(MAGIC, levels, fmt, size, size, layers);
+    let tex = null; glErrors(gl);
+    // видеопамяти не дали — берём пул меньше: дальние дома останутся без текстур, но игра работает
+    for (;; layers = Math.floor(layers * 0.6)) {
+      tex = gl.createTexture(); this.r.state.activeTexture(gl.TEXTURE0); this.r.state.bindTexture(MAGIC, tex);
+      gl.texStorage3D(MAGIC, levels, fmt, size, size, layers);
+      const e = glErrors(gl); if (!e) break;
+      this.r.state.unbindTexture(); gl.deleteTexture(tex); this.cut = (this.cut || 0) + 1;
+      if (e !== gl.OUT_OF_MEMORY || layers < 12) throw new GameError(gl.isContextLost() || e === gl.OUT_OF_MEMORY ? 'video' : 'other', 'текстуры карты ' + size + ', WebGL ' + e);
+      console.warn('[GTA SA] видеопамяти мало: пул', size, layers);
+    }
     gl.texParameteri(MAGIC, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(MAGIC, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_T, gl.REPEAT);
     const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
@@ -67,16 +82,21 @@ class Textures {
     if (s) { s.refs++; return s; }
     const P = this.pools[this.cls[id]];
     if (!P.free.length) { // вытесняем самую давнюю из неиспользуемых
-      let old = null, ok = -1; for (const [k, q] of this.slots) if (!q.refs && q.P === P && (!old || q.t < old.t)) { old = q; ok = k; }
+      let old = null, ok = -1; for (const [k, q] of this.slots) if (!q.refs && q.done && q.P === P && (!old || q.t < old.t)) { old = q; ok = k; } // недочитанную не трогаем: её запись попала бы в чужой слой
       if (old) { this.slots.delete(ok); P.free.push(old.layer); }
     }
-    s = { P, refs: 1, layer: 0, t: 0, ready: null };
-    if (P.free.length) { s.layer = P.free.pop(); s.ready = this.load(id, s); } else { this.over++; s.ready = Promise.resolve(); s.none = true; }
+    s = { id, P, refs: 1, layer: 0, t: 0, ready: null, done: false };
+    if (P.free.length) {
+      s.layer = P.free.pop();
+      // не прочиталась — слот освобождается, и при повторе ячейки текстура читается заново
+      s.ready = this.load(id, s).then(() => { s.done = true; }, (e) => { this.slots.delete(id); P.free.push(s.layer); s.dead = true; throw e; });
+    } else { this.over++; s.ready = Promise.resolve(); s.none = true; }
     this.slots.set(id, s); return s;
   }
-  release(id) { const s = this.slots.get(id); if (!s) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(id); } }
+  release(s) { if (s.dead) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(s.id); } }
+  dispose() { for (const p of this.pools) { this.gl.deleteTexture(p.tex); p.t.dispose(); } this.pools = []; this.slots.clear(); }
   async load(id, s) {
-    const r = await fetch(`${this.base}tex/${id >> 8}/${id}.bin`); if (!r.ok) throw new Error('texture ' + id);
+    const r = await fetch(`${this.base}tex/${id >> 8}/${id}.bin`); if (!r.ok) throw httpError(r.status, 'текстура ' + id);
     const b = new Uint8Array(await r.arrayBuffer()), { P } = s, gl = this.gl, st = this.r.state;
     st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, P.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(0x9243, 0);
     let o = 0;
@@ -148,13 +168,14 @@ void main(){
 
 export class GtaMap {
   static async open(renderer, scene, quality, base = './assets/gtasa/') {
-    let m;
-    try { const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (!r.ok) return null; m = await r.json(); } catch { return null; }
+    // null — карты нет (не скачана); установленная, но не открывшаяся карта — ошибка с настоящей причиной
+    const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (r.status === 404 || r.ok && /html/.test(r.headers.get('content-type') || '')) return null;
+    if (!r.ok) throw httpError(r.status, 'карта');
+    let m; try { m = await r.json(); } catch { throw new GameError('data', 'manifest.json карты повреждён'); }
     if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
-    const map = new GtaMap(renderer, scene, quality, base, m);
-    const p = await fetch(base + 'paths.bin'); if (!p.ok) return null;
-    map.paths = new Paths(await p.arrayBuffer());
-    return map;
+    const p = await fetch(base + 'paths.bin'); if (!p.ok) throw httpError(p.status, 'paths.bin');
+    const paths = new Paths(await p.arrayBuffer()), map = new GtaMap(renderer, scene, quality, base, m); // текстуры карты создаются последними
+    map.paths = paths; return map;
   }
 
   constructor(renderer, scene, quality, base, m) {
@@ -212,12 +233,13 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   async loadCell(c) {
     c.st = 1; const ids = [];
     try {
-      const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw new Error(c.n + '/' + c.k + ' ' + r.status);
+      const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw httpError(r.status, c.n + '/' + c.k);
       const buf = await r.arrayBuffer(); if (c.drop) throw null;
       const hl = new Uint32Array(buf, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
-      const slots = h.tex.map((id) => { if (id < 0) return null; ids.push(id); return this.tex.acquire(id); });
+      const slots = h.tex.map((id) => { if (id < 0) return null; const s = this.tex.acquire(id); ids.push(s); return s; });
       c.short = slots.some((s) => s && s.none);
-      await Promise.all(slots.map((s) => s && s.ready)); if (c.drop) throw null;
+      // ждём все: слой освобождается, только когда его запись закончилась
+      const bad = (await Promise.allSettled(slots.map((s) => s && s.ready))).find((q) => q.status === 'rejected'); if (bad) throw bad.reason; if (c.drop) throw null;
       const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [];
       for (const g of h.g) {
         const V = new Uint16Array(buf, base + g.v, g.n * 8); // номер текстуры ячейки → слой пула
@@ -232,8 +254,8 @@ void main(){ vec2 p=vW.xz; float t=uTime;
       }
       c.meshes = meshes; c.ids = ids; c.st = 2; for (const M of meshes) this.group.add(M);
     } catch (e) {
-      for (const id of ids) this.tex.release(id); c.st = 0;
-      if (e) { c.retry = performance.now() + 4000; if (this.fails++ < 5) console.warn('[GTA SA]', e.message || e); }
+      for (const s of ids) this.tex.release(s); c.st = 0;
+      if (e) { c.retry = performance.now() + 4000; if (this.fails++ < 5) console.warn('[GTA SA]', kindOf(e), e.message || e); }
     }
     c.drop = false;
   }
@@ -241,7 +263,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
     if (c.st === 1) { c.drop = true; return; }
     if (c.st !== 2) return;
     for (const M of c.meshes) { this.group.remove(M); M.geometry.dispose(); }
-    for (const id of c.ids) this.tex.release(id); c.meshes = null; c.st = 0;
+    for (const s of c.ids) this.tex.release(s); c.meshes = null; c.ids = null; c.st = 0;
   }
   dist(c, x, z) { const b = c.b; return Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])); }
 
@@ -273,7 +295,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
     }
     this.t = 9; this.update(0, x, y, z);
   }
-  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, col: this.col.cells.size, fails: this.fails }; }
+  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, cut: this.tex.cut || 0, col: this.col.cells.size, fails: this.fails }; }
   // День/ночь: k 0…1, цвет солнца и неба
   light(k, dusk, hour, fog, dir, wx = null) {
     this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;

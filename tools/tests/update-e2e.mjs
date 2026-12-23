@@ -86,6 +86,11 @@ const enter = async () => { // вход в аккаунт, как у игрок�
   await js("localStorage.setItem('e2e', '1'); return 1");
   await until("S.scr === 'menu' && !b.classList.contains('busy')", 60000);
 };
+async function crash() { // уронить процесс страницы, как при настоящем сбое
+  const l = await (await fetch(`http://127.0.0.1:${shell.port()}/json`)).json(), s = new WebSocket(l.find((x) => x.type === 'page' && x.url.startsWith(shell.page)).webSocketDebuggerUrl);
+  await new Promise((done, no) => { s.onopen = done; s.onerror = () => no(new Error('ws')); });
+  s.send(JSON.stringify({ id: 1, method: 'Page.crash' })); await sleep(1500); s.close();
+}
 const press = () => js("document.querySelector('#btn-play').click(); return 1");
 const ok = (what, cond, info = '') => { console.log(cond ? '  ✓' : '  ✗', what, info); if (!cond) throw new Error(what + ' ' + JSON.stringify(info)); };
 const got = () => hits.filter((h) => !h.endsWith('version.json') && !h.startsWith('404 нет/'));
@@ -197,12 +202,32 @@ try {
     await enter();
     const n = await see();
     ok('версия и кнопка', n.ver === '8.2.0' && n.btn === 'ИГРАТЬ', { s, n });
-    ok('номер оболочки', (await js('return window.vxPatch')) === 2);
+    ok('номер оболочки', (await js('return window.vxPatch')) === 3);
     ok('ничего лишнего не скачано', got().length === 1 && /Vexorium/.test(got()[0]), got());
     ok('карта на месте', (await js("return (await fetch('assets/gtasa/radar.png')).status")) === 200);
     ok('сохранения на месте', (await js("return localStorage.getItem('e2e')")) === '1');
     if (kind === 'pc') { await sleep(1000); ok('старый exe убран', !fs.readdirSync(path.dirname(exe)).some((f) => /old|new/.test(f)), fs.readdirSync(path.dirname(exe))); }
   });
+  // страница игры упала: приложение остаётся открытым, причина названа честно, графика и карта на месте
+  if (kind === 'android') await step('сбой страницы игры: приложение не закрывается и открывает её заново', async () => {
+    const pid = () => adb('shell', 'pidof', PKG).trim(), was = pid();
+    const set = await js("const s = await import('/js/storage.js'); return JSON.stringify([s.loadSettings().graphics])");
+    await crash();
+    await until("window.vxCrash && (S.scr === 'auth' || S.scr === 'menu')", 120000);
+    ok('причина — сбой, а не память', (await js('return window.vxCrash.memory')) === false);
+    ok('приложение не закрывалось', pid() === was, [was, pid()]);
+    ok('графика не изменена', (await js("const s = await import('/js/storage.js'); return JSON.stringify([s.loadSettings().graphics])")) === set, set);
+    await enter();
+    ok('карту скачивать не нужно', (await see()).btn === 'ИГРАТЬ' && got().length === 0, got());
+    await js("location.reload(); return 1"); await sleep(4000);
+    await until("S.scr === 'auth' || S.scr === 'menu'", 120000);
+    ok('о сбое сообщено один раз', (await js('return String(window.vxCrash)')) === 'undefined');
+  });
+  else { // что видит игрок на Windows: окно WebView2 обрабатывает сбой само, здесь только наблюдаем
+    await crash(); await sleep(6000);
+    const l = await (await fetch(`http://127.0.0.1:${shell.port()}/json`)).json().catch(() => []);
+    steps.push('наблюдение: после сбоя страницы WebView2 показывает ' + (l.map((x) => x.type + ' ' + x.url).join(', ') || 'ничего'));
+  }
   console.log(`::notice title=${kind}: всё работает::${steps.join('%0A')}`);
 } catch (e) {
   let more = '';
