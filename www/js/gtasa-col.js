@@ -17,7 +17,7 @@ export class Collision {
   async ensure(x, z) { const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell), w = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) w.push(this.load(cx + i + '_' + (cz + j))); await Promise.all(w); }
   load(k) {
     if (this.cells.has(k) || !this.keys.has(k)) return null; let p = this.wait.get(k); if (p) return p;
-    p = fetch(`${this.base}col/${k}.bin`).then((r) => { if (!r.ok) throw new Error('col ' + k); return r.arrayBuffer(); }).then((b) => { this.cells.set(k, this.index(k, b)); }).catch((e) => console.warn('[GTA SA]', e.message)).finally(() => this.wait.delete(k));
+    p = fetch(`${this.base}col/${k}.bin`).then((r) => { if (!r.ok) throw new Error('col ' + k); return r.arrayBuffer(); }).then((b) => { const C = this.index(k, b); this.onCell?.(k, C); this.cells.set(k, C); }).catch((e) => console.warn('[GTA SA]', e.message)).finally(() => this.wait.delete(k));
     this.wait.set(k, p); return p;
   }
   index(k, b) {
@@ -90,9 +90,21 @@ export class Collision {
     return { x, z, hit };
   }
 
+  // Ближайший предмет улицы (breakables.js), которого касается круг: { o, ux, uz } — направление от предмета
+  touch(x, z, r, y, lo, hi) {
+    const C = this.at(x, z); if (!C?.own) return null;
+    const { v, t, N, cnt, L, own } = C, y0 = y + lo, y1 = y + hi, bi = Math.min(this.n - 1, Math.floor((z - C.z0) / BIN)) * this.n + Math.min(this.n - 1, Math.floor((x - C.x0) / BIN)); let best = r * r, o = null, bx = 0, bz = 0;
+    for (let k = cnt[bi]; k < cnt[bi + 1]; k++) {
+      const i = L[k]; if (own[i] === 0xffff || Math.abs(N[i * 3 + 1]) > 0.72) continue;
+      let P = [0, 1, 2].map((q) => { const s = t[i * 3 + q] * 3; return [v[s], v[s + 1], v[s + 2]]; }); P = clip(clip(P, y0, 1), y1, -1); if (P.length < 2) continue;
+      for (let q = 0; q < P.length; q++) { const A = P[q], B = P[(q + 1) % P.length], dx = B[0] - A[0], dz = B[2] - A[2], l = dx * dx + dz * dz, u = l > 1e-9 ? Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[2]) * dz) / l)) : 0, px = A[0] + dx * u, pz = A[2] + dz * u, d = (x - px) ** 2 + (z - pz) ** 2; if (d < best) { best = d; bx = px; bz = pz; o = C.items[own[i]]; } }
+    }
+    if (!o) return null; const d = Math.sqrt(best); return d > 1e-4 ? { o, ux: (x - bx) / d, uz: (z - bz) / d, d } : { o, ux: 1, uz: 0, d };
+  }
+
   // Луч: доля пути до первого препятствия (1 — свободно). Для камеры и видимости
   ray(ax, ay, az, bx, by, bz) {
-    const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 1.5)); let best = 1; this.hitCos = 1; const seen = new Set();
+    const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 1.5)); let best = 1; this.hitCos = 1; this.hitItem = null; const seen = new Set();
     for (let s = 0; s <= n; s++) {
       const C = this.at(ax + dx * s / n, az + dz * s / n); if (!C) continue; const { v, t, N } = C;
       for (const [, i] of this.near(ax + dx * s / n, az + dz * s / n)) {
@@ -100,7 +112,7 @@ export class Collision {
         const nd = N[i * 3] * dx + N[i * 3 + 1] * dy + N[i * 3 + 2] * dz; if (Math.abs(nd) < 1e-6) continue;
         const a = t[i * 3] * 3, b = t[i * 3 + 1] * 3, c = t[i * 3 + 2] * 3, u = ((v[a] - ax) * N[i * 3] + (v[a + 1] - ay) * N[i * 3 + 1] + (v[a + 2] - az) * N[i * 3 + 2]) / nd; if (u < 0.001 || u >= best) continue;
         const p = [ax + dx * u, ay + dy * u, az + dz * u], side = (e, f) => { const ex = v[f] - v[e], ey = v[f + 1] - v[e + 1], ez = v[f + 2] - v[e + 2], qx = p[0] - v[e], qy = p[1] - v[e + 1], qz = p[2] - v[e + 2]; return (ey * qz - ez * qy) * N[i * 3] + (ez * qx - ex * qz) * N[i * 3 + 1] + (ex * qy - ey * qx) * N[i * 3 + 2]; };
-        if (side(a, b) >= -1e-4 && side(b, c) >= -1e-4 && side(c, a) >= -1e-4) { best = u; this.hitCos = Math.abs(nd) / len; }
+        if (side(a, b) >= -1e-4 && side(b, c) >= -1e-4 && side(c, a) >= -1e-4) { best = u; this.hitCos = Math.abs(nd) / len; this.hitItem = C.own && C.own[i] !== 0xffff ? C.items[C.own[i]] : null; }
       }
       if (best < s / n) break;
     }

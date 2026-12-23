@@ -52,7 +52,7 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Все люди, машины, оружие и движения — из GTA San Andreas;Прежние модели и анимации удалены из игры полностью;Файлы игры скачиваются по кнопке «Обновить» без кода;На iPhone для машин и жителей GTA может понадобиться новая сборка: игра сама предложит её скачать"
+          node tools/build-version.mjs "$VERSION" "Разрушения сделаны по правилам GTA San Andreas: вмятины, двери, капот, отлетающие детали, взрывы;Фонари, заборы, светофоры, скамейки, гидранты и колонки заправок теперь сбиваются и ломаются;Удар кулаком исправлен: серия из трёх ударов, шаг вперёд, соперник отшатывается;Одежда больше не вытягивается шипом при ударе"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';

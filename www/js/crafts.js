@@ -47,7 +47,7 @@ function step(v, dt, vx, vz) {
     const dx = v.x - o.x, dz = v.z - o.z, d = Math.hypot(dx, dz), m = (v.spec.len + o.spec.len) * 0.3;
     if (d >= m || d < 1e-4) continue;
     v.x += (dx / d) * (m - d); v.z += (dz / d) * (m - d);
-    if (Math.abs(v.speed) > 6 && v.crashT <= 0) { v.crashT = 0.3; o.impact(-dx / d, -dz / d, Math.min(12, Math.abs(v.speed) * 0.5), dt, v); v.speed *= 0.5; }
+    v.ram(o, dx / d, dz / d, 0, 0, dt);
   }
   return s.hit;
 }
@@ -269,7 +269,7 @@ export class Trains {
       if (o.spec.kind === 'train' || o.kind === 'remote' || Math.abs(o.y - v.y) > 3 || o.crashT > 0) continue;
       const dx = o.x - v.x, dz = o.z - v.z, f = (dx * s + dz * c) * k, l = dx * c - dz * s;
       if (f < 0 || f > v.spec.len / 2 + o.spec.len * 0.45 || Math.abs(l) > 1.7 + o.spec.wid / 2) continue;
-      o.crashT = 0.5; o.impact(s * k + c * Math.sign(l || 1) * 0.4, c * k - s * Math.sign(l || 1) * 0.4, Math.min(26, Math.abs(sp) * 0.9), dt, null);
+      o.crashT = 0.5; o.shove(s * k + c * Math.sign(l || 1) * 0.4, c * k - s * Math.sign(l || 1) * 0.4, Math.min(26, Math.abs(sp) * 0.9));
     }
   }
   throttle(v, th, dt) {

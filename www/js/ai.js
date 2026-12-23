@@ -6,6 +6,7 @@ import { N, LOT, roadLine, blockCenter } from './world.js';
 import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
 import { aiAngle } from './gtasa-world.js';
+import { swing, react, reaches, locked, stopFight, hurtBy } from './fight.js';
 
 // скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
 export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
@@ -240,12 +241,13 @@ export class AI {
   }
 
   // Удар по NPC: урон, реакция (убежать / дать сдачи), паника вокруг
-  hitPed(p, dmg, from) {
+  // clip — отшатывание от удара (fight.js); без него — толчок
+  hitPed(p, dmg, from, clip = '') {
     if (p.down > 0) return false;
     p.health -= dmg;
     const fx = from.x, fz = from.z;
     const dx = p.x - fx, dz = p.z - fz, d = Math.hypot(dx, dz) || 1;
-    p.move((dx / d) * 0.5, (dz / d) * 0.5);
+    if (!clip) p.move((dx / d) * 0.5, (dz / d) * 0.5);
     G.sfx?.punch?.();
     if (p.health <= 0) {
       p.health = 0;
@@ -255,6 +257,7 @@ export class AI {
     } else {
       p.flee = rand(8, 14); p.fleeFrom = from;
     }
+    if (clip && p.down <= 0) react(p, clip, from);
     if (p.kind === 'bot' && Math.random() < 0.7) G.chat?.shout(p.name, p.id, pick(['Ты чё творишь', 'Помогите', 'Ай! Полиция', 'Сейчас получишь']), p);
     // окружающие разбегаются
     for (const q of G.peds) {
@@ -279,6 +282,7 @@ export class AI {
       }
       return true;
     }
+    if (p.sw?.react) { p.speed = 0; return true; } // отшатнулся от удара
     if (p.cuffed) {
       const e = p.escort;
       p.anim = 'cuffed';
@@ -305,7 +309,9 @@ export class AI {
       if (d > 30 || tDown || t.vehicle) { p.fight = 0; p.anim = 'walk'; return false; }
       p.ry = angleLerp(p.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
       p.hitCd = (p.hitCd || 0) - dt;
+      if (locked(p)) { p.speed = 0; return true; }
       if (d > 1.25) {
+        if (p.sw) stopFight(p);
         const sp = d > 4 ? 5.2 : 2.5;
         p.move((dx / d) * sp * dt, (dz / d) * sp * dt);
         p.speed = sp;
@@ -313,11 +319,13 @@ export class AI {
         p.speed = 0;
         if (p.hitCd <= 0) {
           p.hitCd = rand(0.9, 1.4);
-          p.playOnce('punch', 0.45);
-          const dmg = p.kind === 'gang' ? randi(5, 10) : randi(3, 8);
-          if (t === G.player) G.player.hurt(dmg, 'Вас ударили');
-          else this.hitPed(t, dmg * 3, p);
-          G.sfx?.punch?.();
+          p.hitN = d < 1 && Math.random() < 0.3 ? 2 : (p.hitN ? 0 : 1);
+          swing(p, { step: p.hitN, target: t, onHit: (hit) => {
+            if (p.down > 0 || !reaches(p, t, 1.6)) return;
+            const dmg = p.kind === 'gang' ? randi(5, 10) : randi(3, 8);
+            if (t === G.player) { G.player.hurt(dmg, 'Вас ударили'); G.sfx?.punch?.(); hurtBy(t, p); }
+            else this.hitPed(t, dmg * 3, p, hit.react);
+          } });
         }
       }
       return true;

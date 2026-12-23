@@ -9,6 +9,7 @@ import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
+import { tickFight } from './fight.js';
 
 let nextId = 1;
 export const allocId = () => nextId++;
@@ -88,7 +89,7 @@ export class Ped {
     this.kind = opts.kind || 'npc';  // npc | bot | remote | player | cop | gang
     this.radius = 0.4;
     this.skin = skin;
-    this.onceT = 0;       // таймер одноразовой анимации (удар, дубинка)
+    this.onceT = 0;       // таймер одноразовой анимации
     if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
     G.scene.add(this.group);
     this.wear();
@@ -133,10 +134,9 @@ export class Ped {
     this.propName = name || null;
     this.h.setProp?.(this.propName);
   }
-  // Одноразовая анимация (удар, взмах дубинкой) на dur секунд
+  // Одноразовая анимация на dur секунд; удары — в fight.js
   playOnce(anim, dur = 0.5) {
-    if (this.onceT <= 0) this.onceBack = this.anim;
-    if (anim === 'punch') this.h.punchSide = this.h.punchSide === 1 ? -1 : 1; // руки чередуются: джеб — кросс
+    if (this.onceT <= 0) this.onceBack = this.sw ? 'walk' : this.anim; // удар не возобновляется с середины
     this.anim = anim;
     this.onceT = dur;
     this.onceDur = dur;
@@ -152,11 +152,12 @@ export class Ped {
   }
   walkSync(dt) {
     this.t += dt;
+    tickFight(this, dt);
     this.h.isPlayer = this.kind === 'player' || this.kind === 'remote' || this.kind === 'bot';
     this.h.onceP = this.onceT > 0 && this.onceDur ? 1 - this.onceT / this.onceDur : undefined;
     if (this.onceT > 0) {
       this.onceT -= dt;
-      if (this.onceT <= 0) { this.onceT = 0; this.anim = (this.onceBack && this.onceBack !== 'punch' && this.onceBack !== 'baton') ? this.onceBack : 'walk'; }
+      if (this.onceT <= 0) { this.onceT = 0; this.anim = this.onceBack || 'walk'; }
     }
     if (this.vehicle) {
       const v = this.vehicle;
@@ -219,6 +220,15 @@ export class Ped {
   }
 }
 
+// Ближайшие точки осей двух машин: (x, z) — вектор от чужой к своей, d — расстояние, a и b — места на осях
+function axisGap(x, z, A, B) {
+  const ha = Math.max(0, (A.spec.len - A.spec.wid) / 2), hb = Math.max(0, (B.spec.len - B.spec.wid) / 2), ax = Math.sin(A.ry), az = Math.cos(A.ry), bx = Math.sin(B.ry), bz = Math.cos(B.ry), wx = x - B.x, wz = z - B.z;
+  const k = ax * bx + az * bz, p = ax * wx + az * wz, q = bx * wx + bz * wz, D = 1 - k * k;
+  let a = D > 1e-3 ? clamp((k * q - p) / D, -ha, ha) : clamp(-p, -ha, ha), b = clamp(k * a + q, -hb, hb); a = clamp(k * b - p, -ha, ha);
+  const gx = wx + ax * a - bx * b, gz = wz + az * a - bz * b;
+  return { x: gx, z: gz, d: Math.hypot(gx, gz), a, b };
+}
+
 export class Vehicle {
   constructor(model, color, x, z, ry = 0, opts = {}) {
     this.model = model;
@@ -249,7 +259,7 @@ export class Vehicle {
     this.lights = false;
     this.emergency = false;
     this.hasSiren = !!this.m.sirenMats?.length;
-    this.slx = 0; this.slz = 0; this.spin = 0; this.crashT = 0; this.scrapeT = 0;
+    this.slx = 0; this.slz = 0; this.spin = 0; this.crashT = 0; this.scrapeT = 0; this.yawRate = 0;
     this.tilt = { p: 0, r: 0, vp: 0, vr: 0 }; this.tiltStatic = null;
     // Упругая подвеска кузова: продольный клевок и крен сглаживаются пружиной.
     this.suspension = { p: 0, r: 0, vp: 0, vr: 0, targetP: 0, targetR: 0 };
@@ -367,13 +377,15 @@ export class Vehicle {
     su.vr += ((su.targetR - su.r) * 38 - su.vr * 9) * dt;
     su.p += su.vp * dt;
     su.r += su.vr * dt;
-    if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
+    if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4 * (this.air ? 0.2 : 1)); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
+    this.yawRate = clamp(Math.atan2(Math.sin(this.ry - (this.ryWas ?? this.ry)), Math.cos(this.ry - (this.ryWas ?? this.ry))) / Math.max(dt, 1 / 240), -6, 6); this.ryWas = this.ry;
     const off = this.spec.len * 0.28;
     let hit = false, px = 0, pz = 0, moment = 0, weight = 0;
     if (G.world.gta) {
       const w = G.world.sweep(this, nx, nz);
       if (w.hold) { this.speed = 0; this.slx = this.slz = 0; nx = this.x; nz = this.z; }
       else if (w.hit) { hit = true; nx = w.x; nz = w.z; this.wallHit(w.px, w.pz, dt, w.end); }
+      if (w.slow) { nx = w.x; nz = w.z; } // сбил предмет: скорость уже другая
     } else for (const s of [1, -1]) {
       const cx = nx + fx * off * s, cz = nz + fz * off * s;
       const r = G.world.collide(cx, cz, this.radius);
@@ -393,33 +405,14 @@ export class Vehicle {
       // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
       // иначе копия пассажира/водителя может толкать настоящую машину владельца.
       if (o === this || o.kind === 'remote' || this.kind === 'remote' || o.spec.kind === 'train') continue;
-      const dx = nx - o.x, dz = nz - o.z;
-      const min = (this.spec.len + o.spec.len) * 0.3 + 0.4;
-      if (Math.abs(dx) >= min || Math.abs(dz) >= min || Math.abs(this.y - o.y) > 2.5) continue;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= min * min || d2 <= 0.0001) continue;
-      const d = Math.sqrt(d2);
-        const ux = dx / d, uz = dz / d;
-        const mine = o.kind !== 'remote' && o.kind !== 'parked' ? 0.5 : 0.5;
-        const push = min - d;
-        nx += ux * push * (1 - mine); nz += uz * push * (1 - mine);
-        if (mine && o.kind !== 'remote') {
-          o.x -= ux * push * mine; o.z -= uz * push * mine;
-          moveVehicleInGrid(o, o.x, o.z);
-        }
-        const ofx = Math.sin(o.ry), ofz = Math.cos(o.ry);
-        const rvx = fx * this.speed + this.slx - (ofx * o.speed + (o.slx || 0));
-        const rvz = fz * this.speed + this.slz - (ofz * o.speed + (o.slz || 0));
-        const vn = -(rvx * ux + rvz * uz);
-        if (vn > 0.4) {
-          const mA = this.mass, mB = o.mass, e = 0.25;
-          const j = (1 + e) * vn / (1 / mA + 1 / mB);
-          const dvA = j / mA, dvB = j / mB;
-          if (this.crashT <= 0) { this.impact(ux, uz, dvA, dt, o); this.crashT = 0.2; } else this.addVel(ux * dvA, uz * dvA);
-          if (o.kind !== 'remote') {
-            if (o.crashT <= 0) { o.impact(-ux, -uz, dvB, dt, this); o.crashT = 0.2; } else o.addVel(-ux * dvB, -uz * dvB);
-          }
-        }
+      if (Math.abs(this.y - o.y) > 2.5 || Math.hypot(nx - o.x, nz - o.z) > (this.spec.len + o.spec.len) / 2 + 1) continue;
+      // машины — вытянутые капсулы: ищем ближайшие точки их осей
+      const N = axisGap(nx, nz, this, o), min = this.spec.wid / 2 + o.spec.wid / 2;
+      if (N.d >= min) continue;
+      const ux = N.d > 1e-3 ? N.x / N.d : fz, uz = N.d > 1e-3 ? N.z / N.d : -fx, push = min - N.d;
+      nx += ux * push * 0.5; nz += uz * push * 0.5;
+      o.x -= ux * push * 0.5; o.z -= uz * push * 0.5; moveVehicleInGrid(o, o.x, o.z);
+      this.ram(o, ux, uz, N.a, N.b, dt);
       hit = true;
     }
     this.x = nx; this.z = nz;
@@ -447,65 +440,58 @@ export class Vehicle {
     if (!this.driver && this.kind !== 'traffic' && this.kind !== 'remote') FX.movers.add(this);
   }
 
+  // ---------- удары по правилам движка: импульс через массу и момент инерции из handling.cfg ----------
+  // скорость кузова в точке (rx, rz) от центра
+  speedAt(rx, rz) { const w = this.yawRate || 0; return [Math.sin(this.ry) * this.speed + this.slx + w * rz, Math.cos(this.ry) * this.speed + this.slz - w * rx]; }
+  // 1 / масса, которую «чувствует» удар в этой точке: удар в угол тратится и на разворот
+  invMass(ux, uz, rx, rz) { const [m, , tm] = this.dmg.hand, a = rz * ux - rx * uz; return 1 / m + a * a / tm; }
+  kick(jx, jz, rx, rz) {
+    const [m, , tm] = this.dmg.hand;
+    this.addVel(jx / m, jz / m);
+    const w = (rz * jx - rx * jz) / tm;
+    this.spin = clamp(this.spin + w, -6, 6); this.yawRate = (this.yawRate || 0) + w;
+  }
+  // точка касания капсулы: along — где вдоль оси, (ux, uz) — от препятствия к машине
+  contact(ux, uz, along) { const r = this.spec.wid / 2; return [Math.sin(this.ry) * along - ux * r, Math.cos(this.ry) * along - uz * r]; }
+
   wallHit(px, pz, dt, end = 0) {
     const l = Math.hypot(px, pz);
     if (l < 1e-5) return;
-    const ux = px / l, uz = pz / l;
-    const vx = Math.sin(this.ry) * this.speed + this.slx, vz = Math.cos(this.ry) * this.speed + this.slz;
-    const vn = -(vx * ux + vz * uz);
-    if (vn > 1.2) {
-      const j = 1.25 * vn;
-      const tx = vx + ux * vn, tz = vz + uz * vn, tl = Math.hypot(tx, tz);
-      const ft = Math.min(tl, 0.35 * j);
-      if (this.crashT <= 0) { this.impact(ux, uz, j, dt, null, end); this.crashT = 0.2; } else this.addVel(ux * j, uz * j);
-      if (tl > 0.01) this.addVel(-tx / tl * ft, -tz / tl * ft);
-    } else if (this.scrapeT <= 0) {
-      const ts = Math.hypot(vx + ux * vn, vz + uz * vn);
-      if (ts > 4) {
-        this.scrapeT = 0.3;
-        const c = this.localContact(-ux, -uz);
-        this.dmg.scrape(c.x, c.y, c.z);
-        const k = Math.min(1, ts / 20); this.speed *= 1 - 0.04 * k;
-      }
-    }
+    const ux = px / l, uz = pz / l, [rx, rz] = this.contact(ux, uz, end * this.spec.len * 0.28), [vx, vz] = this.speedAt(rx, rz), vn = -(vx * ux + vz * uz);
     this.scrapeT = Math.max(0, this.scrapeT - dt);
+    if (vn <= 0) return;
+    const J = 1.05 * vn / this.invMass(ux, uz, rx, rz), tx = vx + ux * vn, tz = vz + uz * vn, ts = Math.hypot(tx, tz);
+    this.kick(ux * J, uz * J, rx, rz);
+    if (ts > 0.01) { const F = Math.min(0.35 * J, ts * this.mass); this.addVel(-tx / ts * F / this.mass, -tz / ts * F / this.mass); }
+    if (vn > 1.2) this.impact(ux, uz, rx, rz, J, null);
+    else if (this.scrapeT <= 0 && ts > 4) {
+      this.scrapeT = 0.3;
+      const c = this.toLocal(rx, rz); this.dmg.scrape(c.x, this.spec.h * 0.45, c.z);
+      this.speed *= 1 - 0.04 * Math.min(1, ts / 20);
+    }
   }
-
-  localContact(wx, wz) {
-    const c = Math.cos(this.ry), s = Math.sin(this.ry);
-    const lx = c * wx - s * wz, lz = s * wx + c * wz;
-    const hw = this.spec.wid / 2, hl = this.spec.len / 2;
-    const t = Math.min(hw / (Math.abs(lx) + 1e-6), hl / (Math.abs(lz) + 1e-6)) * 0.97;
-    const dl = Math.hypot(lx, lz) || 1;
-    return { x: lx * t, y: this.spec.h * 0.5, z: lz * t, dx: -lx / dl, dz: -lz / dl };
+  // удар двух машин: одна и та же сила достаётся обеим
+  ram(o, ux, uz, a, b, dt) {
+    const [rx, rz] = this.contact(ux, uz, a), [qx, qz] = o.contact(-ux, -uz, b), A = this.speedAt(rx, rz), B = o.speedAt(qx, qz), vn = -((A[0] - B[0]) * ux + (A[1] - B[1]) * uz);
+    if (vn <= 0.05) return;
+    const J = 1.05 * vn / (this.invMass(ux, uz, rx, rz) + o.invMass(ux, uz, qx, qz));
+    this.kick(ux * J, uz * J, rx, rz); o.kick(-ux * J, -uz * J, qx, qz);
+    if (vn > 0.4) { this.impact(ux, uz, rx, rz, J, o); o.impact(-ux, -uz, qx, qz, J, this); }
   }
+  // толчок от того, что намного тяжелее (поезд): dv — сколько скорости получила машина
+  shove(x, z, dv) { const l = Math.hypot(x, z) || 1, ux = x / l, uz = z / l, [rx, rz] = this.contact(ux, uz, 0), J = dv * this.mass; this.kick(ux * J, uz * J, rx, rz); this.impact(ux, uz, rx, rz, J, null); }
+  toLocal(wx, wz) { const c = Math.cos(this.ry), s = Math.sin(this.ry); return { x: wx * c - wz * s, z: wx * s + wz * c }; }
 
-  impact(ux, uz, dv, dt, other, end = 0) {
-    const dvx = ux * dv, dvz = uz * dv;
-    this.addVel(dvx, dvz);
-    const c = this.localContact(-ux, -uz);
-    const cs = Math.cos(this.ry), sn = Math.sin(this.ry);
-    // Contact on the swept capsule, not a radial line through the centre of mass.
-    // For vehicle pairs project the opposite centre onto our longitudinal axis.
-    const offset = this.spec.len * 0.28;
-    const along = other
-      ? clamp((other.x - this.x) * sn + (other.z - this.z) * cs, -offset, offset)
-      : end * offset;
-    c.x = -c.dx * this.spec.wid * 0.49;
-    c.z = along - c.dz * (this.spec.len * 0.49 - offset);
-    const rx = cs * c.x + sn * c.z, rz = -sn * c.x + cs * c.z, k = this.spec.len * 0.3;
-    this.spin = clamp(this.spin + clamp((rz * dvx - rx * dvz) / (k * k) * 0.5, -2.5, 2.5), -3, 3);
-    const sev = clamp((dv - 3.5) / 18, 0, 1.45);
-    const bike = this.spec.kind === 'bike';
-    this.tilt.vp += clamp(-c.dz * 0.6 * sev, -0.8, 0.8);
-    this.tilt.vr += clamp(c.dx * 0.5 * sev, -0.8, 0.8);
-    if (this.kind !== 'remote') this.dmg.hit(c.x, c.y, c.z, c.dx, c.dz, dv);
-    const pl = G.player;
+  // Последствия удара: повреждения, крен кузова, звук, тряска. J — импульс, кг·м/с
+  impact(ux, uz, rx, rz, J, other) {
+    const dv = J / this.mass, c = this.toLocal(rx, rz), d = this.toLocal(ux, uz), sev = clamp((dv - 3.5) / 18, 0, 1.45), bike = this.spec.kind === 'bike', pl = G.player;
+    this.tilt.vp += clamp(-d.z * 0.6 * sev, -0.8, 0.8);
+    this.tilt.vr += clamp(d.x * 0.5 * sev, -0.8, 0.8);
+    if (this.kind !== 'remote') this.dmg.hit(c.x, this.spec.h * 0.45, c.z, d.x, d.z, J / 50, { other, ax: ux * dv, az: uz * dv });
     if (dv > 3 && pl && Math.hypot(pl.x - this.x, pl.z - this.z) < 60) this.playCrashSound(clamp(dv / 22, 0.15, 1));
     if (this.driver && this.driver === pl) {
       pl.shake = Math.max(pl.shake || 0, 0.5 + sev * 2.5);
-      const thr = bike ? 5 : 9;
-      if (dv > thr && !G.gp?.dead) pl.hurt((dv - thr) * (bike ? 3.5 : 2), 'Авария');
+      if (bike && dv > 5 && !G.gp?.dead) pl.hurt((dv - 5) * 3.5, 'Авария'); // в машине водителя бережёт кузов, с мотоцикла он падает
     }
   }
 

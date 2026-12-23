@@ -395,6 +395,7 @@ body.in-duel #btn-weapon{display:none}
       if (t) end.add(new THREE.Vector3(rand(-0.6, 0.6), rand(-0.3, 0.6), rand(-0.6, 0.6)));
       else if (ray.solid) this.spark(end);
       if (ray.car && !W.stun) this.hitCar(ray.car, W, ray.point);
+      else if (ray.item && !W.stun) G.world.map.breaks?.shot(ray.item, ray.point, new THREE.Vector3(ray.point.x - pl.x, 0, ray.point.z - pl.z).normalize());
     }
     if (!end) end = new THREE.Vector3(pl.x + fx * W.range + rand(-1, 1), (pl.y || 0) + 1.4 + rand(-0.4, 0.4), pl.z + fz * W.range + rand(-1, 1));
     this.shotFx(pl, end, k);
@@ -446,7 +447,7 @@ body.in-duel #btn-weapon{display:none}
       if (!W.burn) for (const q of [...G.peds]) { const d = Math.hypot(q.x - p.x, q.z - p.z, (q.y || 0) - p.y); if (d < R && !(q.down > 0) && !q.vehicle) this.hitNpc(q, { dmg: [Math.round(W.dmg[0] * (1 - d / R) + 15), Math.round(W.dmg[1] * (1 - d / R) + 25)] }, k, false); }
       this.scare(p.x, p.z, 45);
     }
-    if (!W.burn) for (const v of [...G.vehicles]) { if (v.kind === 'remote') continue; const d = Math.hypot(v.x - p.x, v.z - p.z, v.y - p.y); if (d < R + 1.5) { v.damage(Math.round(950 * (1 - d / (R + 2)))); v.addVel?.((v.x - p.x) / Math.max(d, 1) * 5 * (1 - d / (R + 2)), (v.z - p.z) / Math.max(d, 1) * 5 * (1 - d / (R + 2))); } }
+    if (!W.burn) FX.blast(p.x, p.y, p.z, R); // машины и предметы улицы
   }
 
   // Куда смотрит прицел: луч из камеры через перекрестие до человека, машины или стены
@@ -457,10 +458,10 @@ body.in-duel #btn-weapon{display:none}
     const near = Math.max(0, (pl.x - o.x) * d.x + (pl.z - o.z) * d.z) + 0.3; // то, что между камерой и стрелком, не цель
     const far = near + W.range;
     const at = (t) => new THREE.Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
-    let best = far, ped = null, head = false, car = null, solid = false;
+    let best = far, ped = null, head = false, car = null, solid = false, item = null;
     if (w.gta && !G.interior) {
       const a = at(near), b = at(far), h = w.col.ray(a.x, a.y, a.z, b.x, b.y, b.z);
-      if (h < 1) { best = near + (far - near) * h; solid = true; }
+      if (h < 1) { best = near + (far - near) * h; solid = true; item = w.col.hitItem; }
     } else {
       const fl = pl.y; if (d.y < 0) { const t = (fl - o.y) / d.y; if (t > near && t < best) { best = t; solid = true; } }
     }
@@ -473,7 +474,7 @@ body.in-duel #btn-weapon{display:none}
       const side = Math.hypot(o.x + d.x * t - q.x, o.z + d.z * t - q.z), y = o.y + d.y * t - (q.y || 0);
       if (side > 0.38 + (W.wide || 0) * t * 0.25 || y < -0.1 || y > 1.92) continue;
       if (!w.gta && !lineOfSight(pl.x, pl.z, q.x, q.z, pl.y, q.y)) continue;
-      best = t; ped = q; head = y > 1.5 && side < 0.24; solid = false; car = null;
+      best = t; ped = q; head = y > 1.5 && side < 0.24; solid = false; car = null; item = null;
     }
     for (const v of G.vehicles) {
       if (Math.abs(v.x - o.x) + Math.abs(v.z - o.z) > far + 8) continue;
@@ -485,9 +486,9 @@ body.in-duel #btn-weapon{display:none}
         const a = (lo[k] - O[k]) / D[k], b = (hi[k] - O[k]) / D[k];
         t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
       }
-      if (t0 <= t1 && t0 < best) { best = t0; car = v; ped = null; solid = true; }
+      if (t0 <= t1 && t0 < best) { best = t0; car = v; ped = null; solid = true; item = null; }
     }
-    return { point: at(best), dist: best - near, ped, head, car, solid };
+    return { point: at(best), dist: best - near, ped, head, car, solid, item };
   }
 
   hitCar(v, W, at) {

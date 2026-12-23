@@ -8,6 +8,7 @@ import { $, notify, confirmBox } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
+import { swing, reaches, locked, stopFight, hurtBy } from './fight.js';
 
 const MAX_UNITS = 6;          // одновременно преследующих (пешие + машины)
 const COP_COLOR = '#5c7cfa';
@@ -176,6 +177,7 @@ export class Police {
     const dx = tx - c.x, dz = tz - c.z;
     c.ry = angleLerp(c.ry, Math.atan2(dx, dz), Math.min(1, dt * 10));
     c.hitCd -= dt;
+    if (locked(c)) { c.speed = 0; return; } // замах дубинкой
     if (d > 70) {
       // отстал — догоняет «за кадром»
       c.x += (dx / d) * (d - 60); c.z += (dz / d) * (d - 60);
@@ -193,7 +195,7 @@ export class Police {
       c.stuckT = Math.hypot(c.x - ox, c.z - oz) < sp * dt * 0.3 ? (c.stuckT || 0) + dt : 0;
       if (c.stuckT > 3 && d > 25) { const s2 = G.gp.randomSidewalk(18, 30); c.x = s2.x; c.z = s2.z; c.stuckT = 0; c.side = 0; }
       c.speed = sp;
-      if (c.anim !== 'baton') c.anim = 'walk';
+      if (c.sw) stopFight(c); c.anim = 'walk';
       return;
     }
     c.speed = 0;
@@ -201,11 +203,12 @@ export class Police {
     if (c.hitCd > 0) return;
     c.hitCd = 1.0;
     if (pl.anim === 'handsup' || pl.speed < 0.3 && this.stun >= 1) { this.arrest(c, pl.anim === 'handsup'); return; }
-    c.playOnce('baton', 0.5);
-    sfx.punch?.();
-    pl.hurt(c.swat ? 9 : 6, 'Удар дубинкой');
-    this.stun++;
-    if (this.stun >= 3 || G.profile.health < 25) this.arrest(c);
+    swing(c, { set: 'bat', step: this.stun % 2, anim: 'baton', target: pl, rate: 1.2, onHit: () => {
+      if (c.disposed || c.down > 0 || G.gp.dead || G.gp.arrested || !reaches(c, pl, 2)) return;
+      sfx.punch?.(); pl.hurt(c.swat ? 9 : 6, 'Удар дубинкой'); hurtBy(pl, c);
+      this.stun++;
+      if (this.stun >= 3 || G.profile.health < 25) this.arrest(c);
+    } });
   }
 
   // ---------- Машины преследования ----------

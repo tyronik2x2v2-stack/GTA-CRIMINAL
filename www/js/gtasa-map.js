@@ -6,6 +6,7 @@ import { Paths } from './gtasa-paths.js';
 import { ZONE_NAMES } from './gtasa-names.js';
 import { GameError, httpError, kindOf } from './errors.js';
 import { compactDevice } from './textures.js';
+import { Breakables } from './breakables.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -138,7 +139,7 @@ export const UNPOST = `vec3 unPost(vec3 c){
   c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
 }`;
 const FS = `
-uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost,uFade; varying vec3 vC; varying vec4 vT; varying vec3 vP;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
@@ -153,7 +154,7 @@ void main(){
     if(t.a<.42) discard;
   #endif
   #if KIND==2
-    float al=t.a*vT.w; if(al<.02) discard;
+    float al=t.a*vT.w*uFade; if(al<.02) discard;
   #else
     float al=1.;
   #endif
@@ -173,16 +174,16 @@ export class GtaMap {
     if (!r.ok) throw httpError(r.status, 'карта');
     let m; try { m = await r.json(); } catch { throw new GameError('data', 'manifest.json карты повреждён'); }
     if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
-    const p = await fetch(base + 'paths.bin'); if (!p.ok) throw httpError(p.status, 'paths.bin');
+    const [p, breaks] = await Promise.all([fetch(base + 'paths.bin'), Breakables.load(m.report)]); if (!p.ok) throw httpError(p.status, 'paths.bin');
     const paths = new Paths(await p.arrayBuffer()), map = new GtaMap(renderer, scene, quality, base, m); // текстуры карты создаются последними
-    map.paths = paths; return map;
+    map.paths = paths; map.breaks = breaks; breaks?.attach(map); return map;
   }
 
   constructor(renderer, scene, quality, base, m) {
-    this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
+    this.gl = renderer.getContext(); this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
     const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
     this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
-    this.u = { uPost: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
     this.mats = {};
     this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
     this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
@@ -196,11 +197,13 @@ export class GtaMap {
   }
 
   mat(c, k) {
-    const key = c + '_' + k; let M = this.mats[key]; if (M) return M;
-    M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), uT: { value: this.tex.pools[c].t } }, fog: true, lights: true, transparent: k === 2, depthWrite: k !== 2, side: k ? THREE.DoubleSide : THREE.FrontSide });
-    Object.assign(M.uniforms, this.u);
+    const key = c + '_' + k; return (this.mats[key] ??= this.newMat(c, k));
+  }
+  newMat(c, k, own = null) {
+    const M = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, defines: { KIND: k }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), uT: { value: this.tex.pools[c].t } }, fog: true, lights: true, transparent: k === 2, depthWrite: k !== 2 || !!own, side: k ? THREE.DoubleSide : THREE.FrontSide });
+    Object.assign(M.uniforms, this.u, own);
     if (k === 2) { M.polygonOffset = true; M.polygonOffsetFactor = -1; M.polygonOffsetUnits = -2; }
-    return (this.mats[key] = M);
+    return M;
   }
 
   buildWater() {
@@ -240,16 +243,17 @@ void main(){ vec2 p=vW.xz; float t=uTime;
       c.short = slots.some((s) => s && s.none);
       // ждём все: слой освобождается, только когда его запись закончилась
       const bad = (await Promise.allSettled(slots.map((s) => s && s.ready))).find((q) => q.status === 'rejected'); if (bad) throw bad.reason; if (c.drop) throw null;
-      const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [];
+      const layer = Uint16Array.from(slots, (s) => s ? s.layer : 0), meshes = [], gl = this.gl;
+      for (const g of h.g) { const V = new Uint16Array(buf, base + g.v, g.n * 8); for (let i = 3; i < V.length; i += 8) V[i] = V[i] & 0xf000 | layer[V[i] & 0xfff]; } // номер текстуры ячейки → слой пула
+      this.breaks?.grab(c, h, buf, base);
       for (const g of h.g) {
-        const V = new Uint16Array(buf, base + g.v, g.n * 8); // номер текстуры ячейки → слой пула
-        for (let i = 3; i < V.length; i += 8) V[i] = V[i] & 0xf000 | layer[V[i] & 0xfff];
+        const V = new Uint16Array(buf, base + g.v, g.n * 8);
         const G = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(V, 8);
         G.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); G.setAttribute('aL', new THREE.InterleavedBufferAttribute(ib, 1, 3)); G.setAttribute('aU', new THREE.InterleavedBufferAttribute(ib, 2, 4)); G.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 2, 6));
         G.setIndex(new THREE.BufferAttribute(g.w === 4 ? new Uint32Array(buf, base + g.i, g.all) : new Uint16Array(buf, base + g.i, g.all), 1));
         const e = [0, 1, 2].map((k) => (h.hi[k] - h.o[k]) / h.s / 2); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...e), Math.hypot(...e)); G.boundingBox = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(...e.map((x) => x * 2)));
         const M = new THREE.Mesh(G, this.mat(g.c, g.k)); M.position.set(...h.o); M.scale.setScalar(h.s); M.updateMatrixWorld(); M.matrixAutoUpdate = false; M.userData = g; M.visible = false; M.receiveShadow = true; M.renderOrder = g.k === 2 ? 1 : 0;
-        ib.onUpload(function () { this.array = null; }); G.index.onUpload(function () { this.array = null; }); // копия в RAM не нужна
+        ib.onUpload(function () { this.array = null; g.glb = gl.getParameter(gl.ARRAY_BUFFER_BINDING); }); G.index.onUpload(function () { this.array = null; }); // копия в RAM не нужна; номер буфера помним, чтобы прятать сбитые предметы
         meshes.push(M);
       }
       c.meshes = meshes; c.ids = ids; c.st = 2; for (const M of meshes) this.group.add(M);
@@ -262,13 +266,14 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   unload(c) {
     if (c.st === 1) { c.drop = true; return; }
     if (c.st !== 2) return;
+    this.breaks?.dropCell(c);
     for (const M of c.meshes) { this.group.remove(M); M.geometry.dispose(); }
     for (const s of c.ids) this.tex.release(s); c.meshes = null; c.ids = null; c.st = 0;
   }
   dist(c, x, z) { const b = c.b; return Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[2] - z, 0, z - b[5])); }
 
   update(dt, x, y, z) {
-    this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z);
+    this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z); this.breaks?.update(dt, x, z);
     if (this.t < 0.15) return; this.t = 0;
     const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside;
     const night = this.hour >= 20 || this.hour < 6;

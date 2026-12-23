@@ -40,6 +40,8 @@ function driver(n) {
 }
 // Положение таза клипа относительно начала: [влево, вверх, вперёд] в метрах GTA
 const TRAVEL = /^(walk|run|sprint|woman_(walk|run)|gunmove|guncrouch|swim|jump|fall_land|ko_shot_front)/;
+// шаг в ударе и отшатывание делает сам персонаж (fight.js), таз в клипе остаётся над ним
+const STEP = /^(fighta_\d|bat_\d|hita_|hit_front)/;
 export function rootAt(name, k, out = new THREE.Vector3()) {
   const c = DATA?.clips[name];
   if (!c) return out.set(0, 0, 0);
@@ -75,11 +77,12 @@ function makeClip(rig, key) {
     tracks.push(still ? new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', [0], L.slice(mid * 4, mid * 4 + 4)) : new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', T, L));
   }
   if (part !== 'up') {
-    const p = new Float32Array(c.n * 3), v = new THREE.Vector3(), a = rootAt(name, 0), b = rootAt(name, 1), travel = TRAVEL.test(name);
+    const p = new Float32Array(c.n * 3), v = new THREE.Vector3(), a = rootAt(name, 0), b = rootAt(name, 1), travel = TRAVEL.test(name), step = STEP.test(name);
     for (let f = 0; f < c.n; f++) {
       const k = c.n > 1 ? f / (c.n - 1) : 0;
       rootAt(name, k, v);
       if (travel) { v.z -= a.z + (b.z - a.z) * k; v.x -= a.x + (b.x - a.x) * k; if (/^jump/.test(name)) { v.x = v.z = 0; } }
+      else if (step) v.x = v.z = 0;
       v.multiplyScalar(ratio).applyQuaternion(R).add(hipsWorld);
       toLocal(v).toArray(p, f * 3);
     }
@@ -175,10 +178,10 @@ export function gtaAnimate(h, dt, t, speed, state) {
       break;
     }
     case 'punch': case 'baton': {
-      const bat = h.propName === 'bat' || h.propName === 'baton' || state === 'baton';
-      const n = bat ? (h.punchSide === 1 ? 'bat_1' : 'bat_2') : h.punchSide === 1 ? 'fighta_1' : 'fighta_2';
-      const p = h.onceP ?? ((t * 1.7) % 1);
-      layer(h, 'top', null); layer(h, 'base', n, { fade: 0.08, once: true, at: p * clipLen(n) });
+      const w = h.swing; // какой удар и на каком он кадре — ведёт fight.js
+      if (!w) { layer(h, 'top', null); move(); }
+      else if (w.part) { move('|lo'); layer(h, 'top', w.clip + '|up', { fade: 0.07, once: true, at: w.at }); }
+      else { layer(h, 'top', null, { fade: 0.1 }); layer(h, 'base', w.clip, w.loop ? { fade: 0.2 } : { fade: 0.07, once: true, at: w.at }); }
       break;
     }
     case 'handsup': only('handsup', { fade: 0.2, once: true }); break;

@@ -8,20 +8,20 @@ export const LAMPS = ['lamp_FL', 'lamp_FR', 'lamp_RL', 'lamp_RR'];
 
 // Деталь: pivot — петля в осях машины, ok/dam — что показывать; d мятая, o болтается, g оторвана
 function panel(key, pivot, ok, dam) {
-  const p = { key, pivot, ok, dam, d: 0, o: 0, g: 0, a: 0, w: 0, tear: 0, axis: null, sgn: 1, max: 0, min: 0 };
+  const p = { key, pivot, ok, dam, d: 0, o: 0, g: 0, a: 0, w: 0, back: false, spring: null, lim: 0, axis: null, sgn: 1, max: 0 };
   pivot.updateMatrixWorld(true);
   const inv = pivot.matrixWorld.clone().invert(), box = new THREE.Box3(), b = new THREE.Box3(), M = new THREE.Matrix4();
   for (const o of ok.length ? ok : dam) o.traverse((m) => { if (m.isMesh) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); box.union(b.copy(m.geometry.boundingBox).applyMatrix4(M.multiplyMatrices(inv, m.matrixWorld))); } });
   p.box = box; p.c = box.getCenter(new THREE.Vector3());
   const c = p.c;
   if (/^door/.test(key)) {
-    // боковая дверь открывается наружу, задние створки фургона — назад
+    // боковая дверь открывается наружу, задние створки фургона — назад. Пределы открывания — как у CAutomobile
     const side = Math.abs(c.z) > Math.abs(c.x);
-    p.axis = 'y'; p.sgn = side ? Math.sign(pivot.position.x * c.z) || 1 : Math.sign(c.x) || 1; p.max = 1.2;
-  } else if (key === 'hood') { p.axis = 'x'; p.sgn = -1; p.max = 1.2; p.min = 0.06; }
+    p.axis = 'y'; p.back = !side; p.sgn = side ? Math.sign(pivot.position.x * c.z) || 1 : Math.sign(c.x) || 1; p.max = Math.PI * (side ? 0.4 : 0.5);
+  } else if (key === 'hood') { p.axis = 'x'; p.sgn = c.z >= 0 ? -1 : 1; p.max = Math.PI * 0.3; }
   else if (key === 'trunk') { // крышка вверх или откидной борт вниз
-    const tail = c.y > Math.abs(c.z); p.axis = 'x'; p.sgn = tail ? -1 : 1; p.max = tail ? 1.55 : 1.1; p.min = 0.05;
-  } else if (/^bump/.test(key)) { p.axis = 'z'; p.sgn = c.x > 0 ? -1 : 1; p.max = 0.26; }
+    const tail = c.y > Math.abs(c.z); p.axis = 'x'; p.sgn = tail ? -1 : 1; p.max = Math.PI * (tail ? 0.5 : -c.y > Math.abs(c.z) ? 0.4 : 0.3);
+  } else if (/^bump/.test(key)) p.axis = 'z';
   return p;
 }
 

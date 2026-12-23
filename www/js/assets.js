@@ -215,6 +215,18 @@ export function trimFleet(inUse, limit = 40) {
 }
 
 // ---------- Персонажи ----------
+// У 15 моделей GTA часть вершин одежды привязана к кости Root. Она стоит на месте, и при шаге или ударе
+// куртка вытягивалась шипом. Эти вершины ведёт таз.
+function rootToHips(root) {
+  const hips = findHips(root);
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const from = o.skeleton.bones.findIndex((b) => baseName(b.name) === 'Root'), to = o.skeleton.bones.indexOf(hips);
+    const at = o.geometry.attributes.skinIndex, w = o.geometry.attributes.skinWeight; if (from < 0 || to < 0) return;
+    for (let i = 0; i < at.count; i++) for (let k = 0; k < 4; k++) if (at.getComponent(i, k) === from && w.getComponent(i, k) > 0) at.setComponent(i, k, to);
+    at.needsUpdate = true;
+  });
+}
 function findHips(root) {
   let h = null;
   root.traverse((o) => { if (!h && /Hips$/.test(o.name)) h = o; });
@@ -263,6 +275,7 @@ function prepareCharacters() {
     if (rigged.has(g)) continue;
     const root = g.scene;
     if (!root || !findHips(root)) { console.warn('Пропущена модель персонажа без Hips:', key); continue; }
+    rootToHips(root);
     const saved = new Map();
     root.traverse((o) => saved.set(o, [o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
     root.updateMatrixWorld(true);

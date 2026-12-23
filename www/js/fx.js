@@ -2,6 +2,7 @@
 // Всё рисуется пакетно (один draw call на слой), частицы считаются на CPU.
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, rand } from './state.js';
+import { updateBodies } from './rigid.js';
 
 const VERT = `
 attribute vec3 iPos; attribute float iSize; attribute vec4 iColor; attribute float iRot;
@@ -150,9 +151,9 @@ const SMOKE_DARK = [0.06, 0.06, 0.07, 0.72], SMOKE_DARK_FADE = [0.12, 0.12, 0.13
 export const FX = {
   ready: false,
   scene: null,
-  parts: [],
   emitters: new Set(),
   movers: new Set(),
+  jets: [],
 
   init(scene) {
     if (this.ready) return;
@@ -178,7 +179,8 @@ export const FX = {
   update(dt) {
     if (!this.ready) return;
     this.smokeL.update(dt); this.fireL.update(dt); this.debris.update(dt);
-    this.updateParts(dt);
+    updateBodies(dt); // оторванные детали и сбитые предметы
+    if (this.jets.length) this.updateJets(dt);
     // машины без водителя после удара докатываются и крутятся до остановки
     for (const v of this.movers) {
       if (v.disposed || v.driver || !(v.moving() || v.air)) this.movers.delete(v); else v.drive(dt, 0, 0, true);
@@ -246,70 +248,27 @@ export const FX = {
     }
   },
 
-  // Отлетающая деталь (колесо, капот, багажник). obj — готовый Object3D (клон детали)
-  part(obj, { x, y, z, yaw = 0, vx = 0, vy = 3, vz = 0, ax = 0, az = 0, wheel = false, r = 0.33, lie = null }) {
-    if (!this.ready) return;
-    const holder = new THREE.Group();
-    holder.position.set(x, y, z);
-    holder.rotation.y = yaw;
-    obj.position.set(0, 0, 0);
-    holder.add(obj);
-    this.scene.add(holder);
-    let roll = null;
-    if (wheel) obj.traverse((c) => { if (!roll && (c.userData?.vxWheelSpin || /_spin$/.test(c.name))) roll = c; });
-    this.parts.push({ lie, g: holder, vx, vy, vz, ax, az, wheel, r, roll: roll || obj, age: 0, fall: 0, side: Math.random() < 0.5 ? 1 : -1 });
-    while (this.parts.length > 14) this.dropPart(0);
-  },
-  dropPart(i) {
-    const p = this.parts[i];
-    this.scene.remove(p.g);
-    p.g.traverse((o) => { if (o.isMesh && o.userData.vxOwnGeo) o.geometry.dispose(); });
-    this.parts.splice(i, 1);
-  },
-  updateParts(dt) {
-    const w = G.world;
-    for (let i = this.parts.length - 1; i >= 0; i--) {
-      const p = this.parts[i], g = p.g;
-      p.age += dt;
-      if (p.age > 50) { this.dropPart(i); continue; }
-      const gy = w ? w.groundY(g.position.x, g.position.z, w.gta ? g.position.y + 0.3 : undefined) : 0;
-      const rest = p.wheel ? p.r : 0.06;
-      const air = g.position.y > gy + rest + 0.02;
-      if (air) p.vy -= 9.8 * dt;
-      g.position.x += p.vx * dt; g.position.y += p.vy * dt; g.position.z += p.vz * dt;
-      if (g.position.y <= gy + rest && !(p.wheel && p.fall > 0)) {
-        g.position.y = gy + rest;
-        if (p.vy < -2) { p.vy *= -0.35; p.ax *= 0.5; p.az *= 0.5; if (p.wheel) G.sfx?.hit?.(); } else p.vy = 0;
-        const f = Math.exp(-dt * (p.wheel ? 0.5 : 2.6));
-        p.vx *= f; p.vz *= f; p.ax *= Math.exp(-dt * 3); p.az *= Math.exp(-dt * 3);
-      }
-      const sp = Math.hypot(p.vx, p.vz);
-      if (p.wheel) {
-        if (p.fall === 0) {
-          p.roll.rotation.x += (sp / p.r) * dt;
-          if (!air && sp < 0.8) p.fall = 0.001;
-          g.rotation.x += p.ax * dt * (air ? 1 : 0); g.rotation.z += p.az * dt * (air ? 1 : 0);
-        } else {
-          p.fall = Math.min(1, p.fall + dt * 2.2);
-          const e = p.fall * p.fall * (3 - 2 * p.fall);
-          g.rotation.z = p.side * 1.5 * e;
-          g.position.y = gy + p.r + (0.12 - p.r) * e;
-          p.vx *= 0.9; p.vz *= 0.9;
-        }
-      } else {
-        g.rotation.x += p.ax * dt; g.rotation.z += p.az * dt;
-        // на земле деталь ложится плашмя
-        if (!air && p.lie) {
-          const k = Math.min(1, dt * 9), to = (v, a) => v + (Math.round((v - a) / Math.PI) * Math.PI + a - v) * k;
-          g.rotation.x = to(g.rotation.x, p.lie[0]); g.rotation.z = to(g.rotation.z, p.lie[1]);
+  // Струи: горящее топливо после взрыва и вода из сбитого гидранта
+  jet(o) { if (this.ready) { this.jets.push({ t: 0, n: 0, ...o }); if (this.jets.length > 12) this.jets.shift(); } },
+  updateJets(dt) {
+    for (let i = this.jets.length - 1; i >= 0; i--) {
+      const j = this.jets[i]; j.t += dt; if (j.t > j.life) { this.jets.splice(i, 1); continue; }
+      if (!this.near(j.x, j.z, 90)) continue;
+      j.n += dt * (j.water ? 60 : 45);
+      while (j.n >= 1) {
+        j.n--;
+        if (j.water) { const a = Math.random() * 6.28, s = rand(0.2, 1.1); this.smokeL.add({ x: j.x, y: j.y, z: j.z, vx: Math.cos(a) * s, vy: rand(8, 11), vz: Math.sin(a) * s, size: rand(0.18, 0.35), grow: 0.55, c0: [0.8, 0.88, 0.95, 0.5], c1: [0.85, 0.92, 0.98, 0], life: rand(0.9, 1.3), ay: -16, drag: 0.1 }); }
+        else { // капля горящего топлива летит по дуге и оставляет след
+          const T = j.t, x = j.x + j.vx * T, y = j.y + j.vy * T - 10 * T * T, z = j.z + j.vz * T;
+          this.fireL.add({ x, y, z, vx: rand(-0.4, 0.4), vy: rand(0, 0.8), vz: rand(-0.4, 0.4), size: rand(0.35, 0.7), grow: -0.3, c0: [1, 0.75, 0.3, 0.9], c1: [0.9, 0.2, 0.03, 0], life: rand(0.35, 0.8), spin: rand(-2, 2) });
         }
       }
     }
   },
 
-  // Взрыв автомобиля. opts.vehicle — взорвавшаяся машина, opts.quiet — без урона
+  // Взрыв (CExplosion): радиус 9, урон людям 250·k, машинам 1100·k. opts.vehicle — взорвавшаяся машина, opts.quiet — без урона
   explosion(x, y, z, opts = {}) {
-    const pl = G.player;
+    const pl = G.player, r = opts.r || 9;
     if (this.ready) {
       this.fireL.add({ x, y: y + 0.6, z, size: 9, grow: 5, c0: [1, 0.9, 0.6, 0.9], c1: [1, 0.4, 0.1, 0], life: 0.28 });
       for (let i = 0; i < 26; i++) {
@@ -328,6 +287,7 @@ export const FX = {
       }
       this.sparks(x, y + 0.8, z, 40, 0, 0, 9);
       this.chunks(x, y + 0.8, z, 14, '#2b2b2e', 9);
+      for (let i = 0, k = opts.vehicle ? 3 : 0; i < k; i++) { const a = Math.random() * 6.28, s = rand(3, 7); this.jet({ x, y: y + 0.5, z, vx: Math.cos(a) * s, vy: rand(9, 14), vz: Math.sin(a) * s, life: rand(0.9, 1.4) }); }
     }
     if (G.sfx?.explode) G.sfx.explode({ x, y, z }); else { G.sfx?.crash?.(1); G.sfx?.hit?.(); }
     if (opts.quiet) return;
@@ -335,24 +295,28 @@ export const FX = {
       const d = Math.hypot(pl.x - x, pl.z - z);
       pl.shake = Math.max(pl.shake || 0, clamp(5 - d * 0.1, 0, 5));
       if (!G.gp?.dead) {
+        const d3 = Math.hypot(d, (pl.y || 0) + 1 - y);
         if (opts.vehicle && pl.vehicle === opts.vehicle) pl.hurt(300, 'Взрыв автомобиля');
-        else if (d < 11) pl.hurt(clamp(100 - d * 8, 8, 100), 'Взрыв автомобиля');
+        else if (!pl.vehicle && d3 < r) pl.hurt(Math.round(250 * this.force(d3, r)), opts.vehicle ? 'Взрыв автомобиля' : 'Взрыв');
       }
     }
     for (const p of G.peds) {
       if (p.vehicle || p.down > 0) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
-      if (d < 9) { G.ai?.knockDown?.(p, 14); p.health -= (1 - d / 9) * 120; if (d > 0.1) { p.x += (dx / d) * 3; p.z += (dz / d) * 3; } }
+      if (d < r && Math.abs((p.y || 0) - y) < r) { const k = this.force(d, r); G.ai?.knockDown?.(p, 14); p.health -= 250 * k; if (d > 0.1) for (let i = 0; i < 6; i++) p.move((dx / d) * k * 0.6, (dz / d) * k * 0.6); }
       else if (d < 25 && G.ai) { p.flee = Math.max(p.flee || 0, 8); }
     }
-    for (const o of G.vehicles) {
-      if (o === opts.vehicle || o.kind === 'remote') continue;
-      const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
-      if (d < 9 && d > 0.1) {
-        const k = 1 - d / 9;
-        o.addVel((dx / d) * 9 * k, (dz / d) * 9 * k);
-        o.dmg.blast(k);
-      }
+    this.blast(x, y, z, r, { skip: opts.vehicle });
+  },
+  // сила взрыва на расстоянии d: полная до половины радиуса, дальше спадает до нуля
+  force: (d, r) => clamp(2 * (r - d) / r, 0, 1),
+  // Машины и предметы улицы в радиусе взрыва
+  blast(x, y, z, r = 9, { skip = null, force = 300 } = {}) {
+    for (const o of [...G.vehicles]) {
+      if (o === skip || o.kind === 'remote' || o.disposed) continue;
+      const d = Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z);
+      if (d < r) o.dmg.blast(this.force(d, r), x, z, force);
     }
+    G.world?.map?.breaks?.blast(x, y, z, r, force);
   },
 };

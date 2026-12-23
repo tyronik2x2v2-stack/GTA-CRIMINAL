@@ -129,11 +129,13 @@ export class GtaWorld {
   collide(x, z, r, y = null) { if (!this.loaded(x, z)) return { x, z, hit: false }; return this.col.collide(x, z, r, y ?? this.groundY(x, z)); }
   // Проход машины от старой точки к новой мелкими шагами — тонкие стены не пробиваются на скорости
   sweep(v, nx, nz) {
-    const off = v.spec.len * 0.28, fx = Math.sin(v.ry), fz = Math.cos(v.ry), dx = nx - v.x, dz = nz - v.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.7)), out = { x: v.x, z: v.z, hit: false, px: 0, pz: 0, end: 0 };
+    const off = v.spec.len * 0.28, fx = Math.sin(v.ry), fz = Math.cos(v.ry), dx = nx - v.x, dz = nz - v.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.7)), B = v.kind !== 'remote' && this.map.breaks, out = { x: v.x, z: v.z, hit: false, px: 0, pz: 0, end: 0 };
     let mo = 0, we = 0;
     if (!this.loaded(nx, nz)) return { ...out, hold: true };
     for (let i = 0; i < n; i++) {
       out.x += dx / n; out.z += dz / n; let ax = 0, az = 0;
+      if (B) for (const s of [1, -1]) if (B.sweep(v, out.x + fx * off * s, out.z + fz * off * s, v.y, off * s)) out.slow = true; // сбитые предметы дорогу не держат
+      if (out.slow && i < n - 1) break; // скорость изменилась — остаток пути в следующем кадре
       for (const s of [1, -1]) {
         const cx = out.x + fx * off * s, cz = out.z + fz * off * s, y = Math.max(v.y, this.col.floor(cx, cz, v.y + 0.35, 0.75) ?? v.y), r = this.col.collide(cx, cz, v.radius, y, 0.62, Math.max(1.3, v.spec.h * 0.8));
         if (r.hit) { const ex = r.x - cx, ez = r.z - cz, d = Math.hypot(ex, ez); ax += ex; az += ez; mo += s * d; we += d; }
