@@ -74,9 +74,10 @@ jobs:
       - name: Read version and build manifest
         id: version
         run: |
-          VERSION=$(node -p "require('./www/version.json').version")
+          VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
+          test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION"
+          node tools/build-version.mjs "$VERSION" "Карта GTA San Andreas скачивается без кода;Кнопка «Обновить» проверяет и устанавливает карту;Старые версии показывают уведомление о новой версии"
 
       - name: Build Android APK
         run: |
@@ -92,8 +93,8 @@ jobs:
 
       - name: Build unsigned iOS IPA
         run: |
-          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
-          cp "dist/Vexorium-${{ steps.version.outputs.value }}-unsigned.ipa" dist/Vexorium.ipa
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
+          cp "dist/Vexorium-${{ steps.version.outputs.value }}-map-PRIVATE.ipa" dist/Vexorium.ipa
 
       - name: Publish release with Windows and mobile builds
         uses: softprops/action-gh-release@v3
@@ -106,7 +107,7 @@ jobs:
 
             Что нового — в окне обновления игры.
 
-            Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned).
+            Вложения: Windows PC ZIP, Android APK и iOS IPA (unsigned). Карта GTA San Andreas загружается отдельно кнопкой «Обновить» без кода доступа.
           files: |
             dist/Vexorium.apk
             dist/Vexorium.ipa
@@ -114,3 +115,16 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           make_latest: true
+
+      # Старые клиенты проверяют этот файл в main, поэтому публикуем созданный манифест в репозиторий.
+      - name: Publish update manifest for existing players
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add www/version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: publish update manifest"
+            git push
+          fi
+
+

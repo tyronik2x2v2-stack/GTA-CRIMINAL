@@ -670,7 +670,14 @@ async function boot() {
   openAuth(false); // сохранённый вход — когда станет известен список серверов
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
   // (где оболочка не умеет докачивать файлы — отдельным окном)
-  const updCheck = async () => { await checkLatest(true); if (needsUpdate() && !canUpdateHere() && $('game').classList.contains('active') === false) showUpdate(); };
+  let updateNoticeShown = false;
+  const updCheck = async () => {
+    await checkLatest(true);
+    if (!updateNoticeShown && needsUpdate() && $('game').classList.contains('active') === false) {
+      updateNoticeShown = true;
+      showUpdate();
+    }
+  };
   updCheck();
   setInterval(() => { if ($('menu').classList.contains('active')) { pollUpdate(); updCheck(); } }, 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };

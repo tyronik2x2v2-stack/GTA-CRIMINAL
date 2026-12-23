@@ -1,7 +1,7 @@
 package main
 
 // Личные файлы игры (карта, машины и анимации GTA SA), которых нет в открытом репозитории.
-// Их список лежит в www/assets/private.enc и зашифрован: адреса видит только личная сборка с ключом (key.txt).
+// Список пакетов карты лежит в www/assets/private.json; private.enc остаётся для совместимости со старыми личными сборками.
 // Файлы скачиваются с докачкой, сверяются по SHA-256 и распаковываются в <данные>/files/<dir>/.
 // Готовое второй раз не качается; новая оболочка без ключа берёт его из папки данных.
 
@@ -71,7 +71,7 @@ func newStore(dir, key string, read, old func(string) ([]byte, error)) *store {
 	return s
 }
 
-func (s *store) opened() bool { return s.key != nil }
+func (s *store) opened() bool { return len(s.list().Packs) > 0 }
 
 // код доступа, введённый игроком: подходит, если открывает список личных файлов
 func (s *store) setKey(key string) bool {
@@ -90,7 +90,29 @@ func (s *store) setKey(key string) bool {
 	return true
 }
 
+func (s *store) validList(l packList) bool {
+	if len(l.Packs) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, p := range l.Packs {
+		if !packID.MatchString(p.ID) || seen[p.ID] || !hashRe.MatchString(p.Sha) || !hashRe.MatchString(p.List) || !strings.HasPrefix(p.URL, s.https) || (p.Dir != "gtasa" && p.Dir != "gta") || p.Size <= 0 {
+			return false
+		}
+		seen[p.ID] = true
+	}
+	return true
+}
+
 func (s *store) list() (l packList) {
+	// Новый публичный список не требует ключа, поэтому карта доступна всем игрокам.
+	if b, err := s.read("assets/private.json"); err == nil {
+		var public packList
+		if json.Unmarshal(b, &public) == nil && s.validList(public) {
+			return public
+		}
+	}
+	// Старые личные сборки продолжают работать с зашифрованным списком и сохранённым ключом.
 	if s.key == nil {
 		return
 	}
@@ -106,16 +128,11 @@ func (s *store) list() (l packList) {
 	if b, err = g.Open(nil, b[:g.NonceSize()], b[g.NonceSize():], nil); err != nil {
 		return
 	}
-	var r packList
-	if json.Unmarshal(b, &r) != nil {
+	var old packList
+	if json.Unmarshal(b, &old) != nil || !s.validList(old) {
 		return
 	}
-	for _, p := range r.Packs {
-		if !packID.MatchString(p.ID) || !hashRe.MatchString(p.Sha) || !hashRe.MatchString(p.List) || !strings.HasPrefix(p.URL, s.https) || (p.Dir != "gtasa" && p.Dir != "gta") || p.Size <= 0 {
-			return
-		}
-	}
-	return r
+	return old
 }
 
 func (s *store) files() string { return filepath.Join(s.dir, "files") }
@@ -169,7 +186,7 @@ func (s *store) needSize() (n int64) {
 
 // find: путь к личному файлу или ""
 func (s *store) find(name string) string {
-	if s.key == nil || !(strings.HasPrefix(name, "assets/gtasa/") || strings.HasPrefix(name, "assets/gta/")) || !safeName(name) {
+	if !(strings.HasPrefix(name, "assets/gtasa/") || strings.HasPrefix(name, "assets/gta/")) || !safeName(name) {
 		return ""
 	}
 	f := filepath.Join(s.files(), filepath.FromSlash(strings.TrimPrefix(name, "assets/")))

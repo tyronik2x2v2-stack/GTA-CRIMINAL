@@ -29,9 +29,9 @@ import org.json.JSONObject;
 
 // Обновление игры по частям, как на ПК (tools/pc/patch.go и packs.go).
 // update/<версия>/ — изменившиеся файлы игры, они важнее встроенных в APK; не дошло до меню 3 раза — возврат к встроенной версии.
-// files/gtasa, files/gta — личные файлы (карта, машины и анимации GTA SA) по зашифрованному списку assets/private.enc.
+// files/gtasa, files/gta — пакеты карты и ресурсов GTA SA из assets/private.json (совместимость с private.enc сохранена).
 class VxCore {
-  static final int SHELL = 1; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
+  static final int SHELL = 2; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
   static final String PATCH_URL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/";
   static final String SECURE = "https://";
   static final int STALL = 45000;
@@ -75,7 +75,7 @@ class VxCore {
     for (int i = 0; i < 32; i++) b[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
     return b;
   }
-  boolean open() { return key != null; }
+  boolean open() { return !list().isEmpty(); }
   // код доступа, введённый игроком: подходит, если открывает список личных файлов
   synchronized boolean setKey(String s) {
     byte[] was = key, k = hex(s);
@@ -168,7 +168,7 @@ class VxCore {
       File f = new File(update(d), name);
       if (f.isFile()) return f;
     }
-    if (key != null && (name.startsWith("assets/gtasa/") || name.startsWith("assets/gta/"))) {
+    if (name.startsWith("assets/gtasa/") || name.startsWith("assets/gta/")) {
       File f = new File(files(), name.substring(7));
       if (f.isFile()) return f;
     }
@@ -300,24 +300,34 @@ class VxCore {
   }
 
   // ===== личные файлы =====
-  private List<Pack> list() {
+  private List<Pack> parsePacks(JSONArray a) throws Exception {
     List<Pack> r = new ArrayList<>();
-    if (key == null) return r;
+    for (int i = 0; i < a.length(); i++) {
+      JSONObject o = a.getJSONObject(i);
+      Pack p = new Pack();
+      p.id = o.getString("id"); p.url = o.getString("url"); p.sha = o.getString("sha"); p.list = o.getString("list"); p.dir = o.getString("dir");
+      p.size = o.getLong("size"); p.over = o.optBoolean("over");
+      if (!p.id.matches("[a-z0-9]{1,24}") || !p.url.startsWith(SECURE) || !goodHash(p.sha) || !goodHash(p.list) || !(p.dir.equals("gtasa") || p.dir.equals("gta")) || p.size <= 0) throw new IOException("неверный список файлов");
+      r.add(p);
+    }
+    return r;
+  }
+
+  private List<Pack> list() {
+    // Новый публичный список: игроку больше не нужен ручной код доступа.
+    try {
+      JSONArray a = new JSONObject(new String(game("assets/private.json"), "UTF-8")).getJSONArray("packs");
+      List<Pack> r = parsePacks(a);
+      if (!r.isEmpty()) return r;
+    } catch (Exception e) { /* совместимость со старой зашифрованной сборкой */ }
+    if (key == null) return new ArrayList<>();
     try {
       byte[] b = game("assets/private.enc");
       Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
       c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, b, 0, 12));
       JSONArray a = new JSONObject(new String(c.doFinal(b, 12, b.length - 12), "UTF-8")).getJSONArray("packs");
-      for (int i = 0; i < a.length(); i++) {
-        JSONObject o = a.getJSONObject(i);
-        Pack p = new Pack();
-        p.id = o.getString("id"); p.url = o.getString("url"); p.sha = o.getString("sha"); p.list = o.getString("list"); p.dir = o.getString("dir");
-        p.size = o.getLong("size"); p.over = o.optBoolean("over");
-        if (!p.id.matches("[a-z0-9]{1,24}") || !p.url.startsWith(SECURE) || !goodHash(p.sha) || !goodHash(p.list) || !(p.dir.equals("gtasa") || p.dir.equals("gta")) || p.size <= 0) return new ArrayList<>();
-        r.add(p);
-      }
+      return parsePacks(a);
     } catch (Exception e) { return new ArrayList<>(); }
-    return r;
   }
   private Map<String, String> marks() {
     Map<String, String> m = new HashMap<>();
