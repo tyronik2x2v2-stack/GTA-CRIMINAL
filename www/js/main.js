@@ -11,10 +11,16 @@ import { loadAssets } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
 import { checkLatest, needsUpdate, showUpdate, isNative, booted } from './updater.js';
+import { initLauncher, refreshPlay, mustUpdate, runUpdate } from './launcher.js';
 import { offerNotificationPermission } from './notifications.js';
 
 const settings = loadSettings();
 G.settings = settings;
+if (window.vxCrash) { // оболочка iPhone сообщила, что игре не хватило памяти
+  Object.assign(settings, { graphics: 'low', drawDistance: 120, streamDistance: 384, shadows: false });
+  saveSettings(settings);
+  try { sessionStorage.setItem('vx_lobby_notice', 'Игре не хватило памяти. Включена облегчённая графика, изменить можно в настройках.'); } catch {}
+}
 const CACHE_PREFIX = 'crp-v';
 const INSTALLED_KEY = 'crp_installed_version';
 
@@ -577,12 +583,14 @@ async function boot() {
   renderAcc();
   buildServers();
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
-  const updCheck = async (force) => { await checkLatest(force); if (needsUpdate() && $('menu').classList.contains('active')) showUpdate(); };
+  const updCheck = async (force) => { await checkLatest(force); await refreshPlay(); if (needsUpdate() && !mustUpdate() && $('menu').classList.contains('active')) showUpdate(); };
+  initLauncher();
+  await refreshPlay();
   updCheck(true);
   setInterval(() => updCheck(true), 300000);
   $('btn-add-srv').onclick = (e) => { e.preventDefault(); sfx.click(); addServer(); };
 
-  $('btn-play').onclick = () => { initAudio(); sfx.click(); toggleNews(false); openAuth(); };
+  $('btn-play').onclick = () => { initAudio(); if (mustUpdate()) { runUpdate(); return; } sfx.click(); toggleNews(false); openAuth(); };
   $('btn-settings').onclick = () => { sfx.click(); openSettings(settings, () => buildServers(), { allowWipe: true }); };
   $('btn-about').onclick = (e) => { e.preventDefault(); sfx.click(); $('about-modal').classList.remove('hidden'); };
   $('about-close').onclick = () => $('about-modal').classList.add('hidden');

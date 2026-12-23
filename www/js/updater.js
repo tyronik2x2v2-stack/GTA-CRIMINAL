@@ -56,13 +56,13 @@ const $ = (id) => document.getElementById(id);
 let busy = false;
 
 // оболочка умеет докачивать файлы и подходит для новой версии
-const canPatch = () => !!window.vxPatch && (latest?.shell || 1) <= window.vxPatch;
+export const canPatch = () => !!window.vxPatch && (latest?.shell || 1) <= window.vxPatch;
 // личная сборка с картой: полная сборка с GitHub карты не содержит и заменила бы её
-const hasMap = async () => {
+export const hasMap = async () => {
   const c = new AbortController();
-  try { const r = await fetch('assets/gtasa/radar.png', { signal: c.signal }); return r.ok && /image/.test(r.headers.get('content-type') || ''); } catch { return false; } finally { c.abort(); }
+  try { const r = await fetch('assets/gtasa/radar.png', { signal: c.signal, cache: 'no-store' }); return r.ok && /image/.test(r.headers.get('content-type') || ''); } catch { return false; } finally { c.abort(); }
 };
-async function patchSize() {
+export async function patchSize() {
   try {
     const have = new Map((await (await fetch(UPDATE_CHECK, { cache: 'no-store' })).json()).files.map((f) => [f.path, f.hash]));
     return latest.files.reduce((s, f) => s + (f.hash && have.get(f.path) === f.hash ? 0 : f.size), 0);
@@ -72,7 +72,11 @@ export function booted() {
   if (!window.vxPatch) return;
   if (window.vxPC) window.vxBooted?.(); else window.webkit?.messageHandlers?.vx?.postMessage({ a: 'booted' });
 }
+export const fmtMb = (n) => n > 1e6 ? (n / 1e6).toFixed(n > 1e8 ? 0 : 1) + ' МБ' : Math.ceil(n / 1000) + ' КБ';
+let ui = null; // кнопка лаунчера показывает ход обновления вместо окна
+export const setUpdateUi = (u) => { ui = u; };
 window.vxPatchDone = () => {
+  ui?.(1, 'Запускаю новую версию...');
   $('upd-fill').style.width = '100%';
   $('upd-status').textContent = 'Готово! Запускаю новую версию...';
   if (window.vxPC) setTimeout(() => location.reload(), 900); // на iPhone перезапускает оболочка
@@ -94,7 +98,7 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
   if (canPatch()) {
     $('upd-go').textContent = 'Обновить игру';
     $('upd-hint').textContent = 'Скачается только то, что изменилось. Карта и прогресс останутся.';
-    patchSize().then((n) => { if (n && !busy) $('upd-hint').textContent = `Скачается только то, что изменилось: ${n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.ceil(n / 1000) + ' КБ'}. Карта и прогресс останутся.`; });
+    patchSize().then((n) => { if (n && !busy) $('upd-hint').textContent = `Скачается только то, что изменилось: ${fmtMb(n)}. Карта и прогресс останутся.`; });
   }
   if (!busy) { $('upd-status').textContent = ''; $('upd-bar').classList.add('hidden'); $('upd-go').disabled = false; }
   m.classList.remove('hidden');
@@ -103,6 +107,7 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
 }
 
 function progress(k) {
+  ui?.(k, `Скачиваю обновление: ${Math.round(k * 100)}%`);
   $('upd-bar').classList.remove('hidden');
   $('upd-fill').style.width = Math.round(k * 100) + '%';
   $('upd-status').textContent = `Загрузка обновления... ${Math.round(k * 100)}%`;
@@ -117,6 +122,7 @@ window.vxUpdateDone = (msg) => {
     : 'Готово! Откроется установщик — нажмите «Установить».');
 };
 window.vxUpdateError = (e) => {
+  ui?.(null, e || 'нет сети');
   busy = false;
   $('upd-go').disabled = false;
   $('upd-status').textContent = 'Ошибка загрузки: ' + (e || 'нет сети') + '. Попробуйте ещё раз.';

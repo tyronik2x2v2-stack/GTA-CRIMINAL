@@ -899,3 +899,10 @@ body.in-duel #chat { opacity: 0.45; }
   #menu .play-btn { min-height: 50px; height: 54px; }
   #menu .menu-side { gap: 7px; }
 }
+
+/* кнопка лаунчера в режиме «Обновить» */
+#menu .play-btn .hidden { display: none; }
+#menu .play-btn.busy { cursor: default; background: linear-gradient(90deg, #1f9d55 calc(var(--k) * 100%), #23262f calc(var(--k) * 100%)); color: #fff; }
+#menu .play-btn.busy .pl-ico { display: none; }
+#menu .play-btn.upd .pl-t { align-items: center; }
+#menu .play-btn.upd .pl-t small { font-size: 12px; font-variant-numeric: tabular-nums; }

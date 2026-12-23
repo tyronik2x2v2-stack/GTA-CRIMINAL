@@ -1,20 +1,18 @@
 {
- "version": "4.1.0",
+ "version": "4.2.0",
  "date": "2026-12-23",
  "notes": [
-  "Обновления докачивают только новое: карта и прогресс остаются на месте",
-  "Карта GTA San Andreas 1:1 из локального пакета: Лос-Сантос, Сан-Фиерро, Лас-Вентурас, сёла и пустыня",
-  "Автосалон, магазины, банки, работы, фракции и дома расставлены по новой карте",
-  "Подгрузка районов на ходу, настройка дальности",
-  "GPS и трафик по дорогам карты",
-  "Без пакета карты игра запускается в прежнем городе"
+  "Лаунчер сам скачивает карту и обновления: кнопка «Обновить» вместо «Играть»",
+  "Скачивание продолжается с места обрыва, карта и прогресс не удаляются",
+  "iPhone: исправлен перерасход памяти после сворачивания игры",
+  "iPhone: если не хватает памяти, игра сама включает облегчённую графику"
  ],
  "shell": 1,
  "files": [
   {
    "path": "index.html",
-   "size": 28982,
-   "hash": "ddce626b0e33bf0ae16c1cb3775b1f16a2e39425b7caaf6f12e0ddbcd493d3c1"
+   "size": 29123,
+   "hash": "4ef22b5eeb46126c2dca640e116eb233ea167118b8d571f2975c25aca6d9da28"
   },
   {
    "path": "account-email.html",
@@ -823,8 +821,8 @@
   },
   {
    "path": "css/style.css",
-   "size": 86035,
-   "hash": "73aecd4cc781e9bd50f146842f3b4b6dc4f4be4cec4f5416320895a4ccf568b8"
+   "size": 86493,
+   "hash": "84aac8d461f2950c905f83ee73137b86c63ff561e662ad9c55dfc13cdda5c241"
   },
   {
    "path": "icons/icon-192.png",
@@ -918,8 +916,8 @@
   },
   {
    "path": "js/gtasa-map.js",
-   "size": 20915,
-   "hash": "7301bdff1198827dc14efd9c9977cc4daf043f5570e9c77bf09c49e39ea4a09b"
+   "size": 21264,
+   "hash": "58dc55de14f3adeff46a3c09e232a6200164b7adcab59609f45749a3bb52b673"
   },
   {
    "path": "js/gtasa-names.js",
@@ -962,14 +960,19 @@
    "hash": "dd5a3e55cbd1719c1d553eb6f9a431d1298c5c7e9d14d40cc345024933bac969"
   },
   {
+   "path": "js/launcher.js",
+   "size": 2578,
+   "hash": "14e7b8139df525939d41587e4951726505d5afba70cdbcead912a932326cd53e"
+  },
+  {
    "path": "js/layout.js",
    "size": 13079,
    "hash": "570ac9bdcf4178a635c56a7a22d1cbc53751ecd42bbd14fe04f8db7652252dca"
   },
   {
    "path": "js/main.js",
-   "size": 35511,
-   "hash": "66afd8326bd6107526f77a17a1e3249ba09237bfa4000d0da8b7486a35c38492"
+   "size": 36180,
+   "hash": "f6b4609650c76f1cc372753ebfd222c41819f62c7298d8426ad4df0fb2076f6a"
   },
   {
    "path": "js/map.js",
@@ -1029,7 +1032,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "1b89c9f994bf9f7fb952cea1e64dca0096257402f5fa850a3d80bd125084a40d"
+   "hash": "62c9bd78ee751a6a952ad004b5cbeaad26e51bd7147dc5ff088a5011ee97ad57"
   },
   {
    "path": "js/storage.js",
@@ -1063,8 +1066,8 @@
   },
   {
    "path": "js/updater.js",
-   "size": 9831,
-   "hash": "972900811a5dd229d87b4b493d9ebd9b0e95675a8dbcbde3552646415a3c9c12"
+   "size": 10262,
+   "hash": "bbd43ce9568cd8c9465cb32522bddda2748ae05b5cebcfaa5162a8f42f1b5ba9"
   },
   {
    "path": "js/vehicledamage.js",

@@ -1,5 +1,5 @@
 # Info.plist и иконки для iOS-бандла. Аргументы: путь_к_.app версия иконка_512.png
-import plistlib, sys
+import json, os, plistlib, sys
 from PIL import Image
 app, ver, icon = sys.argv[1], sys.argv[2], sys.argv[3]
 src = Image.open(icon).convert('RGB')
@@ -18,6 +18,8 @@ pl = {
     'CFBundleIcons~ipad': {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76', 'AppIcon83.5x83.5'], 'CFBundleIconName': 'AppIcon'}},
     'NSAppTransportSecurity': {'NSAllowsArbitraryLoads': True}, 'ITSAppUsesNonExemptEncryption': False,
 }
+if os.environ.get('MAPURLS'):  # откуда лаунчер скачивает карту; в репозиторий адреса не кладём
+    pl['VXMapParts'] = [{'url': p['url'], 'size': int(p['size'])} for p in json.load(open(os.environ['MAPURLS']))]
 with open(f'{app}/Info.plist', 'wb') as f:
     plistlib.dump(pl, f, fmt=plistlib.FMT_BINARY)
 open(f'{app}/PkgInfo', 'w').write('APPL????')

@@ -41,9 +41,12 @@ export function decodeEtc(src, o, s, alpha) {
 class Textures {
   constructor(renderer, sizes, cls, base, quality) {
     this.r = renderer; this.gl = renderer.getContext(); this.cls = cls; this.base = base; this.sizes = sizes;
-    this.etc = !localStorage.getItem('vx_noetc') && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
+    // на iPhone сжатые текстуры есть всегда, а контекст пропадает и просто при сворачивании — распаковка съела бы вчетверо больше памяти
+    const ios = location.protocol === 'app:';
+    this.etc = (ios || !localStorage.getItem('vx_noetc')) && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
+    if (ios && !this.etc) quality = 'low';
     // если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами
-    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc) localStorage.setItem('vx_noetc', '1'); });
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc && !ios) localStorage.setItem('vx_noetc', '1'); });
     this.slots = new Map(); this.pools = []; this.over = 0;
     const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
     for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
