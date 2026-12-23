@@ -2,7 +2,7 @@
 // Качает и сверяет файлы оболочка приложения (tools/ios/main.m, tools/pc/patch.go, tools/android/java/VxCore.java); готовое второй раз не скачивается.
 import { $, dialog, toast } from './ui.js';
 import { sfx } from './audio.js';
-import { checkLatest, needsUpdate, canPatch, canUpdateHere, hasMap, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed, filesOpen, enterKey } from './updater.js';
+import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, filesNeed, filesOpen, enterKey } from './updater.js';
 
 // отметка для отчёта о вылете: на каком шаге была игра
 export const step = (text) => post('step', { text });
@@ -55,7 +55,7 @@ export async function runChecks() {
   if (selfShell()) $('map-key').classList.toggle('hidden', !owner || await filesOpen());
   paint(0.05, 'Проверяю файлы игры...');
   if (selfShell()) { mapSize = await filesNeed(); needMap = mapSize > 0; }
-  else { mapSize = window.vxMapSize || 0; needMap = !!mapSize && !(await hasMap()); }
+  else { mapSize = window.vxMapSize || 0; needMap = mapSize > 0; }
   const r = await verify(token);
   if (token !== run) return;
   if (r?.game) blocked = 'Файлы изменены, переустановите игру';
