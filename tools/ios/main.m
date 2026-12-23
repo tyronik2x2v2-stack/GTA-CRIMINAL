@@ -219,8 +219,7 @@ static NSString *gRoot; // читается только из главного �
 + (NSString *)dir;
 + (NSString *)dirFor:(NSString *)name;
 + (BOOL)installed;
-+ (BOOL)hasPrivatePack:(NSDictionary *)pack;
-+ (NSString *)installPrivatePack:(NSURL *)url pack:(NSDictionary *)pack;
++ (void)finalizeIfComplete;
 + (BOOL)hasPart:(NSUInteger)n; // часть уже распакована
 + (void)reset; // забыть недокачанное
 + (NSString *)repair:(NSURL *)url part:(NSUInteger)n; // распаковать часть поверх установленной карты
@@ -237,20 +236,6 @@ static NSString *gRoot; // читается только из главного �
 + (NSString *)dir { return [self dirFor:@"gtasa"]; }
 + (NSString *)stage { return [[self dir] stringByAppendingString:@".tmp"]; }
 + (BOOL)has:(NSString *)f { return [[NSFileManager defaultManager] fileExistsAtPath:f]; }
-+ (NSString *)privateMarker:(NSDictionary *)pack {
-  NSString *pid = pack[@"id"], *dir = pack[@"dir"];
-  NSString *base = [self dirFor:dir];
-  if (![pid isKindOfClass:[NSString class]] || ![pid length] || pid.length > 24 || !base) return nil;
-  NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789"];
-  if ([pid rangeOfCharacterFromSet:allowed.invertedSet].location != NSNotFound) return nil;
-  return [base stringByAppendingPathComponent:[NSString stringWithFormat:@".vex-pack-%@.sha", pid]];
-}
-+ (BOOL)hasPrivatePack:(NSDictionary *)pack {
-  NSString *marker = [self privateMarker:pack], *want = pack[@"sha"];
-  if (!marker || ![want isKindOfClass:[NSString class]]) return NO;
-  NSString *have = [NSString stringWithContentsOfFile:marker encoding:NSUTF8StringEncoding error:nil];
-  return [have isEqualToString:want];
-}
 + (NSString *)sumFile:(NSString *)path {
   FILE *f = fopen(path.fileSystemRepresentation, "rb");
   if (!f) return @"";
@@ -267,27 +252,6 @@ static NSString *gRoot; // читается только из главного �
   NSMutableString *sum = [NSMutableString string];
   for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [sum appendFormat:@"%02x", digest[i]];
   return sum;
-}
-+ (NSString *)installPrivatePack:(NSURL *)url pack:(NSDictionary *)pack {
-  NSString *marker = [self privateMarker:pack], *want = pack[@"sha"], *dir = pack[@"dir"];
-  if (!marker || ![want isKindOfClass:[NSString class]] || want.length != 64 ||
-      !([dir isEqualToString:@"gtasa"] || [dir isEqualToString:@"gta"])) return @"неверный список файлов карты";
-  if ([self hasPrivatePack:pack]) return nil;
-  if (![url isFileURL]) return @"не удалось открыть скачанный файл карты";
-  NSString *actual = [self sumFile:url.path];
-  if (![actual isEqualToString:want]) return @"файл карты повреждён при загрузке, повторите";
-  FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
-  if (!f) return @"не удалось открыть файл карты";
-  MapPart m;
-  const char *err = mp_head(f, &m);
-  if (!err && (m.part != 1 || m.parts != 1)) err = "неверный формат пакета карты";
-  NSString *destination = [self dirFor:dir];
-  if (!err && ![[NSFileManager defaultManager] createDirectoryAtPath:destination withIntermediateDirectories:YES attributes:nil error:nil]) err = "не удалось сохранить карту";
-  if (!err) err = mp_unpack(f, &m, destination.fileSystemRepresentation, ^(double k) {});
-  fclose(f);
-  if (err) return [NSString stringWithUTF8String:err];
-  if (![want writeToFile:marker atomically:YES encoding:NSUTF8StringEncoding error:nil]) return @"не удалось сохранить отметку карты";
-  return nil;
 }
 + (BOOL)installed {
   return [self has:[[self dir] stringByAppendingPathComponent:@"manifest.json"]] ||
@@ -315,6 +279,25 @@ static NSString *gRoot; // читается только из главного �
     if (sscanf(f.UTF8String, ".part-%u-%u-%u", &m.id, &m.part, &m.parts) == 3 && m.part == n) return YES;
   }
   return NO;
+}
++ (void)finalizeIfComplete {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSArray *files = [fm contentsOfDirectoryAtPath:[self stage] error:nil];
+  MapPart set = {0};
+  BOOL found = NO;
+  for (NSString *name in files) {
+    MapPart candidate = {0};
+    if (sscanf(name.UTF8String, ".part-%u-%u-%u", &candidate.id, &candidate.part, &candidate.parts) == 3 &&
+        candidate.parts > 0 && candidate.parts <= 32 && candidate.part > 0 && candidate.part <= candidate.parts) {
+      set = candidate; found = YES; break;
+    }
+  }
+  if (!found) return;
+  for (uint32_t n = 1; n <= set.parts; n++) if (![self has:[self mark:set n:n]]) return;
+  NSError *error = nil;
+  if ([fm fileExistsAtPath:[self dir]]) [fm removeItemAtPath:[self dir] error:&error];
+  if (error) return;
+  [fm moveItemAtPath:[self stage] toPath:[self dir] error:nil];
 }
 + (NSString *)missing {
   for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self stage] error:nil]) {
@@ -346,9 +329,8 @@ static NSString *gRoot; // читается только из главного �
   fclose(f);
   if (err) return [NSString stringWithUTF8String:err];
   for (uint32_t i = 1; i <= m.parts; i++) if (![self has:[self mark:m n:i]]) return nil;
-  [fm removeItemAtPath:[self dir] error:nil];
-  if (![fm moveItemAtPath:[self stage] toPath:[self dir] error:nil]) return @"не удалось сохранить карту";
-  return nil;
+  [self finalizeIfComplete];
+  return [self installed] ? nil : @"не удалось собрать карту из всех частей";
 }
 @end
 
@@ -445,9 +427,11 @@ static NSString *gRoot; // читается только из главного �
 - (void)end:(NSString *)err { self.busy = NO; self.finish(err); }
 - (void)next {
   NSArray *parts = [MapLoader parts];
-  // Каждый пакет карты самостоятельный; готовые пакеты пропускаем даже после перезапуска приложения.
-  while (self.part < parts.count && [MapFiles hasPrivatePack:parts[self.part]]) { self.part++; self.resume = nil; }
-  if (self.part >= parts.count) { [self end:nil]; return; }
+  [MapFiles finalizeIfComplete];
+  if ([MapFiles installed]) { [self end:nil]; return; }
+  // Пропускаем уже распакованные части общего набора, включая те, что пережили перезапуск приложения.
+  while (self.part < parts.count && [MapFiles hasPart:self.part + 1]) { self.part++; self.resume = nil; }
+  if (self.part >= parts.count) { [self end:@"не удалось собрать карту из всех частей"]; return; }
   NSDictionary *part = parts[self.part];
   NSURL *url = [NSURL URLWithString:[part[@"url"] isKindOfClass:[NSString class]] ? part[@"url"] : @""];
   if (!url || ![url.scheme isEqualToString:@"https"] || [self size:self.part] <= 0) { [self end:@"неверный список файлов карты"]; return; }
@@ -466,9 +450,15 @@ static NSString *gRoot; // читается только из главного �
 - (void)URLSession:(NSURLSession *)s downloadTask:(NSURLSessionDownloadTask *)t didFinishDownloadingToURL:(NSURL *)loc {
   NSInteger code = [t.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)t.response).statusCode : 200;
   if (code != 200 && code != 206) { self.fail = [NSString stringWithFormat:@"сервер не отдал карту (HTTP %ld)", (long)code]; return; }
-  [self say:@"Проверяю и устанавливаю карту" k:1];
+  [self say:@"Проверяю архив карты" k:1];
   NSDictionary *pack = [MapLoader parts][self.part];
-  self.fail = [MapFiles installPrivatePack:loc pack:pack];
+  NSString *want = [pack[@"sha"] isKindOfClass:[NSString class]] ? pack[@"sha"] : @"";
+  NSString *actual = [MapFiles sumFile:loc.path];
+  if (want.length != 64 || ![actual isEqualToString:want]) {
+    self.fail = @"файл карты повреждён при загрузке, повторите";
+    return;
+  }
+  self.fail = [MapFiles add:loc progress:^(double k) { [self say:@"Устанавливаю карту" k:k]; }];
   if (!self.fail) self.tries = 0;
 }
 - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(NSError *)e {
@@ -606,13 +596,13 @@ static NSString *gRoot; // читается только из главного �
 
 // что приложение умеет — видно странице до запуска её скриптов
 - (void)baseScripts:(NSString *)extra {
+  [MapFiles finalizeIfComplete];
   double size = 0;
   NSArray *packs = [MapLoader parts];
-  BOOL hasProgress = NO;
-  for (NSDictionary *p in packs) if ([MapFiles hasPrivatePack:p]) { hasProgress = YES; break; }
-  // Полная карта, установленная старым iOS-лаунчером вручную, уже готова — не скачиваем её заново.
-  if (![MapFiles installed] || hasProgress) {
-    for (NSDictionary *p in packs) if (![MapFiles hasPrivatePack:p]) size += [p[@"size"] doubleValue];
+  // Если карта уже собрана, повторная установка не нужна. При незавершённой загрузке
+  // учитываем только отсутствующие части общего архива.
+  if (![MapFiles installed]) {
+    for (NSUInteger i = 0; i < packs.count; i++) if (![MapFiles hasPart:i + 1]) size += [packs[i][@"size"] doubleValue];
   }
   NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxVerify=1;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
   WKUserContentController *c = self.web.configuration.userContentController;
