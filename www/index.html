@@ -67,6 +67,7 @@
     <div class="menu-side">
       <div class="menu-acc" id="menu-acc"></div>
       <div class="news-card" id="news-card"></div>
+      <div class="checks"><span class="ck" id="ck-acc"><i></i>Аккаунт</span><span class="ck" id="ck-upd"><i></i>Обновления</span><span class="ck" id="ck-files"><i></i>Файлы игры</span></div>
       <button class="play-btn" id="btn-play"><svg class="pl-ico" viewBox="0 0 24 24" width="26" height="26"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg><span class="pl-t"><span>ИГРАТЬ</span><small id="play-sub"></small><small id="play-upd" class="hidden"></small></span></button>
     </div>
   </div>
@@ -98,11 +99,12 @@
         <button class="auth-back" id="btn-auth-back" title="Назад к серверам"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="tabs"><button class="tab active" data-tab="login">Вход</button><button class="tab" data-tab="reg">Регистрация</button></div>
       </div>
+      <div class="auth-srv" id="auth-srv"></div>
       <div class="tab-body" id="tab-login">
         <label class="fld"><span>Никнейм</span><div class="inp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input id="login-name" placeholder="Имя_Фамилия" autocomplete="username" maxlength="24"></div></label>
         <label class="fld"><span>Пароль</span><div class="inp"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><input id="login-pass" type="password" placeholder="••••••" autocomplete="current-password" maxlength="32"><button type="button" class="eye" data-for="login-pass" aria-label="Показать пароль"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>
         <label class="chk"><input type="checkbox" id="login-remember"><i></i>Запомнить меня</label>
-        <button class="btn primary big" id="btn-login">Войти в игру</button>
+        <button class="btn primary big" id="btn-login">Войти</button>
         <div class="auth-alt"><a href="#" id="btn-forgot">Забыли пароль?</a></div>
         <div class="auth-alt">Нет аккаунта? <a href="#" data-goto="reg">Создать персонажа</a></div>
       </div>
@@ -114,7 +116,7 @@
           <label class="fld age"><span>Возраст</span><div class="inp"><input id="reg-age" type="number" min="18" max="70" value="21"></div></label>
         </div>
         <label class="chk"><input type="checkbox" id="reg-remember"><i></i>Запомнить меня</label>
-        <button class="btn primary big" id="btn-reg">Создать персонажа</button>
+        <button class="btn primary big" id="btn-reg">Зарегистрироваться</button>
       </div>
       <div class="auth-err" id="auth-err"></div>
     </div>

@@ -3,7 +3,9 @@
 # Использование: tools/ios/build-ipa.sh [версия]   → dist/Vexorium-<версия>-unsigned.ipa
 # Карта GTA SA: GTASA=/путь/к/пакету tools/ios/build-ipa.sh → dist/Vexorium-<версия>-gtasa-PRIVATE.ipa (не публиковать).
 # Карта отдельно: MAPURLS=файл.json ([{"url","size"},…] для map1.bin… из make-mappack.mjs) — её скачает кнопка в лаунчере.
-# Нет clang/lld — берётся zig (pip install ziglang, переменная PYTHON задаёт интерпретатор).
+#   MAPSUMS=файл — суммы карты для проверки файлов (tools/ios/map-sums.mjs).
+# Нет clang — компилирует zig (pip install ziglang, переменная PYTHON задаёт интерпретатор), но компоновать всё равно должен
+# lld (переменная LLD): у компоновщика самого zig размеры сегментов не кратны странице 16 КБ, а команды подписи в файле нет.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VER=${1:-$(node -p "require('$ROOT/www/version.json').version")}
@@ -14,29 +16,32 @@ if [ ! -d "$SDK" ]; then
   git clone -q --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$WORK/sdks"
   git -C "$WORK/sdks" sparse-checkout set iPhoneOS16.5.sdk
 fi
+# Проверка файлов в лаунчере: список обязан совпадать с www, а его сумма вшивается в исполняемый файл
+node - "$ROOT/www" <<'JS'
+const fs = require('fs'), c = require('crypto'), w = process.argv[2];
+const bad = JSON.parse(fs.readFileSync(w + '/version.json')).files.filter((f) => !fs.existsSync(w + '/' + f.path) || c.createHash('sha256').update(fs.readFileSync(w + '/' + f.path)).digest('hex') !== f.hash);
+if (bad.length) { console.error('version.json устарел, запустите tools/build-version.mjs:', bad.map((f) => f.path).join(', ')); process.exit(1); }
+JS
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+{ echo "#define VX_GAME_SUM \"$(sum "$ROOT/www/version.json")\""
+  echo "#define VX_MAP_SUM \"$([ -z "${MAPSUMS:-}" ] || sum "$MAPSUMS")\""; } > "$WORK/vx_sums.h"
 CLANG=${CLANG:-clang}
 PYTHON=${PYTHON:-python3}
 FW="-framework UIKit -framework WebKit -framework Foundation -framework CoreGraphics -framework UniformTypeIdentifiers"
 if command -v "$CLANG" >/dev/null; then
-  $CLANG -target arm64-apple-ios14.0 -isysroot "$SDK" -fobjc-arc -O2 -fuse-ld=lld \
+  $CLANG -I"$WORK" -target arm64-apple-ios14.0 -isysroot "$SDK" -fobjc-arc -O2 -fuse-ld=lld \
     -Wl,-platform_version,ios,14.0,16.5 -Wl,-adhoc_codesign "$ROOT/tools/ios/main.m" -lz $FW -o "$WORK/Vexorium"
 else
-  $PYTHON -m ziglang cc -target aarch64-ios.14.0 -isysroot "$SDK" -I"$SDK/usr/include" -F"$SDK/System/Library/Frameworks" -L"$SDK/usr/lib" \
-    -fobjc-arc -O2 -w -Wl,-headerpad,0x4000 "$ROOT/tools/ios/main.m" "$SDK/usr/lib/libSystem.B.tbd" "$SDK/usr/lib/libz.1.tbd" -lobjc $FW -o "$WORK/Vexorium"
-  # zig пишет в заголовок свою версию SDK — ставим настоящую (16.5), от неё зависит поведение UIKit
-  $PYTHON - "$WORK/Vexorium" <<'PY'
-import struct, sys
-b = bytearray(open(sys.argv[1], 'rb').read()); o = 32
-for _ in range(struct.unpack_from('<I', b, 16)[0]):
-    c, n = struct.unpack_from('<II', b, o)
-    if c == 0x32: struct.pack_into('<I', b, o + 16, 16 << 16 | 5 << 8)
-    o += n
-open(sys.argv[1], 'wb').write(b)
-PY
+  : "${LLD:?Нужен lld: укажите путь в переменной LLD или установите clang и lld}"
+  $PYTHON -m ziglang cc -c -target aarch64-ios.14.0 -isysroot "$SDK" -I"$WORK" -I"$SDK/usr/include" -F"$SDK/System/Library/Frameworks" \
+    -fobjc-arc -O2 -w "$ROOT/tools/ios/main.m" -o "$WORK/main.o"
+  "$LLD" -flavor darwin -arch arm64 -platform_version ios 14.0 16.5 -adhoc_codesign -syslibroot "$SDK" "$WORK/main.o" \
+    -lSystem -lobjc -lz -framework CoreFoundation $FW -o "$WORK/Vexorium"
 fi
 APP=$WORK/Payload/Vexorium.app
 rm -rf "$WORK/Payload" && mkdir -p "$APP"
 cp "$WORK/Vexorium" "$APP/"
+[ -z "${MAPSUMS:-}" ] || cp "$MAPSUMS" "$APP/map.sum"
 cp -r "$ROOT/www" "$APP/www" && rm -rf "$APP/www/sw.js" "$APP/www/assets/gtasa"
 TAG=unsigned; [ -z "${MAPURLS:-}" ] || TAG=map-PRIVATE
 if [ -n "${GTASA:-}" ]; then

@@ -4,6 +4,40 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include "mappack.h"
+#include <sys/utsname.h>
+#if __has_include("vx_sums.h")
+#include "vx_sums.h" // пишет build-ipa.sh: SHA-256 списков файлов, с которыми собрано приложение
+#endif
+#ifndef VX_GAME_SUM
+#define VX_GAME_SUM ""
+#define VX_MAP_SUM ""
+#endif
+
+// ===== Отчёт о вылете =====
+// Помним, на каком шаге была игра. Если она закрылась сама (не через сворачивание) — при следующем запуске показываем шаг.
+@interface Trace : NSObject
++ (void)step:(NSString *)s;
++ (void)alive:(BOOL)on;
++ (NSString *)begin; // отчёт о прошлом запуске или nil
+@end
+@implementation Trace
++ (void)step:(NSString *)s { [[NSUserDefaults standardUserDefaults] setObject:s forKey:@"vxStep"]; }
++ (void)alive:(BOOL)on { [[NSUserDefaults standardUserDefaults] setBool:on forKey:@"vxAlive"]; }
++ (NSString *)begin {
+  NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
+  NSString *why = [u stringForKey:@"vxCrashText"], *step = [u stringForKey:@"vxStep"], *r = nil;
+  if (why || [u boolForKey:@"vxAlive"]) {
+    struct utsname n;
+    uname(&n);
+    r = [NSString stringWithFormat:@"Шаг: %@%@\n%s, iOS %@, версия %@%@", step ?: @"запуск", [u boolForKey:@"vxLowMem"] ? @" (мало памяти)" : @"", n.machine,
+         UIDevice.currentDevice.systemVersion, [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"], why ? [@"\n" stringByAppendingString:why] : @""];
+  }
+  for (NSString *k in @[@"vxCrashText", @"vxLowMem"]) [u removeObjectForKey:k];
+  [self step:@"запуск"];
+  [self alive:YES];
+  return r;
+}
+@end
 
 // ===== Обновление по частям =====
 // Докачиваются только изменившиеся файлы (сверка SHA-256), карта и игра внутри приложения не трогаются.
@@ -15,6 +49,11 @@ static NSString *const kPatchURL = @"https://raw.githubusercontent.com/tyronik2x
 + (void)launch;
 + (void)booted;
 + (NSString *)root;
++ (NSString *)bundleRoot;
++ (NSString *)sum:(NSData *)d;
++ (NSDictionary *)json:(NSData *)d;
++ (BOOL)goodPath:(NSString *)p;
++ (void)drop; // забыть скачанную версию, вернуться к встроенной
 + (NSString *)run:(void (^)(double))progress; // nil — готово, иначе текст ошибки
 @end
 
@@ -68,6 +107,12 @@ static NSString *gRoot; // читается только из главного �
   }
   [u setInteger:tries + 1 forKey:@"vxPatchTries"];
   gRoot = r;
+}
++ (void)drop {
+  NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
+  for (NSString *k in @[@"vxPatch", @"vxPatchTries", @"vxPatchSum"]) [u removeObjectForKey:k];
+  gRoot = nil;
+  [[NSFileManager defaultManager] removeItemAtPath:[self dir] error:nil];
 }
 + (void)booted { if (gRoot) [[NSUserDefaults standardUserDefaults] setInteger:0 forKey:@"vxPatchTries"]; }
 
@@ -158,6 +203,7 @@ static NSString *gRoot; // читается только из главного �
   }
   if (fail) { [fm removeItemAtPath:stage error:nil]; return fail; }
   [u setObject:ver forKey:@"vxPatch"];
+  [u setObject:[self sum:raw] forKey:@"vxPatchSum"];
   [u setInteger:1 forKey:@"vxPatchTries"];
   dispatch_sync(dispatch_get_main_queue(), ^{ gRoot = dst; });
   if (cur) [fm removeItemAtPath:cur error:nil];
@@ -174,6 +220,7 @@ static NSString *gRoot; // читается только из главного �
 + (BOOL)installed;
 + (BOOL)hasPart:(NSUInteger)n; // часть уже распакована
 + (void)reset; // забыть недокачанное
++ (NSString *)repair:(NSURL *)url part:(NSUInteger)n; // распаковать часть поверх установленной карты
 + (NSString *)missing; // «map2.bin, map4.bin»; nil — ещё ничего не добавлено
 + (NSString *)add:(NSURL *)url progress:(void (^)(double))progress; // nil — готово, иначе текст ошибки
 @end
@@ -192,6 +239,19 @@ static NSString *gRoot; // читается только из главного �
 // отметка о распакованной части: .part-<набор>-<номер>-<всего>
 + (NSString *)mark:(MapPart)m n:(uint32_t)n { return [[self stage] stringByAppendingPathComponent:[NSString stringWithFormat:@".part-%u-%u-%u", m.id, n, m.parts]]; }
 + (void)reset { [[NSFileManager defaultManager] removeItemAtPath:[self stage] error:nil]; }
++ (NSString *)repair:(NSURL *)url part:(NSUInteger)n {
+  FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
+  if (!f) return @"не удалось открыть файл";
+  MapPart m;
+  const char *err = mp_head(f, &m);
+  if (!err && m.part != n) err = "файл карты повреждён";
+  if (!err) {
+    [[NSFileManager defaultManager] createDirectoryAtPath:[self dir] withIntermediateDirectories:YES attributes:nil error:nil];
+    err = mp_unpack(f, &m, [self dir].fileSystemRepresentation, ^(double k) {});
+  }
+  fclose(f);
+  return err ? [NSString stringWithUTF8String:err] : nil;
+}
 + (BOOL)hasPart:(NSUInteger)n {
   for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self stage] error:nil]) {
     MapPart m = {0};
@@ -235,6 +295,59 @@ static NSString *gRoot; // читается только из главного �
 }
 @end
 
+// ===== Проверка файлов =====
+// SHA-256 каждого файла игры и карты сверяется со списком. Сам список защищён суммой, вшитой в исполняемый файл,
+// поэтому подменить файл без пересборки приложения нельзя. Полная защита от читов — только проверки на сервере.
+@interface Verify : NSObject
++ (NSDictionary *)run:(void (^)(double))progress; // { game: сколько файлов не совпало, map: сколько, parts: номера частей карты }
+@end
+@implementation Verify
++ (NSDictionary *)run:(void (^)(double))progress {
+  NSString *bundle = [Patch bundleRoot];
+  __block NSString *over = nil;
+  dispatch_sync(dispatch_get_main_queue(), ^{ over = [Patch root]; });
+  NSData *raw = [NSData dataWithContentsOfFile:[bundle stringByAppendingPathComponent:@"version.json"]];
+  int game = strlen(VX_GAME_SUM) && ![[Patch sum:raw ?: [NSData data]] isEqualToString:@VX_GAME_SUM];
+  NSArray *files = [Patch json:raw][@"files"];
+  if (over) {
+    NSData *p = [NSData dataWithContentsOfFile:[over stringByAppendingPathComponent:@"version.json"]];
+    NSString *want = [[NSUserDefaults standardUserDefaults] stringForKey:@"vxPatchSum"];
+    if (p && (!want || [[Patch sum:p] isEqualToString:want])) files = [Patch json:p][@"files"];
+  }
+  // карта
+  NSString *list = [[NSBundle mainBundle] pathForResource:@"map" ofType:@"sum"];
+  NSData *ld = list && [MapFiles installed] ? [NSData dataWithContentsOfFile:list] : nil;
+  if (ld && strlen(VX_MAP_SUM) && ![[Patch sum:ld] isEqualToString:@VX_MAP_SUM]) game++;
+  NSArray *map = ld ? [[[NSString alloc] initWithData:ld encoding:NSUTF8StringEncoding] componentsSeparatedByString:@"\n"] : @[];
+  double all = MAX(files.count + map.count, 1), done = 0;
+  int patched = 0, bad = 0;
+  if (![files isKindOfClass:[NSArray class]] || !files.count) { files = @[]; game++; }
+  for (NSDictionary *f in files) {
+    @autoreleasepool {
+      if (![f isKindOfClass:[NSDictionary class]] || ![Patch goodPath:f[@"path"]]) { game++; continue; }
+      NSString *o = over ? [over stringByAppendingPathComponent:f[@"path"]] : nil;
+      BOOL dl = o && [[NSFileManager defaultManager] fileExistsAtPath:o];
+      NSData *d = [NSData dataWithContentsOfFile:dl ? o : [bundle stringByAppendingPathComponent:f[@"path"]]];
+      if (!d || ![[Patch sum:d] isEqualToString:f[@"hash"]]) { if (over) patched++; else game++; }
+      if (fmod(++done, 32) == 0) progress(done / all);
+    }
+  }
+  NSMutableIndexSet *parts = [NSMutableIndexSet indexSet];
+  NSString *dir = [MapFiles dir], *inner = [bundle stringByAppendingPathComponent:@"assets/gtasa"];
+  for (NSString *line in map) {
+    @autoreleasepool {
+      done++;
+      NSArray *c = [line componentsSeparatedByString:@" "]; // часть, сумма, путь
+      if (c.count != 3) continue;
+      NSData *d = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:c[2]]] ?: [NSData dataWithContentsOfFile:[inner stringByAppendingPathComponent:c[2]]];
+      if (!d || ![[Patch sum:d] isEqualToString:c[1]]) { bad++; [parts addIndex:[c[0] integerValue]]; }
+      if (fmod(done, 64) == 0) progress(done / all);
+    }
+  }
+  return @{ @"game": @(game), @"patch": @(patched), @"map": @(bad), @"parts": parts };
+}
+@end
+
 // Скачивание карты: части по очереди, после обрыва продолжает с того же места, готовые части второй раз не качает.
 @interface MapLoader : NSObject <NSURLSessionDownloadDelegate>
 @property (nonatomic, copy) void (^progress)(double k, NSString *text);
@@ -242,6 +355,7 @@ static NSString *gRoot; // читается только из главного �
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) NSData *resume;
 @property (nonatomic, assign) NSUInteger part;
+@property (nonatomic, strong) NSMutableIndexSet *repair; // номера повреждённых частей (с 1); nil — обычная установка
 @property (nonatomic, assign) int tries;
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, assign) CFAbsoluteTime last;
@@ -254,7 +368,11 @@ static NSString *gRoot; // читается только из главного �
 // доля всей карты: k — готовая часть текущего файла
 - (void)say:(NSString *)what k:(double)k {
   double all = 0, done = 0;
-  for (NSUInteger i = 0; i < [MapLoader parts].count; i++) { all += [self size:i]; if (i < self.part) done += [self size:i]; }
+  for (NSUInteger i = 0; i < [MapLoader parts].count; i++) {
+    if (self.repair && i != self.part && ![self.repair containsIndex:i + 1]) continue;
+    all += [self size:i];
+    if (i < self.part) done += [self size:i];
+  }
   done += k * [self size:self.part];
   self.progress(done / MAX(all, 1), [NSString stringWithFormat:@"%@: %.0f из %.0f МБ", what, done / 1e6, all / 1e6]);
 }
@@ -268,8 +386,15 @@ static NSString *gRoot; // читается только из главного �
 - (void)end:(NSString *)err { self.busy = NO; self.finish(err); }
 - (void)next {
   NSArray *parts = [MapLoader parts];
-  while (self.part < parts.count && [MapFiles hasPart:self.part + 1]) { self.part++; self.resume = nil; }
-  if ([MapFiles installed]) { [self end:nil]; return; }
+  if (self.repair) {
+    NSUInteger n = self.repair.firstIndex;
+    if (n == NSNotFound) { self.repair = nil; self.part = 0; [self end:nil]; return; }
+    if (n - 1 != self.part) self.resume = nil;
+    self.part = n - 1;
+  } else {
+    while (self.part < parts.count && [MapFiles hasPart:self.part + 1]) { self.part++; self.resume = nil; }
+    if ([MapFiles installed]) { [self end:nil]; return; }
+  }
   if (self.part >= parts.count) { [MapFiles reset]; self.part = 0; [self end:@"не удалось собрать карту"]; return; }
   [self say:@"Скачиваю карту" k:0];
   self.fail = nil;
@@ -287,7 +412,10 @@ static NSString *gRoot; // читается только из главного �
   NSInteger code = [t.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)t.response).statusCode : 200;
   if (code != 200 && code != 206) { self.fail = [NSString stringWithFormat:@"сервер не отдал карту (HTTP %ld)", (long)code]; return; }
   [self say:@"Устанавливаю карту" k:1];
-  self.fail = [MapFiles add:loc progress:^(double k) {}];
+  if (self.repair) {
+    self.fail = [MapFiles repair:loc part:self.part + 1];
+    if (!self.fail) [self.repair removeIndex:self.part + 1];
+  } else self.fail = [MapFiles add:loc progress:^(double k) {}];
   if ([self.fail isEqualToString:@"это не файл карты"]) self.fail = @"сервер не отдал карту";
   if (!self.fail) self.tries = 0;
 }
@@ -388,6 +516,9 @@ static NSString *gRoot; // читается только из главного �
 @property (nonatomic, assign) BOOL patching;
 @property (nonatomic, strong) MapLoader *map;
 @property (nonatomic, assign) int crashes;
+@property (nonatomic, copy) NSString *report;
+@property (nonatomic, assign) BOOL verifying;
+@property (nonatomic, strong) NSIndexSet *badParts;
 @property (nonatomic, strong) UIDocumentPickerViewController *mapPicker;
 @property (nonatomic, strong) UILabel *overlay;
 - (void)showOverlay:(NSString *)text;
@@ -404,6 +535,7 @@ static NSString *gRoot; // читается только из главного �
   WeakMsg *wm = [WeakMsg new];
   wm.target = self;
   [cfg.userContentController addScriptMessageHandler:wm name:@"vx"];
+  self.report = [Trace begin];
   [Patch launch];
   self.web = [[WKWebView alloc] initWithFrame:CGRectZero configuration:cfg];
   [self baseScripts:nil];
@@ -424,13 +556,14 @@ static NSString *gRoot; // читается только из главного �
 - (void)baseScripts:(NSString *)extra {
   double size = 0;
   for (NSDictionary *p in [MapLoader parts]) size += [p[@"size"] doubleValue];
-  NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
+  NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxVerify=1;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
   WKUserContentController *c = self.web.configuration.userContentController;
   [c removeAllUserScripts];
   [c addUserScript:[[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 }
 // iOS закрыл страницу игры (обычно не хватило памяти): возвращаемся в лаунчер с облегчённой графикой
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
+  [Trace step:[NSString stringWithFormat:@"%@ — страница закрыта системой", [[NSUserDefaults standardUserDefaults] stringForKey:@"vxStep"] ?: @""]];
   if (++self.crashes > 3) { [self showOverlay:@"Игре не хватает памяти.\nЗакройте другие приложения и откройте Vexorium снова."]; return; }
   [self showOverlay:@"Игре не хватило памяти.\nПерезапускаю с облегчённой графикой…"];
   [self baseScripts:@"window.vxCrash=1;"];
@@ -475,19 +608,41 @@ static NSString *gRoot; // читается только из главного �
 }
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)nav {
   [self hideOverlay];
-  NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
-  NSString *crash = [u stringForKey:@"vxCrashText"];
-  if (crash) {
-    [u removeObjectForKey:@"vxCrashText"];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Прошлый запуск завершился ошибкой" message:[crash stringByAppendingString:@"\n\nПришлите снимок этого окна разработчику."] preferredStyle:UIAlertControllerStyleAlert];
+  if (self.report) {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"В прошлый раз игра закрылась сама" message:[self.report stringByAppendingString:@"\n\nПришлите снимок этого окна разработчику."] preferredStyle:UIAlertControllerStyleAlert];
+    self.report = nil;
     [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
   }
   [self baseScripts:nil];
 }
 
+- (void)didReceiveMemoryWarning {
+  [super didReceiveMemoryWarning];
+  [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"vxLowMem"];
+}
+
+// ===== Проверка файлов из лаунчера =====
+- (void)verify {
+  if (self.verifying) return;
+  self.verifying = YES;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSDictionary *r = [Verify run:^(double k) { [self js:[NSString stringWithFormat:@"window.vxVerifyProgress&&vxVerifyProgress(%f)", k]]; }];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self.verifying = NO;
+      self.badParts = r[@"parts"];
+      if ([r[@"patch"] intValue]) { // испорчена скачанная версия: возвращаемся к встроенной, «Обновить» скачает заново
+        [Patch drop];
+        [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:60]];
+        return;
+      }
+      [self js:[NSString stringWithFormat:@"window.vxVerifyDone&&vxVerifyDone({game:%@,map:%@})", r[@"game"], r[@"map"]]];
+    });
+  });
+}
+
 // ===== Карта: скачать из лаунчера =====
-- (void)loadMap {
+- (void)loadMap:(BOOL)repair {
   if (self.map.busy) return;
   if (![MapLoader parts].count) { [self askMap:nil]; return; }
   UIApplication *app = [UIApplication sharedApplication];
@@ -501,6 +656,8 @@ static NSString *gRoot; // читается только из главного �
       [me js:err ? [NSString stringWithFormat:@"window.vxMapError&&vxMapError('%@')", err] : @"window.vxMapDone&&vxMapDone()"];
     };
   }
+  self.map.repair = repair && self.badParts.count ? [self.badParts mutableCopy] : nil;
+  if (self.map.repair) self.map.resume = nil;
   [self.map start];
 }
 
@@ -584,7 +741,9 @@ static NSString *gRoot; // читается только из главного �
   NSDictionary *b = msg.body;
   if ([b[@"a"] isEqual:@"booted"]) { [Patch booted]; return; }
   if ([b[@"a"] isEqual:@"patch"]) { [self patch]; return; }
-  if ([b[@"a"] isEqual:@"map"]) { [self loadMap]; return; }
+  if ([b[@"a"] isEqual:@"map"]) { [self loadMap:[b[@"repair"] isEqual:@1]]; return; }
+  if ([b[@"a"] isEqual:@"verify"]) { [self verify]; return; }
+  if ([b[@"a"] isEqual:@"step"]) { if ([b[@"text"] isKindOfClass:[NSString class]]) [Trace step:b[@"text"]]; return; }
   if ([b[@"a"] isEqual:@"mapfiles"]) { if (!self.map.busy) [self askMap:nil]; return; }
   NSURL *url = [NSURL URLWithString:b[@"url"] ?: @""];
   if (!url || ![url.scheme isEqualToString:@"https"]) return;
@@ -659,6 +818,9 @@ static NSString *gRoot; // читается только из главного �
   [self.window makeKeyAndVisible];
   return YES;
 }
+- (void)applicationDidEnterBackground:(UIApplication *)app { [Trace alive:NO]; }
+- (void)applicationWillEnterForeground:(UIApplication *)app { [Trace alive:YES]; }
+- (void)applicationWillTerminate:(UIApplication *)app { [Trace alive:NO]; }
 - (UIInterfaceOrientationMask)application:(UIApplication *)app supportedInterfaceOrientationsForWindow:(UIWindow *)w {
   return UIInterfaceOrientationMaskLandscape;
 }

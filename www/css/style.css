@@ -906,3 +906,18 @@ body.in-duel #chat { opacity: 0.45; }
 #menu .play-btn.busy .pl-ico { display: none; }
 #menu .play-btn.upd .pl-t { align-items: center; }
 #menu .play-btn.upd .pl-t small { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* проверки лаунчера: аккаунт, обновления, файлы */
+#menu .checks { display: flex; gap: 6px; flex: none; }
+#menu .ck { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border-radius: 10px; font-size: 10.5px; font-weight: 800; color: #9fb0ba; background: #0d1a26cc; border: 1px solid #c5ecff1f; white-space: nowrap; }
+#menu .ck i { width: 8px; height: 8px; border-radius: 50%; background: #5a6672; flex: none; }
+#menu .ck.ok { color: #c9f7dc; } #menu .ck.ok i { background: #40e07a; }
+#menu .ck.wait i { background: #70ebd4; animation: ckBlink .8s ease-in-out infinite alternate; }
+#menu .ck.warn { color: #ffe0b0; } #menu .ck.warn i { background: #ffb84d; }
+#menu .ck.bad { color: #ffc2c8; } #menu .ck.bad i { background: #ff4a5c; }
+@keyframes ckBlink { to { opacity: .25; } }
+/* выбор сервера прямо в окне входа */
+#auth .auth-srv { display: flex; gap: 6px; overflow-x: auto; flex: none; }
+#auth .auth-srv button { flex: 1 0 auto; max-width: 100%; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #aeb0bd; font: 800 11px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#auth .auth-srv button.on { color: #fff; border-color: var(--vx); background: rgba(255,48,69,.2); }
+#auth .auth-back.hidden { display: none; }

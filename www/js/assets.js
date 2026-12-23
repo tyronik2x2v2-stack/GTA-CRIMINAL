@@ -18,8 +18,11 @@ const MANIFEST = {
 const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
 
-export async function loadAssets(onProgress, renderer) {
-  const jobs = [];
+// Стартовые скины для окна регистрации: до «Играть» остальные модели не загружаются, чтобы лаунчер был лёгким
+export const loadPreview = () => loadAssets(null, null, ['bomzh', 'w_homeless']);
+
+export async function loadAssets(onProgress, renderer, onlyChars = null) {
+  let jobs = [];
   jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
   for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
   for (const c of MANIFEST.cars) jobs.push(['car', `assets/cars/${c}.glb`, (g) => (A.cars[c] = g)]);
@@ -39,6 +42,10 @@ export async function loadAssets(onProgress, renderer) {
   for (let k = 0; k < 4; k++) jobs.push(['tex', `assets/tex/graffiti${k}.png`, (x) => (A.tex['graffiti' + k] = x)]);
   jobs.push(['hdr', 'assets/hdr/day.hdr', (x) => (A.hdr.day = x)]);
   jobs.push(['hdr', 'assets/hdr/night.hdr', (x) => (A.hdr.night = x)]);
+
+  if (onlyChars) jobs = jobs.filter(([kind, url]) => kind === 'anims' || onlyChars.some((c) => url === `assets/chars/${c}.glb`));
+  // уже загруженное (окно регистрации) второй раз не читаем
+  jobs = jobs.filter(([kind, url]) => !(kind === 'anims' && A.animsGltf) && !(kind === 'char' && A.chars[url.slice(13, -4)]));
 
   let done = 0;
   let failed = 0;
@@ -148,6 +155,7 @@ function prepareCharacters() {
   const sLat = sPos('RightUpLeg').sub(sPos('LeftUpLeg')).setY(0).normalize();
 
   for (const [key, g] of Object.entries(A.chars)) {
+    if (A.clips[key]) continue; // подготовлен для окна регистрации
     const root = g.scene;
     if (!root || !findHips(root)) { console.warn('Пропущена модель персонажа без Hips:', key); continue; }
     const saved = new Map();
