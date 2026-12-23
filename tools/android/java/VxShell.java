@@ -134,7 +134,10 @@ class VxShell {
     @Override
     public void onReceive(Context ctx, Intent i) {
       int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-      if (st == PackageInstaller.STATUS_SUCCESS) return;
+      if (st == PackageInstaller.STATUS_SUCCESS) { // уже новая программа: открываем игру снова, если система позволяет
+        try { ctx.startActivity(ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName())); } catch (Exception e) { /* откроет игрок */ }
+        return;
+      }
       if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
         Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
         if (ask != null) ctx.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

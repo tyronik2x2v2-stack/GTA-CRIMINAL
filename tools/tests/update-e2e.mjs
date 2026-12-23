@@ -26,6 +26,7 @@ const home = path.join(dir, 'home'), exe = path.join(dir, 'game', 'Vexorium.exe'
 const shell = kind === 'android' ? {
   prepare() {
     adb('reverse', 'tcp:8123', 'tcp:8123');
+    if (process.env.FLAGS) adb('shell', `echo '_ ${process.env.FLAGS}' > /data/local/tmp/webview-command-line`);
     adb('install', '-r', path.join(dir, 'old.apk'));
     if (!process.env.ASK) adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow');
   },
@@ -156,12 +157,13 @@ try {
     ver = '8.2.0';
     await js("document.querySelector('#btn-check-upd').click(); return 1");
     const s = await until("S.btn === 'ОБНОВИТЬ'");
+    const stamp = () => adb('shell', `dumpsys package ${PKG} | grep lastUpdateTime`).trim(), was = kind === 'android' && stamp();
     await press();
     if (kind === 'android') {
       const tapped = [];
       let x = '', wrong = '';
       for (let i = 0; ; i++) { // система сама закрывает игру на время установки
-        if (adb('shell', `pidof ${PKG} || echo нет`).trim() === 'нет') break;
+        if (stamp() !== was) break;
         if (i > 60) {
           const top = adb('shell', 'dumpsys', 'activity', 'activities').split('\n').filter((l) => /ResumedActivity/.test(l)).join();
           throw new Error(`установка не прошла, нажато: ${tapped}; окно: ${top}; на экране: ${[...x.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}; ${wrong}`);
@@ -176,7 +178,9 @@ try {
       }
       console.log('  нажато в системных окнах:', tapped.join(', ') || 'ничего');
       steps.push('окна системы при замене программы: ' + (tapped.join(', ') || 'не появлялись'));
-      await sleep(4000);
+      await sleep(5000);
+      const back = adb('shell', 'dumpsys activity activities | grep ResumedActivity').includes(PKG);
+      steps.push('после замены программы игра открылась сама: ' + (back ? 'да' : 'нет'));
       shell.start();
     } else await sleep(4000);
     await enter();

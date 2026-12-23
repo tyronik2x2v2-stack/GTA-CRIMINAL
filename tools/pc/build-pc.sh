@@ -45,5 +45,6 @@ T или Enter — чат, N — двигатель, L — замок, H — с�
 EOF
 mkdir -p "$ROOT/download"
 rm -f "$ROOT/download/Vexorium-PC.zip"
-(cd "$WORK" && zip -qr -9 "$ROOT/download/Vexorium-PC.zip" Vexorium)
+# zipfile помечает русские имена как UTF-8; архив от zip Windows распаковывала с ошибкой
+(cd "$WORK" && python3 -c "import zipfile as z; a = z.ZipFile('$ROOT/download/Vexorium-PC.zip', 'w', z.ZIP_DEFLATED, compresslevel=9); [a.write('Vexorium/' + n) for n in ('Vexorium.exe', 'Прочитай меня.txt')]; a.close()")
 ls -la "$ROOT/download/Vexorium-PC.zip"

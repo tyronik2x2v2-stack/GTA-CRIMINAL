@@ -40,7 +40,12 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      matrix: { api: [35, 33, 31] } # на 31 установка приложений игре не разрешена заранее: проверяем окна системы
+      matrix:
+        include:
+          - { api: 31, gpu: swiftshader_indirect, ask: 1 } # установка приложений игре не разрешена заранее: проверяем окна системы
+          - { api: 34, gpu: guest }
+          - { api: 34, gpu: swangle_indirect }
+          - { api: 34, gpu: swiftshader_indirect, flags: --disable-gpu }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,8 +61,8 @@ jobs:
           disk-size: 6G
           ram-size: 4096M
           cores: 4
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
-          script: ASK=${{ matrix.api == 31 && '1' || '' }} node tools/tests/update-e2e.mjs android /tmp/e2e
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: ASK=${{ matrix.ask }} FLAGS=${{ matrix.flags }} node tools/tests/update-e2e.mjs android /tmp/e2e
 
   pc:
     needs: build
