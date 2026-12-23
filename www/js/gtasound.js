@@ -108,10 +108,10 @@ export function updateGtaSound(dt) {
     near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, 3); const keep = new Set(near.map((n) => n[1])); if (mine) keep.add(mine);
     for (const [v, o] of voices) if (!keep.has(v)) { o.stop(); voices.delete(v); } for (const [, v, r] of near) { if (!voices.has(v)) voices.set(v, new Voice(v)); voices.get(v).r = r; }
   }
-  for (const [v, o] of voices) { if (v === mine) o.update(dt, 0.5, 0, 9000); else { const h = hear(v, o.r || 42); o.update(dt, h[0] * 0.5, h[1], 5000 - h[2] * 40); } }
+  for (const [v, o] of voices) { if (v === mine) o.update(dt, 0.5, 0, 9000); else { const h = hear(v, o.r || 42); o.update(dt, h[0] * 0.5, h[1], Math.max(400, 5000 - h[2] * 40)); } }
   const v = pl.vehicle;
   if (v && pl.vehicleSeat === 0 && !v.flying && ['car', 'bike'].includes(v.spec.kind) ) { // визг шин
-    const s = Math.abs(v.speed), k = s < 5 ? 0 : input.handbrake || input.keys.has('KeyC') ? 1 : (input.brake || input.keys.has('Space')) && s > 9 ? 0.7 : Math.abs(v.slip || 0) > 0.25 ? 0.5 : 0; if (k) hold('skid', 'skid', 0.3 * k, { rate: 0.85 + Math.min(0.3, s / 100), keep: 0.12 });
+    const s = Math.abs(v.speed), k = v.rig ? (v.slip > 0.2 && s + Math.hypot(v.slx, v.slz) > 3 ? 0.35 + 0.65 * v.slip : 0) : s < 5 ? 0 : input.handbrake || input.keys.has('KeyC') ? 1 : (input.brake || input.keys.has('Space')) && s > 9 ? 0.7 : Math.abs(v.slip || 0) > 0.25 ? 0.5 : 0; if (k) hold('skid', 'skid', 0.3 * k, { rate: 0.85 + Math.min(0.3, s / 100), keep: 0.12 });
   }
   let f = null, fd = 45; for (const q of G.vehicles) if (q.dmg?.state === 'fire') { const d = Math.hypot(q.x - pl.x, q.z - pl.z); if (d < fd) { fd = d; f = q; } } if (f) { const h = hear(f, 45); hold('fire', 'fire', h[0] * 0.8, { pan: h[1] }); }
 }

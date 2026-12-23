@@ -6,6 +6,7 @@ import { makeHuman, missingModel, animateHuman, makeNametag, makeCar, CAR_MODELS
 import { A, loadFleet, loadChar, freeCharacter } from './assets.js';
 import { carKey } from './gtafiles.js';
 import { special, driveSpecial, syncSpecial } from './crafts.js';
+import { CarBody, rides } from './carbody.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
@@ -229,6 +230,8 @@ function axisGap(x, z, A, B) {
   return { x: gx, z: gz, d: Math.hypot(gx, gz), a, b };
 }
 
+const _up = new THREE.Vector3(), poseQ = new THREE.Quaternion(), poseE = new THREE.Euler(0, 0, 0, 'YXZ');
+
 export class Vehicle {
   constructor(model, color, x, z, ry = 0, opts = {}) {
     this.model = model;
@@ -301,6 +304,8 @@ export class Vehicle {
     if (d && d === G.player && this.dmg && !this.dmg.ready && !this.dmg.failed) setTimeout(() => { if (this._driver === d) this.dmg.prepare(); }, 120);
   }
   get mass() { return handling(this)[0]; }
+  // без водителя: ещё катится, летит или лежит на крыше
+  awake() { return this.moving() || this.air || !!this.rig && !this.rig.sleep; }
   moving() { return Math.abs(this.speed) > 0.01 || Math.abs(this.slx) + Math.abs(this.slz) > 0.05 || Math.abs(this.spin) > 0.02; }
   repair() { this._fixing = true; this.dmg.repair(); this._fixing = false; this.tilt.vp = this.tilt.vr = 0; }
 
@@ -309,6 +314,7 @@ export class Vehicle {
   // Физика по вводу: throttle -1..1, steer -1..1, brake bool
   drive(dt, throttle, steerIn, brake, handbrake = false, fly = null) {
     if (special(this)) { driveSpecial(this, dt, throttle, steerIn, brake, fly); return; }
+    if (rides(this)) { (this.rig ??= new CarBody(this)).drive(dt, throttle, steerIn, brake, handbrake); return; }
     const oldSpeed = this.speed;
     this.handbrake = !!handbrake;
     const sp = this.spec;
@@ -379,7 +385,18 @@ export class Vehicle {
     su.r += su.vr * dt;
     if (this.spin) { this.ry += this.spin * dt; this.spin *= Math.exp(-dt * 2.4 * (this.air ? 0.2 : 1)); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     this.yawRate = clamp(Math.atan2(Math.sin(this.ry - (this.ryWas ?? this.ry)), Math.cos(this.ry - (this.ryWas ?? this.ry))) / Math.max(dt, 1 / 240), -6, 6); this.ryWas = this.ry;
-    const off = this.spec.len * 0.28;
+    const hit = this.travel(nx, nz, dt);
+    const t = this.tilt;
+    t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
+    t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
+    this.wheelRot = (this.wheelRot + this.speed * dt / this.m.rollingRadius) % (Math.PI * 2);
+    this.sync(dt);
+    return hit;
+  }
+
+  // Перейти в точку, не проходя сквозь стены и другие машины; true — был удар
+  travel(nx, nz, dt) {
+    const off = this.spec.len * 0.28 * (this.reach ?? 1), fx = Math.sin(this.ry), fz = Math.cos(this.ry);
     let hit = false, px = 0, pz = 0, moment = 0, weight = 0;
     if (G.world.gta) {
       const w = G.world.sweep(this, nx, nz);
@@ -405,7 +422,8 @@ export class Vehicle {
       // Сетевые машины — только визуальные копии. Их нельзя включать в локальную физику:
       // иначе копия пассажира/водителя может толкать настоящую машину владельца.
       if (o === this || o.kind === 'remote' || this.kind === 'remote' || o.spec.kind === 'train') continue;
-      if (Math.abs(this.y - o.y) > 2.5 || Math.hypot(nx - o.x, nz - o.z) > (this.spec.len + o.spec.len) / 2 + 1) continue;
+      const dy = (this.gy ?? this.y) - (o.gy ?? o.y);
+      if (dy > o.spec.h * 0.8 || -dy > this.spec.h * 0.8 || Math.hypot(nx - o.x, nz - o.z) > (this.spec.len + o.spec.len) / 2 + 1) continue;
       // машины — вытянутые капсулы: ищем ближайшие точки их осей
       const N = axisGap(nx, nz, this, o), min = this.spec.wid / 2 + o.spec.wid / 2;
       if (N.d >= min) continue;
@@ -417,11 +435,6 @@ export class Vehicle {
     }
     this.x = nx; this.z = nz;
     moveVehicleInGrid(this, nx, nz);
-    const t = this.tilt;
-    t.vp += (-60 * t.p - 7 * t.vp) * dt; t.p += t.vp * dt;
-    t.vr += (-60 * t.r - 7 * t.vr) * dt; t.r += t.vr * dt;
-    this.wheelRot = (this.wheelRot + this.speed * dt / this.m.rollingRadius) % (Math.PI * 2);
-    this.sync(dt);
     return hit;
   }
 
@@ -451,6 +464,8 @@ export class Vehicle {
     const w = (rz * jx - rx * jz) / tm;
     this.spin = clamp(this.spin + w, -6, 6); this.yawRate = (this.yawRate || 0) + w;
   }
+  // качнуть кузов: p — нос вниз, r — крен влево, рад/с
+  rock(p, r) { if (rides(this) && this.kind !== 'remote') (this.rig ??= new CarBody(this)).twist(p, 0, r); else { this.tilt.vp += p; this.tilt.vr += r; } }
   // точка касания капсулы: along — где вдоль оси, (ux, uz) — от препятствия к машине
   contact(ux, uz, along) { const r = this.spec.wid / 2; return [Math.sin(this.ry) * along - ux * r, Math.cos(this.ry) * along - uz * r]; }
 
@@ -485,8 +500,7 @@ export class Vehicle {
   // Последствия удара: повреждения, крен кузова, звук, тряска. J — импульс, кг·м/с
   impact(ux, uz, rx, rz, J, other) {
     const dv = J / this.mass, c = this.toLocal(rx, rz), d = this.toLocal(ux, uz), sev = clamp((dv - 3.5) / 18, 0, 1.45), bike = this.spec.kind === 'bike', pl = G.player;
-    this.tilt.vp += clamp(-d.z * 0.6 * sev, -0.8, 0.8);
-    this.tilt.vr += clamp(d.x * 0.5 * sev, -0.8, 0.8);
+    this.rock(clamp(-d.z * 0.6 * sev, -0.8, 0.8), clamp(d.x * 0.5 * sev, -0.8, 0.8));
     if (this.kind !== 'remote') this.dmg.hit(c.x, this.spec.h * 0.45, c.z, d.x, d.z, J / 50, { other, ax: ux * dv, az: uz * dv });
     if (dv > 3 && pl && Math.hypot(pl.x - this.x, pl.z - this.z) < 60) this.playCrashSound(clamp(dv / 22, 0.15, 1));
     if (this.driver && this.driver === pl) {
@@ -507,19 +521,41 @@ export class Vehicle {
   sync(dt = 0) {
     moveVehicleInGrid(this, this.x, this.z);
     if (special(this)) syncSpecial(this, dt);
-    else if (G.world.gta) { G.world.settleCar(this, dt); this.group.rotation.order = 'YXZ'; this.group.rotation.x = this.pitch || 0; this.group.rotation.z = this.roll || 0; }
+    else if (this.kind === 'remote' && this.pose && G.world.gta) this.follow(dt);
+    else if (this.rig && this.rig.m === this.m && this._sx != null && !this._hold && Math.hypot(this.x - this._sx, this.z - this._sz) < 8) { this._sx = this.x; this._sz = this.z; this.rig.pose(); }
+    else if (G.world.gta) { G.world.settleCar(this, dt); this.group.rotation.order = 'YXZ'; this.group.rotation.set(this.pitch || 0, this.ry, this.roll || 0); this.gy = this.y; if (this.rig) { if (this.rig.m === this.m) this.rig.reset(); else this.rig = null; } }
     else this.y = G.world.groundY(this.x, this.z);
     this.group.position.set(this.x, this.y, this.z);
-    this.group.rotation.y = this.ry;
+    const rig = this.kind !== 'remote' && this.rig;
+    if (!rig && !(this.kind === 'remote' && this.pose)) this.group.rotation.y = this.ry;
+    if (rig && dt) this.wheelRot = (this.wheelRot + this.speed * (rig.up < 0 ? -1 : 1) * dt / this.m.rollingRadius) % (Math.PI * 2);
     for (const w of this.m.wheels) w.rotation.x = -this.wheelRot;
     const flash = Math.sin(performance.now() * 0.014) > 0;
     for (const m of this.m.sirenMats || []) { const red = /Red/i.test(m.name || ''), blue = /Blue/i.test(m.name || ''); const active = this.emergency && (red ? flash : blue ? !flash : flash); if (m.emissive) m.emissiveIntensity = active ? 8 : 0; }
     for (const f of this.m.front) f.rotation.y = -this.steer;
-    if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
+    if (rig) { // кузов наклоняет подвеска, мотоцикл в повороте наклоняет седок
+      if (rig.solo) this.m.body.rotation.z += (clamp(-this.speed * (this.yawRate || 0) / 20, -0.8, 0.8) - this.m.body.rotation.z) * Math.min(1, dt * 8);
+      else this.m.body.rotation.set(0, 0, 0);
+    } else if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
     else {
       const st = this.tiltStatic, su = this.suspension;
       this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0) + su.p, 0, this.tilt.r + (st ? st.r : 0) + su.r);
     }
+  }
+
+  // Машина другого игрока: высоту и наклон прислал водитель
+  follow(dt) {
+    const p = this.pose, g = this.group, k = dt ? Math.min(1, dt * 12) : 1; poseQ.setFromEuler(poseE.set(p.p, this.tr ?? this.ry, p.r));
+    this.y += (p.y - this.y) * (Math.abs(p.y - this.y) > 6 ? 1 : k); if (dt) g.quaternion.slerp(poseQ, k); else g.quaternion.copy(poseQ);
+    this.gy = this.y - (Math.cos(p.p) * Math.cos(p.r) < 0 ? this.spec.h * 0.6 : 0); this._sx = this.x; this._sz = this.z; this._hold = false; this.pitch = p.p; this.roll = p.r; this.tipped = Math.cos(p.p) * Math.cos(p.r) < 0.35;
+  }
+
+  // Место машины на земле: у лежащей на боку оно шире и сдвинуто от колёс
+  print() {
+    const s = this.spec, q = this.group.quaternion; _up.set(0, 1, 0).applyQuaternion(q);
+    if (special(this) || _up.y > 0.94) return { x: this.x, z: this.z, y: this.y, w: s.wid, l: s.len, h: s.h };
+    const h = s.h * 0.5, side = Math.sqrt(Math.max(0, 1 - _up.y * _up.y)), a = Math.abs(_up.x * Math.cos(this.ry) - _up.z * Math.sin(this.ry));
+    return { x: this.x + _up.x * h, z: this.z + _up.z * h, y: this.gy ?? this.y, w: s.wid * Math.abs(_up.y) + s.h * a, l: s.len * Math.max(0.4, this.reach ?? 1), h: s.h * Math.abs(_up.y) + s.wid * side };
   }
 
   // Точки выхода: водитель слева, пассажир справа, задний ряд — со смещением назад.
@@ -535,7 +571,8 @@ export class Vehicle {
     const forwardX = Math.sin(this.ry), forwardZ = Math.cos(this.ry);
     const side = seat === 1 || seat === 3 ? -1 : 1;
     const back = seat >= 2 ? this.spec.len * 0.24 : seat === 1 ? -this.spec.len * 0.12 : 0;
-    const d = this.spec.wid / 2 + 0.8;
+    const P = this.print(), d = P.w / 2 + 0.8;
+    if (this.tipped) return [P.x + rightX * d * side - forwardX * back, P.z + rightZ * d * side - forwardZ * back];
     return [this.x + rightX * d * side - forwardX * back, this.z + rightZ * d * side - forwardZ * back];
   }
 

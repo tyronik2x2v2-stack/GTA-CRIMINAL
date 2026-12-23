@@ -18,6 +18,7 @@ const SOFT = { bump: 2.5, door: 3.2, hood: 1.4, trunk: 2.5, lamp: 2.8, screen: 2
 // handling.cfg: масса, кг, множитель урона от столкновений и момент инерции
 export const handling = (v) => { const s = v.spec, m = s.mass || clamp(s.len * s.wid * s.h * 105, 180, 4500); return [m, s.dmg ?? 0.5, s.turnMass || m * 2.5]; };
 
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
 let lampMats = null, charMat = null;
 const brokenLamp = (rear) => {
   lampMats ??= { f: new THREE.MeshStandardMaterial({ color: '#25282b', roughness: 0.3, metalness: 0.6 }), r: new THREE.MeshStandardMaterial({ color: '#2e0c0c', roughness: 0.35, metalness: 0.4 }) };
@@ -69,7 +70,7 @@ export class VehicleDamage {
       for (const spin of m.wheels || []) {
         const node = spin.parent && spin.parent !== m.root ? spin.parent : spin;
         const at = m.root.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
-        this.tires.push({ spin, node, at, base: node.position.clone(), R: m.rollingRadius, st: 0, left: at.x >= 0, front: at.z >= 0 });
+        this.tires.push({ spin, node, at, base: node.position.clone().setY(node.userData.y0 ?? node.position.y), R: m.rollingRadius, st: 0, left: at.x >= 0, front: at.z >= 0 });
       }
       this.ready = true;
     } catch (e) { console.warn('Повреждения: детали не подготовлены', this.v.model, e); this.failed = true; }
@@ -167,7 +168,7 @@ export class VehicleDamage {
   // ---------- столкновения ----------
   // Точка удара и направление внутрь кузова в осях машины, I — сила удара.
   // from: other — во что или в кого врезались, ax/az — рывок машины в мире, м/с
-  hit(x, y, z, dx, dz, I, { other = null, ax = 0, az = 0 } = {}) {
+  hit(x, y, z, dx, dz, I, { other = null, ax = 0, az = 0, roof = false } = {}) {
     const v = this.v, [mass, mul] = this.hand, floor = 25 * mass / 1500;
     if (this.state === 'wreck' || this.remote) return;
     if (I > 100) this.pop(ax, az); // от резкого удара распахиваются закрытые двери
@@ -179,7 +180,7 @@ export class VehicleDamage {
       FX.chunks(w.x, w.y, w.z, Math.min(8, Math.floor(I / 100) + 1), v.color || '#555', 3.5);
       if (I > 150) FX.smoke(w.x, w.y, w.z, { alpha: 0.25, size: 0.5, life: 0.8, tone: 0.3, up: 0.6 });
     }
-    if (I * 4 * SOFT.door * mul > BREAK && this.prepare() && this.parts) this.crash(I, x, z, dx, dz, mass, mul);
+    if (I * 4 * SOFT.door * mul > BREAK && this.prepare() && this.parts) { if (roof) { this.count++; const p = this.parts.panels.screen; if (p && I * 4 * SOFT.screen * mul > BREAK) this.progress(p); } else this.crash(I, x, z, dx, dz, mass, mul); }
     // своя машина теряет половину, машина, которую протаранил игрок, — две трети, остальные — четверть
     this.lose((I - floor) * mul * 0.6 / (v.driver === G.player ? 2 : other?.driver && other.driver === G.player ? 1.5 : 4));
   }
@@ -231,14 +232,15 @@ export class VehicleDamage {
   // приземление: удар снизу кузов не портит, его гасит подвеска
   land(dv) {
     const v = this.v;
-    if (this.remote || dv < 9) return;
-    v.tilt.vp += clamp(dv * 0.05, 0, 0.8);
+    if (this.remote || dv < 4) return;
+    if (dv < 9) { if (FX.near(v.x, v.z, 60)) G.sfx?.sound?.('thud', { gain: clamp(dv / 30, 0.08, 0.3), at: v }); return; }
+    if (!v.rig) v.tilt.vp += clamp(dv * 0.05, 0, 0.8);
     if (v.driver === G.player) v.playCrashSound(clamp((dv - 6) / 24, 0.15, 0.6));
   }
   // пуля: колесо спускает, лючок бака взрывает машину; true — урон кузову уже не нужен
   shot(at) {
     if (!at || this.state === 'wreck') return false;
-    const v = this.v, c = Math.cos(v.ry), s = Math.sin(v.ry), dx = at.x - v.x, dz = at.z - v.z, x = dx * c - dz * s, y = at.y - v.y, z = dx * s + dz * c;
+    const v = this.v, { x, y, z } = _p.set(at.x - v.x, at.y - v.y, at.z - v.z).applyQuaternion(_q.copy(v.group.quaternion).invert());
     const cap = v.m.cap;
     if (cap && Math.hypot(cap.x - x, cap.y - y, cap.z - z) < 0.25) { this.explode(); return true; }
     if (!this.prepare()) return false;
@@ -250,7 +252,7 @@ export class VehicleDamage {
     const t = this.tires[i];
     if (!t || t.st) return;
     t.st = 1; this.count = Math.max(1, this.count); this.netDirty = true;
-    this.tire(t);
+    this.tire(t); this.nudge();
     const w = this.world(t.at.x, t.at.y, t.at.z);
     if (FX.near(w.x, w.z, 60)) { FX.sparks(w.x, w.y, w.z, 5, 0, 0, 2); G.sfx?.tire?.(); }
   }
@@ -265,8 +267,8 @@ export class VehicleDamage {
     const v = this.v, [mass, , tm] = this.hand, F = force * k * Math.min(1, mass / 3000), dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz) || 1, c = Math.cos(v.ry), s = Math.sin(v.ry);
     const lx = (dx * c - dz * s) / d, lz = (dx * s + dz * c) / d, px = -clamp(lx * d, -v.spec.wid / 2, v.spec.wid / 2), pz = -clamp(lz * d, -v.spec.len / 2, v.spec.len / 2);
     v.spin = clamp((v.spin || 0) + (pz * lx - px * lz) * F / tm * U, -6, 6);
-    v.tilt.vp -= clamp(lz * F / tm * 14, -1.6, 1.6); v.tilt.vr += clamp(-lx * F / tm * 14, -1.6, 1.6);
-    if (!v.driver) FX.movers.add(v);
+    v.rock(-clamp(lz * F / tm * 14, -1.6, 1.6), clamp(-lx * F / tm * 14, -1.6, 1.6));
+    this.nudge();
     this.lose(1100 * k, true);
   }
 
@@ -305,7 +307,7 @@ export class VehicleDamage {
       // машину подбрасывает
       if (G.world.gta) v.vy = 6.5;
       v.slx = (v.slx || 0) + rand(-1.5, 1.5); v.slz = (v.slz || 0) + rand(-1.5, 1.5); v.spin = rand(-1.2, 1.2);
-      FX.movers.add(v);
+      v.rock(rand(-1.4, 1.4), rand(-1.6, 1.6)); this.nudge();
     }
     if (this.prepare()) {
       this.char();
@@ -321,7 +323,7 @@ export class VehicleDamage {
   }
   loseWheel(t, quiet = false) {
     const v = this.v;
-    t.st = 2; this.netDirty = true;
+    t.st = 2; this.netDirty = true; this.nudge();
     if (!quiet) this.spawn(t.node.children.length || !t.node.isMesh ? [...t.node.children] : [t.node], t.node, null, { wheel: t.R });
     this.tire(t);
   }
@@ -389,9 +391,10 @@ export class VehicleDamage {
   }
 
   world(lx, ly, lz) {
-    const v = this.v, c = Math.cos(v.ry), s = Math.sin(v.ry);
-    return new THREE.Vector3(v.x + c * lx + s * lz, v.y + ly, v.z - s * lx + c * lz);
+    const v = this.v; return new THREE.Vector3(lx, ly, lz).applyQuaternion(v.group.quaternion).add(_p.set(v.x, v.y, v.z)); // вместе с наклоном кузова
   }
+  // машину без водителя что-то сдвинуло: её докрутит FX (трафик ведёт ai.js)
+  nudge() { const v = this.v; v.rig?.wake(); if (!v.driver && v.kind !== 'traffic' && !this.remote) FX.movers.add(v); }
 
   // ---------- каждый кадр, пока машина дымит, горит или болтает деталями ----------
   fxUpdate(dt) {

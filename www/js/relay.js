@@ -10,6 +10,8 @@ export const RELAY_BROKERS = [
 const ROOT = 'criminalrp/v2/';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+// высота, наклон вперёд и вбок у машины
+const tilt = (a) => (Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? [Math.max(-300, Math.min(2000, a[0])), Math.max(-3.2, Math.min(3.2, a[1])), Math.max(-3.2, Math.min(3.2, a[2]))] : undefined);
 const clip = (t, n) => String(t ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, n);
 const FACS = ['', 'police', 'fbi', 'army', 'gov', 'news', 'fire', 'medic', 'mafia', 'gang_north', 'gang_south', 'gang_east'];
 const fac = (v) => (FACS.includes(v) ? v : '');
@@ -156,7 +158,7 @@ export class RelaySocket {
         if (m.f != null) me.f = fac(m.f);
         if (m.w != null) me.w = Math.max(0, Math.min(5, Math.floor(num(m.w))));
         me.i = clip(m.i, 24);
-        me.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, this.id))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined } : null;
+        me.v = m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, this.id))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined, tl: tilt(m.v.tl) } : null;
         // 5 раз в секунду достаточно (интерполяция сглаживает)
         const now = performance.now();
         if (now - (this.lastSt || 0) < 190) return;
@@ -283,7 +285,7 @@ export class RelaySocket {
         const name = clip(m.name, 32);
         if (!NAME_RE.test(name) || from <= 0) return;
         const p = { id: from, name, skin: skinNum(m.skin), x: num(m.x), z: num(m.z), f: fac(m.f), w: Math.max(0, Math.min(5, Math.floor(num(m.w)))) };
-        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), y: num(m.y), mp: m.mp === 'sa' ? 'sa' : undefined, k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, from))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined } : null };
+        const st = { ...p, ry: num(m.ry), s: num(m.s), a: clip(m.a, 10), y: num(m.y), mp: m.mp === 'sa' ? 'sa' : undefined, k: p.skin, i: clip(m.i, 24), v: m.v && typeof m.v === 'object' ? { m: clip(m.v.m, 10), c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: !!m.v.em, lk: !!m.v.lk, d: Math.max(1, Math.floor(num(m.v.d, from))), seat: Math.max(0, Math.min(4, Math.floor(num(m.v.seat)))), occ: Math.max(0, Math.min(31, Math.floor(num(m.v.occ)))), dg: typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined, tl: tilt(m.v.tl) } : null };
         const known = this.peers.get(from);
         this.peers.set(from, { seen: Date.now(), p });
         if (!this.welcomed) return;

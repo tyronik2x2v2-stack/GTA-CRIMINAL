@@ -273,19 +273,19 @@ export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8'
 // Парк GTA San Andreas: характеристики из handling.cfg и carcols.dat (fleet.js)
 const KIND = { car: 'car', mtruck: 'car', bike: 'bike', bmx: 'bike', quad: 'bike', boat: 'boat', heli: 'heli', plane: 'plane', train: 'train', trailer: 'trailer' };
 for (const [m, r] of Object.entries(FLEET)) {
-  const [id, name, type, section, len, wid, h, mass, max, power, grip, brake, lock, dmg, price, seats, drive, idle, horn, pitch, colors, turnMass] = r;
+  const [id, name, type, section, len, wid, h, mass, max, power, grip, brake, lock, dmg, price, seats, drive, idle, horn, pitch, colors, turnMass, ride] = r;
   if (CAR_MODELS[m]) continue;
   const kind = KIND[type], air = kind === 'heli' || kind === 'plane';
   CAR_MODELS[m] = {
     fleet: true, id, name, type, kind, section, price: kind === 'trailer' || kind === 'train' ? 0 : price, colors, len: air ? Math.min(len, kind === 'heli' ? len * 0.75 : len) : len, wid: air ? Math.min(wid, len * 0.3) : kind === 'car' ? Math.min(wid, 3.6) : wid, h: Math.min(h, 6),
-    span: wid, mass, turnMass, maxSpeed: max, accel: type === 'bmx' ? 5 : Math.max(4, power * (kind === 'bike' ? 0.6 : 0.46)), grip: grip / 0.7, brake: 14 + brake * 1.6, turn: Math.max(0.7, Math.min(1.25, lock / 32)), dmg,
+    span: wid, mass, turnMass, ride, maxSpeed: max, accel: type === 'bmx' ? 5 : Math.max(4, power * (kind === 'bike' ? 0.6 : 0.46)), grip: grip / 0.7, grip0: grip, lock, brake: 14 + brake * 1.6, turn: Math.max(0.7, Math.min(1.25, lock / 32)), dmg,
     seats: kind === 'bike' ? 1 : seats, tank: type === 'bmx' ? 1 : kind === 'bike' ? 18 : air ? 220 : kind === 'boat' ? 120 : mass > 3500 ? 140 : Math.round(45 + mass / 70),
     snd: [drive, idle], horn: [horn, pitch], police: /^(copcar|copbike|fbi|enforcer|swat|polmav|predator|barracks|rhino)/.test(m), taxi: m === 'cabbie', noFuel: type === 'bmx' || kind === 'train',
   };
 }
 // у машин с прежними именами звук — от оригинальной модели
 for (const [m, src] of Object.entries({ scooter: 'faggio', moto: 'pcj600', hatch: 'blistac', sedan: 'premier', suv: 'landstal', sport: 'infernus', muscle: 'buffalo', taxi: 'taxi', van: 'burrito', police: 'copcarla', pickup: 'bobcat', lux: 'washing', m5f90: carKey('m5f90'), humvee: carKey('humvee') })) {
-  const r = FLEET[src]; if (r) Object.assign(CAR_MODELS[m], { snd: [r[16], r[17]], horn: [r[18], r[19]], src, mass: r[7], dmg: r[13], turnMass: r[21] }); // масса, момент и стойкость — его же из handling.cfg
+  const r = FLEET[src]; if (r) Object.assign(CAR_MODELS[m], { snd: [r[16], r[17]], horn: [r[18], r[19]], src, mass: r[7], dmg: r[13], turnMass: r[21], ride: r[22], grip0: r[10], lock: r[12] }); // масса, момент, стойкость и подвеска — его же из handling.cfg
   if (r && carKey(m) !== m) Object.assign(CAR_MODELS[m], { len: r[4], wid: Math.min(r[5], 2.4), h: r[6] }); // модель из общего парка
 }
 
