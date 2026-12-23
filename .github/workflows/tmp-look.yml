@@ -7,19 +7,12 @@ jobs:
   look:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: node tools/tests/fetch-packs.mjs gta | tee /tmp/out.txt
       - run: |
-          cd www/assets/gta
-          { cat /tmp/out.txt; echo "== dirs"; find . -type f | sed 's|/[^/]*$||' | sort | uniq -c; echo "== top"; ls -la . cars; echo "== cars idx"; cat cars/index.json; echo; echo "== fleet"; cat fleet/index.json | head -c 5000; echo; echo "== peds"; ls -la peds | awk '{print $5,$9}' | tr '\n' ';' | head -c 12000; echo; echo "== snd"; ls snd | head -20; node -e '
-          const fs=require("fs");const j=JSON.parse(fs.readFileSync("anims.json"));console.log("== clips",Object.entries(j.clips).map(([k,c])=>k+":"+c.d.toFixed(2)).join(" "));console.log("bones",j.bones.join(" "));
-          const glb=(f)=>{const b=fs.readFileSync(f),n=b.readUInt32LE(12);return JSON.parse(b.subarray(20,20+n));};
-          console.log("== guns",glb("guns.glb").nodes.map(n=>n.name).join(" "));
-          for(const f of ["cars/police.glb","cars/sedan.glb","fleet/fbiranch.glb","fleet/patriot.glb","fleet/sultan.glb"])try{const g=glb(f);console.log("==",f,fs.statSync(f).size,JSON.stringify(g.nodes[0]).slice(0,700),"MATS",g.materials.map(m=>m.name).join(","))}catch(e){console.log(f,e.message)}
-          '; } > /tmp/rep.txt 2>&1
+          for id in 1BMmooWAss2unAprHPEfQp1VDGt0LVc3J 1Q8ujAeoRtV3nG5A7EN9J3EfR_A7BbJQM; do
+            for o in "app://game" "null" "https://vexorium.onrender.com"; do
+              echo "== $id $o"; curl -sS -L -D - -o /dev/null -H "Origin: $o" -A "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" | grep -iE "^HTTP|access-control-allow-origin|content-length|content-type|cross-origin|content-encoding" ;
+            done; done > /tmp/rep.txt 2>&1
           node -e '
           const t=require("fs").readFileSync("/tmp/rep.txt","utf8").slice(0,64000);
-          fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`,{method:"POST",headers:{authorization:"Bearer "+process.env.T,accept:"application/vnd.github+json"},body:JSON.stringify({name:"look-list",head_sha:process.env.GITHUB_SHA,status:"completed",conclusion:"neutral",output:{title:"list",summary:"list",text:t}})}).then(async r=>console.log(r.status,(await r.text()).slice(0,300)))'
+          fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`,{method:"POST",headers:{authorization:"Bearer "+process.env.T,accept:"application/vnd.github+json"},body:JSON.stringify({name:"look-list",head_sha:process.env.GITHUB_SHA,status:"completed",conclusion:"neutral",output:{title:"list",summary:"list",text:t}})}).then(async r=>console.log(r.status))'
         env: { T: "${{ github.token }}" }
