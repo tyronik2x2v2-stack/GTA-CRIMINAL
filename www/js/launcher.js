@@ -31,20 +31,24 @@ function paint(k = 0, text = '') {
 
 // сверка SHA-256 всех файлов игры и карты — только в приложении, которое это умеет
 let checking = null;
-async function verify(token) {
+async function verify(token, full) {
   if (!window.vxVerify) return null;
   while (checking) await checking; // прежняя проверка ещё идёт: её ответ нельзя принять за ответ новой
   if (token !== run) return null;
   checking = new Promise((done) => {
     window.vxVerifyProgress = (k) => { if (token === run && busy) paint(k, `Проверяю файлы игры: ${Math.floor(k * 100)}%`); };
     window.vxVerifyDone = done;
-    post('verify');
+    post('verify', { full: full ? 1 : 0 });
   });
   try { return await checking; } finally { checking = null; }
 }
 
-export async function runChecks() {
+// full: сверить суммы всех файлов карты. На iPhone обычная проверка смотрит, что они на месте; ПК и Android всегда сверяют суммы.
+const DEEP = 'vx_check_full';
+export const askDeepCheck = () => { try { localStorage.setItem(DEEP, '1'); } catch { /* проверит кнопка */ } };
+export async function runChecks(full = false) {
   if (updating) return;
+  try { full ||= !!localStorage.getItem(DEEP); } catch { /* обычная проверка */ }
   const token = ++run;
   busy = true; checked = false; failed = ''; blocked = ''; badMap = 0; needMap = needPatch = false;
   pill.upd = 'wait'; pill.files = '';
@@ -60,8 +64,9 @@ export async function runChecks() {
   paint(0.05, 'Проверяю файлы игры...');
   if (selfShell()) { mapSize = await filesNeed(); needMap = mapSize > 0; }
   else { mapSize = window.vxMapSize || 0; needMap = mapSize > 0; }
-  const r = await verify(token);
+  const r = await verify(token, full);
   if (token !== run) return;
+  if (full) { if (r?.map) askDeepCheck(); else try { localStorage.removeItem(DEEP); } catch { /* ничего */ } } // после восстановления сверяем ещё раз
   if (r?.game) blocked = 'Файлы изменены, переустановите игру';
   if (r?.map) { needMap = true; badMap = r.map; if (selfShell()) mapSize = await filesNeed(); }
   pill.files = blocked ? 'bad' : needMap ? 'warn' : 'ok';

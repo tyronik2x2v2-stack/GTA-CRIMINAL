@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const source = fs.readFileSync(new URL('../ios/main.m', import.meta.url), 'utf8');
 const pack = fs.readFileSync(new URL('../ios/mappack.h', import.meta.url), 'utf8');
@@ -50,4 +51,27 @@ test('iOS: «не хватает места» пишется только по �
   assert.equal(pack.split('не хватает места').length, 2); // один раз, в mp_io
   assert.match(pack, /case ENOSPC:[\s\S]{0,60}case EDQUOT:[\s\S]{0,20}#endif\s+return "не хватает места/);
   for (const line of source.split('\n')) if (/места/.test(line) && !/^\s*\/\//.test(line)) assert.match(line, /space < want/, line);
+});
+
+test('iOS: список сумм карты совпадает с пакетами, иначе исправная карта считалась бы повреждённой', () => {
+  const packs = JSON.parse(fs.readFileSync(new URL('../ios/mapurls.json', import.meta.url), 'utf8'));
+  const lines = fs.readFileSync(new URL('../ios/map.sum', import.meta.url), 'utf8').split('\n');
+  const parts = packs.map(() => createHash('sha256'));
+  for (const l of lines) { const m = /^([1-9]) ([0-9a-f]{64}) (\S+)$/.exec(l); assert.ok(m, l); parts[m[1] - 1].update(`${m[2]} ${m[3]}\n`); }
+  assert.deepEqual(parts.map((h) => h.digest('hex')), packs.map((p) => p.list));
+  assert.equal(new Set(lines.map((l) => l.split(' ')[2])).size, lines.length); // один файл — одна часть
+});
+
+test('iOS: релиз собирается со списком сумм, иначе повреждённую карту нечем проверить', () => {
+  for (const f of ['release.yml', 'ios.yml']) {
+    const run = fs.readFileSync(new URL('../../.github/workflows/' + f, import.meta.url), 'utf8').split('\n').filter((l) => l.includes('tools/ios/build-ipa.sh'));
+    assert.ok(run.length, f);
+    for (const l of run) assert.match(l, /MAPURLS=\S*mapurls\.json" MAPSUMS=\S*map\.sum"/, f);
+  }
+});
+
+test('iOS: полная сверка карты — по кнопке и после сбоя карты, при запуске проверяется наличие файлов', () => {
+  const b = body('+ (NSDictionary *)full:(BOOL)full run:');
+  assert.match(b, /if \(ok && full\) ok = \[\[MapFiles sumFile:f\] isEqualToString:c\[1\]\];/);
+  assert.match(source, /\[self verify:\[b\[@"full"\] isEqual:@1\]\]/);
 });

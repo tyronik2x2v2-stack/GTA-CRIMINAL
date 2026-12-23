@@ -17,7 +17,8 @@ import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, 
 import { FACTIONS } from './factions.js';
 import { sfx, engineSound, setVolume, ambience } from './audio.js';
 import { updateGtaSound, muteWorld } from './gtasound.js';
-import { watchInGame } from './updater.js';
+import { watchInGame, isNative } from './updater.js';
+import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
@@ -31,7 +32,7 @@ import { Interiors } from './interiors.js'; // интерьеры зданий
 import { Interact } from './interact.js'; // меню взаимодействия с игроками
 import { saveSettings } from './storage.js';
 import { A, loadCity, trimChars, charsInScene } from './assets.js';
-import { explain } from './errors.js';
+import { explain, kindOf } from './errors.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
 import { EffectComposer } from '../lib/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/addons/postprocessing/RenderPass.js';
@@ -307,7 +308,9 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 
   onLoad?.('Готово!', 1);
   if (mapError) {
-    const text = 'Карта GTA San Andreas не открылась: ' + explain(mapError) + '. Пока открыт встроенный город.';
+    const spoiled = isNative() && ['data', 'missing'].includes(kindOf(mapError));
+    if (spoiled) askDeepCheck();
+    const text = 'Карта GTA San Andreas не открылась: ' + explain(mapError) + '. Пока открыт встроенный город.' + (spoiled ? ' Выйдите в меню: файлы карты будут проверены и восстановлены.' : '');
     chat.err(text); setTimeout(() => notify(text, 'err', 12000), 3500); // после приветственных уведомлений, иначе они его вытеснят
   }
   setInterval(() => trimChars(charsInScene()), 15000); // модели, которых давно нет рядом

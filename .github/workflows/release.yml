@@ -77,7 +77,7 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Игра занимает в разы меньше памяти: модели персонажей загружаются по мере надобности;Нехватка памяти, места, сбой сети и повреждённый файл больше не путаются — показывается настоящая причина;Скачанные части карты второй раз не загружаются;После сбоя игра открывается сама и не сбрасывает графику"
+          node tools/build-version.mjs "$VERSION" "Игра занимает заметно меньше памяти: модели персонажей загружаются по мере надобности;Нехватка памяти, места, сбой сети и повреждённый файл больше не путаются — показывается настоящая причина;Скачанные части карты второй раз не загружаются;После сбоя игра открывается сама и не сбрасывает графику"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';
@@ -102,7 +102,7 @@ jobs:
 
       - name: Build unsigned iOS IPA
         run: |
-          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" MAPSUMS="$GITHUB_WORKSPACE/tools/ios/map.sum" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh "${{ steps.version.outputs.value }}"
           cp "dist/Vexorium-${{ steps.version.outputs.value }}-map-PRIVATE.ipa" dist/Vexorium.ipa
 
       - name: Publish release with Windows and mobile builds

@@ -41,7 +41,7 @@ jobs:
             VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
           fi
           node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
-          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" MAPSUMS="$GITHUB_WORKSPACE/tools/ios/map.sum" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Vexorium-ios

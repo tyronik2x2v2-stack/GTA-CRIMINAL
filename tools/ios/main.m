@@ -404,10 +404,12 @@ static NSString *gRoot; // читается только из главного �
 // SHA-256 каждого файла игры и карты сверяется со списком. Сам список защищён суммой, вшитой в исполняемый файл,
 // поэтому подменить файл без пересборки приложения нельзя. Полная защита от читов — только проверки на сервере.
 @interface Verify : NSObject
-+ (NSDictionary *)run:(void (^)(double))progress; // { game: сколько файлов не совпало, map: сколько, parts: номера частей карты }
+// { game: сколько файлов не совпало, map: сколько, parts: номера частей карты }
+// full — сверить суммы всех 16 тысяч файлов карты (кнопка проверки или карта не открылась); обычно хватает того, что все они на месте
++ (NSDictionary *)full:(BOOL)full run:(void (^)(double))progress;
 @end
 @implementation Verify
-+ (NSDictionary *)run:(void (^)(double))progress {
++ (NSDictionary *)full:(BOOL)full run:(void (^)(double))progress {
   NSString *bundle = [Patch bundleRoot];
   __block NSString *over = nil;
   dispatch_sync(dispatch_get_main_queue(), ^{ over = [Patch root]; });
@@ -444,8 +446,12 @@ static NSString *gRoot; // читается только из главного �
       done++;
       NSArray *c = [line componentsSeparatedByString:@" "]; // часть, сумма, путь
       if (c.count != 3) continue;
-      NSData *d = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:c[2]]] ?: [NSData dataWithContentsOfFile:[inner stringByAppendingPathComponent:c[2]]];
-      if (!d || ![[Patch sum:d] isEqualToString:c[1]]) { bad++; [parts addIndex:[c[0] integerValue]]; }
+      NSString *f = [dir stringByAppendingPathComponent:c[2]];
+      struct stat st;
+      BOOL ok = !stat(f.fileSystemRepresentation, &st) && st.st_size > 0;
+      if (!ok) { f = [inner stringByAppendingPathComponent:c[2]]; ok = !stat(f.fileSystemRepresentation, &st) && st.st_size > 0; }
+      if (ok && full) ok = [[MapFiles sumFile:f] isEqualToString:c[1]];
+      if (!ok) { bad++; [parts addIndex:[c[0] integerValue]]; }
       if (fmod(done, 64) == 0) progress(done / all);
     }
   }
@@ -793,11 +799,11 @@ static NSString *gRoot; // читается только из главного �
 }
 
 // ===== Проверка файлов из лаунчера =====
-- (void)verify {
+- (void)verify:(BOOL)full {
   if (self.verifying) return;
   self.verifying = YES;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *r = [Verify run:^(double k) { [self js:[NSString stringWithFormat:@"window.vxVerifyProgress&&vxVerifyProgress(%f)", k]]; }];
+    NSDictionary *r = [Verify full:full run:^(double k) { [self js:[NSString stringWithFormat:@"window.vxVerifyProgress&&vxVerifyProgress(%f)", k]]; }];
     dispatch_async(dispatch_get_main_queue(), ^{
       self.verifying = NO;
       self.badParts = r[@"parts"];
@@ -912,7 +918,7 @@ static NSString *gRoot; // читается только из главного �
   if ([b[@"a"] isEqual:@"booted"]) { [Patch booted]; return; }
   if ([b[@"a"] isEqual:@"patch"]) { [self patch]; return; }
   if ([b[@"a"] isEqual:@"map"]) { [self loadMap:[b[@"repair"] isEqual:@1]]; return; }
-  if ([b[@"a"] isEqual:@"verify"]) { [self verify]; return; }
+  if ([b[@"a"] isEqual:@"verify"]) { [self verify:[b[@"full"] isEqual:@1]]; return; }
   if ([b[@"a"] isEqual:@"step"]) { if ([b[@"text"] isKindOfClass:[NSString class]]) [Trace step:b[@"text"]]; return; }
   if ([b[@"a"] isEqual:@"mapfiles"]) { if (!self.map.busy) [self askMap:nil]; return; }
   NSURL *url = [NSURL URLWithString:b[@"url"] ?: @""];
