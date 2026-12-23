@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { RESIDENTS } from '../../www/js/population.js';
-import { packFiles, unpack } from '../../www/js/gtafiles.js';
+import { packFiles, unpack, withInfo } from '../../www/js/gtafiles.js';
 
 const root = new URL('../../', import.meta.url), read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
 const js = fs.readdirSync(new URL('www/js/', root)).filter((f) => f.endsWith('.js'));
@@ -37,4 +37,11 @@ test('страница распаковывает пакеты того же в�
   assert.throws(() => packFiles(u.subarray(0, u.length - 5)), /повреждён/);
   assert.throws(() => packFiles(new TextEncoder().encode('<html>страница ошибки вместо файла</html>')), /повреждён/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+test('описание модели меняется, а её данные остаются прежними', () => {
+  const b = fs.readFileSync(new URL('www/assets/rig.glb', root)), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length), n = b.readUInt32LE(12), J = JSON.parse(b.subarray(20, 20 + n));
+  const r = Buffer.from(withInfo(buf, { ...J, images: [{ uri: 'blob:http://игра/1' }] })), m = r.readUInt32LE(12);
+  assert.equal(r.readUInt32LE(8), r.length); assert.equal(m % 4, 0);
+  assert.deepEqual(JSON.parse(r.subarray(20, 20 + m)).images, [{ uri: 'blob:http://игра/1' }]);
+  assert.deepEqual(r.subarray(20 + m), b.subarray(20 + n));
 });

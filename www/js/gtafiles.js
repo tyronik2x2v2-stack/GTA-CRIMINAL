@@ -111,8 +111,27 @@ export async function gtaBytes(name) {
   return unpack(f.data, f.size).buffer;
 }
 export const gtaJson = async (name) => JSON.parse(new TextDecoder().decode(await gtaBytes(name)));
-export async function gtaGlb(loader, name) { const g = await loader.parseAsync(await gtaBytes(name), ''); delete g.parser; return g; }
+// Модель GLB. Картинки жителей лежат рядом отдельными файлами (peds/tex) — их адреса берутся от папки модели
+export async function gtaGlb(loader, name) {
+  const buf = await gtaBytes(name), dir = name.slice(0, name.lastIndexOf('/') + 1);
+  if (await isServed()) { const g = await loader.parseAsync(buf, DIR + dir); delete g.parser; return g; }
+  const v = new DataView(buf), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, v.getUint32(12, true)))), urls = [];
+  try {
+    for (const im of info.images || []) if (im.uri && !/^(data|blob):/.test(im.uri)) urls.push(im.uri = await blobUrl(dir + im.uri));
+    const g = await loader.parseAsync(urls.length ? withInfo(buf, info) : buf, ''); delete g.parser; return g;
+  } finally { for (const u of urls) URL.revokeObjectURL(u); }
+}
+// тот же GLB с другим описанием (JSON), двоичная часть без изменений
+export function withInfo(buf, info) {
+  const j = new TextEncoder().encode(JSON.stringify(info)), len = Math.ceil(j.length / 4) * 4, rest = new Uint8Array(buf, 20 + new DataView(buf).getUint32(12, true));
+  const out = new Uint8Array(20 + len + rest.length), v = new DataView(out.buffer);
+  out.set(new Uint8Array(buf, 0, 20)); out.fill(32, 20, 20 + len); out.set(j, 20); out.set(rest, 20 + len);
+  v.setUint32(8, out.length, true); v.setUint32(12, len, true);
+  return out.buffer;
+}
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', png: 'image/png' };
+const blobUrl = async (name) => URL.createObjectURL(new Blob([await gtaBytes(name)], { type: MIME[/\w+$/.exec(name)[0].toLowerCase()] || 'image/png' }));
 export async function gtaTexture(loader, name) {
-  const url = URL.createObjectURL(new Blob([await gtaBytes(name)], { type: /\.jpe?g$/.test(name) ? 'image/jpeg' : /\.webp$/.test(name) ? 'image/webp' : 'image/png' }));
+  const url = await blobUrl(name);
   try { return await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
 }

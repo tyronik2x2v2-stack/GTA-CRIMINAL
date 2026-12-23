@@ -1,33 +1,35 @@
-# ВРЕМЕННО: игра с настоящими файлами, снимки уходят в check run
+# ВРЕМЕННО
 name: tmp-look
 on: { push: { branches: ['arena/**'] } }
 permissions: { contents: read, checks: write }
 jobs:
-  look:
-    strategy: { fail-fast: false, matrix: { include: [ { os: ubuntu-24.04, br: chromium, served: 0 }, { os: ubuntu-24.04, br: chromium, served: 1 }, { os: macos-14, br: webkit, served: 0 } ] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  probe:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node tools/build-version.mjs "$(sed -n "s/.*VERSION = '\([^']*\)'.*/\1/p" www/js/state.js)" проверка
-      - if: matrix.served == 1
-        run: node tools/tests/fetch-packs.mjs
-      - run: |
-          mkdir /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
-          npx playwright install --with-deps ${{ matrix.br }} >/dev/null 2>&1 || npx playwright install ${{ matrix.br }}
-      - name: игра
-        continue-on-error: true
-        run: PW=/tmp/pw/node_modules/playwright/index.mjs EXTRA=$PWD/.tmp-smoke/extra.mjs node .tmp-smoke/smoke.mjs ${{ matrix.br }} ${{ matrix.served }} /tmp/shots
-      - if: always()
-        env: { GH_TOKEN: '${{ github.token }}', NAME: 'look-${{ matrix.br }}-${{ matrix.served }}' }
+      - run: mkdir /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium webkit >/dev/null 2>&1
+      - env: { T: '${{ github.token }}' }
         run: |
-          cat > /tmp/post.mjs <<'JS'
-          import fs from 'node:fs';
-          const D = '/tmp/shots/', post = async (name, text) => { const r = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.GH_TOKEN, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ name, head_sha: process.env.GITHUB_SHA, status: 'completed', conclusion: 'neutral', output: { title: name, summary: 'снимок', text } }) }); console.log(name, r.status, text.length); };
-          const l = fs.existsSync(D) ? fs.readdirSync(D) : [];
-          await post(process.env.NAME + ':log', l.includes('log.txt') ? fs.readFileSync(D + 'log.txt', 'utf8').slice(0, 60000) : 'нет журнала: ' + l);
-          for (const f of l) if (f.endsWith('.jpg')) await post(process.env.NAME + ':' + f, fs.readFileSync(D + f).toString('base64').slice(0, 65000));
+          cd /tmp/pw && cat > p.mjs <<'JS'
+          import { chromium, webkit } from 'playwright';
+          import http from 'node:http';
+          import { execSync } from 'node:child_process';
+          const ID = '1BMmooWAss2unAprHPEfQp1VDGt0LVc3J', out = [], say = (s) => { out.push(s); console.log(s); };
+          const D = `https://drive.usercontent.google.com/download?id=${ID}&export=download&confirm=t`;
+          for (const [n, h] of Object.entries({ none: '', local: '-H "Origin: http://127.0.0.1:8131"', app: '-H "Origin: app://game"', https: '-H "Origin: https://example.com"', sec: '-H "Origin: app://game" -H "Sec-Fetch-Site: cross-site" -H "Sec-Fetch-Mode: cors" -H "Sec-Fetch-Dest: empty"', secref: '-H "Origin: http://127.0.0.1:8131" -H "Referer: http://127.0.0.1:8131/" -H "Sec-Fetch-Site: cross-site" -H "Sec-Fetch-Mode: cors" -H "Sec-Fetch-Dest: empty"', nav: '-H "Sec-Fetch-Site: none" -H "Sec-Fetch-Mode: navigate" -H "Sec-Fetch-Dest: document"', nocors: '-H "Sec-Fetch-Site: cross-site" -H "Sec-Fetch-Mode: no-cors" -H "Sec-Fetch-Dest: empty"' }))
+            say(n + ': ' + execSync(`curl -sS -D - -o /dev/null ${h} "${D}" | grep -iE "^HTTP|access-control|content-length|cross-origin|location" | tr -d '\\r' | tr '\\n' ' '`).toString().slice(0, 500));
+          for (const u of ['https://vexorium.onrender.com/status', 'https://vexorium.onrender.com/version.json']) say(u + ' ' + execSync(`curl -sS -m 90 -D - "${u}" | head -c 900 | tr -d '\\r'`).toString().replace(/\n/g, ' '));
+          http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<p>1'); }).listen(8131);
+          for (const [n, b] of [['chromium', chromium], ['webkit', webkit]]) {
+            const br = await b.launch(), p = await br.newPage(); await p.goto('http://127.0.0.1:8131/');
+            p.on('response', async (r) => { if (/google/.test(r.url())) { const h = await r.allHeaders().catch(() => ({})); say(`  ${n} ${r.status()} ${r.url().slice(0, 90)} acao=${h['access-control-allow-origin']} loc=${(h.location || '').slice(0, 80)} req=${JSON.stringify(await r.request().allHeaders()).slice(0, 700)}`); } });
+            for (const u of [D, `https://drive.google.com/uc?export=download&confirm=t&id=${ID}`, `https://docs.google.com/uc?export=download&confirm=t&id=${ID}`, `https://drive.usercontent.google.com/uc?id=${ID}&export=download`, `https://drive.usercontent.google.com/u/0/uc?id=${ID}&export=download`, `https://drive.google.com/file/d/${ID}/view`, `https://lh3.googleusercontent.com/d/${ID}`])
+              for (const o of [{}, { referrerPolicy: 'no-referrer' }, { headers: { Range: 'bytes=0-1000' } }])
+                say(n + ' ' + u.replace(ID, 'ID') + ' ' + JSON.stringify(o) + ' → ' + await p.evaluate(async ([u, o]) => { try { const r = await fetch(u, { ...o, credentials: 'omit' }); const b = await r.arrayBuffer(); return r.status + ' ' + b.byteLength; } catch (e) { return String(e); } }, [u, o]));
+            await br.close();
+          }
+          const r = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/check-runs`, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.T, Accept: 'application/vnd.github+json' }, body: JSON.stringify({ name: 'look-probe:log', head_sha: process.env.GITHUB_SHA, status: 'completed', conclusion: 'neutral', output: { title: 'p', summary: 'p', text: out.join('\n').slice(0, 64000) } }) }); console.log(r.status);
+          process.exit();
           JS
-          node /tmp/post.mjs
+          node p.mjs
