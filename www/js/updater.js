@@ -123,9 +123,24 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
     patchSize().then((n) => { if (n && !busy) $('upd-hint').textContent = `Скачается только то, что изменилось: ${fmtMb(n)}. Карта и прогресс останутся.`; });
   }
   if (!busy) { $('upd-status').textContent = ''; $('upd-bar').classList.add('hidden'); $('upd-go').disabled = false; }
-  m.classList.remove('hidden');
+  m.classList.remove('hidden', 'ingame');
   $('upd-later').onclick = () => m.classList.add('hidden');
   $('upd-go').onclick = startUpdate;
+}
+
+// Сообщение об обновлении прямо во время игры: проверяем каждые 3 минуты, прогресс сохраняем до перезапуска
+let told = '', remindAt = 0;
+export function watchInGame(save, lock) {
+  const look = async () => {
+    if (busy || document.hidden || !$('game').classList.contains('active') || !$('upd').classList.contains('hidden')) return;
+    await checkLatest(true); const web = !isNative() && latest?.version && cmpVer(latest.version, VERSION) > 0;
+    if (!needsUpdate() && !web || told === latest.version && Date.now() < remindAt) return;
+    told = latest.version; remindAt = Date.now() + 20 * 60000;
+    showUpdate(); document.exitPointerLock?.(); lock?.(true); $('upd').classList.add('ingame');
+    const close = () => { lock?.(false); $('upd').classList.add('hidden'); $('upd').classList.remove('ingame'); };
+    $('upd-later').onclick = close; $('upd-go').onclick = () => { try { save?.(); } catch { /* сохранение не должно мешать обновлению */ } setTimeout(startUpdate, 700); };
+  };
+  setTimeout(look, 25000); setInterval(look, 180000); window.addEventListener('focus', look); return look;
 }
 
 function progress(k) {

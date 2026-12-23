@@ -185,6 +185,16 @@ export function readMove() {
   return { mx, my, run, brake: input.brake || k.has('Space'), handbrake: input.handbrake || k.has('KeyC') };
 }
 
+// Вертолёт и самолёт: газ/высота, наклон носа, крен. На клавиатуре как в GTA: W/S — вверх и вниз, стрелки — нос, A/D — поворот
+export function readFly() {
+  const k = input.keys, has = (...c) => c.some((x) => k.has(x));
+  let lift = (input.flyUp ? 1 : 0) - (input.flyDown ? 1 : 0), pitch = input.my, roll = input.mx;
+  if (has('KeyW', 'Space', 'PageUp')) lift = 1; else if (has('KeyS', 'KeyC', 'PageDown')) lift = -1;
+  if (has('ArrowUp', 'Numpad8')) pitch = 1; else if (has('ArrowDown', 'Numpad2', 'Numpad5')) pitch = -1;
+  if (has('KeyA', 'ArrowLeft', 'Numpad4')) roll = -1; else if (has('KeyD', 'ArrowRight', 'Numpad6')) roll = 1;
+  return { lift, pitch, roll };
+}
+
 export function consumeCam() {
   const dx = input.camDX, dy = input.camDY;
   input.camDX = input.camDY = 0;

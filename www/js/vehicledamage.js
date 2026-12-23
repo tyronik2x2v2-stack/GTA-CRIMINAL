@@ -20,7 +20,7 @@ const HANDLING = {
   muscle: [1500, 0.5], taxi: [1450, 0.51], van: [1900, 0.5], police: [1600, 0.24], pickup: [1700, 0.2], lux: [1850, 0.6],
   humvee: [2500, 0.25], m5f90: [1900, 0.5], // Patriot и своя машина: масса M5 настоящая, стойкость как у Buffalo
 };
-export const handling = (v) => HANDLING[v.model] || [clamp(v.spec.len * v.spec.wid * v.spec.h * 105, 180, 4500), 0.5];
+export const handling = (v) => HANDLING[v.model] || (v.spec.fleet ? [v.spec.mass, v.spec.dmg] : null) || [clamp(v.spec.len * v.spec.wid * v.spec.h * 105, 180, 4500), 0.5];
 
 let lampMats = null, charMat = null;
 const brokenLamp = (rear) => {

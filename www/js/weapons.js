@@ -7,6 +7,8 @@ import { makeMarker } from './entities.js';
 import { dialog, msgBox, confirmBox, notify, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
+import { FX } from './fx.js';
+import { weaponModel as makeWeaponModel } from './models.js';
 import { input, on } from './input.js';
 import { FACTIONS, isLaw, isGang, enemies } from './factions.js';
 
@@ -16,24 +18,38 @@ export const WEAPONS = {
   shotgun: { name: 'Дробовик', icon: '💥', type: 'gun', dmg: [38, 55], range: 18, cd: 0.9, mag: 6, reload: 2.6, acc: 1.0, wide: 0.12, pack: 12, packPrice: 180, prop: 'shotgun', muzzle: 1.05 },
   rifle: { name: 'Автомат', icon: '🎯', type: 'gun', dmg: [18, 24], range: 75, cd: 0.11, mag: 30, reload: 2.2, acc: 0.9, auto: true, pack: 60, packPrice: 360, prop: 'rifle', muzzle: 1.1 },
   smg: { name: 'Пистолет-пулемёт', icon: '🔥', type: 'gun', dmg: [12, 17], range: 35, cd: 0.085, mag: 25, reload: 1.8, acc: 0.85, auto: true, pack: 50, packPrice: 250, prop: 'smg', muzzle: 0.9 },
+  // добавлены по weapon.dat из GTA San Andreas; prop — как держать, skin — модель
+  silenced: { name: 'Пистолет с глушителем', icon: '🔫', type: 'gun', dmg: [22, 28], range: 45, cd: 0.4, mag: 17, reload: 1.6, acc: 0.96, pack: 34, packPrice: 220, prop: 'pistol', muzzle: 0.8, quiet: true },
+  deagle: { name: 'Desert Eagle', icon: '🔫', type: 'gun', dmg: [42, 55], range: 50, cd: 0.7, mag: 7, reload: 1.7, acc: 0.92, pack: 21, packPrice: 300, prop: 'pistol', muzzle: 0.8 },
+  sawnoff: { name: 'Обрез', icon: '💥', type: 'gun', dmg: [40, 60], range: 12, cd: 0.45, mag: 2, reload: 1.9, acc: 0.98, wide: 0.18, pack: 12, packPrice: 200, prop: 'shotgun', muzzle: 0.9 },
+  spas: { name: 'SPAS-12', icon: '💥', type: 'gun', dmg: [34, 48], range: 22, cd: 0.5, mag: 7, reload: 2.4, acc: 1, wide: 0.12, pack: 14, packPrice: 320, prop: 'shotgun', muzzle: 1.05 },
+  uzi: { name: 'Micro Uzi', icon: '🔥', type: 'gun', dmg: [10, 15], range: 32, cd: 0.075, mag: 50, reload: 1.8, acc: 0.78, auto: true, pack: 100, packPrice: 400, prop: 'smg', muzzle: 0.8 },
+  tec9: { name: 'TEC-9', icon: '🔥', type: 'gun', dmg: [11, 15], range: 32, cd: 0.08, mag: 50, reload: 1.8, acc: 0.8, auto: true, pack: 100, packPrice: 400, prop: 'smg', muzzle: 0.9 },
+  m4: { name: 'M4', icon: '🎯', type: 'gun', dmg: [20, 26], range: 90, cd: 0.1, mag: 50, reload: 2.2, acc: 0.94, auto: true, pack: 100, packPrice: 700, prop: 'rifle', muzzle: 1.1 },
+  sniper: { name: 'Снайперская винтовка', icon: '🔭', type: 'gun', dmg: [95, 125], range: 220, cd: 1.6, mag: 5, reload: 2.6, acc: 1, pack: 10, packPrice: 900, prop: 'rifle', muzzle: 1.15, zoom: 47 },
+  rpg: { name: 'Гранатомёт', icon: '🚀', type: 'gun', dmg: [120, 160], range: 120, cd: 1.6, mag: 1, reload: 2.6, acc: 1, pack: 2, packPrice: 6000, prop: 'rifle', muzzle: 1.1, boom: 9, fly: 34 },
+  grenade: { name: 'Граната', icon: '💣', type: 'gun', dmg: [100, 140], range: 32, cd: 1.3, mag: 1, reload: 0.7, acc: 1, pack: 3, packPrice: 1500, prop: 'pistol', muzzle: 0.7, boom: 8, throws: true },
+  molotov: { name: 'Коктейль Молотова', icon: '🍾', type: 'gun', dmg: [40, 60], range: 28, cd: 1.3, mag: 1, reload: 0.7, acc: 1, pack: 3, packPrice: 600, prop: 'pistol', muzzle: 0.7, boom: 5, throws: true, burn: true },
+  knife: { name: 'Нож', icon: '🔪', type: 'melee', dmg: [26, 38], range: 1.9, cd: 0.55, prop: 'bat' },
+  katana: { name: 'Катана', icon: '🗡️', type: 'melee', dmg: [40, 56], range: 2.4, cd: 0.8, prop: 'bat' },
   taser: { name: 'Электрошокер', icon: '⚡', type: 'gun', stun: true, dmg: [0, 0], range: 9, cd: 1.6, mag: 1, reload: 1.4, acc: 0.95, prop: 'taser', muzzle: 0.75, law: true },
   baton: { name: 'Дубинка', icon: '🏏', type: 'melee', dmg: [16, 24], range: 2.1, cd: 0.6, prop: 'baton', law: true },
   bat: { name: 'Бита', icon: '⚾', type: 'melee', dmg: [22, 32], range: 2.2, cd: 0.75, prop: 'bat' },
 };
-const ORDER = ['pistol', 'shotgun', 'smg', 'rifle', 'taser', 'baton', 'bat'];
+const ORDER = ['pistol', 'silenced', 'deagle', 'shotgun', 'sawnoff', 'spas', 'smg', 'uzi', 'tec9', 'rifle', 'm4', 'sniper', 'rpg', 'grenade', 'molotov', 'taser', 'baton', 'bat', 'knife', 'katana'];
 const LICENSE_PRICE = 3000;
 const LICENSE_LEVEL = 3;
 
 // Склады оружия организаций: [оружие, мин. ранг, цена (0 — выдаётся бесплатно)]
 const ARMORY = {
-  police: [['pistol', 1, 0], ['taser', 1, 0], ['baton', 1, 0], ['shotgun', 3, 0], ['rifle', 4, 0]],
-  fbi: [['pistol', 1, 0], ['taser', 1, 0], ['shotgun', 1, 0], ['rifle', 2, 0]],
-  army: [['pistol', 1, 0], ['rifle', 2, 0], ['shotgun', 3, 0], ['baton', 1, 0]],
-  mafia: [['bat', 1, 300], ['pistol', 1, 1800], ['smg', 2, 5000], ['shotgun', 3, 4500], ['rifle', 5, 9000]],
-  gang: [['bat', 1, 250], ['pistol', 1, 1800], ['shotgun', 2, 4500], ['smg', 3, 5000]],
+  police: [['pistol', 1, 0], ['taser', 1, 0], ['baton', 1, 0], ['deagle', 3, 0], ['shotgun', 3, 0], ['spas', 4, 0], ['rifle', 4, 0], ['m4', 5, 0], ['sniper', 6, 0]],
+  fbi: [['pistol', 1, 0], ['taser', 1, 0], ['shotgun', 1, 0], ['silenced', 1, 0], ['m4', 3, 0], ['sniper', 4, 0], ['rifle', 2, 0]],
+  army: [['pistol', 1, 0], ['rifle', 2, 0], ['m4', 3, 0], ['sniper', 4, 0], ['grenade', 4, 0], ['rpg', 6, 0], ['shotgun', 3, 0], ['baton', 1, 0]],
+  mafia: [['bat', 1, 300], ['pistol', 1, 1800], ['smg', 2, 5000], ['shotgun', 3, 4500], ['silenced', 2, 3000], ['deagle', 3, 4500], ['rifle', 5, 9000], ['sniper', 6, 22000], ['grenade', 6, 4000]],
+  gang: [['bat', 1, 250], ['pistol', 1, 1800], ['knife', 1, 400], ['sawnoff', 2, 4000], ['uzi', 2, 4500], ['tec9', 3, 5000], ['shotgun', 2, 4500], ['smg', 3, 5000], ['rifle', 5, 9000], ['molotov', 4, 1200]],
 };
 // оружейный магазин для гражданских: [оружие, цена, нужна лицензия]
-const GUNSHOP = [['bat', 250, false], ['pistol', 2500, true], ['shotgun', 6000, true]];
+const GUNSHOP = [['bat', 250, false], ['pistol', 2500, true], ['shotgun', 6000, true], ['knife', 500, false], ['katana', 3500, true], ['silenced', 4000, true], ['deagle', 6500, true], ['spas', 9500, true], ['uzi', 7000, true], ['tec9', 7500, true], ['rifle', 14000, true], ['m4', 19000, true], ['sniper', 32000, true]];
 
 // пересечение отрезка (x1,z1)-(x2,z2) с прямоугольником (метод плит)
 function segHitsBox(x1, z1, x2, z2, b) {
@@ -123,7 +139,8 @@ export class Weapons {
     const p = this.p;
     if (k === 'bat') return true;
     if (isLaw(p.faction) || p.faction === 'army') return true;
-    return !!p.licenses?.gun && (k === 'pistol' || k === 'shotgun');
+    if (k === 'knife') return true;
+    return !!p.licenses?.gun && GUNSHOP.some((g) => g[0] === k && g[2]);
   }
 
   // ---------- интерфейс ----------
@@ -357,9 +374,10 @@ body.in-duel #btn-weapon{display:none}
     pl.anim = 'aim';
     if (!this.aiming) { pl.ry = pl.camYaw + Math.PI; pl.group.rotation.y = pl.ry; }
     pl.h.recoil = 1;
-    pl.kick = Math.min(1, (pl.kick || 0) + (k === 'shotgun' ? 1 : k === 'pistol' ? 0.6 : 0.3));
-    pl.shake = Math.min(1.2, (pl.shake || 0) + (k === 'shotgun' ? 1 : k === 'rifle' ? 0.45 : k === 'smg' ? 0.3 : 0.55));
+    pl.kick = Math.min(1, (pl.kick || 0) + (W.prop === 'shotgun' ? 1 : W.prop === 'pistol' ? 0.6 : 0.3));
+    pl.shake = Math.min(1.2, (pl.shake || 0) + (W.prop === 'shotgun' ? 1 : W.prop === 'rifle' ? 0.45 : W.prop === 'smg' ? 0.3 : 0.55));
     const ray = this.aiming ? this.aimRay(W) : null;
+    if (W.boom) { this.launch(k, W, ray); if (this.loaded[k] <= 0 && p.weapons[k] > 0) this.reload(); return; }
     const t = ray ? ray.ped : this.findTarget(W);
     let hit = false, head = false, end;
     const fx = -Math.sin(pl.camYaw), fz = -Math.cos(pl.camYaw);
@@ -386,9 +404,49 @@ body.in-duel #btn-weapon{display:none}
       this.net?.send({ t: 'gun', a: 'shot', w: k, to: 0, hit: false });
       if (t && hit) this.hitNpc(t, W, k, head);
     }
-    if (!hit) this.scare(pl.x, pl.z, 22);
-    if (!t || !hit) this.discharge();
+    if (!W.quiet) { if (!hit) this.scare(pl.x, pl.z, 22); if (!t || !hit) this.discharge(); }
     if (this.loaded[k] <= 0 && p.weapons[k] > 0) this.reload();
+  }
+
+  // Граната, бутылка или ракета: летит, отскакивает и взрывается. Урон игрокам считает сервер
+  launch(k, W, ray) {
+    const pl = G.player, fx = Math.sin(pl.ry), fz = Math.cos(pl.ry), from = new THREE.Vector3(pl.x + fx * 0.8 - fz * 0.2, (pl.y || 0) + 1.55, pl.z + fz * 0.8 + fx * 0.2), v = new THREE.Vector3();
+    if (W.throws) { const d = clamp(ray ? ray.dist : 16, 5, W.range), sp = Math.sqrt(d * 9.8) * 1.02; v.set(fx, 0.95, fz).normalize().multiplyScalar(sp); sfx.swing?.(); } else {
+      const to = ray?.point || new THREE.Vector3(pl.x + fx * W.range, (pl.y || 0) + 1.4, pl.z + fz * W.range); v.copy(to).sub(from).normalize().multiplyScalar(W.fly); sfx.sound?.('boom_launch', { gain: 0.9 }); FX.smoke(from.x, from.y, from.z, { size: 1 });
+    }
+    const o = k === 'rpg' ? new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.5, 8).rotateX(Math.PI / 2), SHELL_MAT) : makeWeaponModel(k); o.position.copy(from); o.lookAt(from.clone().add(v)); G.scene.add(o);
+    (this.shots ??= []).push({ o, v, k, W, t: W.burn ? 6 : W.throws ? 2.6 : 5, trail: 0 }); this.scare(pl.x, pl.z, 22); this.discharge();
+  }
+  flyShots(dt) {
+    for (let i = (this.shots?.length || 0) - 1; i >= 0; i--) {
+      const s = this.shots[i], p = s.o.position, w = G.world; s.t -= dt; if (s.W.throws) s.v.y -= 9.8 * dt;
+      const q = p.clone().addScaledVector(s.v, dt); let hit = false;
+      if (w.gta && !G.interior) { const h = w.col.ray(p.x, p.y, p.z, q.x, q.y, q.z); if (h < 1) { hit = true; q.copy(p).addScaledVector(s.v, dt * Math.max(0, h - 0.05)); } const wy = w.col.waterY(q.x, q.z); if (wy != null && q.y < wy) { this.shots.splice(i, 1); G.scene.remove(s.o); sfx.splash?.({ x: q.x, y: q.y, z: q.z }); continue; } } else if (q.y < (G.player.y || 0) + 0.05) { hit = true; q.y = (G.player.y || 0) + 0.06; }
+      for (const v of G.vehicles) if (!hit && v !== G.player.vehicle && Math.hypot(v.x - q.x, v.z - q.z) < v.spec.wid * 0.6 + 0.3 && q.y > v.y && q.y < v.y + v.spec.h) hit = true;
+      if (hit && s.W.throws && !s.W.burn) { s.v.set(s.v.x * 0.45, Math.abs(s.v.y) * 0.32, s.v.z * 0.45); hit = false; if (s.v.length() > 1.5) sfx.sound?.('thud', { gain: 0.3, at: q }); }
+      p.copy(q); if (s.W.throws) s.o.rotation.x += dt * 9; else if ((s.trail -= dt) <= 0) { s.trail = 0.03; FX.smoke(p.x, p.y, p.z, { size: 0.35, life: 0.9, alpha: 0.4, up: 0.2 }); }
+      if (hit && (!s.W.throws || s.W.burn) || s.t <= 0) { this.shots.splice(i, 1); G.scene.remove(s.o); this.blast(p, s.W, s.k, true); }
+    }
+    for (let i = (this.fires?.length || 0) - 1; i >= 0; i--) { // огонь от бутылки
+      const f = this.fires[i]; f.t -= dt; f.n -= dt; if (f.t <= 0) { this.fires.splice(i, 1); continue; }
+      if (f.n <= 0) { f.n = 0.09; const a = Math.random() * 6.28, r = Math.random() * 2.4; FX.flame(f.x + Math.cos(a) * r, f.y + 0.1, f.z + Math.sin(a) * r, 0.9); }
+      const pl = G.player, d = Math.hypot(pl.x - f.x, pl.z - f.z); if (d < 2.6 && Math.abs((pl.y || 0) - f.y) < 2 && (f.b = (f.b || 0) - dt) <= 0) { f.b = 0.5; pl.hurt(6, 'Огонь'); }
+      if (f.mine && (f.c = (f.c || 0) - dt) <= 0) { f.c = 0.6; for (const q of [...G.peds]) if (!(q.down > 0) && Math.hypot(q.x - f.x, q.z - f.z) < 2.6) this.hitNpc(q, { dmg: [22, 30] }, 'molotov', false); }
+    }
+  }
+  // взрыв: люди, машины, осколки. own — мой заряд: он бьёт по жителям и сообщает серверу
+  blast(p, W, k, own) {
+    if (W.burn) { sfx.glass?.(); (this.fires ??= []).push({ x: p.x, y: p.y, z: p.z, t: 9, n: 0, mine: own }); } else FX.explosion(p.x, p.y, p.z, { quiet: true }); // урон ниже: иначе он посчитается дважды
+    const R = W.boom, me = G.player, dm = Math.hypot(me.x - p.x, me.z - p.z, (me.y || 0) - p.y);
+    if (!W.burn) me.shake = Math.max(me.shake || 0, clamp(5 - dm * 0.12, 0, 5));
+    // в сети игрокам, и мне тоже, урон присылает сервер; без сети считаем сами
+    if (own && dm < R && !G.online && !this.gp.dead) me.hurt(Math.min(100, Math.round(W.dmg[0] * (1 - dm / R))), 'Взрыв');
+    if (own) {
+      this.net?.send({ t: 'gun', a: 'boom', w: k, x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1) });
+      if (!W.burn) for (const q of [...G.peds]) { const d = Math.hypot(q.x - p.x, q.z - p.z, (q.y || 0) - p.y); if (d < R && !(q.down > 0) && !q.vehicle) this.hitNpc(q, { dmg: [Math.round(W.dmg[0] * (1 - d / R) + 15), Math.round(W.dmg[1] * (1 - d / R) + 25)] }, k, false); }
+      this.scare(p.x, p.z, 45);
+    }
+    if (!W.burn) for (const v of [...G.vehicles]) { if (v.kind === 'remote') continue; const d = Math.hypot(v.x - p.x, v.z - p.z, v.y - p.y); if (d < R + 1.5) { v.damage(Math.round(950 * (1 - d / (R + 2)))); v.addVel?.((v.x - p.x) / Math.max(d, 1) * 5 * (1 - d / (R + 2)), (v.z - p.z) / Math.max(d, 1) * 5 * (1 - d / (R + 2))); } }
   }
 
   // Куда смотрит прицел: луч из камеры через перекрестие до человека, машины или стены
@@ -455,7 +513,7 @@ body.in-duel #btn-weapon{display:none}
       if (touch) this.lock = this.findTarget({ ...W, wide: 0.45 });
     }
     pl.anim = 'aim'; this.aimT = Math.max(this.aimT, 0.2);
-    pl.aimZoom = k === 'rifle' ? 22 : 13;
+    pl.aimZoom = W.zoom || (W.prop === 'rifle' ? 22 : 13);
     // камера опускается на уровень глаз
     if (this.level > 0) { this.level -= dt; if (pl.lastCamInput > 0.1) pl.camPitch += (0.04 - pl.camPitch) * Math.min(1, dt * 7); }
     const L = this.lock;
@@ -543,7 +601,7 @@ body.in-duel #btn-weapon{display:none}
     let dmg = randi(W.dmg[0], W.dmg[1]);
     if (head) dmg = Math.round(dmg * 1.8);
     const wasDown = t.down > 0;
-    G.ai?.hitPed(t, dmg, pl);
+    G.ai?.hitPed(t, dmg, pl); sfx.pain?.(t);
     const killed = !wasDown && t.down > 0;
     if (killed) {
       t.down = rand(30, 45); // после ранения лежит дольше, чем после драки
@@ -593,9 +651,9 @@ body.in-duel #btn-weapon{display:none}
     const W = WEAPONS[k] || WEAPONS.pistol;
     const d = Math.hypot(ped.x - G.player.x, ped.z - G.player.z);
     if (d > 160) return;
-    if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50);
+    if (W.stun) sfx.punch?.(); else sfx.shot?.(k, d > 50, ped === G.player ? null : ped);
     if (ped !== G.player) ped.h.recoil = 1;
-    if (k === 'shotgun') ped.h.pump = 1;
+    if (W.prop === 'shotgun') ped.h.pump = 1;
     const fx = Math.sin(ped.ry), fz = Math.cos(ped.ry);
     const m = W.muzzle || 0.75;
     const from = new THREE.Vector3(ped.x + fx * m - fz * 0.15, (ped.y || 0) + 1.42, ped.z + fz * m + fx * 0.15);
@@ -610,7 +668,7 @@ body.in-duel #btn-weapon{display:none}
     if (!W.stun) {
       const flash = new THREE.Mesh(FLASH_GEO, FLASH_MAT);
       flash.position.copy(from);
-      flash.scale.setScalar(k === 'shotgun' ? 1.8 : k === 'rifle' ? 1.3 : 1);
+      flash.scale.setScalar(W.prop === 'shotgun' ? 1.8 : W.prop === 'rifle' ? 1.3 : 1);
       flash.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       G.scene.add(flash);
       // Гильза — небольшой временный визуальный эффект с гравитацией.
@@ -691,6 +749,7 @@ body.in-duel #btn-weapon{display:none}
         if (!m.hit) this.scare(r.x, r.z, 20);
         break;
       }
+      case 'boom': { const W = WEAPONS[m.w]; if (W?.boom) this.blast(new THREE.Vector3(Number(m.x) || 0, Number(m.y) || 0, Number(m.z) || 0), W, m.w, false); break; }
       case 'hurt':
         if (m.stun) {
           chat.addLine(`${m.name}[${m.from}] применил к вам электрошокер`, '#ff8787');
@@ -699,7 +758,7 @@ body.in-duel #btn-weapon{display:none}
           this.flash();
           break;
         }
-        pl.hurt(clamp(Number(m.dmg) || 0, 0, 100), `В вас стреляет ${m.name}[${m.from}]`);
+        pl.hurt(clamp(Number(m.dmg) || 0, 0, 100), WEAPONS[m.w]?.boom ? 'Взрыв' : `В вас стреляет ${m.name}[${m.from}]`);
         sfx.punch?.();
         this.flash();
         break;
@@ -812,7 +871,7 @@ body.in-duel #btn-weapon{display:none}
       const W = WEAPONS[k], have = this.owns(k);
       items.push({ label: `${W.icon} ${W.name}${have && W.type === 'gun' ? ` (${p.weapons[k]} пт.)` : ''}`, right: have ? (W.type === 'gun' ? `патроны ${fmtMoney(W.packPrice)}` : 'есть') : fmtMoney(price) + (lic ? ' · лиц.' : ''), k, price, lic, buy: !have });
     }
-    for (const k of ['smg', 'rifle']) if (this.owns(k)) items.push({ label: `${WEAPONS[k].icon} Патроны: ${WEAPONS[k].name}`, right: fmtMoney(WEAPONS[k].packPrice), k, lic: true, ammoOnly: true });
+    for (const k of ORDER) if (this.owns(k) && WEAPONS[k].packPrice && !GUNSHOP.some((g) => g[0] === k)) items.push({ label: `${WEAPONS[k].icon} Патроны: ${WEAPONS[k].name}`, right: fmtMoney(WEAPONS[k].packPrice), k, lic: true, ammoOnly: true });
     if (!p.licenses?.gun) items.push({ label: 'Как получить лицензию на оружие?', a: 'lic', color: '#ffd43b' });
     dialog({ title: 'Оружейный магазин «Калибр»', text: `Лицензия на оружие: ${p.licenses?.gun ? 'есть' : 'нет'} · Наличные: ${fmtMoney(p.cash)}`, items }).then((r) => {
       if (!r.ok || !r.item) return;
@@ -847,6 +906,7 @@ body.in-duel #btn-weapon{display:none}
 
   // ---------- кадр ----------
   update(dt) {
+    this.flyShots(dt);
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i];
       f.t -= dt;
@@ -865,6 +925,7 @@ body.in-duel #btn-weapon{display:none}
     // предметы в руках сетевых игроков
     for (const r of G.remotes.values()) {
       const W = WEAPONS[r.wp];
+      r.h.gunSkin = W ? [W.prop, r.wp] : null;
       r.h.weapon = W && W.type === 'gun' ? W.prop : null;
       r.h.userProp = W && !r.car ? W.prop : null;
     }
@@ -878,6 +939,7 @@ body.in-duel #btn-weapon{display:none}
       return;
     }
     const onFoot = !pl.vehicle && !gp.dead;
+    pl.h.gunSkin = W ? [W.prop, k] : null;
     pl.h.weapon = W?.type === 'gun' ? W.prop : null;
     pl.h.userProp = W && onFoot && pl.anim !== 'cuffed' && !pl.carry ? W.prop : null;
     const gun = !!W && W.type === 'gun' && onFoot && pl.anim !== 'cuffed';

@@ -5,8 +5,11 @@ import { G, rand, randi, pick, clamp, angleLerp } from './state.js';
 import { GtaMap } from './gtasa-map.js';
 import { PLACES } from './gtasa-places.js';
 import { ZONE_NAMES } from './gtasa-names.js';
-import { CAR_COLORS } from './models.js';
+import { CAR_COLORS, CAR_MODELS } from './models.js';
 import { nearbyVehicles } from './entities.js';
+import { castCar, castPed, carFor, fleetColor, trimModels } from './district.js';
+import { STANDS } from './fleet.js';
+import { fleetHas } from './assets.js';
 
 const PARK_MODELS = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport', 'van'];
 const G0 = 18; // ускорение падения
@@ -101,6 +104,7 @@ export class GtaWorld {
 
   // Опора машины: высота, наклон, прыжки с трамплинов
   settleCar(v, dt = 0) {
+    if (v.spec.kind === 'boat') { const w = this.loaded(v.x, v.z) ? this.col.waterY(v.x, v.z) : null, g = this.col.floor(v.x, v.z, v.y + 2); if (w != null && (g == null || g < w)) { v.y = w; v._sx = v.x; v._sz = v.z; v.hintY = null; v.vy = 0; v.pitch = v.roll = 0; v.sunk = false; return; } } // катер держится на воде
     const far = v._sx == null || Math.hypot(v.x - v._sx, v.z - v._sz) > 8 || v._hold; v._sx = v.x; v._sz = v.z;
     if (!this.loaded(v.x, v.z)) { if (far) v.y = this.resolveY(v.x, v.z, v.hintY); v._hold = true; v.vy = 0; return; }
     if (far) { v.y = this.resolveY(v.x, v.z, v.hintY); v.hintY = null; v._hold = false; v.vy = 0; v.pitch = v.roll = null; }
@@ -166,7 +170,7 @@ export class GtaWorld {
       const L = P.links(i).filter((k) => P.car(P.to[k]) && P.lane[k] & 7); if (!L.length) continue;
       const k = pick(L), lane = randi(0, (P.lane[k] & 7) - 1), p = P.lanePoint(i, k, rand(0.1, 0.5), lane);
       if (G.vehicles.some((o) => o !== v && Math.hypot(o.x - p.x, o.z - p.z) < 9)) continue;
-      v.ai = { i, k, lane, wait: 0 }; v.x = p.x; v.z = p.z; v.ry = p.ry; v.hintY = p.y; v._sx = null; v.speed = 6; v.group.visible = true; v.sync(0); return true;
+      v.ai = { i, k, lane, wait: 0 }; v.x = p.x; v.z = p.z; v.ry = p.ry; v.hintY = p.y; v._sx = null; v.speed = 6; v.group.visible = true; v.sync(0); castCar(v); return true;
     }
     v.ai = null; v.x = pl.x; v.z = pl.z + 400; v.speed = 0; v._sx = null; v.group.visible = false; return false;
   }
@@ -196,7 +200,7 @@ export class GtaWorld {
   placePed(p, a = 15, b = 110) {
     const P = this.paths, pl = G.player || this.spawn, i = P.random(pl.x, pl.z, a, b, false, pl.y > -200 ? pl.y : null);
     if (i < 0) { p.x = pl.x + 300; p.z = pl.z; p.ai.node = -1; p.hintY = null; p._sx = null; return false; }
-    p.x = P.x(i) + rand(-1, 1); p.z = P.z(i) + rand(-1, 1); p.hintY = P.y(i) + 0.3; p._sx = null; p.ai.node = i; p.ai.prev = -1; p.ai.tx = p.x; p.ai.tz = p.z; this.nextPed(p); return true;
+    p.x = P.x(i) + rand(-1, 1); p.z = P.z(i) + rand(-1, 1); p.hintY = P.y(i) + 0.3; p._sx = null; p.ai.node = i; p.ai.prev = -1; p.ai.tx = p.x; p.ai.tz = p.z; this.nextPed(p); castPed(p); return true;
   }
   nextPed(p) {
     const P = this.paths, a = p.ai; if (a.node == null || a.node < 0) { const n = P.nearest(p.x, p.z, p.y, false); if (n < 0) return; a.node = n; a.prev = -1; } else {
@@ -206,18 +210,21 @@ export class GtaWorld {
   }
 
   // ---------- припаркованные машины ----------
-  spawnParked(Vehicle) { this.Vehicle = Vehicle; this.parkMax = { low: 5, medium: 9, high: 16 }[this.quality] || 9; }
+  spawnParked(Vehicle) {
+    // техника на своих местах из оригинала: лодки у причалов, вертолёты, самолёты, служебные машины. Не заперта
+    for (const [model, l] of Object.entries(STANDS)) if (fleetHas(model) && CAR_MODELS[model].kind !== 'trailer') for (const [x, y, z, ry] of l) this.parkSlots.push({ x, y, z, ry, model, open: true });
+    this.Vehicle = Vehicle; this.parkMax = { low: 5, medium: 9, high: 16 }[this.quality] || 9; }
   updateParked(px, pz) {
     if (!this.Vehicle || G.online) return;
     for (let i = this.parked.length - 1; i >= 0; i--) { const v = this.parked[i]; if (v.kind !== 'parked' || v.driver || v.disposed) { this.parked.splice(i, 1); if (v.slot) v.slot.used = true; continue; } if (Math.hypot(v.x - px, v.z - pz) > 170) { v.slot.car = null; v.dispose(); this.parked.splice(i, 1); } }
     if (this.parked.length >= this.parkMax) return;
-    let b = null, bd = 130; for (const s of this.parkSlots) { if (s.car || s.used) continue; const d = Math.hypot(s.x - px, s.z - pz); if (d < bd && d > 25 && this.loaded(s.x, s.z)) { bd = d; b = s; } }
+    let b = null, bd = 130; for (const s of this.parkSlots) { if (s.car || s.used) continue; const d = Math.hypot(s.x - px, s.z - pz); const q = s.open ? d * 0.5 : d; if (q < bd && d < 165 && d > 25 && this.loaded(s.x, s.z)) { bd = q; b = s; } }
     if (!b || nearbyVehicles(b.x, b.z, 6).length) { if (b) b.used = true; return; }
-    const v = new this.Vehicle(pick(PARK_MODELS), pick(CAR_COLORS), b.x, b.z, b.ry, { kind: 'parked', locked: true, y: b.y }); v.slot = b; b.car = v; this.parked.push(v);
+    const pm = b.model || Math.random() < 0.85 && carFor(b.x, b.z) || pick(PARK_MODELS), v = new this.Vehicle(pm, fleetHas(pm) ? fleetColor(pm) : pick(CAR_COLORS), b.x, b.z, b.ry, { kind: 'parked', locked: !b.open, y: b.y }); v.slot = b; b.car = v; this.parked.push(v);
   }
 
   update(dt, px, pz) {
-    const pl = G.player; this.map.update(dt, px, pl?.y ?? 0, pz);
+    const pl = G.player; trimModels(dt); this.map.update(dt, px, pl?.y ?? 0, pz);
     this.pt = (this.pt || 0) - dt; if (this.pt < 0) { this.pt = 0.35; if (!G.interior) this.updateParked(px, pz); for (const o of this.props.children) o.visible = Math.hypot(o.position.x - px, o.position.z - pz) < 260; }
   }
   setNight(k) { this.night = k; }

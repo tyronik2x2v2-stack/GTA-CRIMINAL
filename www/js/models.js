@@ -2,7 +2,9 @@
 import * as THREE from '../lib/three.module.min.js';
 import { nameTexture } from './textures.js';
 import { gtaAnimate, holdProp } from './gtaanim.js';
-import { A, createCharacter, createCarModel, aimBone } from './assets.js';
+import { A, createCharacter, createCarModel, aimBone, fleetHas } from './assets.js';
+import { FLEET } from './fleet.js';
+import { RESIDENTS } from './population.js';
 import { GUN_MODELS } from './gunmodels.js';
 import { randi, clamp } from './state.js';
 
@@ -73,10 +75,15 @@ export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 const NPC_TOPS = ['#2b3242', '#5a5a5e', '#7a2a2a', '#3a4a3a', '#c8b89a', '#ffffff', '#4a5a7a', '#8a6a4a', '#1f1f22', '#6a3a4a'];
 const NPC_BOTTOMS = ['#2a3448', '#3a3a3e', '#5a4a3a', '#6a7280', '#202024', '#4a4a3a'];
 
+// жители GTA — тоже скины: номер 1000 + номер модели в GTA
+const residents = new Map(Object.entries(RESIDENTS).map(([n, [id, gender, anim]]) => [1000 + id, { id: 1000 + id, name: n.toUpperCase(), gender, model: 'p_' + n, resident: n, hidden: true, anim, fallback: { model: gender === 'f' ? 'woman' : 'man', look: {} } }]));
+export const residentSkin = (id) => residents.get(Number(id)) || null;
+const GAIT = { gang1: 'walk_gang1', gang2: 'walk_gang2', oldman: 'walk_old', oldfatman: 'walk_old', oldwoman: 'walk_old', oldfatwoman: 'walk_old' };
+
 export function makeHuman(skinId = 0, overrides = {}) {
   const rawSkin = Number(skinId);
   const normalizedSkin = Number.isFinite(rawSkin) ? ((Math.trunc(rawSkin) % SKINS.length) + SKINS.length) % SKINS.length : 0;
-  const s = SKINS[normalizedSkin] || SKINS[0];
+  const s = residentSkin(rawSkin) || SKINS[normalizedSkin] || SKINS[0];
   let model = s.model;
   let look = s.look ? { ...s.look } : null;
   if (!A.chars[model] && s.fallback) { model = s.fallback.model; look = { ...s.fallback.look }; }
@@ -103,6 +110,7 @@ export function makeHuman(skinId = 0, overrides = {}) {
   ch.setProp = (name) => setHandProp(ch, name);
   ch.state = '';
   ch.gait = /gang|street|track|hoodie/.test(model) ? (Math.random() < 0.5 ? 'walk_gang1' : 'walk_gang2') : Math.random() < 0.12 ? 'walk_old' : 'walk_civi';
+  if (s.resident) ch.gait = GAIT[s.anim] || 'walk_civi';
   ch.group.traverse((o) => { if (o.isMesh && /Teeth|Beard/.test(o.name)) o.visible = false; });
   if (model === 'bomzh') dressBum(ch);
   return ch;
@@ -196,7 +204,15 @@ const WEAPON_PROPS = {
     return g;
   },
 };
-function makeProp(name) {
+// Модели GTA SA: оружие игры → модель; без закрытых файлов остаются прежние
+const GTA_GUNS = { pistol: 'colt45', silenced: 'silenced', deagle: 'desert_eagle', shotgun: 'chromegun', spas: 'shotgspa', sawnoff: 'sawnoff', smg: 'mp5lng', uzi: 'micro_uzi', tec9: 'tec9', rifle: 'ak47', m4: 'm4', sniper: 'sniper', rpg: 'rocketla', grenade: 'grenade', molotov: 'molotov', bat: 'bat', baton: 'nitestick', knife: 'knifecur', katana: 'katana', spray: 'spraycan' };
+export const isGtaGun = (n) => !!A.guns?.getObjectByName(GTA_GUNS[n] || '');
+function gtaGun(n) {
+  const src = GTA_GUNS[n] && A.guns?.getObjectByName(GTA_GUNS[n]); if (!src) return null;
+  const g = new THREE.Group(), o = src.clone(true); o.traverse((m) => { if (m.isMesh) m.castShadow = true; }); g.add(o); return g;
+}
+function makeProp(name, skin) {
+  const own = gtaGun(skin || name); if (own) return own;
   // Для перечисленных видов оружия приоритет у новых процедурных моделей, а не у старых handprops.glb.
   const src = GUN_MODELS[name] ? null : A.city.handprops?.scene.getObjectByName(name);
   if (src) {
@@ -226,12 +242,16 @@ function makeProp(name) {
   return PROP_CACHE[name].clone(true);
 }
 
+// модель предмета отдельно от руки: летящая граната, витрина
+export const weaponModel = (n) => makeProp(n, n) || new THREE.Group();
 function setHandProp(h, name) {
-  if (h.propName === name) return;
+  const skin = name && h.gunSkin?.[0] === name ? h.gunSkin[1] : null;
+  if (h.propName === name && (h.propSkin || null) === skin) return;
+  h.propSkin = skin;
   if (h.prop) { h.group.remove(h.prop); h.prop = null; }
   h.propName = name || null;
   if (!name) return;
-  const o = makeProp(name);
+  const o = makeProp(name, skin);
   if (!o) return;
   h.prop = o;
   h.group.add(o);
@@ -314,7 +334,7 @@ export function animateHuman(h, dt, t, speed, state = 'walk') {
   _side.crossVectors(_up, _fwd).normalize(); // влево
   // предмет в руке по умолчанию
   const wantProp = state === 'ride' || state === 'drive' || h.clip ? null : state === 'beg' ? (h.neckSign ? null : 'sign') : state === 'baton' ? 'baton' : state === 'phone' ? 'phone' : state === 'aim' ? (h.weapon || 'pistol') : state === 'watch' ? null : h.userProp || null;
-  if (h.propName !== wantProp) setHandProp(h, wantProp);
+  setHandProp(h, wantProp); // сам выходит, если предмет и модель те же
   if (gta?.done) {
     // наклон корпуса вслед за прицелом по высоте
     if (state === 'aim' && h.aimPitch && (h.reloadP ?? -1) < 0) tiltBone(b.Spine1 || b.Spine, h.aimPitch);
@@ -584,9 +604,34 @@ export const CAR_MODELS = {
 
 export const CAR_COLORS = ['#9e1b1b', '#1d4f91', '#2f5d3a', '#d4a017', '#e8e8e8', '#1c2530', '#4a2a5a', '#c25a12', '#7d8288', '#0d0d0f', '#1b6b66', '#8a8f96', '#5a1a24', '#b8b4a8'];
 
+// Парк GTA San Andreas: характеристики из handling.cfg и carcols.dat (fleet.js)
+const KIND = { car: 'car', mtruck: 'car', bike: 'bike', bmx: 'bike', quad: 'bike', boat: 'boat', heli: 'heli', plane: 'plane', train: 'train', trailer: 'trailer' };
+for (const [m, r] of Object.entries(FLEET)) {
+  const [id, name, type, section, len, wid, h, mass, max, power, grip, brake, lock, dmg, price, seats, drive, idle, horn, pitch, colors] = r;
+  if (CAR_MODELS[m]) continue;
+  const kind = KIND[type], air = kind === 'heli' || kind === 'plane';
+  CAR_MODELS[m] = {
+    fleet: true, id, name, type, kind, section, price: kind === 'trailer' || kind === 'train' ? 0 : price, colors, len: air ? Math.min(len, kind === 'heli' ? len * 0.75 : len) : len, wid: air ? Math.min(wid, len * 0.3) : kind === 'car' ? Math.min(wid, 3.6) : wid, h: Math.min(h, 6),
+    span: wid, mass, maxSpeed: max, accel: type === 'bmx' ? 5 : Math.max(4, power * (kind === 'bike' ? 0.6 : 0.46)), grip: grip / 0.7, brake: 14 + brake * 1.6, turn: Math.max(0.7, Math.min(1.25, lock / 32)), dmg,
+    seats: kind === 'bike' ? 1 : seats, tank: type === 'bmx' ? 1 : kind === 'bike' ? 18 : air ? 220 : kind === 'boat' ? 120 : mass > 3500 ? 140 : Math.round(45 + mass / 70),
+    snd: [drive, idle], horn: [horn, pitch], police: /^(copcar|copbike|fbi|enforcer|swat|polmav|predator|barracks|rhino)/.test(m), taxi: m === 'cabbie', noFuel: type === 'bmx' || kind === 'train',
+  };
+}
+// у машин с прежними именами звук — от оригинальной модели
+for (const [m, src] of Object.entries({ scooter: 'faggio', moto: 'pcj600', hatch: 'blistac', sedan: 'premier', suv: 'landstal', sport: 'infernus', muscle: 'buffalo', taxi: 'taxi', van: 'burrito', police: 'copcarla', pickup: 'bobcat', lux: 'washing', m5f90: 'sultan', humvee: 'patriot' })) {
+  const r = FLEET[src]; if (r) Object.assign(CAR_MODELS[m], { snd: [r[16], r[17]], horn: [r[18], r[19]], src });
+}
+
+// пустая заготовка, пока модель читается: место машины занято, но её не видно
+function blankCar(spec) {
+  const group = new THREE.Group(), body = new THREE.Group(), root = new THREE.Group(); body.add(root); group.add(body);
+  return { group, body, root, wheels: [], front: [], sirenMats: [], rotors: [], paint: new THREE.MeshStandardMaterial(), rollingRadius: 0.35, seat: null, back: null, engine: null, cap: null, blank: true, spec };
+}
+
 export function makeCar(model = 'sedan', color = '#c0392b') {
   const spec = CAR_MODELS[model];
   if (!spec) throw new Error('Неизвестная модель транспорта: ' + model);
+  if (!A.cars[model] && fleetHas(model)) return blankCar(spec);
   const assetModel = A.cars[model] ? model : A.cars.sedan ? 'sedan' : Object.keys(A.cars)[0];
   if (!assetModel) throw new Error('Не загружены 3D-модели автомобилей');
   const m = createCarModel(assetModel, color);

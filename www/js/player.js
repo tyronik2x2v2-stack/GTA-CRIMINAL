@@ -3,8 +3,10 @@ import * as THREE from '../lib/three.module.min.js';
 import { track } from './daily.js';
 import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
-import { readMove, consumeCam, input } from './input.js';
+import { readMove, readFly, consumeCam, input } from './input.js';
+import { flies } from './crafts.js';
 import { engineSound, sfx } from './audio.js';
+import { updateFall } from './parachute.js';
 import { setDoor, seatOf } from './cardoors.js';
 
 // позы, которые прерываются движением
@@ -133,6 +135,7 @@ export class Player extends Ped {
   }
 
   updateWalking(dt, mv) {
+    if (this.chute && updateFall(this, dt)) return;
     if (this.busy > 0 || this.anim === 'cuffed') {
       this.busy = Math.max(0, this.busy - dt);
       this.speed = 0; this.cur = 0;
@@ -191,7 +194,7 @@ export class Player extends Ped {
     if (target > 0.5 && this.jumpY <= 0.001) {
       this.stepD = (this.stepD || 0) + target * dt;
       const stride = target > 4 ? 2.1 : 1.15;
-      if (this.stepD >= stride) { this.stepD -= stride; sfx.step(target > 4); }
+      if (this.stepD >= stride) { this.stepD -= stride; sfx.step(target > 4, this.groundKind()); }
     }
     // прыжок
     if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
@@ -199,6 +202,7 @@ export class Player extends Ped {
     this.vy -= 15 * dt;
     const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
+    if (this.swim && !this._swam && this.fallV > 4) sfx.splash?.(); this._swam = this.swim; this.fallV = this.fall || 0;
     if (this.swim) { this.jumpY = 0; this.cur = Math.min(this.cur, 2.2); }
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
     this.h.air = this.jumpY > 0;
@@ -228,6 +232,12 @@ export class Player extends Ped {
     this.group.position.y += this.jumpY;
   }
 
+  // под ногами трава, песок или твёрдое покрытие
+  groundKind() {
+    if (G.interior || !G.world.gta) return 'hard';
+    const m = G.world.col.mat; return m >= 9 && m <= 23 && m !== 18 || m >= 80 && m <= 87 || m >= 109 && m <= 133 || m >= 145 && m <= 153 || m === 160 ? 'grass' : m >= 24 && m <= 33 || m >= 74 && m <= 79 || m === 88 ? 'soft' : 'hard';
+  }
+
   // внутри здания — стены интерьера (interiors.js)
   move(dx, dz) {
     if (!G.interior) return super.move(dx, dz);
@@ -237,6 +247,7 @@ export class Player extends Ped {
   }
 
   hurt(v, reason) {
+    if (v >= 4 && performance.now() - (this._ouch || 0) > 600) { this._ouch = performance.now(); sfx.pain?.(this); }
     G.profile.health = Math.max(0, G.profile.health - v);
     if (G.onHurt) G.onHurt(reason);
   }
@@ -253,11 +264,12 @@ export class Player extends Ped {
     const v = this.vehicle;
     const throttle = mv.my;
     const steer = mv.mx;
-    v.drive(dt, throttle, steer, mv.brake, mv.handbrake);
+    if (v.spec.kind === 'train') G.trains?.throttle(v, mv.brake ? -Math.sign(v.speed || 1) : throttle, dt);
+    else v.drive(dt, throttle, steer, mv.brake, mv.handbrake, flies(v) ? readFly() : null);
     if (v.doors && Math.abs(v.speed) > 1.5) for (const s of [1, -1]) { const k = v.doors[s].userData.open; if (k > 0) setDoor(v, s, Math.max(0, k - dt * 3)); }
     this.x = v.x; this.z = v.z;
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
-    engineSound(v.engine && v.fuel > 0, v.speed);
+    engineSound(v.engine && v.fuel > 0, v.speed, v);
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
       // камера плавно уходит за машину
@@ -285,7 +297,7 @@ export class Player extends Ped {
       const rx = fz, rz = -fx; // влево от машины: водитель сидит слева
       // глаза сидящего: над тазом, чуть впереди спинки
       const bike = v.spec?.kind === 'bike', at = seatOf(v, this.vehicleSeat || 0);
-      const side = at.x, ahead = at.z + (bike ? 0.3 : 0.1), up = bike ? at.y + 0.72 : Math.min(at.y + 0.68, v.spec.h - 0.12);
+      const side = at.x, ahead = at.z + (bike ? 0.3 : 0.1), up = bike ? at.y + 0.72 : v.spec.kind === 'car' || v.spec.kind === 'van' ? Math.min(at.y + 0.68, v.spec.h - 0.12) : at.y + 0.68;
       cam.position.set(v.x + rx * side + fx * ahead, v.y + up, v.z + rz * side + fz * ahead);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));
       cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
@@ -308,7 +320,7 @@ export class Player extends Ped {
     this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
-    const dist = inCar ? Math.max(this.camDist, 4) + this.vehicle.spec.len * 0.9 : this.camDist;
+    const dist = inCar ? Math.max(this.camDist, 4) + Math.min(24, this.vehicle.spec.len * 0.9) : this.camDist;
     const tx = this.x, tz = this.z;
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;

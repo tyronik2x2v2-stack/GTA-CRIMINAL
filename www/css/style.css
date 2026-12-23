@@ -927,3 +927,9 @@ body.in-duel #chat { opacity: 0.45; }
 #auth .auth-srv button { flex: 1 0 auto; max-width: 100%; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: #aeb0bd; font: 800 11px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #auth .auth-srv button.on { color: #fff; border-color: var(--vx); background: rgba(255,48,69,.2); }
 #auth .auth-back.hidden { display: none; }
+
+/* вертолёт и самолёт: вместо тормоза и ручника — вверх и вниз */
+.cb.fly { display: none; font-size: 20px; color: #fff; }
+.car-ctrl.air .cb.fly { display: flex; align-items: center; justify-content: center; }
+.car-ctrl.air #btn-brake, .car-ctrl.air #btn-handbrake { display: none; }
+#game.lay-edit .cb.fly { display: none !important; }

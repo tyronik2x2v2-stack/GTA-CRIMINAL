@@ -21,7 +21,7 @@
 <div id="upd" class="hidden">
   <div class="upd-card">
     <img class="upd-logo" src="img/logo.jpg" alt="">
-    <h2>Вышло обновление!</h2>
+    <h2 id="upd-title">Вышло обновление!</h2>
     <p id="upd-ver"></p>
     <ul id="upd-notes"></ul>
     <p class="upd-warn">Пока вы не обновите игру, игра по сети недоступна (можно играть только оффлайн).</p>
@@ -222,6 +222,8 @@
       <button class="cb" data-act="engine" id="btn-engine"><svg class="ic"><use href="#i-key"/></svg></button>
       <button class="cb" data-act="lock" id="btn-lock"><svg class="ic"><use href="#i-lock"/></svg></button>
       <button class="cb" data-act="horn" id="btn-horn"><svg class="ic"><use href="#i-horn"/></svg></button>
+      <button class="cb fly" data-hold="flyUp" id="btn-flyup" title="Вверх" aria-label="Вверх, газ">▲</button>
+      <button class="cb fly" data-hold="flyDown" id="btn-flydown" title="Вниз" aria-label="Вниз, тормоз">▼</button>
       <button class="cb hit" data-hold="brake" id="btn-brake"><svg class="ic"><use href="#i-brake"/></svg></button>
       <button class="cb hit" data-hold="handbrake" id="btn-handbrake" title="Ручной тормоз" aria-label="Ручной тормоз">HB</button>
     </div>

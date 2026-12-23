@@ -395,7 +395,7 @@ export class Net {
       case 'gun': G.weapons?.onNet(m); break;
       case 'terr': onTerrNet(m); break; // территории банд
       case 'ev':
-        if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 40) sfx.horn(); }
+        if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 80) { const v = r.car || r.vehicle; sfx.horn(v?.spec ? v : null, { x: r.x, y: r.y ?? G.player.y, z: r.z }); } }
         break;
       case 'seatfail':
         if (G.player.vehicle && (G.player.vehicleSeat || 0) > 0) { G.gp?.exitVehicle(true); notify(m.reason || 'Не удалось занять пассажирское место', 'err'); }

@@ -112,9 +112,9 @@ export class Police {
     this.sirenT -= dt;
     if (this.sirenT <= 0 && this.cars.length) {
       this.sirenT = 0.5;
-      let md = 1e9;
-      for (const v of this.cars) if (!v.pursuit.leaving) md = Math.min(md, Math.hypot(v.x - pl.x, v.z - pl.z));
-      if (md < 120) { this.sirenAlt = !this.sirenAlt; sfx.siren?.(this.sirenAlt, clamp(1 - md / 120, 0.1, 1)); }
+      let md = 1e9, mv = null;
+      for (const v of this.cars) if (!v.pursuit.leaving) { const d = Math.hypot(v.x - pl.x, v.z - pl.z); if (d < md) { md = d; mv = v; } }
+      if (md < 120) { this.sirenAlt = !this.sirenAlt; sfx.siren?.(this.sirenAlt, clamp(1 - md / 120, 0.1, 1), mv); }
     }
     // рация для полицейских-игроков
     if (isLaw(G.profile.faction)) {

@@ -17,7 +17,9 @@ phone_in phone_talk phone_out car_align_lhs car_align_rhs car_open_lhs car_open_
 car_pullout_lhs car_pullout_rhs car_jackedlhs car_jackedrhs car_sit car_sitp car_lb drive_l drive_r car_fallout_lhs car_fallout_rhs driveby_l driveby_r drivebyl_l`.split(/\s+/);
 const IMG = {
   colt45: 'colt45_fire colt45_fire_2hands colt45_reload', rifle: 'rifle_fire rifle_load', shotgun: 'shotgun_fire', uzi: 'uzi_fire uzi_reload', buddy: 'buddy_fire buddy_reload',
-  baseball: 'bat_1 bat_2 bat_3 bat_idle', bikes: 'bikes_ride bikes_still bikes_left bikes_right bikes_jumponl bikes_getofflhs bikes_back', bikev: 'bikev_ride bikev_still bikev_jumponl bikev_getofflhs', swim: 'swim_tread swim_crawl swim_breast', carry: 'crry_prtial liftup putdwn',
+  baseball: 'bat_1 bat_2 bat_3 bat_idle', bikes: 'bikes_ride bikes_still bikes_left bikes_right bikes_jumponl bikes_getofflhs bikes_back', bikev: 'bikev_ride bikev_still bikev_jumponl bikev_getofflhs', bmx: 'bmx_ride bmx_still bmx_pedal bmx_sprint bmx_jumponl bmx_getofflhs', quad: 'quad_ride quad_geton_lhs quad_getoff_lhs', wayfarer: 'wf_ride wf_jumponl wf_getofflhs', bikeh: 'bikeh_ride bikeh_jumponl bikeh_getofflhs', biked: 'biked_ride biked_jumponl biked_getofflhs',
+  parachute: 'fall_skydive fall_skydive_accel para_open para_float para_steerl para_steerr para_land', spraycan: 'spraycan_fire', gymnasium: 'gym_tread_jog gym_tread_sprint gym_bike_pedal gym_bike_fast', benchpress: 'gym_bp_geton gym_bp_up_smooth gym_bp_down gym_bp_getoff', freeweights: 'gym_free_a gym_free_up_smooth gym_free_down gym_free_loop',
+  casino: 'slot_plyr slot_wait slot_win_out slot_lose_out', grenade: 'weapon_start_throw weapon_throw', rocket: 'idle_rocket rocketfire run_rocket walk_rocket', sniper: 'weapon_sniper', swim: 'swim_tread swim_crawl swim_breast', carry: 'crry_prtial liftup putdwn',
 };
 const MAP = { 1: 'Hips', 2: 'Spine', 3: 'Spine1', 4: 'Neck', 5: 'Head', 31: 'LeftShoulder', 32: 'LeftArm', 33: 'LeftForeArm', 34: 'LeftHand', 21: 'RightShoulder', 22: 'RightArm', 23: 'RightForeArm', 24: 'RightHand', 41: 'LeftUpLeg', 42: 'LeftLeg', 43: 'LeftFoot', 44: 'LeftToeBase', 51: 'RightUpLeg', 52: 'RightLeg', 53: 'RightFoot', 54: 'RightToeBase', 35: 'LeftFinger', 25: 'RightFinger', 36: 'LeftFinger2', 26: 'RightFinger2' };
 const NEXT = { 2: 3, 3: 4, 32: 33, 33: 34, 34: 35, 22: 23, 23: 24, 24: 25, 41: 42, 42: 43, 51: 52, 52: 53 };
@@ -91,7 +93,7 @@ const leg = ref[byId.get(1)].p.y - Math.min(ref[byId.get(44)].p.y, ref[byId.get(
 out.hip = +leg.toFixed(4);
 const ped = parseIfp(readFileSync(game + '/anim/ped.ifp'));
 // Частичные клипы (выстрел, перезарядка, телефон) описывают только корпус и руки: остальное берётся из стойки
-const stance = (n) => (/fire|reload|load/.test(n) ? 'gun_stand' : /^driveby/.test(n) ? 'car_sit' : 'idle_stance');
+const stance = (n) => (/fire|reload|load|sniper|throw/.test(n) ? 'gun_stand' : /^driveby/.test(n) ? 'car_sit' : 'idle_stance');
 function add(c) {
   const tr = new Map([...ped.find((x) => x.name === stance(c.name)).bones, ...c.bones].filter((x) => x.frames.length).map((x) => [x.id, x]));
   let dur = 0; for (const x of c.bones) dur = Math.max(dur, x.frames.at(-1)?.t || 0);

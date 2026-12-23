@@ -54,6 +54,19 @@ const WPN = {
   shotgun: { cd: 900, range: 18, dmg: [38, 55] },
   rifle: { cd: 110, range: 75, dmg: [18, 24] },
   smg: { cd: 85, range: 35, dmg: [12, 17] },
+  silenced: { cd: 400, range: 45, dmg: [22, 28] },
+  deagle: { cd: 700, range: 50, dmg: [42, 55] },
+  sawnoff: { cd: 450, range: 12, dmg: [40, 60] },
+  spas: { cd: 500, range: 22, dmg: [34, 48] },
+  uzi: { cd: 75, range: 32, dmg: [10, 15] },
+  tec9: { cd: 80, range: 32, dmg: [11, 15] },
+  m4: { cd: 100, range: 90, dmg: [20, 26] },
+  sniper: { cd: 1600, range: 220, dmg: [95, 125] },
+  rpg: { cd: 1600, range: 120, dmg: [120, 160], boom: 9 },
+  grenade: { cd: 1300, range: 32, dmg: [100, 140], boom: 8 },
+  molotov: { cd: 1300, range: 28, dmg: [40, 60], boom: 5 },
+  knife: { melee: true },
+  katana: { melee: true },
   taser: { cd: 1600, range: 9, dmg: [0, 0], stun: 3, law: true },
   baton: { melee: true, law: true },
   bat: { melee: true },
@@ -434,6 +447,10 @@ async function auth(ws, m, ip, tries) {
   return p;
 }
 
+// число мест у транспорта GTA SA (у остальных — 4)
+const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 };
+for (const [n, l] of Object.entries({ 1: 'predator rhino rcbandit squalo pizzaboy speeder reefer tropic pcj600 faggio freeway rcbaron rcraider sanchez quad coastg dinghy rustler bmx marquis baggage dozer jetmax rcgoblin bike mtbike cropdust stunt hydra fcr900 nrg500 copbike forklift tractor combine vortex rctiger kart mower sweeper bf400 tug wayfarer dodo rccam launch', 2: 'bravura buffalo linerun dumper firetruk trash manana infernus voodoo mule cheetah leviathn esperant bobcat mrwhoop bfinject hunter banshee barracks hotknife artict1 previon stallion romero packer monster seaspar tram artict2 turismo flatbed yankee caddy skimmer sparrow hermes sabre zr350 walton comet maverick vcnmav rancher virgo hotring sandking blistac polmav benson mesa hotrina hotrinb rnchlure supergt journey beagle petro rdtrain majestic buccanee shamal cement towtruck fortune cadrona fbitruck feltzer remingtn slamvan blade freight streak bullet clover sadler firela hustler cargobob tampa utility nevada yosemite windsor monstera monsterb uranus jester elegy raindanc flash bandito freiflat streakc duneride broadway tornado at400 dft30 petrotr euros hotdog club freibox artict3 androm copcarru picador swatvan alpha phoenix sadlshit bagboxa bagboxb tugstair farmtr1 utiltr1' })) for (const m of l.split(' ')) SEATS[m] = Math.max(1, Math.min(5, +n));
+
 function handle(p, m) {
   switch (m.t) {
     case 'st':
@@ -453,7 +470,7 @@ function handle(p, m) {
       if (!m.v || typeof m.v !== 'object') p.v = null;
       else {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
-        const seats = ({ scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5 })[model] || 4;
+        const seats = SEATS[model] || 4;
         const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: seat === 0 && driverId === p.id && typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined };
         if (seat === 0 && driverId === p.id) p.v = state;
         else {
@@ -598,9 +615,9 @@ function handle(p, m) {
 // Клиент сообщает о выстреле и попадании, сервер проверяет оружие, скорострельность, дистанцию
 // и что оба живы, сам считает урон (и попадание в голову), рассылает вспышку игрокам рядом.
 function gunMsg(p, m) {
-  if (m.a !== 'shot') return;
+  if (m.a !== 'shot' && m.a !== 'boom') return;
   const k = wkey(m.w), w = WPN[k];
-  if (!w || w.melee || p.duel || p.frozen) return;
+  if (!w || w.melee || p.duel || p.frozen || !w.boom !== (m.a !== 'boom')) return;
   const now = Date.now();
   if (!p.acc.profile.weapons?.[k]) { if (!p.gunWarned) { p.gunWarned = true; flag(p, `выстрел из ${k} без оружия в сохранении`); } return; }
   if (w.law && !LAW.includes(p.f)) return;
@@ -611,6 +628,7 @@ function gunMsg(p, m) {
     return;
   }
   p.lastShot[k] = now;
+  if (m.a === 'boom') { boomMsg(p, m, k, w, now); return; }
   const to = m.to ? players.get(num(m.to)) : null;
   const ev = JSON.stringify({ t: 'gun', a: 'fire', id: p.id, w: k, to: to ? to.id : 0, hit: !!(to && m.hit) });
   for (const q of players.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 160) q.ws.send(ev);
@@ -636,6 +654,26 @@ function gunMsg(p, m) {
     sys(to, `Вас застрелил ${p.name}[${p.id}]`, '#ff6b6b');
     sys(p, `Вы застрелили ${to.name}[${to.id}]`, '#ff8787');
     toAdmins(`[Убийство] ${p.name}[${p.id}] → ${to.name}[${to.id}] (${k}${lawful ? ', законно' : ''})`, '#ffa8a8');
+  }
+}
+
+// Взрыв гранаты или ракеты: место проверяем по дальности броска, урон игрокам считаем здесь
+function boomMsg(p, m, k, w, now) {
+  const x = num(m.x), y = num(m.y), z = num(m.z);
+  if (Math.hypot(x - p.x, z - p.z) > w.range * 1.6 + 25) return;
+  const ev = JSON.stringify({ t: 'gun', a: 'boom', id: p.id, w: k, x, y, z });
+  for (const q of players.values()) {
+    if (q.ws.readyState !== 1 || q.mp !== p.mp) continue;
+    const d = Math.hypot(q.x - x, q.z - z, num(q.y) - y);
+    if (q !== p && d < 260) q.ws.send(ev);
+    if (d >= w.boom || q.hp <= 0 || q.duel || q.i !== p.i) continue;
+    const dmg = Math.round((w.dmg[0] + Math.random() * (w.dmg[1] - w.dmg[0])) * (1 - d / w.boom));
+    if (dmg < 1) continue;
+    q.hp = Math.max(0, q.hp - dmg); q.hurtAt = now;
+    send(q, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg, hp: q.hp });
+    if (q === p) continue;
+    send(p, { t: 'gun', a: 'hitok', to: q.id, hp: q.hp, lawful: LAW.includes(p.f) && q.w > 0 });
+    if (q.hp <= 0) { sys(q, `Вас взорвал ${p.name}[${p.id}]`, '#ff6b6b'); toAdmins(`[Убийство] ${p.name}[${p.id}] → ${q.name}[${q.id}] (${k})`, '#ffa8a8'); }
   }
 }
 
