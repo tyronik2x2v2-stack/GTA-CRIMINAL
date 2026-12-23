@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const patchShell = 1 // растёт, когда обновлению нужна новая оболочка (см. SHELL в tools/build-version.mjs)
+const patchShell = 2 // растёт, когда обновлению нужна новая оболочка (см. SHELL в tools/build-version.mjs)
 const patchURL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/"
 
 type manifest struct {
