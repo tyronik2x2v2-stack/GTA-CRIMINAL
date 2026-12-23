@@ -10,7 +10,7 @@ import { startGame } from './game.js';
 import { loadAssets } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
-import { checkLatest, needsUpdate, showUpdate, isNative } from './updater.js';
+import { checkLatest, needsUpdate, showUpdate, isNative, booted } from './updater.js';
 import { offerNotificationPermission } from './notifications.js';
 
 const settings = loadSettings();
@@ -122,13 +122,18 @@ async function checkUpdates(manual = false) {
   const cache = await caches.open(cacheName);
   let done = 0;
   let failedFiles = 0;
+  // файлы, которые не изменились с прошлой версии, берём из старого кэша, а не из сети
+  let known = {};
+  try { known = JSON.parse(localStorage.getItem('crp_hashes')) || {}; } catch { /* первая установка */ }
+  const oldCache = installed && installed !== remote.version && (await caches.has(CACHE_PREFIX + installed)) ? await caches.open(CACHE_PREFIX + installed) : null;
   // 4 файла одновременно: каждая загрузка ограничена по времени, чтобы сеть не зависала бесконечно.
   const queue = [...remote.files];
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (queue.length) {
       const f = queue.shift();
       try {
-        const res = await fetchTimeout(f.path + '?v=' + remote.version, { cache: 'no-store' }, 25000);
+        const same = oldCache && f.hash && known[f.path] === f.hash && (await oldCache.match(f.path));
+        const res = same || await fetchTimeout(f.path + '?v=' + remote.version, { cache: 'no-store' }, 25000);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         await cache.put(f.path, res);
       } catch {
@@ -150,6 +155,7 @@ async function checkUpdates(manual = false) {
   for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
   const wasInstalled = !!installed;
   localStorage.setItem(INSTALLED_KEY, remote.version);
+  localStorage.setItem('crp_hashes', JSON.stringify(Object.fromEntries(remote.files.map((f) => [f.path, f.hash]))));
   localStorage.setItem('crp_notes', JSON.stringify(remote.notes || []));
   if (wasInstalled && installed !== remote.version) {
     status.textContent = 'Обновление установлено. Перезапуск...';
@@ -208,7 +214,7 @@ async function buildServers() {
     remoteServers = await loadServerList('https://vexorium.onrender.com/servers.json?t=' + Date.now());
   }
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
-    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/www/servers.json?t=' + Date.now());
+    remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/servers.json?t=' + Date.now());
   }
   const lists = [Array.isArray(remoteServers) ? remoteServers : []];
   let pi = 0;
@@ -561,6 +567,7 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   show('menu');
+  booted();
   offerNotificationPermission();
   menuMusic(true);
   try {

@@ -4,6 +4,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"io/fs"
 	"mime"
 	"net"
@@ -67,16 +68,18 @@ func main() {
 	if ln == nil {
 		os.Exit(1)
 	}
-	var fsrv http.Handler = http.FileServer(http.FS(root))
+	var base http.Handler = http.FileServer(http.FS(root))
+	read := func(n string) ([]byte, error) { return fs.ReadFile(root, n) }
 	if pk != nil {
-		fsrv = pk
+		base, read = pk, pk.read
 	}
+	data := filepath.Join(os.Getenv("LOCALAPPDATA"), "Vexorium")
+	fsrv := newPatcher(filepath.Join(data, "update"), patchURL, base, read)
 	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		fsrv.ServeHTTP(w, r)
 	}))
 
-	data := filepath.Join(os.Getenv("LOCALAPPDATA"), "Vexorium")
 	_ = os.MkdirAll(data, 0o755)
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
 		Debug:     false,
@@ -105,7 +108,20 @@ func main() {
 		}
 		return false
 	})
-	w.Init("window.vxPC = true;")
+	// обновление по частям: карта и сохранения не трогаются
+	_ = w.Bind("vxPatchStart", func() {
+		go func() {
+			js := "window.vxPatchDone&&vxPatchDone()"
+			if err := fsrv.run(func(k float64) {
+				w.Dispatch(func() { w.Eval(fmt.Sprintf("window.vxUpdateProgress&&vxUpdateProgress(%f)", k)) })
+			}); err != nil {
+				js = "window.vxUpdateError&&vxUpdateError(" + strconv.Quote(err.Error()) + ")"
+			}
+			w.Dispatch(func() { w.Eval(js) })
+		}()
+	})
+	_ = w.Bind("vxBooted", func() { fsrv.booted() })
+	w.Init("window.vxPC = true; window.vxPatch = " + strconv.Itoa(patchShell) + ";")
 	w.Navigate("http://" + ln.Addr().String() + "/index.html")
 	w.Run()
 }

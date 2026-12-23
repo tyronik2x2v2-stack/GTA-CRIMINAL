@@ -1,12 +1,13 @@
 // Обязательные обновления приложения: при каждом запуске (и перед входом на сервер) сверяем версию с GitHub.
 // Устаревшее приложение не пускается в сетевую игру (то же проверяет сервер при входе).
 // Android — кнопка «Обновить» скачивает APK и сразу открывает установщик;
-// iPhone — IPA скачивается и сохраняется в «Файлы» (дальше подпись своим сертификатом).
+// iPhone и ПК — докачиваются только изменившиеся файлы, карта и сохранения остаются (оболочка с window.vxPatch);
+// если нужна новая оболочка — скачивается сборка целиком (iPhone: в «Файлы», дальше подпись своим сертификатом).
 import { VERSION } from './state.js';
 
 const RENDER = 'https://vexorium.onrender.com/';
-const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/GTA-CRIMINAL/main/';
-const RELEASE = 'https://github.com/tyronik2x2v2-stack/GTA-CRIMINAL/releases/latest/download/';
+const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/';
+const RELEASE = 'https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/';
 export const UPDATE_CHECK = 'version.json';
 export const APK_URL = RELEASE + 'Vexorium.apk';
 export const IPA_URL = RELEASE + 'Vexorium.ipa';
@@ -54,6 +55,29 @@ export const needsUpdate = () => isNative() && !!latest?.version && cmpVer(lates
 const $ = (id) => document.getElementById(id);
 let busy = false;
 
+// оболочка умеет докачивать файлы и подходит для новой версии
+const canPatch = () => !!window.vxPatch && (latest?.shell || 1) <= window.vxPatch;
+// личная сборка с картой: полная сборка с GitHub карты не содержит и заменила бы её
+const hasMap = async () => {
+  const c = new AbortController();
+  try { const r = await fetch('assets/gtasa/radar.png', { signal: c.signal }); return r.ok && /image/.test(r.headers.get('content-type') || ''); } catch { return false; } finally { c.abort(); }
+};
+async function patchSize() {
+  try {
+    const have = new Map((await (await fetch(UPDATE_CHECK, { cache: 'no-store' })).json()).files.map((f) => [f.path, f.hash]));
+    return latest.files.reduce((s, f) => s + (f.hash && have.get(f.path) === f.hash ? 0 : f.size), 0);
+  } catch { return 0; }
+}
+export function booted() {
+  if (!window.vxPatch) return;
+  if (window.vxPC) window.vxBooted?.(); else window.webkit?.messageHandlers?.vx?.postMessage({ a: 'booted' });
+}
+window.vxPatchDone = () => {
+  $('upd-fill').style.width = '100%';
+  $('upd-status').textContent = 'Готово! Запускаю новую версию...';
+  if (window.vxPC) setTimeout(() => location.reload(), 900); // на iPhone перезапускает оболочка
+};
+
 export function showUpdate(ver = latest?.version, notes = latest?.notes) {
   const m = $('upd');
   $('upd-ver').textContent = `Новая версия v${ver || '?'} · у вас v${VERSION}`;
@@ -67,6 +91,11 @@ export function showUpdate(ver = latest?.version, notes = latest?.notes) {
     : p === 'android' ? 'Обновление скачается и сразу откроется установщик. Нажмите «Установить» — прогресс сохранится.'
     : p === 'pc' ? 'Скачается архив Vexorium-PC.zip. Распакуйте его поверх старой папки (с заменой) — прогресс сохранится.'
     : '';
+  if (canPatch()) {
+    $('upd-go').textContent = 'Обновить игру';
+    $('upd-hint').textContent = 'Скачается только то, что изменилось. Карта и прогресс останутся.';
+    patchSize().then((n) => { if (n && !busy) $('upd-hint').textContent = `Скачается только то, что изменилось: ${n > 1e6 ? (n / 1e6).toFixed(1) + ' МБ' : Math.ceil(n / 1000) + ' КБ'}. Карта и прогресс останутся.`; });
+  }
   if (!busy) { $('upd-status').textContent = ''; $('upd-bar').classList.add('hidden'); $('upd-go').disabled = false; }
   m.classList.remove('hidden');
   $('upd-later').onclick = () => m.classList.add('hidden');
@@ -97,6 +126,18 @@ export async function startUpdate() {
   if (busy) return;
   const p = platform();
   if (p === 'web') { location.reload(); return; }
+  if (canPatch()) {
+    busy = true;
+    $('upd-go').disabled = true;
+    progress(0);
+    $('upd-status').textContent = 'Проверяю файлы...';
+    if (p === 'pc') window.vxPatchStart(); else window.webkit.messageHandlers.vx.postMessage({ a: 'patch' });
+    return;
+  }
+  if (await hasMap()) {
+    $('upd-status').textContent = 'Для этой версии нужна новая сборка с картой. Возьмите её там же, где брали игру, и установите поверх — прогресс сохранится.';
+    return;
+  }
   if (p === 'pc') {
     const url = PC_URL + '?v=' + encodeURIComponent(latest?.version || VERSION);
     window.vxOpen?.(url);

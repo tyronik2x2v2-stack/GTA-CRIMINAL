@@ -148,6 +148,19 @@ func openPack(names []string, dir string) (*pack, error) {
 	return p, nil
 }
 
+func (p *pack) read(name string) ([]byte, error) {
+	f := p.files["/"+name]
+	if f == nil {
+		return nil, os.ErrNotExist
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
+}
+
 func (p *pack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := path.Clean("/" + r.URL.Path)
 	if name == "/" {
@@ -158,15 +171,9 @@ func (p *pack) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	rc, err := f.Open()
-	if err == nil {
-		var b []byte
-		b, err = io.ReadAll(rc)
-		rc.Close()
-		if err == nil {
-			http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(b))
-			return
-		}
+	if b, err := p.read(name[1:]); err == nil {
+		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(b))
+		return
 	}
 	http.Error(w, "файл повреждён: "+name, http.StatusInternalServerError)
 }
