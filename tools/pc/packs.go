@@ -71,7 +71,7 @@ func newStore(dir, key string, read, old func(string) ([]byte, error)) *store {
 	return s
 }
 
-func (s *store) opened() bool { return len(s.list().Packs) > 0 }
+func (s *store) opened() bool { return s.key != nil || len(s.list().Packs) > 0 }
 
 // код доступа, введённый игроком: подходит, если открывает список личных файлов
 func (s *store) setKey(key string) bool {
