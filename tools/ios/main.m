@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <CommonCrypto/CommonDigest.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include "mappack.h"
 
 // ===== Обновление по частям =====
 // Докачиваются только изменившиеся файлы (сверка SHA-256), карта и игра внутри приложения не трогаются.
@@ -163,6 +165,65 @@ static NSString *gRoot; // читается только из главного �
 }
 @end
 
+// ===== Карта отдельными файлами =====
+// Сборка с MAPFILES=1 весит ~50 МБ и один раз просит выбрать map1.bin…map4.bin. Карта распаковывается в
+// Application Support/gtasa и переживает обновления и установку новой версии поверх.
+@interface MapFiles : NSObject
++ (NSString *)dir;
++ (BOOL)installed;
++ (NSString *)missing; // «map2.bin, map4.bin»; nil — ещё ничего не добавлено
++ (NSString *)add:(NSURL *)url progress:(void (^)(double))progress; // nil — готово, иначе текст ошибки
+@end
+
+@implementation MapFiles
++ (NSString *)dir {
+  NSString *a = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+  return [a stringByAppendingPathComponent:@"gtasa"];
+}
++ (NSString *)stage { return [[self dir] stringByAppendingString:@".tmp"]; }
++ (BOOL)has:(NSString *)f { return [[NSFileManager defaultManager] fileExistsAtPath:f]; }
++ (BOOL)installed {
+  return [self has:[[self dir] stringByAppendingPathComponent:@"manifest.json"]] ||
+         [self has:[[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"www/assets/gtasa/manifest.json"]];
+}
+// отметка о распакованной части: .part-<набор>-<номер>-<всего>
++ (NSString *)mark:(MapPart)m n:(uint32_t)n { return [[self stage] stringByAppendingPathComponent:[NSString stringWithFormat:@".part-%u-%u-%u", m.id, n, m.parts]]; }
++ (NSString *)missing {
+  for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self stage] error:nil]) {
+    MapPart m = {0};
+    if (sscanf(f.UTF8String, ".part-%u-%u-%u", &m.id, &m.part, &m.parts) != 3 || m.parts > 32) continue;
+    NSMutableArray *no = [NSMutableArray array];
+    for (uint32_t i = 1; i <= m.parts; i++) if (![self has:[self mark:m n:i]]) [no addObject:[NSString stringWithFormat:@"map%u.bin", i]];
+    return [no componentsJoinedByString:@", "];
+  }
+  return nil;
+}
+// вызывается из фонового потока
++ (NSString *)add:(NSURL *)url progress:(void (^)(double))progress {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
+  if (!f) return @"не удалось открыть файл";
+  MapPart m;
+  const char *err = mp_head(f, &m);
+  if (!err && ![self has:[self mark:m n:m.part]]) {
+    // части от другой версии карты вместе не смешиваем
+    NSString *prefix = [NSString stringWithFormat:@".part-%u-", m.id];
+    for (NSString *x in [fm contentsOfDirectoryAtPath:[self stage] error:nil])
+      if ([x hasPrefix:@".part-"] && ![x hasPrefix:prefix]) { [fm removeItemAtPath:[self stage] error:nil]; break; }
+    [fm createDirectoryAtPath:[self stage] withIntermediateDirectories:YES attributes:nil error:nil];
+    [[NSURL fileURLWithPath:[self stage]] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    err = mp_unpack(f, &m, [self stage].fileSystemRepresentation, progress);
+    if (!err && ![[NSData data] writeToFile:[self mark:m n:m.part] atomically:NO]) err = "не хватает места на устройстве";
+  }
+  fclose(f);
+  if (err) return [NSString stringWithUTF8String:err];
+  for (uint32_t i = 1; i <= m.parts; i++) if (![self has:[self mark:m n:i]]) return nil;
+  [fm removeItemAtPath:[self dir] error:nil];
+  if (![fm moveItemAtPath:[self stage] toPath:[self dir] error:nil]) return @"не удалось сохранить карту";
+  return nil;
+}
+@end
+
 @interface BundleSchemeHandler : NSObject <WKURLSchemeHandler>
 @property (nonatomic, strong) NSHashTable *active;
 - (NSString *)mimeFor:(NSString *)ext;
@@ -200,9 +261,15 @@ static NSString *gRoot; // читается только из главного �
   NSString *file = [[root stringByAppendingPathComponent:path] stringByResolvingSymlinksInPath];
   BOOL safe = [file hasPrefix:root];
   // файл из докачанного обновления важнее встроенного
-  if (safe && [Patch root]) {
-    NSString *over = [[Patch root] stringByAppendingPathComponent:path].stringByStandardizingPath;
-    if ([over hasPrefix:[[Patch root].stringByStandardizingPath stringByAppendingString:@"/"]] && [[NSFileManager defaultManager] fileExistsAtPath:over]) file = over;
+  BOOL clean = ![path.pathComponents containsObject:@".."];
+  if (clean && [Patch root]) {
+    NSString *over = [[Patch root] stringByAppendingPathComponent:path];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:over]) { file = over; safe = YES; }
+  }
+  // карта, добавленная отдельными файлами
+  if (clean && [path hasPrefix:@"/assets/gtasa/"]) {
+    NSString *over = [[MapFiles dir] stringByAppendingPathComponent:[path substringFromIndex:14]];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:over]) { file = over; safe = YES; }
   }
   // Ячейки карты подгружаются на ходу: читаем в фоне, отвечаем в главном потоке.
   // Остановленной задаче отвечать нельзя — WebKit бросает исключение, поэтому помним активные.
@@ -241,6 +308,8 @@ static NSString *gRoot; // читается только из главного �
 @property (nonatomic, copy) NSString *fileName;
 @property (nonatomic, assign) CFAbsoluteTime lastProgress;
 @property (nonatomic, assign) BOOL patching;
+@property (nonatomic, assign) BOOL mapAsked;
+@property (nonatomic, strong) UIDocumentPickerViewController *mapPicker;
 @property (nonatomic, strong) UILabel *overlay;
 - (void)showOverlay:(NSString *)text;
 - (void)hideOverlay;
@@ -309,6 +378,61 @@ static NSString *gRoot; // читается только из главного �
 }
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)nav {
   [self hideOverlay];
+#ifdef VX_MAPFILES
+  if (!self.mapAsked && ![MapFiles installed]) { self.mapAsked = YES; [self askMap:nil]; }
+#endif
+}
+
+// ===== Карта: выбрать файлы и распаковать =====
+- (void)askMap:(NSString *)err {
+  NSString *left = [MapFiles missing];
+  NSMutableString *t = [NSMutableString string];
+  if (err) [t appendFormat:@"%@.\n\n", err];
+  if (left) [t appendFormat:@"Осталось добавить: %@.", left];
+  else [t appendString:@"Выберите файлы map1.bin, map2.bin, map3.bin и map4.bin: сразу все или по одному. Это нужно сделать один раз."];
+  UIAlertController *a = [UIAlertController alertControllerWithTitle:left || err ? @"Карта добавлена не полностью" : @"Добавьте карту GTA San Andreas" message:t preferredStyle:UIAlertControllerStyleAlert];
+  [a addAction:[UIAlertAction actionWithTitle:@"Позже" style:UIAlertActionStyleCancel handler:nil]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Выбрать файлы" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+    UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
+    p.allowsMultipleSelection = YES;
+    p.delegate = self;
+    self.mapPicker = p;
+    [self presentViewController:p animated:YES completion:nil];
+  }]];
+  [self presentViewController:a animated:YES completion:nil];
+}
+- (void)addMap:(NSArray<NSURL *> *)urls {
+  UIApplication *app = [UIApplication sharedApplication];
+  app.idleTimerDisabled = YES;
+  __block UIBackgroundTaskIdentifier bg = [app beginBackgroundTaskWithExpirationHandler:^{ [app endBackgroundTask:bg]; bg = UIBackgroundTaskInvalid; }];
+  [self showOverlay:@"Устанавливаю карту…"];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *err = nil;
+    NSUInteger i = 0;
+    for (NSURL *u in urls) {
+      @autoreleasepool {
+        NSUInteger n = ++i;
+        NSString *e = [MapFiles add:u progress:^(double k) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            self.overlay.text = [NSString stringWithFormat:@"Устанавливаю карту… %d%%\nФайл %lu из %lu. Не закрывайте игру.", (int)((n - 1 + k) * 100 / urls.count), (unsigned long)n, (unsigned long)urls.count];
+          });
+        }];
+        if (e && !err) err = [NSString stringWithFormat:@"%@: %@", u.lastPathComponent, e];
+        [[NSFileManager defaultManager] removeItemAtURL:u error:nil]; // временная копия, исходный файл остаётся
+      }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      app.idleTimerDisabled = NO;
+      if (bg != UIBackgroundTaskInvalid) { [app endBackgroundTask:bg]; bg = UIBackgroundTaskInvalid; }
+      if ([MapFiles installed]) {
+        [self showOverlay:@"Карта установлена. Запускаю игру…"];
+        [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:60]];
+      } else {
+        [self hideOverlay];
+        [self askMap:err];
+      }
+    });
+  });
 }
 
 // ===== Обновление: скачать .ipa и сохранить в «Файлы» =====
@@ -374,9 +498,11 @@ static NSString *gRoot; // читается только из главного �
   if (e) [self js:@"window.vxUpdateError&&vxUpdateError('нет сети')"];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+  if (c == self.mapPicker) { self.mapPicker = nil; [self addMap:urls]; return; }
   [self js:@"window.vxUpdateDone&&vxUpdateDone('Готово! Файл сохранён в «Файлы». Подпишите его своим сертификатом и установите поверх — прогресс сохранится.')"];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c {
+  if (c == self.mapPicker) { self.mapPicker = nil; [self askMap:nil]; return; }
   [self js:@"window.vxUpdateError&&vxUpdateError('сохранение отменено')"];
 }
 
