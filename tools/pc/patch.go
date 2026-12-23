@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const patchShell = 2 // растёт, когда обновлению нужна новая оболочка (см. SHELL в tools/build-version.mjs)
+const patchShell = 3 // растёт, когда обновлению нужна новая оболочка (см. SHELL в tools/build-version.mjs)
 const patchURL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/"
 
 type manifest struct {
@@ -221,17 +221,17 @@ func (p *patcher) get(name string, limit int64, progress func(int64)) ([]byte, e
 		}
 		r, err := c.Get(u + "?t=" + strconv.FormatInt(time.Now().UnixNano(), 10))
 		if err != nil {
-			last = errors.New("нет сети")
+			last = netFail(err)
 			continue
 		}
 		b, err := io.ReadAll(io.LimitReader(counter{r.Body, progress, new(int64)}, limit+1))
 		r.Body.Close()
 		if r.StatusCode != 200 {
-			last = fmt.Errorf("HTTP %d", r.StatusCode)
+			last = fmt.Errorf("сервер файлов ответил ошибкой HTTP %d", r.StatusCode)
 			continue
 		}
 		if err != nil {
-			last = errors.New("загрузка прервалась")
+			last = netFail(err)
 			continue
 		}
 		if int64(len(b)) > limit {
@@ -297,10 +297,10 @@ func (p *patcher) run(progress func(float64)) error {
 	put := func(name string, b []byte) error {
 		f := filepath.Join(stage, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-			return errors.New("нет места на диске")
+			return diskFail(err)
 		}
 		if err := os.WriteFile(f, b, 0o644); err != nil {
-			return errors.New("нет места на диске")
+			return diskFail(err)
 		}
 		return nil
 	}
@@ -352,10 +352,10 @@ func (p *patcher) run(progress func(float64)) error {
 	dst := filepath.Join(p.dir, m.Version)
 	_ = os.RemoveAll(dst)
 	if err := os.Rename(stage, dst); err != nil {
-		return errors.New("не удалось сохранить обновление")
+		return diskFail(err)
 	}
 	if err := p.save(patchState{m.Version, 1, sum(raw)}); err != nil {
-		return errors.New("не удалось сохранить обновление")
+		return diskFail(err)
 	}
 	if cur != "" {
 		_ = os.RemoveAll(filepath.Join(p.dir, cur))

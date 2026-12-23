@@ -53,6 +53,18 @@ if [ -n "${GTASA:-}" ]; then
 fi
 ICON=$ROOT/tools/icon-source.png; [ -f "$ICON" ] || ICON=$ROOT/www/icons/icon-512.png
 $PYTHON "$ROOT/tools/ios/bundle.py" "$APP" "$VER" "$ICON"
+# Готовое приложение: версия, части карты и суммы списков, вшитые в исполняемый файл
+$PYTHON - "$APP" "$VER" "${MAPURLS:-}" "${MAPSUMS:-}" <<'PY'
+import hashlib, json, plistlib, sys
+app, ver, urls, sums = sys.argv[1:]
+info, exe = plistlib.load(open(app + '/Info.plist', 'rb')), open(app + '/Vexorium', 'rb').read()
+parts = info.get('VXMapParts', [])
+assert info['CFBundleShortVersionString'] == ver, 'версия в Info.plist: ' + info['CFBundleShortVersionString']
+assert len(parts) == (len(json.load(open(urls))) if urls else 0), 'частей карты в Info.plist: %d' % len(parts)
+for f in ['www/version.json'] + (['map.sum'] if sums else []):
+    assert hashlib.sha256(open(app + '/' + f, 'rb').read()).hexdigest().encode() in exe, 'сумма не вшита: ' + f
+print('Приложение проверено: версия %s, частей карты %d, файлов карты в списке %d' % (ver, len(parts), len(open(app + '/map.sum').read().split('\n')) if sums else 0))
+PY
 mkdir -p "$ROOT/dist"
 OUT=${OUT:-$ROOT/dist/Vexorium-$VER-$TAG.ipa}
 rm -f "$OUT" && (cd "$WORK" && zip -qry "$OUT" Payload)

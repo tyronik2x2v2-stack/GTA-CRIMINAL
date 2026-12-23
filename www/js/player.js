@@ -30,9 +30,9 @@ export class Player extends Ped {
     this.camInit = false;
   }
 
-  setSkin(skin, look) {
+  dress() {
     this.carryMesh = null;
-    super.setSkin(skin, look);
+    super.dress();
     this.setCarry(this.carry);
   }
 

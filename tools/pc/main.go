@@ -98,6 +98,17 @@ func main() {
 		}
 	}
 	data := filepath.Join(os.Getenv("LOCALAPPDATA"), "Vexorium")
+	freeSpace = func(string) int64 { // папка может ещё не существовать, поэтому спрашиваем о её диске
+		var n uint64
+		d, err := syscall.UTF16PtrFromString(filepath.VolumeName(data) + `\`)
+		if err != nil {
+			return 0
+		}
+		if ok, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW").Call(uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&n)), 0, 0); ok == 0 {
+			return 0
+		}
+		return int64(n)
+	}
 	fsrv := newPatcher(filepath.Join(data, "update"), patchURL, base, read)
 	packs := newStore(filepath.Join(data, "private"), packKey, fsrv.read, old)
 	fsrv.find = packs.find

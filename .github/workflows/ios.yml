@@ -30,7 +30,9 @@ jobs:
             node --input-type=module --check < "$f"
           done
       - name: Инструменты
-        run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip
+        run: sudo apt-get update && sudo apt-get install -y clang lld python3-pil zip gcc zlib1g-dev
+      - name: Проверка распаковщика карты
+        run: tools/tests/mappack.sh
       - name: Сборка IPA
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -39,7 +41,7 @@ jobs:
             VERSION="$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)"
           fi
           node tools/build-version.mjs "$VERSION" "Привязка и подтверждение почты;сброс пароля по одноразовой ссылке;ссылки действуют 30 минут;после смены пароля сохранённые входы отзываются"
-          WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
+          MAPURLS="$GITHUB_WORKSPACE/tools/ios/mapurls.json" MAPSUMS="$GITHUB_WORKSPACE/tools/ios/map.sum" WORK=$RUNNER_TEMP/ios tools/ios/build-ipa.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Vexorium-ios

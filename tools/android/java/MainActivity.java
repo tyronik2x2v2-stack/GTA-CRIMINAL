@@ -44,6 +44,7 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onResume() {
     super.onResume();
+    if (VxShell.takeWaiting()) { recreate(); return; } // пока игра была свёрнута, система выгрузила её страницу
     hideSystemBars();
   }
 

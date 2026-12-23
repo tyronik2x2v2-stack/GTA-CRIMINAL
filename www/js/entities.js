@@ -2,8 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
-import { makeHuman, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
-import { A, loadFleet } from './assets.js';
+import { makeHuman, missingModel, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
+import { A, loadFleet, loadChar, freeCharacter } from './assets.js';
 import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
@@ -91,6 +91,22 @@ export class Ped {
     this.onceT = 0;       // таймер одноразовой анимации (удар, дубинка)
     if (this.name) this.setTag(this.name, opts.tagColor || '#ffffff', opts.sub || '');
     G.scene.add(this.group);
+    this.wear();
+  }
+  // Своя модель читается, когда персонаж появился; до этого на нём замена. Прохожие берут то, что уже в памяти.
+  wear() {
+    const skin = this.skin, key = missingModel(skin); if (!key || this.lookOpts?.random) return false;
+    const ready = (n = 0) => {
+      if (this.disposed || this.skin !== skin) return;
+      if (this.act && n < 40) { setTimeout(() => ready(n + 1), 250); return; } // садится в машину — переодеть после
+      this.dress();
+    };
+    loadChar(key, this.kind === 'player').then(() => ready(), (e) => {
+      if (this.kind === 'player') console.warn('[персонаж]', e.message || e);
+      if (!this.wearing) ready();
+      if (e.busy) { this.wearing = true; setTimeout(() => { if (!this.disposed && this.skin === skin) this.wear(); }, 20000); } // место освободится, когда соседи уйдут
+    });
+    return true;
   }
   setTag(name, color = '#fff', sub = '') {
     if (this.tag) { this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag.material.dispose(); }
@@ -101,17 +117,22 @@ export class Ped {
   // Смена скина на лету (магазин одежды, форма фракции, сетевые игроки)
   setSkin(skin, look) {
     if (look) this.lookOpts = look;
-    const vis = this.group.visible;
-    G.scene.remove(this.group);
+    this.skin = skin;
+    if (!this.wear()) this.dress(); // пока модель читается, остаётся прежняя одежда
+  }
+  dress() {
+    this.wearing = false;
+    const vis = this.group.visible, skin = this.skin;
+    G.scene.remove(this.group); freeCharacter(this.h);
     this.h = makeHuman(skin, this.lookOpts);
     this.group = this.h.group;
     this.group.visible = vis;
-    this.skin = skin;
     if (this.tag) this.group.add(this.tag);
     G.scene.add(this.group);
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     if (this.propName) this.h.setProp?.(this.propName);
+    this.onDress?.();
   }
   // Предмет в руке: 'sign' | 'baton' | 'phone' | null
   setProp(name) {
@@ -196,7 +217,9 @@ export class Ped {
     return r.hit;
   }
   dispose() {
-    G.scene.remove(this.group);
+    if (this.disposed) return; this.disposed = true;
+    G.scene.remove(this.group); freeCharacter(this.h);
+    if (this.tag) { this.tag.material.map?.dispose(); this.tag.material.dispose(); }
     const i = G.peds.indexOf(this);
     if (i >= 0) G.peds.splice(i, 1);
   }

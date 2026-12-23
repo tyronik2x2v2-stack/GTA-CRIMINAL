@@ -39,6 +39,47 @@
 }
 @end
 
+// ===== Причины сбоев =====
+// Нехватку места, обрыв сети, таймаут и ошибку записи называем своими именами: по одному тексту на всё их было не отличить.
+@interface Why : NSObject
++ (NSString *)net:(NSError *)e;
++ (NSString *)disk:(NSError *)e;
++ (BOOL)isDisk:(NSError *)e;
++ (double)freeSpace; // байт; 0 — неизвестно
+@end
+@implementation Why
++ (int)posix:(NSError *)e {
+  for (int i = 0; e && i < 6; e = e.userInfo[NSUnderlyingErrorKey], i++) {
+    if ([e.domain isEqualToString:NSPOSIXErrorDomain]) return (int)e.code;
+    if ([e.domain isEqualToString:NSCocoaErrorDomain] && e.code == NSFileWriteOutOfSpaceError) return ENOSPC;
+  }
+  return 0;
+}
++ (NSString *)disk:(NSError *)e { int c = [self posix:e]; return c ? [NSString stringWithUTF8String:mp_io(c)] : @"не удалось записать файл"; }
++ (BOOL)isDisk:(NSError *)e {
+  if (![e.domain isEqualToString:NSURLErrorDomain]) return [self posix:e] == ENOSPC;
+  return e.code == NSURLErrorCannotCreateFile || e.code == NSURLErrorCannotOpenFile || e.code == NSURLErrorCannotCloseFile || e.code == NSURLErrorCannotWriteToFile ||
+         e.code == NSURLErrorCannotMoveFile || e.code == NSURLErrorCannotRemoveFile || [self posix:e] == ENOSPC;
+}
++ (NSString *)net:(NSError *)e {
+  if ([self isDisk:e]) return [self disk:e];
+  switch (e.code) {
+    case NSURLErrorTimedOut: return @"сервер файлов не ответил вовремя";
+    case NSURLErrorNotConnectedToInternet: case NSURLErrorDataNotAllowed: case NSURLErrorInternationalRoamingOff: return @"нет сети";
+    case NSURLErrorNetworkConnectionLost: return @"соединение прервалось";
+    case NSURLErrorCannotFindHost: case NSURLErrorDNSLookupFailed: case NSURLErrorCannotConnectToHost: return @"сервер файлов недоступен";
+    case NSURLErrorSecureConnectionFailed: case NSURLErrorServerCertificateHasBadDate: case NSURLErrorServerCertificateUntrusted: case NSURLErrorServerCertificateNotYetValid:
+      return @"не удалось установить защищённое соединение, проверьте дату и время";
+    default: return [NSString stringWithFormat:@"сбой загрузки (код %ld)", (long)e.code];
+  }
+}
++ (double)freeSpace {
+  NSNumber *n = nil;
+  [[NSURL fileURLWithPath:NSHomeDirectory()] getResourceValue:&n forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:nil];
+  return n.doubleValue;
+}
+@end
+
 // ===== Обновление по частям =====
 // Докачиваются только изменившиеся файлы (сверка SHA-256), карта и игра внутри приложения не трогаются.
 // Новые файлы лежат в Application Support/update/<версия>/ и имеют приоритет. Не дошло до меню 3 раза — возврат к встроенной игре.
@@ -131,8 +172,8 @@ static NSString *gRoot; // читается только из главного �
     __block NSString *e = nil;
     [[[NSURLSession sharedSession] dataTaskWithRequest:q completionHandler:^(NSData *d, NSURLResponse *r, NSError *x) {
       NSInteger code = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
-      if (x) e = @"нет сети";
-      else if (code != 200) e = [NSString stringWithFormat:@"HTTP %ld", (long)code];
+      if (x) e = [Why net:x];
+      else if (code != 200) e = [NSString stringWithFormat:@"сервер файлов ответил ошибкой HTTP %ld", (long)code];
       else body = d;
       dispatch_semaphore_signal(sem);
     }] resume];
@@ -142,9 +183,11 @@ static NSString *gRoot; // читается только из главного �
   }
   return nil;
 }
-+ (BOOL)put:(NSData *)d to:(NSString *)f {
-  [[NSFileManager defaultManager] createDirectoryAtPath:f.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-  return [d writeToFile:f atomically:NO];
++ (NSString *)put:(NSData *)d to:(NSString *)f { // nil — записано, иначе причина
+  NSError *e = nil;
+  if ([[NSFileManager defaultManager] createDirectoryAtPath:f.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:&e] &&
+      [d writeToFile:f options:0 error:&e]) return nil;
+  return [Why disk:e];
 }
 
 // вызывается из фонового потока
@@ -176,7 +219,7 @@ static NSString *gRoot; // читается только из главного �
       if (d && [[self sum:d] isEqualToString:f[@"hash"]]) continue;
       d = cur ? [NSData dataWithContentsOfFile:[cur stringByAppendingPathComponent:f[@"path"]]] : nil; // скачано прошлым обновлением
       if (d && [[self sum:d] isEqualToString:f[@"hash"]]) {
-        if (![self put:d to:[stage stringByAppendingPathComponent:f[@"path"]]]) { fail = @"нет места на устройстве"; break; }
+        if ((fail = [self put:d to:[stage stringByAppendingPathComponent:f[@"path"]]])) break;
         continue;
       }
       [jobs addObject:f];
@@ -190,16 +233,17 @@ static NSString *gRoot; // читается только из главного �
       NSData *d = [self get:f[@"path"] error:&e];
       if (!d) fail = e ?: @"нет сети";
       else if (![[self sum:d] isEqualToString:f[@"hash"]]) fail = @"файл повреждён при загрузке, повторите через несколько минут";
-      else if (![self put:d to:[stage stringByAppendingPathComponent:f[@"path"]]]) fail = @"нет места на устройстве";
+      else fail = [self put:d to:[stage stringByAppendingPathComponent:f[@"path"]]];
       done += [f[@"size"] doubleValue];
       if (!fail) progress(done / MAX(total, 1));
     }
   }
-  if (!fail && ![self put:raw to:[stage stringByAppendingPathComponent:@"version.json"]]) fail = @"нет места на устройстве";
+  if (!fail) fail = [self put:raw to:[stage stringByAppendingPathComponent:@"version.json"]];
   NSString *dst = [dir stringByAppendingPathComponent:ver];
   if (!fail) {
     [fm removeItemAtPath:dst error:nil];
-    if (![fm moveItemAtPath:stage toPath:dst error:nil]) fail = @"не удалось сохранить обновление";
+    NSError *e = nil;
+    if (![fm moveItemAtPath:stage toPath:dst error:&e]) fail = [Why disk:e];
   }
   if (fail) { [fm removeItemAtPath:stage error:nil]; return fail; }
   [u setObject:ver forKey:@"vxPatch"];
@@ -225,6 +269,8 @@ static NSString *gRoot; // читается только из главного �
 + (NSString *)repair:(NSURL *)url part:(NSUInteger)n; // распаковать часть поверх установленной карты
 + (NSString *)missing; // «map2.bin, map4.bin»; nil — ещё ничего не добавлено
 + (NSString *)add:(NSURL *)url progress:(void (^)(double))progress; // nil — готово, иначе текст ошибки
++ (NSURL *)kept:(NSUInteger)n; // скачанная и проверенная, но ещё не распакованная часть
++ (void)dropKept;
 @end
 
 @implementation MapFiles
@@ -241,10 +287,13 @@ static NSString *gRoot; // читается только из главного �
   if (!f) return @"";
   CC_SHA256_CTX ctx;
   CC_SHA256_Init(&ctx);
-  unsigned char buffer[262144];
+  const size_t size = 65536;
+  unsigned char *buffer = malloc(size); // стек фонового потока мал для большого буфера
+  if (!buffer) { fclose(f); return @""; }
   size_t n;
-  while ((n = fread(buffer, 1, sizeof buffer, f)) > 0) CC_SHA256_Update(&ctx, buffer, (CC_LONG)n);
+  while ((n = fread(buffer, 1, size, f)) > 0) CC_SHA256_Update(&ctx, buffer, (CC_LONG)n);
   BOOL ok = !ferror(f);
+  free(buffer);
   fclose(f);
   if (!ok) return @"";
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -260,9 +309,22 @@ static NSString *gRoot; // читается только из главного �
 // отметка о распакованной части: .part-<набор>-<номер>-<всего>
 + (NSString *)mark:(MapPart)m n:(uint32_t)n { return [[self stage] stringByAppendingPathComponent:[NSString stringWithFormat:@".part-%u-%u-%u", m.id, n, m.parts]]; }
 + (void)reset { [[NSFileManager defaultManager] removeItemAtPath:[self stage] error:nil]; }
+// Часть, которая скачалась, но не распаковалась (нет места, память), остаётся на диске: второй раз её не качаем
++ (NSString *)keepDir { return [[self dir] stringByAppendingString:@".packs"]; }
++ (NSURL *)kept:(NSUInteger)n { return [NSURL fileURLWithPath:[[self keepDir] stringByAppendingPathComponent:[NSString stringWithFormat:@"map%lu.bin", (unsigned long)n]]]; }
++ (NSString *)keep:(NSURL *)loc part:(NSUInteger)n {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSError *e = nil;
+  NSURL *to = [self kept:n];
+  [fm createDirectoryAtPath:[self keepDir] withIntermediateDirectories:YES attributes:nil error:&e];
+  [[NSURL fileURLWithPath:[self keepDir]] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+  [fm removeItemAtURL:to error:nil];
+  return [fm moveItemAtURL:loc toURL:to error:&e] ? nil : [Why disk:e];
+}
++ (void)dropKept { [[NSFileManager defaultManager] removeItemAtPath:[self keepDir] error:nil]; }
 + (NSString *)repair:(NSURL *)url part:(NSUInteger)n {
   FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
-  if (!f) return @"не удалось открыть файл";
+  if (!f) return [NSString stringWithUTF8String:mp_io(errno)];
   MapPart m;
   const char *err = mp_head(f, &m);
   if (!err && m.part != n) err = "файл карты повреждён";
@@ -280,7 +342,8 @@ static NSString *gRoot; // читается только из главного �
   }
   return NO;
 }
-+ (void)finalizeIfComplete {
++ (void)finalizeIfComplete { @synchronized(self) { [self swap]; } } // страница и загрузчик карты спрашивают из разных потоков
++ (void)swap {
   NSFileManager *fm = [NSFileManager defaultManager];
   NSArray *files = [fm contentsOfDirectoryAtPath:[self stage] error:nil];
   MapPart set = {0};
@@ -294,10 +357,13 @@ static NSString *gRoot; // читается только из главного �
   }
   if (!found) return;
   for (uint32_t n = 1; n <= set.parts; n++) if (![self has:[self mark:set n:n]]) return;
-  NSError *error = nil;
-  if ([fm fileExistsAtPath:[self dir]]) [fm removeItemAtPath:[self dir] error:&error];
-  if (error) return;
-  [fm moveItemAtPath:[self stage] toPath:[self dir] error:nil];
+  // прежняя карта удаляется, только когда новая уже на месте; не получилось — возвращаем прежнюю
+  NSString *old = [[self dir] stringByAppendingString:@".old"];
+  [fm removeItemAtPath:old error:nil];
+  BOOL had = [fm fileExistsAtPath:[self dir]];
+  if (had && ![fm moveItemAtPath:[self dir] toPath:old error:nil]) return;
+  if ([fm moveItemAtPath:[self stage] toPath:[self dir] error:nil]) { [fm removeItemAtPath:old error:nil]; [self dropKept]; }
+  else if (had) [fm moveItemAtPath:old toPath:[self dir] error:nil];
 }
 + (NSString *)missing {
   for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[self stage] error:nil]) {
@@ -313,7 +379,7 @@ static NSString *gRoot; // читается только из главного �
 + (NSString *)add:(NSURL *)url progress:(void (^)(double))progress {
   NSFileManager *fm = [NSFileManager defaultManager];
   FILE *f = fopen(url.path.fileSystemRepresentation, "rb");
-  if (!f) return @"не удалось открыть файл";
+  if (!f) return [NSString stringWithUTF8String:mp_io(errno)];
   MapPart m;
   const char *err = mp_head(f, &m);
   if (!err && ![self has:[self mark:m n:m.part]]) {
@@ -324,7 +390,7 @@ static NSString *gRoot; // читается только из главного �
     [fm createDirectoryAtPath:[self stage] withIntermediateDirectories:YES attributes:nil error:nil];
     [[NSURL fileURLWithPath:[self stage]] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
     err = mp_unpack(f, &m, [self stage].fileSystemRepresentation, progress);
-    if (!err && ![[NSData data] writeToFile:[self mark:m n:m.part] atomically:NO]) err = "не хватает места на устройстве";
+    if (!err) err = mp_write([self stage].fileSystemRepresentation, [self mark:m n:m.part].lastPathComponent.UTF8String, "", 0);
   }
   fclose(f);
   if (err) return [NSString stringWithUTF8String:err];
@@ -338,10 +404,12 @@ static NSString *gRoot; // читается только из главного �
 // SHA-256 каждого файла игры и карты сверяется со списком. Сам список защищён суммой, вшитой в исполняемый файл,
 // поэтому подменить файл без пересборки приложения нельзя. Полная защита от читов — только проверки на сервере.
 @interface Verify : NSObject
-+ (NSDictionary *)run:(void (^)(double))progress; // { game: сколько файлов не совпало, map: сколько, parts: номера частей карты }
+// { game: сколько файлов не совпало, map: сколько, parts: номера частей карты }
+// full — сверить суммы всех 16 тысяч файлов карты (кнопка проверки или карта не открылась); обычно хватает того, что все они на месте
++ (NSDictionary *)full:(BOOL)full run:(void (^)(double))progress;
 @end
 @implementation Verify
-+ (NSDictionary *)run:(void (^)(double))progress {
++ (NSDictionary *)full:(BOOL)full run:(void (^)(double))progress {
   NSString *bundle = [Patch bundleRoot];
   __block NSString *over = nil;
   dispatch_sync(dispatch_get_main_queue(), ^{ over = [Patch root]; });
@@ -378,8 +446,12 @@ static NSString *gRoot; // читается только из главного �
       done++;
       NSArray *c = [line componentsSeparatedByString:@" "]; // часть, сумма, путь
       if (c.count != 3) continue;
-      NSData *d = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:c[2]]] ?: [NSData dataWithContentsOfFile:[inner stringByAppendingPathComponent:c[2]]];
-      if (!d || ![[Patch sum:d] isEqualToString:c[1]]) { bad++; [parts addIndex:[c[0] integerValue]]; }
+      NSString *f = [dir stringByAppendingPathComponent:c[2]];
+      struct stat st;
+      BOOL ok = !stat(f.fileSystemRepresentation, &st) && st.st_size > 0;
+      if (!ok) { f = [inner stringByAppendingPathComponent:c[2]]; ok = !stat(f.fileSystemRepresentation, &st) && st.st_size > 0; }
+      if (ok && full) ok = [[MapFiles sumFile:f] isEqualToString:c[1]];
+      if (!ok) { bad++; [parts addIndex:[c[0] integerValue]]; }
       if (fmod(done, 64) == 0) progress(done / all);
     }
   }
@@ -399,6 +471,7 @@ static NSString *gRoot; // читается только из главного �
 @property (nonatomic, assign) BOOL busy;
 @property (nonatomic, assign) CFAbsoluteTime last;
 @property (nonatomic, copy) NSString *fail;
+@property (nonatomic, assign) BOOL stop; // повторное скачивание не поможет: место, доступ, память
 @end
 
 @implementation MapLoader
@@ -424,19 +497,46 @@ static NSString *gRoot; // читается только из главного �
   if (!self.session) self.session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration] delegate:self delegateQueue:nil];
   [self.session.delegateQueue addOperationWithBlock:^{ [self next]; }];
 }
-- (void)end:(NSString *)err { self.busy = NO; self.finish(err); }
+- (void)end:(NSString *)err { self.busy = NO; self.resume = nil; self.finish(err); }
+- (BOOL)needs:(NSUInteger)i { return self.repair ? [self.repair containsIndex:i + 1] : ![MapFiles hasPart:i + 1]; }
+// распаковать проверенную часть; NO — не вышло, причина в self.fail, файл остаётся для следующей попытки
+- (BOOL)install:(NSURL *)file {
+  void (^say)(double) = ^(double k) { [self say:@"Устанавливаю карту" k:k]; };
+  self.fail = self.repair ? [MapFiles repair:file part:self.part + 1] : [MapFiles add:file progress:say];
+  if (self.fail) { self.stop = YES; return NO; }
+  [[NSFileManager defaultManager] removeItemAtURL:file error:nil];
+  [self.repair removeIndex:self.part + 1];
+  self.tries = 0;
+  return YES;
+}
 - (void)next {
   NSArray *parts = [MapLoader parts];
-  [MapFiles finalizeIfComplete];
-  if ([MapFiles installed]) { [self end:nil]; return; }
+  if (!self.repair) {
+    [MapFiles finalizeIfComplete];
+    if ([MapFiles installed]) { [self end:nil]; return; }
+  }
   // Пропускаем уже распакованные части общего набора, включая те, что пережили перезапуск приложения.
-  while (self.part < parts.count && [MapFiles hasPart:self.part + 1]) { self.part++; self.resume = nil; }
-  if (self.part >= parts.count) { [self end:@"не удалось собрать карту из всех частей"]; return; }
+  while (self.part < parts.count && ![self needs:self.part]) { self.part++; self.resume = nil; }
+  if (self.part >= parts.count) { if (self.repair) [MapFiles dropKept]; [self end:self.repair ? nil : @"не удалось собрать карту из всех частей"]; return; }
   NSDictionary *part = parts[self.part];
   NSURL *url = [NSURL URLWithString:[part[@"url"] isKindOfClass:[NSString class]] ? part[@"url"] : @""];
   if (!url || ![url.scheme isEqualToString:@"https"] || [self size:self.part] <= 0) { [self end:@"неверный список файлов карты"]; return; }
-  [self say:@"Скачиваю карту" k:0];
   self.fail = nil;
+  self.stop = NO;
+  // часть уже скачана раньше, но не распаковалась: сверяем сумму и пробуем снова, не обращаясь к сети
+  NSURL *kept = [MapFiles kept:self.part + 1];
+  if ([[NSFileManager defaultManager] fileExistsAtPath:kept.path]) {
+    if ([[MapFiles sumFile:kept.path] isEqualToString:[part[@"sha"] isKindOfClass:[NSString class]] ? part[@"sha"] : @""]) {
+      if (![self install:kept]) { [self end:self.fail]; return; }
+      [self.session.delegateQueue addOperationWithBlock:^{ [self next]; }];
+      return;
+    }
+    [[NSFileManager defaultManager] removeItemAtURL:kept error:nil];
+  }
+  // архив и распакованные файлы части вместе занимают не меньше 2,5 её размера
+  double space = [Why freeSpace], want = (self.repair ? 1 : 2.5) * [self size:self.part];
+  if (space > 0 && space < want) { [self end:[NSString stringWithFormat:@"не хватает места: свободно %.0f МБ, для этой части карты нужно %.0f МБ", space / 1e6, want / 1e6]]; return; }
+  [self say:@"Скачиваю карту" k:0];
   NSURLSessionDownloadTask *t = self.resume ? [self.session downloadTaskWithResumeData:self.resume] : [self.session downloadTaskWithURL:url];
   self.resume = nil;
   [t resume];
@@ -449,7 +549,7 @@ static NSString *gRoot; // читается только из главного �
 }
 - (void)URLSession:(NSURLSession *)s downloadTask:(NSURLSessionDownloadTask *)t didFinishDownloadingToURL:(NSURL *)loc {
   NSInteger code = [t.response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)t.response).statusCode : 200;
-  if (code != 200 && code != 206) { self.fail = [NSString stringWithFormat:@"сервер не отдал карту (HTTP %ld)", (long)code]; return; }
+  if (code != 200 && code != 206) { self.fail = [NSString stringWithFormat:@"сервер файлов не отдал карту (HTTP %ld)", (long)code]; return; }
   [self say:@"Проверяю архив карты" k:1];
   NSDictionary *pack = [MapLoader parts][self.part];
   NSString *want = [pack[@"sha"] isKindOfClass:[NSString class]] ? pack[@"sha"] : @"";
@@ -458,14 +558,15 @@ static NSString *gRoot; // читается только из главного �
     self.fail = @"файл карты повреждён при загрузке, повторите";
     return;
   }
-  self.fail = [MapFiles add:loc progress:^(double k) { [self say:@"Устанавливаю карту" k:k]; }];
-  if (!self.fail) self.tries = 0;
+  NSString *e = [MapFiles keep:loc part:self.part + 1]; // временный файл система удалит сразу после этого метода
+  if (e) { self.fail = e; self.stop = YES; return; }
+  [self install:[MapFiles kept:self.part + 1]];
 }
 - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(NSError *)e {
   if (!e && !self.fail) { [self next]; return; }
   if (e) self.resume = e.userInfo[NSURLSessionDownloadTaskResumeData];
-  NSString *why = self.fail ?: e.code == NSURLErrorCannotWriteToFile ? @"не хватает места на устройстве" : @"нет сети";
-  if (++self.tries >= 5 || [why containsString:@"места"]) { [self end:why]; return; }
+  NSString *why = self.fail ?: [Why net:e];
+  if (++self.tries >= 5 || self.stop || (e && [Why isDisk:e])) { [self end:why]; return; }
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, self.tries * 2 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
     [self.session.delegateQueue addOperationWithBlock:^{ [self next]; }];
   });
@@ -558,6 +659,8 @@ static NSString *gRoot; // читается только из главного �
 @property (nonatomic, assign) BOOL patching;
 @property (nonatomic, strong) MapLoader *map;
 @property (nonatomic, assign) int crashes;
+@property (nonatomic, assign) CFAbsoluteTime goneAt, lowMemAt;
+@property (nonatomic, assign) BOOL away; // страницу выгрузили, пока игра была свёрнута
 @property (nonatomic, copy) NSString *report;
 @property (nonatomic, assign) BOOL verifying;
 @property (nonatomic, strong) NSIndexSet *badParts;
@@ -591,7 +694,8 @@ static NSString *gRoot; // читается только из главного �
   if ([self.web respondsToSelector:NSSelectorFromString(@"setInspectable:")]) [self.web setValue:@YES forKey:@"inspectable"];
   self.view = self.web;
   [self showOverlay:@"Vexorium\nЗапуск..."];
-  [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"]]];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(returned:) name:UIApplicationDidBecomeActiveNotification object:nil];
+  [self openGame];
 }
 
 // что приложение умеет — видно странице до запуска её скриптов
@@ -609,15 +713,38 @@ static NSString *gRoot; // читается только из главного �
   [c removeAllUserScripts];
   [c addUserScript:[[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
 }
-// iOS закрыл страницу игры (обычно не хватило памяти): возвращаемся в лаунчер с облегчённой графикой
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
-  [Trace step:[NSString stringWithFormat:@"%@ — страница закрыта системой", [[NSUserDefaults standardUserDefaults] stringForKey:@"vxStep"] ?: @""]];
-  if (++self.crashes > 3) { [self showOverlay:@"Игре не хватает памяти.\nЗакройте другие приложения и откройте Vexorium снова."]; return; }
-  [self showOverlay:@"Игре не хватило памяти.\nПерезапускаю с облегчённой графикой…"];
-  [self baseScripts:@"window.vxCrash=1;"];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-    [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"]]];
-  });
+// Страница игры закрыта. Причины разные: свёрнутую игру iOS выгружает всегда, страница может упасть сама или превысить свой предел
+// памяти (он меньше памяти устройства). Нехваткой памяти называем только то, что подтверждено.
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { [self pageGone:-1]; }
+// WebKit передаёт причину: 0 — предел памяти страницы, 1 — предел процессора, 2 — закрыта приложением, 3 — сбой
+- (void)_webView:(WKWebView *)w webContentProcessDidTerminateWithReason:(NSInteger)reason { [self pageGone:reason]; }
+- (void)pageGone:(NSInteger)reason {
+  CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (now - self.goneAt < 0.5) return; // оба метода об одном и том же событии
+  if (now - self.goneAt > 600) self.crashes = 0; // счётчик — о сбоях подряд, а не за всё время работы
+  self.goneAt = now;
+  BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+  BOOL memory = active && (reason == 0 || now - self.lowMemAt < 20);
+  NSString *was = [[NSUserDefaults standardUserDefaults] stringForKey:@"vxStep"] ?: @"";
+  [Trace step:[NSString stringWithFormat:@"%@ — страница закрыта (причина %ld%@%@)", was, (long)reason, memory ? @", память" : @"", active ? @"" : @", игра была свёрнута"]];
+  if (!active) { self.away = YES; [self showOverlay:@"Vexorium\nЗапуск..."]; return; } // откроем, когда игрок вернётся
+  if (++self.crashes > 3) {
+    [self showOverlay:memory ? @"Системе не хватает памяти на игру.\nЗакройте другие приложения и нажмите сюда, чтобы открыть игру снова." : @"Игра несколько раз закрылась из-за сбоя.\nНажмите сюда, чтобы открыть её снова."];
+    self.overlay.userInteractionEnabled = YES;
+    [self.overlay addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(again)]];
+    return;
+  }
+  [self showOverlay:memory ? @"Системе не хватило памяти на игру.\nПерезапускаю…" : @"Игра закрылась из-за сбоя.\nПерезапускаю…"];
+  [self baseScripts:[NSString stringWithFormat:@"window.vxCrash={memory:%@,reason:%ld};", memory ? @"true" : @"false", (long)reason]];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self openGame]; });
+}
+- (void)again { self.crashes = 0; [self showOverlay:@"Vexorium\nЗапуск..."]; [self openGame]; }
+- (void)openGame { [self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://game/index.html"]]]; }
+- (void)returned:(NSNotification *)n {
+  if (!self.away) return;
+  self.away = NO;
+  [self baseScripts:@"window.vxCrash={memory:false,away:true};"];
+  [self openGame];
 }
 
 - (void)showOverlay:(NSString *)text {
@@ -667,15 +794,16 @@ static NSString *gRoot; // читается только из главного �
 
 - (void)didReceiveMemoryWarning {
   [super didReceiveMemoryWarning];
+  self.lowMemAt = CFAbsoluteTimeGetCurrent();
   [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"vxLowMem"];
 }
 
 // ===== Проверка файлов из лаунчера =====
-- (void)verify {
+- (void)verify:(BOOL)full {
   if (self.verifying) return;
   self.verifying = YES;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSDictionary *r = [Verify run:^(double k) { [self js:[NSString stringWithFormat:@"window.vxVerifyProgress&&vxVerifyProgress(%f)", k]]; }];
+    NSDictionary *r = [Verify full:full run:^(double k) { [self js:[NSString stringWithFormat:@"window.vxVerifyProgress&&vxVerifyProgress(%f)", k]]; }];
     dispatch_async(dispatch_get_main_queue(), ^{
       self.verifying = NO;
       self.badParts = r[@"parts"];
@@ -704,7 +832,8 @@ static NSString *gRoot; // читается только из главного �
       [me js:err ? [NSString stringWithFormat:@"window.vxMapError&&vxMapError('%@')", err] : @"window.vxMapSize=0;window.vxMapDone&&vxMapDone()"];
     };
   }
-  self.map.repair = nil; // состав пакетов проверяется по SHA-256; повторно качаются только отсутствующие пакеты
+  // исправление: качаются только части, в которых проверка нашла повреждённые файлы; обычная установка — только отсутствующие
+  self.map.repair = repair && [MapFiles installed] && self.badParts.count ? [self.badParts mutableCopy] : nil;
   [self.map start];
 }
 
@@ -789,7 +918,7 @@ static NSString *gRoot; // читается только из главного �
   if ([b[@"a"] isEqual:@"booted"]) { [Patch booted]; return; }
   if ([b[@"a"] isEqual:@"patch"]) { [self patch]; return; }
   if ([b[@"a"] isEqual:@"map"]) { [self loadMap:[b[@"repair"] isEqual:@1]]; return; }
-  if ([b[@"a"] isEqual:@"verify"]) { [self verify]; return; }
+  if ([b[@"a"] isEqual:@"verify"]) { [self verify:[b[@"full"] isEqual:@1]]; return; }
   if ([b[@"a"] isEqual:@"step"]) { if ([b[@"text"] isKindOfClass:[NSString class]]) [Trace step:b[@"text"]]; return; }
   if ([b[@"a"] isEqual:@"mapfiles"]) { if (!self.map.busy) [self askMap:nil]; return; }
   NSURL *url = [NSURL URLWithString:b[@"url"] ?: @""];
@@ -824,7 +953,7 @@ static NSString *gRoot; // читается только из главного �
   });
 }
 - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didCompleteWithError:(NSError *)e {
-  if (e) [self js:@"window.vxUpdateError&&vxUpdateError('нет сети')"];
+  if (e) [self js:[NSString stringWithFormat:@"window.vxUpdateError&&vxUpdateError('%@')", [Why net:e]]];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
   if (c == self.mapPicker) { self.mapPicker = nil; [self addMap:urls]; return; }
