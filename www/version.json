@@ -1,5 +1,5 @@
 {
- "version": "4.7.2",
+ "version": "4.7.3",
  "date": "2026-12-23",
  "notes": [
   "Карта GTA San Andreas скачивается без кода",
@@ -281,21 +281,6 @@
    "path": "assets/chars/woman.glb",
    "size": 1847632,
    "hash": "b3200b35eeed76217ef53924f140231cc3ef45e2f10c5491fc11ae162a53ed50"
-  },
-  {
-   "path": "assets/city/building_japanese.glb",
-   "size": 3126744,
-   "hash": "b0747c3e661766c1a6ee718191db9a6100622bb99dc56b419f1917961b640bda"
-  },
-  {
-   "path": "assets/city/building_nyc.glb",
-   "size": 3812396,
-   "hash": "100147f410b6e3775eef6c9076cf871147828d1bba1cce31c60ea8e9a680f172"
-  },
-  {
-   "path": "assets/city/car_black.glb",
-   "size": 1244896,
-   "hash": "5101a6994ff503a5055d7fc60fb3b7b5bd414ed0907f471ca6adb0f62a7bf601"
   },
   {
    "path": "assets/city/handprops.glb",
@@ -1090,7 +1075,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "f294848d6c0db054c9fb2bfbff784a89b9e010d4e92745f65425a5d5418c9333"
+   "hash": "2e965401a4fb30f73e96b2cf863fa9194aae6213b10c8bda62b356422edfbc22"
   },
   {
    "path": "js/storage.js",
