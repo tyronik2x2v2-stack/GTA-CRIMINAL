@@ -5,7 +5,7 @@ import { G, clamp, angleLerp } from './state.js';
 import { Ped } from './entities.js';
 import { readMove, consumeCam, input } from './input.js';
 import { engineSound, sfx } from './audio.js';
-import { setDoor } from './cardoors.js';
+import { setDoor, seatOf } from './cardoors.js';
 
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
@@ -282,11 +282,11 @@ export class Player extends Ped {
       // место водителя: смотрим вперёд по ходу машины, можно оглядываться
       const v = this.vehicle;
       const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
-      const rx = fz, rz = -fx; // вправо от машины
-      const seat = this.vehicleSeat || 0;
-      const side = v.spec?.kind === 'bike' ? 0 : seat === 0 ? -0.32 : 0.32;
-      const rear = seat >= 2 ? -0.24 : 0.05;
-      cam.position.set(v.x + rx * side + fx * rear, v.y + v.spec.h * (v.spec?.kind === 'bike' ? 1.35 : 0.82), v.z + rz * side + fz * rear);
+      const rx = fz, rz = -fx; // влево от машины: водитель сидит слева
+      // глаза сидящего: над тазом, чуть впереди спинки
+      const bike = v.spec?.kind === 'bike', at = seatOf(v, this.vehicleSeat || 0);
+      const side = at.x, ahead = at.z + (bike ? 0.3 : 0.1), up = bike ? at.y + 0.72 : Math.min(at.y + 0.68, v.spec.h - 0.12);
+      cam.position.set(v.x + rx * side + fx * ahead, v.y + up, v.z + rz * side + fz * ahead);
       const look = v.ry + (this.camYaw - (v.ry + Math.PI));
       cam.lookAt(cam.position.x + Math.sin(look) * cp, cam.position.y - sp * 0.6, cam.position.z + Math.cos(look) * cp);
       return;

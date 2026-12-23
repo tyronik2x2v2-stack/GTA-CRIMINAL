@@ -42,3 +42,13 @@
 
 Формат пакета описан в `MAP-PACKAGE-SCHEMA.md`. `parse-map.mjs`, `import-map.mjs` и `blender-export.py` — прежний
 инструмент для осмотра файлов и экспорта в GLB, игре он не нужен.
+
+## Анимации и машины (личная часть)
+
+```
+node tools/gtasa/build-anims.mjs <папка game> www/assets/gta/anims.json
+node tools/gtasa/build-cars.mjs  <папка game> www/assets/gta/cars
+```
+
+`www/assets/gta/` закрыта в `.gitignore` и не входит в `version.json`: это оригинальные ресурсы, в открытый репозиторий и релизы их не класть.
+Если папка есть, `tools/ios/build-ipa.sh` кладёт её в IPA. Без неё игра работает на своих машинах и прежних позах.

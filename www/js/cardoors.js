@@ -155,6 +155,7 @@ let cardMat = null;
 export function ensureDoors(v) {
   if (v.doors !== undefined) return v.doors;
   v.doors = null;
+  if (v.m.gta) return ownDoors(v);
   if (v.spec.kind === 'bike' || !SPEC[v.model] || v.m.assetFallback) return null;
   try {
     const root = v.m.root, D = cut(v.model, root), meshes = [];
@@ -185,6 +186,25 @@ export function ensureDoors(v) {
   return v.doors;
 }
 
+// У машин GTA двери — отдельные детали: остаётся перевесить их на петли в осях машины
+function ownDoors(v) {
+  const root = v.m.root, L = root.getObjectByName('door_L'), R = root.getObjectByName('door_R');
+  if (!L || !R) return null;
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), doors = {};
+  for (const [s, o] of [[1, L], [-1, R]]) {
+    const M = inv.clone().multiply(o.matrixWorld), pivot = new THREE.Group();
+    pivot.name = s > 0 ? 'hinge_L' : 'hinge_R';
+    pivot.userData = { door: true, open: 0, s };
+    M.decompose(pivot.position, o.quaternion, o.scale);
+    o.position.set(0, 0, 0);
+    pivot.add(o); root.add(pivot);
+    doors[s] = pivot;
+  }
+  v.doors = doors;
+  return doors;
+}
+
 export function setDoor(v, s, k) {
   const p = v.doors?.[s];
   if (!p) return;
@@ -197,6 +217,7 @@ const HIP = { hatch: [0.36, 0.58], sedan: [0.37, 0.58], taxi: [0.37, 0.58], poli
 export function seatOf(v, seat = 0) {
   const own = v.m.seat;
   if (v.spec.kind === 'bike') return { x: own?.x || 0, y: own?.y ?? 0.9, z: (own?.z ?? -0.2) - (seat ? 0.35 : 0) };
+  if (seat > 1 && v.m.back) return { ...v.m.back, x: seat === 3 ? -v.m.back.x : v.m.back.x };
   const [x, y] = own ? [own.x, own.y] : HIP[v.model] || [0.38, 0.52], z = own?.z ?? SPEC[v.model]?.hip ?? 0;
   return { x: seat === 1 || seat === 3 ? -x : x, y, z: z - (seat > 1 ? 0.85 : 0) };
 }

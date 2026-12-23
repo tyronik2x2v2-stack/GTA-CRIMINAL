@@ -1,49 +1,25 @@
 {
- "version": "4.3.0",
+ "version": "4.4.0",
  "date": "2026-12-23",
  "notes": [
-  "Лаунчер: сначала вход или регистрация, затем проверка обновлений и файлов игры",
-  "Кнопка «Обновить» появляется после проверки и скачивает только недостающее",
-  "Изменённая игра не запускается, повреждённая карта восстанавливается",
-  "Модели загружаются только после «Играть»",
-  "iPhone: приложение собирается по-новому, после вылета показывается последний шаг"
+  "Анимации как в GTA San Andreas: ходьба, бег, удары, падения",
+  "Машины GTA San Andreas с открывающимися дверями",
+  "Посадка и угон как в GTA: водителя вытаскивают из машины",
+  "Прицеливание с захватом цели, стрельба по людям, машинам и стенам",
+  "Новая модель BMW M5 F90",
+  "Капот и багажник снова отлетают при авариях"
  ],
  "shell": 1,
  "files": [
   {
    "path": "index.html",
-   "size": 29380,
-   "hash": "63f144d0612073d3046732b24501650358c3bf2ff41442b04f2dcd6a337fd56e"
+   "size": 29708,
+   "hash": "0e919bc45d55ffcd3c4fffe2a0fa603393a1f9f442c58c7c451df2186b78cb30"
   },
   {
    "path": "account-email.html",
    "size": 2262,
    "hash": "efa0fa5567b66f605f94ae5dbfaab4467ee53074c1b6e760c64601ecec918a8d"
-  },
-  {
-   "path": "assets/cars/bmw_f90_m5_mobile_24mb.glb",
-   "size": 23231620,
-   "hash": "ec1bce58a4552202044c2545969da67c20a202ed5ab08cec36908e18a0e9906d"
-  },
-  {
-   "path": "assets/cars/car-destruction 2.patch",
-   "size": 80023,
-   "hash": "f6cba573f0884a1e1856168835e702deb5e124d20e5135243c28691364c08b04"
-  },
-  {
-   "path": "assets/cars/car-destruction 2.zip",
-   "size": 67837,
-   "hash": "9a7f478d50a85c3436d28a40467577181e36e29cc33b613bbce9138deda77e72"
-  },
-  {
-   "path": "assets/cars/car-destruction.patch",
-   "size": 80023,
-   "hash": "f6cba573f0884a1e1856168835e702deb5e124d20e5135243c28691364c08b04"
-  },
-  {
-   "path": "assets/cars/car-destruction.zip",
-   "size": 67837,
-   "hash": "9a7f478d50a85c3436d28a40467577181e36e29cc33b613bbce9138deda77e72"
   },
   {
    "path": "assets/cars/hatch.glb",
@@ -62,8 +38,8 @@
   },
   {
    "path": "assets/cars/m5f90.glb",
-   "size": 1243472,
-   "hash": "862fa18d9a8ee6d654c68d4694c6ee718c25d161e884c9945ed61919d698cfeb"
+   "size": 1970492,
+   "hash": "65427ae4a5330d9cb683228f0bb511176b4f197441b2edab76c6afb11725eec1"
   },
   {
    "path": "assets/cars/moto.glb",
@@ -822,8 +798,8 @@
   },
   {
    "path": "css/style.css",
-   "size": 87979,
-   "hash": "9de1bf0e4a945137dcf70113f7840dc31094808b6a7acd65d2bb18ec2257efcf"
+   "size": 88592,
+   "hash": "5a81bd9109a2db48e129f5ed05f71d04dc4b9df6162bde80a6e1b06210eed73f"
   },
   {
    "path": "icons/icon-192.png",
@@ -852,18 +828,28 @@
   },
   {
    "path": "js/ai.js",
-   "size": 24252,
-   "hash": "ebfafaf431be718c29db3bcd2dfbbe63714190b78af82959dc0bb21f3b056531"
+   "size": 24503,
+   "hash": "0046acaa273aa6136331a77238cebf57751887406e067d8c8d489a8fcae78ade"
   },
   {
    "path": "js/assets.js",
-   "size": 24582,
-   "hash": "25a71e9b0e4405b15b91716025a87997230c82e6046a49cf275e5c306285d0e0"
+   "size": 27332,
+   "hash": "a53e7ce13ddad1aab14414582b5420a230fc9ce90ae70802ba41301995fa69fc"
   },
   {
    "path": "js/audio.js",
    "size": 34673,
    "hash": "b12092bce26efef5bf5fb5a8d24cb0daf97a2e274361a160d612c5683713387f"
+  },
+  {
+   "path": "js/cardoors.js",
+   "size": 12628,
+   "hash": "a64cbe76e0b7538ece7a2445ebb2f7f077a109971fc62a00e32983367801768c"
+  },
+  {
+   "path": "js/carentry.js",
+   "size": 10598,
+   "hash": "49cca774798772b5d340bc3001f4c2f5884602770c631884af84d8e88a9ca518"
   },
   {
    "path": "js/chat.js",
@@ -872,8 +858,8 @@
   },
   {
    "path": "js/crime.js",
-   "size": 13411,
-   "hash": "de29979b4ebd40af756f5b4b4893b794803fe6ececa6049eeb167de5aebd0aff"
+   "size": 13739,
+   "hash": "c25b2017d2e2307a6403202d73d1ec254d9dde3fa883dc1bc5a0879746985ff9"
   },
   {
    "path": "js/daily.js",
@@ -882,13 +868,13 @@
   },
   {
    "path": "js/duel.js",
-   "size": 14636,
-   "hash": "ddae9e6650860fee7a202c9e4fb9cefd43466b42510edb30744426c076a69960"
+   "size": 14724,
+   "hash": "d9d5498421580fd83442b1b4733b242e643c73bfc87b2a8c8602638de711e7c1"
   },
   {
    "path": "js/entities.js",
-   "size": 24215,
-   "hash": "8af9d909681649a5a47e676d1f1ca64011c925dfd1824eb0c2d4222c39bf8ff9"
+   "size": 25405,
+   "hash": "5798379bb580bbff685c5cbabb961c65d46abf9e9ca716b989099c9c4cfaf611"
   },
   {
    "path": "js/factions.js",
@@ -907,8 +893,13 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 66590,
-   "hash": "eb122446f270472f25ba6ab90d4389fd36962fc76ed9c8721f852fd321a70204"
+   "size": 67864,
+   "hash": "45c32b60e7144fc73bb030eca71b93bee05c4c4aadaf37c6f83a90d96f7867f2"
+  },
+  {
+   "path": "js/gtaanim.js",
+   "size": 13679,
+   "hash": "f582e7dabde1e7144e2346662f77c2a82f0d1ede9b4ed04e772f9806bd94bf8a"
   },
   {
    "path": "js/gtasa-col.js",
@@ -947,8 +938,8 @@
   },
   {
    "path": "js/input.js",
-   "size": 9236,
-   "hash": "f88743cfcedb3ffbc71eb8622221670b085e5aa61d260174ea87e9e54e4aeb58"
+   "size": 9648,
+   "hash": "1760d3a2e4c8cf19130b8b6c14b4a1d73cc15e0d709e08c3a4ed15ad4b1a4a8e"
   },
   {
    "path": "js/interact.js",
@@ -967,8 +958,8 @@
   },
   {
    "path": "js/layout.js",
-   "size": 13079,
-   "hash": "570ac9bdcf4178a635c56a7a22d1cbc53751ecd42bbd14fe04f8db7652252dca"
+   "size": 13307,
+   "hash": "f635d3150cfb2fc6071fd033f46a7bf673f820dde7372649f9e77dc26b89f213"
   },
   {
    "path": "js/main.js",
@@ -982,8 +973,8 @@
   },
   {
    "path": "js/models.js",
-   "size": 38602,
-   "hash": "d9b83c3e7b7033a7f7d0fbc97d3d23fc6aa8930bcc129d95fa27b80fbc7d18a7"
+   "size": 39907,
+   "hash": "9a84301150f138248e47e0495909f1ccab966dbb718f86252b79b34590136a6a"
   },
   {
    "path": "js/net.js",
@@ -1007,8 +998,8 @@
   },
   {
    "path": "js/player.js",
-   "size": 15630,
-   "hash": "14646cfdd175745a3a0e7281871ae270d00b7248dab4d1084a6d86ae552fa50a"
+   "size": 18052,
+   "hash": "41ea6e1ca1145de45a4deaf82800aa5d6b1182030071d08bb1ce1fab760257fd"
   },
   {
    "path": "js/police.js",
@@ -1033,7 +1024,7 @@
   {
    "path": "js/state.js",
    "size": 1410,
-   "hash": "c3779a3226613932af399a78986dc02649ebd9d238fbb7e92a520763a2df33f7"
+   "hash": "12b4a8b36c7aa393298535e128c7007deed330c354338bb7a06dc114df20041a"
   },
   {
    "path": "js/storage.js",
@@ -1072,13 +1063,13 @@
   },
   {
    "path": "js/vehicledamage.js",
-   "size": 36724,
-   "hash": "63f92e5396f13efb0d344ae8753fe2a6607cc97b939c6b6ab412155e05ac84f8"
+   "size": 37299,
+   "hash": "f925d46f74bfce180cf971a3e05873b9e99f82099177dea5f770bcd1aa95509f"
   },
   {
    "path": "js/weapons.js",
-   "size": 41622,
-   "hash": "78a5d97ff8abb9f4be7b76d6cd61e55caa1da11b4972f942f056c03fd5dfffc1"
+   "size": 50749,
+   "hash": "0f285d0407469944426e95c77312ff64cf1bb0a2a638cfca6aab34c87cff01d0"
   },
   {
    "path": "js/world.js",

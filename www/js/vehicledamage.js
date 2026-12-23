@@ -237,7 +237,7 @@ export class VehicleDamage {
       let door = null;
       for (let p = o; p && p !== root; p = p.parent) { if (SKIP_NODE.test(p.name)) return; if (p.userData.door) door = p; }
       o.userData.vxDoor = door;
-      if (SKIP_MAT.test(o.material.name || '')) return;
+      if (!door && SKIP_MAT.test(o.material.name || '')) return; // обшивка двери мнётся вместе с дверью
       src.push(o);
     });
     // запечь в координаты кузова и отвязать от общей (для всех машин модели) геометрии
@@ -298,8 +298,9 @@ export class VehicleDamage {
       const F = wins.filter((w) => w.key === 'F'), B = wins.filter((w) => w.key === 'B');
       main.skip = true;
       let zCowl = null, zTrunk = null, yCowl = 0;
-      for (const w of F) { const a = w.pt.pos.array; for (let i = 0; i < a.length; i += 3) if (zCowl === null || a[i + 2] > zCowl) { zCowl = a[i + 2]; yCowl = a[i + 1]; } }
-      for (const w of B) { const a = w.pt.pos.array; for (let i = 0; i < a.length; i += 3) if (zTrunk === null || a[i + 2] < zTrunk) zTrunk = a[i + 2]; }
+      const sill = v.spec.h * 0.56; // ниже — стёкла фар, а не окна
+      for (const w of F) { const a = w.pt.pos.array; for (let i = 0; i < a.length; i += 3) if (a[i + 1] > sill && (zCowl === null || a[i + 2] > zCowl)) { zCowl = a[i + 2]; yCowl = a[i + 1]; } }
+      for (const w of B) { const a = w.pt.pos.array; for (let i = 0; i < a.length; i += 3) if (a[i + 1] > sill && (zTrunk === null || a[i + 2] < zTrunk)) zTrunk = a[i + 2]; }
       main.g.computeBoundingBox();
       const hw = main.g.boundingBox.max.x * 0.98, zf = main.g.boundingBox.max.z, zr = main.g.boundingBox.min.z;
       const pred = (cx, cy, cz, nx, ny, nz) => {

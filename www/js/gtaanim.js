@@ -196,7 +196,12 @@ export function gtaAnimate(h, dt, t, speed, state) {
       break;
     default: layer(h, 'top', null); move(); res = { done: false, armed: false };
   }
+  // mixer не переписывает кость, если её поворот в клипе не изменился: возвращаем позу клипа,
+  // иначе наклон прицела и поворот головы накапливались бы каждый кадр
+  const B = (h.clipBones ??= Object.values(h.bones).filter((o) => o?.isBone).map((o) => [o, null]));
+  for (const b of B) if (b[1]) b[0].quaternion.copy(b[1]);
   h.mixer.update(dt);
+  for (const b of B) b[1] = (b[1] || new THREE.Quaternion()).copy(b[0].quaternion);
   return res;
 }
 const paces = {};

@@ -5,6 +5,7 @@ import { gradeTexture } from './textures.js';
 import { GLTFLoader } from '../lib/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from '../lib/addons/loaders/RGBELoader.js';
 import { loadGtaAnims, setRig } from './gtaanim.js';
+import { CAR_MODELS } from './models.js'; // только во время работы: модули ссылаются друг на друга
 import * as SkeletonUtils from '../lib/addons/utils/SkeletonUtils.js';
 
 export const A = { chars: {}, clips: {}, cars: {}, city: {}, tex: {}, hdr: {}, lightMats: new Set() };
@@ -26,7 +27,9 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
   let jobs = [];
   jobs.push(['anims', 'assets/chars/anims.glb', (g) => (A.animsGltf = g)]);
   for (const c of MANIFEST.chars) jobs.push(['char', `assets/chars/${c}.glb`, (g) => (A.chars[c] = g)]);
-  for (const c of MANIFEST.cars) jobs.push(['car', `assets/cars/${c}.glb`, (g) => (A.cars[c] = g)]);
+  // машины GTA San Andreas, если они есть в сборке; остальные — свои
+  const gtaCars = onlyChars ? [] : await fetch('assets/gta/cars/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  for (const c of MANIFEST.cars) jobs.push(['car', `assets/${gtaCars.includes(c) ? 'gta/' : ''}cars/${c}.glb`, (g) => (A.cars[c] = g)]);
   const lowMemoryDevice = typeof navigator !== 'undefined' && (Number(navigator.deviceMemory) || 4) <= 2;
   const lowCoreDevice = typeof navigator !== 'undefined' && (Number(navigator.hardwareConcurrency) || 4) <= 2;
   const skipLargeCityAssets = lowMemoryDevice || lowCoreDevice;
@@ -77,7 +80,10 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
       } else if (kind === 'hdr') {
         set(await loadRetry((u) => new RGBELoader().loadAsync(u), url));
       } else {
-        const gltf = await loadRetry((u) => loader.loadAsync(u), url);
+        let gltf;
+        try { gltf = await loadRetry((u) => loader.loadAsync(u), url); }
+        catch (e) { if (!url.startsWith('assets/gta/')) throw e; gltf = await loader.loadAsync(url.replace('gta/', '')); }
+        if (gltf.scene?.children[0]?.userData.gta) { shareTextures(gltf.scene); set(gltf); done++; onProgress?.(done / jobs.length, url); return; }
         gltf.scene?.traverse(o => {
           if (!o.isMesh) return;
           const materials = Array.isArray(o.material) ? o.material : [o.material];
@@ -104,6 +110,19 @@ export async function loadAssets(onProgress, renderer, onlyChars = null) {
   try { prepareCharacters(); } catch (e) { console.warn('Ошибка подготовки анимаций:', e); }
   try { prepareCars(); } catch (e) { console.warn('Ошибка подготовки транспорта:', e); }
   return { failed, total: jobs.length, failedUrls };
+}
+
+// Общие текстуры машин GTA (кузов, фары, шины) — одна копия в памяти на все модели
+const shared = new Map();
+function shareTextures(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const k of ['map', 'emissiveMap']) {
+      const t = o.material[k]; if (!t) continue;
+      if (!/^vehicle/.test(t.name)) { t.anisotropy = 4; continue; }
+      if (!shared.has(t.name)) { t.anisotropy = 4; shared.set(t.name, t); } else if (shared.get(t.name) !== t) { t.dispose(); o.material[k] = shared.get(t.name); }
+    }
+  });
 }
 
 // ---------- Персонажи ----------
@@ -343,7 +362,9 @@ export function propParts(name) {
 
 // ---------- Машины ----------
 function prepareCars() {
-  for (const g of Object.values(A.cars)) {
+  for (const [model, g] of Object.entries(A.cars)) {
+    const own = g.scene.children[0]?.userData;
+    if (own?.gta && CAR_MODELS[model]) { const [wid, h, len] = own.dim; Object.assign(CAR_MODELS[model], { wid: Math.min(wid, 2.1), h, len }); }
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true;
@@ -436,13 +457,13 @@ function alloy(source, spokes) {
 export function createCarModel(model, color) {
   const g = A.cars[model];
   if (!g) return null;
-  const root = g.scene.clone(true);
+  const root = g.scene.clone(true), gta = root.children[0]?.userData.gta ? root.children[0].userData : null;
   const paint = new THREE.MeshPhysicalMaterial();
   let paintSet = false, plateMat = null;
   const wheels = [], front = [], sirenMats = [];
   root.traverse((o) => {
     // Damage bakes a private copy of the body on first impact, so geometry stays shared here.
-    if (o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
+    if (!gta && o.isMesh && o.material?.name === 'Rim' && /^(sport|muscle|sedan|lux|hatch|suv)$/.test(model)) {
       o.geometry = alloy(o.geometry, model === 'lux' ? 9 : model === 'sport' ? 7 : 5);
     }
     if (o.isMesh && /Glass/i.test(o.material?.name || '')) o.material = o.material.clone();
@@ -484,5 +505,6 @@ export function createCarModel(model, color) {
   group.add(body);
   const radius = wheels[0]?.parent?.position.y;
   const rollingRadius = radius > 0.18 && radius < 0.7 ? radius : 0.34;
-  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius };
+  const spot = (p) => (p ? { x: p[0], y: p[1], z: p[2] } : null);
+  return { group, body, root, wheels, front, sirenMats, paint, rollingRadius: gta?.radius || rollingRadius, seat: spot(gta?.seat), back: spot(gta?.back), gta: gta?.gta };
 }

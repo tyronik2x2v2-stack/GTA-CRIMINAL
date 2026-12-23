@@ -37,7 +37,9 @@ function* chunks(b, o, e) {
 const child = (b, c, t) => { for (const x of chunks(b, c.o, c.e)) if (x.t === t) return x; return null; };
 
 // → [{ pos:Float32Array, uv, day:Uint8Array|null, night, normal, tris:Uint32Array(4n: a,b,c,mat), mats:[{color,tex}], frame }]
-export function parseDff(b, withFrames = false) {
+// Дерево узлов модели: [{ name, parent, world: [3 оси, сдвиг], geo }] — для машин с дверями и колёсами
+export const parseDffNodes = (b) => parseDff(b, true, true);
+export function parseDff(b, withFrames = false, tree = false) {
   let clump = null;
   for (const c of chunks(b, 0, b.length)) if (c.t === 0x10) { clump = c; break; }
   if (!clump) return [];
@@ -58,6 +60,14 @@ export function parseDff(b, withFrames = false) {
       const st = child(b, c, 1);
       atoms.push({ f: b.readUInt32LE(st.o), g: b.readUInt32LE(st.o + 4) });
     }
+  }
+  if (tree) {
+    for (const f of frames) {
+      const p = frames[f.parent]?.world;
+      f.world = !p ? f.m : [0, 3, 6, 9].flatMap((r) => [0, 1, 2].map((k) => f.m[r] * p[k] + f.m[r + 1] * p[3 + k] + f.m[r + 2] * p[6 + k] + (r === 9 ? p[9 + k] : 0)));
+    }
+    for (const a of atoms) if (frames[a.f] && geos[a.g]) frames[a.f].geo = geos[a.g];
+    return frames;
   }
   const out = [];
   for (const a of atoms) {
