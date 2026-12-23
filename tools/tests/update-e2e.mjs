@@ -27,7 +27,7 @@ const shell = kind === 'android' ? {
   prepare() {
     adb('reverse', 'tcp:8123', 'tcp:8123');
     adb('install', '-r', path.join(dir, 'old.apk'));
-    adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow');
+    if (!process.env.ASK) adb('shell', 'appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow');
   },
   start() { adb('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); },
   stop() { adb('shell', 'am', 'force-stop', PKG); },
@@ -40,7 +40,7 @@ const shell = kind === 'android' ? {
   ls(f) { return adb('shell', `run-as ${PKG} sh -c 'ls no_backup/vx/${f}'`); },
   page: 'https://localhost/',
 } : {
-  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('tar', ['-xf', path.join(dir, 'old.zip'), '--strip-components=1', '-C', path.dirname(exe)]); },
+  prepare() { fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(path.dirname(exe), { recursive: true }); execFileSync('tar', ['-xf', path.join(dir, 'old.zip'), '--strip-components=1', '-C', path.dirname(exe), 'Vexorium/Vexorium.exe']); },
   start() { spawn(exe, { detached: true, stdio: 'ignore', env: { ...process.env, LOCALAPPDATA: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' } }).unref(); },
   stop() { try { execFileSync('taskkill', ['/F', '/T', '/IM', 'Vexorium.exe']); } catch { /* не запущена */ } },
   port: () => 9222,
@@ -158,14 +158,21 @@ try {
     const s = await until("S.btn === 'ОБНОВИТЬ'");
     await press();
     if (kind === 'android') {
+      const tapped = [];
       for (let i = 0; ; i++) { // система сама закрывает игру на время установки
-        const a = adb('shell', 'dumpsys', 'activity', 'activities');
-        if (/InstallInstalling|PackageInstallerActivity|InstallStart/.test(a)) { console.log('  система спросила разрешение'); process.exitCode = 3; }
-        const p = adb('shell', `pidof ${PKG} || echo нет`).trim();
-        if (p === 'нет') break;
-        if (i > 90) throw new Error('установка не прошла: ' + JSON.stringify(await see()));
+        if (adb('shell', `pidof ${PKG} || echo нет`).trim() === 'нет') break;
+        if (i > 60) throw new Error('установка не прошла, нажато: ' + tapped + '; лаунчер: ' + JSON.stringify(await see()));
+        if (process.env.ASK) { // нажимаем то же, что игрок в окнах системы
+          let x = '';
+          try { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); x = adb('shell', 'cat', '/sdcard/ui.xml'); } catch { /* окно меняется */ }
+          const on = /checkable="true" checked="true"/.test(x), b = [...x.matchAll(/text="([^"]+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].find((m) => /^(settings|update|install|allow from this source)$/i.test(m[1]));
+          if (b && !(on && /allow/i.test(b[1]))) { tapped.push(b[1]); adb('shell', 'input', 'tap', String((+b[2] + +b[4]) >> 1), String((+b[3] + +b[5]) >> 1)); }
+          else if (on) { tapped.push('назад'); adb('shell', 'input', 'keyevent', '4'); }
+        }
         await sleep(1000);
       }
+      console.log('  нажато в системных окнах:', tapped.join(', ') || 'ничего');
+      steps.push('окна системы при замене программы: ' + (tapped.join(', ') || 'не появлялись'));
       await sleep(4000);
       shell.start();
     } else await sleep(4000);

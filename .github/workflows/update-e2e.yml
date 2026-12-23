@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      matrix: { api: [34, 29] }
+      matrix: { api: [34, 31] } # на 31 установка приложений игре не разрешена заранее: проверяем окна системы
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,7 +54,10 @@ jobs:
           arch: x86_64
           target: google_apis
           disk-size: 6G
-          script: node tools/tests/update-e2e.mjs android /tmp/e2e
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: ASK=${{ matrix.api == 31 && '1' || '' }} node tools/tests/update-e2e.mjs android /tmp/e2e
 
   pc:
     needs: build
