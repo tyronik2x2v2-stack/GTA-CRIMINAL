@@ -3,7 +3,7 @@
 # Использование: tools/ios/build-ipa.sh [версия]   → dist/Vexorium-<версия>-unsigned.ipa
 # Карта GTA SA: GTASA=/путь/к/пакету tools/ios/build-ipa.sh → dist/Vexorium-<версия>-gtasa-PRIVATE.ipa (не публиковать).
 # Папка www/assets/gta (анимации и машины GTA SA) тоже личная: сборку с ней не публиковать.
-# Карта отдельно: MAPURLS=файл.json ([{"url","size"},…] для map1.bin… из make-mappack.mjs) — её скачает кнопка в лаунчере.
+# Карта отдельно: MAPURLS=www/assets/private.json — лаунчер скачает проверенные пакеты по кнопке «Обновить».
 #   MAPSUMS=файл — суммы карты для проверки файлов (tools/ios/map-sums.mjs).
 # Нет clang — компилирует zig (pip install ziglang, переменная PYTHON задаёт интерпретатор), но компоновать всё равно должен
 # lld (переменная LLD): у компоновщика самого zig размеры сегментов не кратны странице 16 КБ, а команды подписи в файле нет.
