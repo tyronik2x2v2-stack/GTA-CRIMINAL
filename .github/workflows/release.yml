@@ -78,6 +78,15 @@ jobs:
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           node tools/build-version.mjs "$VERSION" "Карта GTA San Andreas скачивается без кода;Кнопка «Обновить» проверяет и устанавливает карту;Старые версии показывают уведомление о новой версии"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'www'], { encoding: 'utf8' }).split('\0').filter(Boolean));
+          const manifest = JSON.parse(fs.readFileSync('www/version.json', 'utf8'));
+          const missing = manifest.files.filter((f) => !tracked.has('www/' + f.path)).map((f) => f.path);
+          if (missing.length) { console.error('Update manifest contains files unavailable from raw GitHub:', missing.join(', ')); process.exit(1); }
+          console.log('Update manifest paths verified:', manifest.files.length);
+          JS
 
       - name: Build Android APK
         run: |
