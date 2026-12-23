@@ -16,6 +16,11 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(src, { recursive: true });
 for (const d of ['www', 'tools', 'package.json', 'capacitor.config.json']) fs.cpSync(path.join(root, d), path.join(src, d), { recursive: true });
 for (const d of ['assets/gta', 'assets/gtasa']) fs.rmSync(path.join(src, 'www', d), { recursive: true, force: true });
+// Симулируем старую оболочку 1.x и старую схему карты с ручным кодом доступа.
+fs.rmSync(path.join(src, 'www/assets/private.json'), { force: true });
+edit('tools/build-version.mjs', ['{ pc: 2, android: 2 }', '{ pc: 1, android: 1 }']);
+edit('tools/pc/patch.go', ['patchShell = 2', 'patchShell = 1']);
+edit('tools/android/java/VxCore.java', ['SHELL = 2', 'SHELL = 1']);
 
 // личные файлы
 const pack = (n, files) => { for (const [f, d] of Object.entries(files)) w(path.join(out, 'raw', n, f), d); run('node', ['tools/private/packs.mjs', 'pack', path.join(out, 'raw', n), path.join(out, 'packs', n + '.bin')]); };
