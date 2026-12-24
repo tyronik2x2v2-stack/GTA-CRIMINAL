@@ -299,7 +299,7 @@ input:focus, select:focus { border-color: #ff9f1c; }
 .upd-card { padding: 12px 18px; } .upd-card .btn.ghost { padding: 6px; margin-top: 2px; } .upd-warn { margin: 6px 0; }
 
 /* ===== Обучение новичка ===== */
-#tut { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(400px, 46vw); z-index: 60; background: rgba(14,10,16,0.9); border: 1px solid rgba(255,48,69,0.55); border-radius: 16px; padding: 10px 14px 10px; color: #e9eaf0; box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 24px rgba(255,48,69,0.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: tutIn .35s ease; pointer-events: auto; }
+#tut { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(400px, 46vw); z-index: 60; background: rgba(14,10,16,0.9); border: 1px solid rgba(255,48,69,0.55); border-radius: 16px; padding: 10px 14px 10px; color: #e9eaf0; box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 24px rgba(255,48,69,0.18); animation: tutIn .35s ease; pointer-events: auto; }
 #tut.hidden { display: none; }
 #tut .tut-step { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ff6b7a; }
 #tut h3 { margin: 2px 0 4px; font-size: 16px; color: #fff; }
@@ -364,7 +364,7 @@ body.in-duel #chat { opacity: 0.45; }
 }
 /* ---------- фон ---------- */
 .vx-bg { position: absolute; inset: 0; overflow: hidden; background: #07050a; z-index: 0; }
-.vx-photo { position: absolute; inset: -6%; background: url(../img/menu-bg.jpg) center / cover no-repeat; filter: grayscale(1) contrast(1.2) brightness(0.5); animation: vxKen 42s ease-in-out infinite alternate; will-change: transform; }
+.vx-photo { position: absolute; inset: -6%; background: url(../img/menu-bg.jpg) center / cover no-repeat; animation: vxKen 42s ease-in-out infinite alternate; will-change: transform; }
 @keyframes vxKen { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.14) translate(-3%, 1.5%); } }
 .vx-aurora { position: absolute; inset: -30%; mix-blend-mode: screen; opacity: 0.85; animation: vxAur 22s ease-in-out infinite alternate; will-change: transform;
   background: radial-gradient(closest-side at 30% 70%, rgba(255,40,60,0.55), transparent),
@@ -383,7 +383,7 @@ body.in-duel #chat { opacity: 0.45; }
 /* зима: снег вместо искр; Новый год: ночной город с ёлкой и гирлянда */
 html.winter .vx-embers i { bottom: auto; top: -12px; background: #fff; box-shadow: 0 0 5px 1px rgba(220,235,255,0.5); animation-name: vxSnow; } @keyframes vxSnow { 0% { transform: translate(0, 0); opacity: 0; } 8% { opacity: var(--o); } 90% { opacity: var(--o); } 100% { transform: translate(var(--dx), 105vh); opacity: 0; } }
 html.winter #menu .vx-embers { display: block; }
-html.ny .vx-photo { background-image: url(../img/menu-ny.jpg); filter: saturate(1.2) brightness(0.92); } html.ny .vx-aurora { opacity: 0.22; }
+html.ny .vx-photo { background-image: url(../img/menu-ny.jpg); } html.ny .vx-aurora { opacity: 0.22; }
 html.ny #menu .vx-shade { background: linear-gradient(110deg, #0a1830d9, #0c142a55 55%, #3a142a66), linear-gradient(0deg, #070d1ae6, transparent 60%); }
 .vx-garland { position: absolute; left: 0; right: 0; top: 0; height: 24px; pointer-events: none; z-index: 3; } .vx-garland svg { position: absolute; inset: 0; width: 100%; height: 24px; } .vx-garland path { fill: none; stroke: #1f3b2d; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .vx-garland i { position: absolute; width: 7px; height: 10px; margin-left: -3.5px; border-radius: 45% 45% 50% 50%; background: var(--c); box-shadow: 0 0 9px 2px var(--c); animation: vxBulb 2.25s ease-in-out infinite; } @keyframes vxBulb { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -630,7 +630,7 @@ html.ny .brand { position: relative; } html.ny .brand::before { content: ''; pos
 .cl-time { flex: none; font-style: normal; font-size: calc(10px * var(--chat-size, 1)); color: rgba(255,255,255,0.45); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #chat-input-wrap { top: calc(max(8px, env(safe-area-inset-top)) + 6px + var(--chat-h, 130px)); width: min(54vw, 580px); display: flex; flex-direction: column; gap: 6px; }
-.ci-bar { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px; background: rgba(12,10,16,0.82); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 26px rgba(0,0,0,0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ci-bar { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 16px; background: rgba(12,10,16,0.82); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 8px 26px rgba(0,0,0,0.45); }
 #chat-input-wrap .ci-bar input { flex: 1; min-width: 0; padding: 8px 12px; font-size: 16px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.06); }
 #chat-input-wrap .ci-bar input:focus { border-color: rgba(255,48,69,0.75); background: rgba(255,255,255,0.09); }
 .ci-ico { flex: none; width: 36px; height: 36px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06); color: #ddd; display: grid; place-items: center; font-size: 15px; font-weight: 800; cursor: pointer; }
@@ -640,13 +640,13 @@ html.ny .brand { position: relative; } html.ny .brand::before { content: ''; pos
 .ci-ico:active, .ci-send:active, .ci-chip:active { transform: scale(0.94); }
 .ci-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .ci-chips::-webkit-scrollbar { display: none; }
-.ci-chip { --cc: #c2a2da; flex: none; display: flex; align-items: baseline; gap: 4px; padding: 6px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--cc) 55%, transparent); background: rgba(12,10,16,0.78); color: var(--cc); font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ci-chip { --cc: #c2a2da; flex: none; display: flex; align-items: baseline; gap: 4px; padding: 6px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--cc) 55%, transparent); background: rgba(12,10,16,0.78); color: var(--cc); font-size: 13px; cursor: pointer; }
 .ci-chip b { font-weight: 900; }
 .ci-chip small { color: rgba(255,255,255,0.55); font-size: 10.5px; font-weight: 700; }
 .ci-chip.cat-ooc { --cc: #b9b9b9; } .ci-chip.cat-say { --cc: #ffffff; } .ci-chip.cat-admin { --cc: #ff6347; }
 
 #chat-hist { position: absolute; inset: 0; z-index: 25; background: linear-gradient(90deg, rgba(0,0,0,0.55), rgba(0,0,0,0.15)); display: flex; padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); animation: fadeIn .15s ease-out; }
-.ch-panel { width: min(62vw, 640px); height: 100%; display: flex; flex-direction: column; border-radius: 18px; background: rgba(12,10,16,0.9); border: 1px solid rgba(255,255,255,0.09); border-top: 2px solid var(--vx); box-shadow: 0 16px 40px rgba(0,0,0,0.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); overflow: hidden; }
+.ch-panel { width: min(62vw, 640px); height: 100%; display: flex; flex-direction: column; border-radius: 18px; background: rgba(12,10,16,0.9); border: 1px solid rgba(255,255,255,0.09); border-top: 2px solid var(--vx); box-shadow: 0 16px 40px rgba(0,0,0,0.55); overflow: hidden; }
 .ch-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
 .ch-head > b { font-size: 15px; font-weight: 900; letter-spacing: 0.5px; }
 .ch-tabs { flex: 1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
@@ -764,7 +764,7 @@ html.ny .brand { position: relative; } html.ny .brand::before { content: ''; pos
 #jail-bail.hidden { display: none; }
 
 /* VEXORIUM 3.6.8 — обновлённые панели выбора сервера и авторизации */
-#auth .auth-panel { background: linear-gradient(155deg, rgba(22,24,34,.97), rgba(10,12,19,.97)); border: 1px solid rgba(255,255,255,.12); border-top: 2px solid #ff3045; box-shadow: 0 24px 70px rgba(0,0,0,.62), 0 0 35px rgba(255,48,69,.08); backdrop-filter: blur(18px); }
+#auth .auth-panel { background: linear-gradient(155deg, rgba(22,24,34,.97), rgba(10,12,19,.97)); border: 1px solid rgba(255,255,255,.12); border-top: 2px solid #ff3045; box-shadow: 0 24px 70px rgba(0,0,0,.62), 0 0 35px rgba(255,48,69,.08); }
 #auth .auth-head { padding-bottom: 3px; }
 #auth .auth-back, #auth .tab { transition: background .18s, transform .18s, border-color .18s; }
 #auth .auth-back:hover { border-color: rgba(255,48,69,.55); background: rgba(255,48,69,.12); }
@@ -773,7 +773,6 @@ html.ny .brand { position: relative; } html.ny .brand::before { content: ''; pos
 #auth .inp:focus-within { border-color: #ff5367; box-shadow: 0 0 0 3px rgba(255,48,69,.14), 0 0 18px rgba(255,48,69,.08); }
 #auth .btn.primary.big { min-height: 46px; border-radius: 12px; letter-spacing: .35px; box-shadow: 0 8px 22px rgba(255,48,69,.2), inset 0 1px rgba(255,255,255,.3); }
 #auth .auth-err { overflow-wrap: anywhere; }
-.srv { backdrop-filter: blur(12px); }
 .srv.sel { box-shadow: 0 0 0 1px rgba(255,48,69,.28), 0 10px 30px rgba(255,48,69,.13); }
 .play-btn { min-height: 66px; border: 1px solid rgba(255,255,255,.18); }
 @media (max-width: 620px) { #auth .auth-wrap { gap: 9px; } #auth .auth-panel, #auth .auth-stage { border-radius: 16px; } }
@@ -987,3 +986,11 @@ body.in-duel #controls #btn-punch, body.in-duel #controls #btn-enter, body.in-du
   #btn-back { height: calc(70px * var(--k)); }
   #btn-handbrake { width: calc(48px * var(--k)); height: calc(48px * var(--k)); right: calc(118px * var(--k)); bottom: calc(74px * var(--k)); }
 }
+
+/* Лёгкий вид (lite.js): всё на месте, но без размытия под кнопками и без движения фото в лаунчере */
+html.lite .hud-card, html.lite .tb, html.lite .cb, html.lite #pause, html.lite #upd { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.lite .hud-card { background: linear-gradient(160deg, rgba(14,12,18,0.76), rgba(14,12,18,0.52)); }
+html.lite #pause { background: radial-gradient(ellipse at 30% 40%, rgba(70,10,16,0.78), rgba(4,4,8,0.9)); }
+html.lite #upd { background: rgba(4,5,9,0.86); }
+html.lite .vx-photo { animation: none; transform: scale(1.06); }
+html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }

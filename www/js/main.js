@@ -18,6 +18,7 @@ import { loadGtaSound } from './gtasound.js';
 import { afterCrash, lowerGraphics } from './crash.js';
 import { explain, kindOf } from './errors.js';
 import { isWinter, isNewYear } from './winter.js';
+import { isLite, watchLite } from './lite.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -33,6 +34,7 @@ const INSTALLED_KEY = 'crp_installed_version';
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
+  if (id === 'menu' || id === 'auth') watchLite(() => ['menu', 'auth'].some((i) => $(i).classList.contains('active')));
 }
 // ================= ОФОРМЛЕНИЕ ЛАУНЧЕРА =================
 // вырез экрана (Android передаёт размеры из MainActivity) — на случай, если WebView не отдаёт env(safe-area-inset-*)
@@ -445,17 +447,18 @@ function startPreview() {
     scene.add(human.group);
   };
   setSkin(skinIdx);
-  let t = 0, alive = true;
+  let t = 0, alive = true, last = performance.now();
   // до первого обновления файлов GTA ещё нет: вместо персонажа — подсказка
   loadPreview(SKINS.filter((s) => s.start).map((s) => s.model)).then(() => { ready = true; if (alive) { $('skin-wait').classList.add('hidden'); setSkin(skinIdx); } }).catch((e) => { console.warn('Скин не показан:', e); if (alive) $('skin-wait').classList.remove('hidden'); });
   const loop = () => {
     if (!alive) return;
     requestAnimationFrame(loop);
-    t += 0.016;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = canvas.clientWidth, h = canvas.clientHeight, now = performance.now(), ms = now - last;
+    if (!w || !h || ms < (isLite() ? 30 : 4)) return; // вкладка «Вход» открыта — персонажа не видно и рисовать его незачем
+    const dt = Math.min(0.05, ms / 1000); last = now; t += dt;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     if (human) human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
-    if (human) animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
+    if (human) animateHuman(human, dt, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
     renderer.render(scene, cam);
   };
   loop();
