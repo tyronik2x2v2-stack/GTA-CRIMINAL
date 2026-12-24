@@ -7,6 +7,7 @@ import { carKey } from './gtafiles.js';
 import { makeCar, makeHuman, animateHuman, missingModel, CAR_MODELS } from './models.js';
 import { wearThings, newThing, SLOT } from './accessories.js';
 import { grab } from './gunpics.js';
+import { dressCar } from './cartune.js';
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const radial = (g, w, h, stops, r = w / 2) => { const q = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r); for (const [k, c] of stops) q.addColorStop(k, c); g.fillStyle = q; g.fillRect(0, 0, w, h); };
@@ -34,7 +35,7 @@ export class Stage {
     if (n !== this.n || this.gone) return false;
     const same = k === this.kind; this.clear(); this.kind = k; if (!o) return true;
     if (o.car) {
-      this.model = makeCar(o.car, o.color || CAR_MODELS[o.car].colors?.[0]); this.spin.add(this.model.group); const sp = CAR_MODELS[o.car], b = new THREE.Box3().setFromObject(this.model.group);
+      this.dress = { tn: o.tn, pl: o.pl }; this.model = dressCar(makeCar(o.car, o.color || CAR_MODELS[o.car].colors?.[0]), this.dress); this.spin.add(this.model.group); const sp = CAR_MODELS[o.car], b = new THREE.Box3().setFromObject(this.model.root || this.model.group);
       this.size = { r: Math.max(sp.len, b.max.z - b.min.z) * 0.5, h: b.max.y - Math.max(0, b.min.y), y: (b.max.y + Math.max(0, b.min.y)) / 2 }; this.shadow.scale.set(sp.wid * 1.45, sp.len * 1.28, 1); if (!same) { this.yaw = 0.62; this.pitch = 0.15; this.zoom = 1; }
     } else {
       this.human = makeHuman(o.skin); this.char = this.human.type; wearThings(this.human, o.things); animateHuman(this.human, 0.016, 0, 0, 'idle'); this.spin.add(this.human.group); const back = o.focus === 'back', head = o.focus === 'head' || o.focus === 'face';
@@ -42,7 +43,7 @@ export class Stage {
     }
     this.idle = 9; this.floor.scale.setScalar(o.car ? this.size.r * 2.1 : 1.35); return true;
   }
-  recolor(color) { if (this.model) { const s = JSON.parse(this.kind)[0], b = this.model.group; this.spin.remove(b); this.model = makeCar(s, color); this.spin.add(this.model.group); } }
+  recolor(color) { if (this.model) { const s = JSON.parse(this.kind)[0], b = this.model.group; this.spin.remove(b); this.model = dressCar(makeCar(s, color), this.dress); this.spin.add(this.model.group); } }
   clear() { if (this.human) freeCharacter(this.human); this.spin.clear(); this.human = null; this.model = null; this.char = null; }
   // область экрана, где стоит подиум: остальное занимают панели
   setArea(el) { this.areaEl = el; }

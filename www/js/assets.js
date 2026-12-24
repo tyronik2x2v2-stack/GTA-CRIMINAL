@@ -410,15 +410,17 @@ function prepareCars(list = Object.entries(A.cars)) {
 
 // Номерные знаки: оригинальный формат Vexorium (буква, 3 цифры, 2 буквы, регион)
 const PLATE_LETTERS = 'ABEKMHOPCTYX';
-const plateCache = [];
-function plateTexture() {
-  if (plateCache.length < 24 || Math.random() < 0.02) {
+const plateCache = [], ownPlates = new Map();
+// text — свой номер «A777AA77», без него — случайный из набора
+export function plateTexture(text = '') {
+  const own = /^([A-Z])(\d{3})([A-Z]{2})(\d{2,3})$/.exec(text); if (own && ownPlates.has(text)) return ownPlates.get(text);
+  if (own || plateCache.length < 24 || Math.random() < 0.02) {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 112;
     const g = c.getContext('2d');
     const L = () => PLATE_LETTERS[Math.floor(Math.random() * PLATE_LETTERS.length)];
-    const num = String(Math.floor(Math.random() * 999) + 1).padStart(3, '0');
-    const reg = String([77, 99, 177, 23, 50, 78, 161, 197][Math.floor(Math.random() * 8)]);
+    const num = own ? own[2] : String(Math.floor(Math.random() * 999) + 1).padStart(3, '0');
+    const reg = own ? own[4] : String([77, 99, 177, 23, 50, 78, 161, 197][Math.floor(Math.random() * 8)]);
     g.fillStyle = '#fafaf6'; g.fillRect(0, 0, 512, 112);
     g.strokeStyle = '#141416'; g.lineWidth = 5;
     g.beginPath(); g.roundRect(3, 3, 506, 106, 10); g.stroke();
@@ -427,7 +429,7 @@ function plateTexture() {
     g.fillStyle = '#101012'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const big = 'bold 82px "DejaVu Sans Condensed", "Arial Narrow", Arial, sans-serif';
     const small = 'bold 64px "DejaVu Sans Condensed", "Arial Narrow", Arial, sans-serif';
-    const parts = [[L(), small], [num, big], [L() + L(), small]];
+    const parts = [[own ? own[1] : L(), small], [num, big], [own ? own[3] : L() + L(), small]];
     const ws = parts.map(([t, f]) => { g.font = f; return g.measureText(t).width; });
     let x = (rx - ws.reduce((a, b) => a + b, 0) - 20) / 2;
     parts.forEach(([t, f], i) => { g.font = f; g.fillText(t, x, 98); x += ws[i] + 10; });
@@ -441,6 +443,7 @@ function plateTexture() {
     g.strokeStyle = '#1e1e1e'; g.lineWidth = 1; g.strokeRect(fx, 78, fw, 21);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+    if (own) { ownPlates.set(text, t); if (ownPlates.size > 60) { const [k, x] = ownPlates.entries().next().value; ownPlates.delete(k); x.dispose(); } return t; }
     plateCache.push(t);
     if (plateCache.length > 24) plateCache.shift();
     return t;

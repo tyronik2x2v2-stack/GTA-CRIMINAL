@@ -33,7 +33,7 @@ export const POI_CATS = [
   { id: 'gov', name: 'Госструктуры', types: ['cityhall', 'gov', 'police', 'fbi', 'army', 'fire', 'hospital', 'jail', 'news'] },
   { id: 'jobs', name: 'Работы', types: ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'rent', 'school'] },
   { id: 'gangs', name: 'Банды', types: ['gang_north', 'gang_south', 'gang_east', 'mafia', 'camp'] },
-  { id: 'shops', name: 'Магазины и услуги', types: ['shop', 'gas', 'bank', 'dealer', 'station', 'atm'] },
+  { id: 'shops', name: 'Магазины и услуги', types: ['shop', 'gas', 'bank', 'dealer', 'tuning', 'station', 'atm'] },
   { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena'] },
 ];
 const catOf = (t) => POI_CATS.find((c) => c.types.includes(t))?.id || 'shops';

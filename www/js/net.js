@@ -11,6 +11,7 @@ import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
 import { onTerrNet } from './territory.js';
+import { parseTune, tuneStr } from './tunes.js';
 import { netPose, setNetPose, hurtBy } from './fight.js';
 
 export class Net {
@@ -337,8 +338,8 @@ export class Net {
           if (seat === 0) {
             if (!r.car || r.car.model !== s.v.m) {
               if (r.car) r.car.dispose();
-              r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote', y: s.y });
-            }
+              r.car = new Vehicle(s.v.m, s.v.c, s.x, s.z, s.v.ry, { kind: 'remote', y: s.y, tn: s.v.tn && parseTune(s.v.tn), pl: s.v.pl });
+            } else if ((s.v.tn || '') !== tuneStr(r.car.tn) || (s.v.pl || '') !== r.car.pl || s.v.c !== r.car.color) r.car.setTune(s.v.tn && parseTune(s.v.tn), s.v.pl, s.v.c);
             r.car.networkDriverId = Number(s.v.d) || s.id;
             r.car.driver = r; r.car.locked = !!s.v.lk;
             r.car.tx = s.x; r.car.tz = s.z; r.car.tr = s.v.ry; r.car.speed = s.v.sp || 0; r.car.emergency = !!s.v.em; r.car.networkBlockedSeats = Number(s.v.occ) || 0;
@@ -440,7 +441,7 @@ export class Net {
       t: 'st', mp: G.world.gta ? 'sa' : undefined, x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), ry: +pl.ry.toFixed(2), s: +pl.speed.toFixed(1), a: netPose(pl),
       k: G.profile.skin, f: G.profile.faction || '', w: G.crime?.wanted || 0,
       wp: (!v && G.weapons?.cur) || '', h: Math.round(G.profile.health), i: G.interior?.id || undefined,
-      v: v ? { m: v.model, c: v.color, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? { ...this.dmgField(v), tl: v.rig && Number.isFinite(v.y) ? [+v.y.toFixed(2), +(v.pitch || 0).toFixed(2), +(v.roll || 0).toFixed(2)] : undefined } : {}) } : null,
+      v: v ? { m: v.model, c: v.color, ci: v.rec?.id, ry: +v.ry.toFixed(2), sp: +v.speed.toFixed(1), em: !!v.emergency, lk: !!v.locked, d: (pl.vehicleSeat || 0) === 0 ? G.playerId : (v.networkDriverId || v.driver?.id), seat: pl.vehicleSeat || 0, occ: [...v.passengers].reduce((mask, [seat, occupant]) => occupant?.kind === 'npc' ? (mask | (1 << seat)) : mask, 0), ...(((pl.vehicleSeat || 0) === 0 && v.driver === pl) ? { ...this.dmgField(v), tl: v.rig && Number.isFinite(v.y) ? [+v.y.toFixed(2), +(v.pitch || 0).toFixed(2), +(v.roll || 0).toFixed(2)] : undefined } : {}) } : null,
     });
   }
 

@@ -69,7 +69,7 @@ export class CarBody {
     while (cf() > 0.75 || cr() > 0.75) F *= 1.1;
     this.kf = SPRING * F * R[12]; this.kr = SPRING * F * (1 - R[12]); this.rest = [cf(), cr()]; this.F = F; this.sb = R[12];
     this.front = this.rest[0] * S; this.rear = this.rest[1] * S; // свободный ход вниз
-    this.grip = (s.grip0 || 0.7) * 2.5; this.brk = s.brake || (bike ? 22 : 30); this.base = Math.max(0.8, z0 - z1); this.lock = clamp(s.lock || 30, 20, 45) * Math.PI / 180;
+    this.grip = (s.grip0 || 0.7) * 2.5 * (v.tk?.grip || 1); this.brk = (s.brake || (bike ? 22 : 30)) * (v.tk?.brk || 1); this.base = Math.max(0.8, z0 - z1); this.lock = clamp(s.lock || 30, 20, 45) * Math.PI / 180;
     const key = v.model; if (!hulls.has(key)) hulls.set(key, hullOf(v.m, s)); this.hull = hulls.get(key);
     this.low = this.hull.filter((p) => p.y < s.h * 0.45 && Math.abs(p.z) > s.len * 0.3);
     // длинный автобус или фургон без точек под днищем пропускал бы бугры и бордюры сквозь пол

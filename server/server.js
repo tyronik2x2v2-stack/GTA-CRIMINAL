@@ -16,7 +16,7 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
-import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed } from './donate.js'; // донат и личный транспорт
+import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar } from './donate.js'; // донат и личный транспорт
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -506,7 +506,7 @@ function handle(p, m) {
         const model = clip(m.v.m, 10), seat = int(m.v.seat, 0, 4, 0), driverId = int(m.v.d, 1, 1000000, p.id);
         const seats = SEATS[model] || 4;
         const state = { m: model, c: clip(m.v.c, 9), ry: num(m.v.ry), sp: num(m.v.sp), em: LAW.includes(p.acc.profile?.faction) && !!m.v.em, lk: !!m.v.lk, d: driverId, seat, occ: int(m.v.occ, 0, 31, 0), dg: seat === 0 && driverId === p.id && typeof m.v.dg === 'string' ? clip(m.v.dg, 900) : undefined, tl: tilt(m.v.tl) };
-        if (seat === 0 && driverId === p.id) p.v = state;
+        if (seat === 0 && driverId === p.id) p.v = Object.assign(state, lookCar(p, m.v.ci, model));
         else {
           const driver = players.get(driverId);
           const occupied = [...players.values()].some((q) => q !== p && q.v?.d === driverId && q.v?.seat === seat);

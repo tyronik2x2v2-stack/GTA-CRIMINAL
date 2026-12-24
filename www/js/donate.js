@@ -1,14 +1,16 @@
 // Донат: окно магазина и то, что приходит с сервера (server/donate.js). Монеты, VIP, покупки и машины считает только сервер,
 // здесь — показ, примерка и выдача уже подтверждённого.
 import { G, fmtMoney } from './state.js';
-import { $, notify, dialog, confirmBox } from './ui.js';
+import { notify, dialog, confirmBox } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
 import { moneyWhy } from './hud.js';
 import { CAR_MODELS } from './models.js';
-import { Stage, picture, picturesLive } from './showroom.js';
+import { picture } from './showroom.js';
+import { Podium, el, esc, svg } from './podium.js';
 import { SLOT } from './accessories.js';
+import { tuning } from './garage.js';
 
 const COIN = '<svg class="vc" viewBox="0 0 24 24"><path d="M12 1.5 21 6.7v10.6l-9 5.2-9-5.2V6.7z" fill="#ffc42e"/><path d="M12 3.9 18.9 7.9v8.2L12 20.1l-6.9-4V7.9z" fill="#ff9d12"/><path d="m7.4 8.2 3.3 8h2.6l3.3-8h-2.5L12 13.6 9.9 8.2z" fill="#fff6d8"/></svg>';
 const I = { car: 'M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0', skin: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', acc: 'M4 17 3 8l5 4 4-7 4 7 5-4-1 9zM4 20h16', vip: 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5-4.9-4.5 6.6-.8z', pass: 'M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10', srv: 'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z', pay: 'M3 6h18v12H3zM3 10h18M7 14.5h4' };
@@ -16,11 +18,9 @@ const TABS = [['car', 'Машины'], ['skin', 'Одежда'], ['acc', 'Вещ
 const PAGE = { vip: 'vipPage', pass: 'passPage', srv: 'srvPage', pay: 'payPage' };
 const ITEM = { burger: ['Бургер', 'M4 11c0-4 3.5-6 8-6s8 2 8 6zM3 14h18M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z', '#ffb35c'], water: ['Вода', 'M10 2h4v4l2 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3zM8 13h8', '#6cc4ff'], medkit: ['Аптечка', 'M3 8h18v12H3zM8 8V5h8v3M12 11v6M9 14h6', '#ff7d85'], repair: ['Ремкомплект', 'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z', '#c6cbd8'], canister: ['Канистра', 'M6 8h12v13H6zM9 8V4h6M9 12l6 6M15 12l-6 6', '#ff8a4c'], lockpick: ['Отмычка', 'M4 20 14 10M14 10a4 4 0 1 0 2-5M7 17l2 2', '#d7c08a'] };
 const VIP_CLS = ['', 'silver', 'gold', 'plat'], num = (n) => Number(n || 0).toLocaleString('ru-RU'), date = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-const el = (cls, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; }, esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const svg = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 
-class Donate {
-  constructor() { this.s = null; this.shop = null; this.tab = 'car'; this.root = null; this.sel = {}; }
+class Donate extends Podium {
+  constructor() { super(); this.s = null; this.shop = null; this.tab = 'car'; this.sel = {}; }
   get has() { return !!this.s && !!G.net?.connected; }
   get vip() { return this.s && (!this.s.until || this.s.until > Date.now()) ? this.s.vip || 0 : 0; }
   get pay() { return this.vip ? this.s.pay : 1; }
@@ -45,6 +45,7 @@ class Donate {
   }
   cars(list) { const p = G.profile, v = G.gp?.ownedVeh; p.cars = list; if (v) { const r = list.find((c) => c.id === v.rec?.id); if (r) v.rec = r; else { if (G.player.vehicle === v) G.gp.exitVehicle(true); v.dispose(); G.gp.ownedVeh = null; } } }
   onCars(m) {
+    if (m.tuned) { moneyWhy('тюнинг'); G.profile.cash += m.cash || 0; G.profile.bank += m.bank || 0; this.cars(m.list); sfx.money(); tuning.done(m.list.find((c) => c.id === m.tuned)); return; }
     if (m.err) { notify(m.err, 'err', 4500); return; } const p = G.profile; if (m.sold) moneyWhy('продажа машины'); else moneyWhy('автосалон'); p.cash += m.cash || 0; p.bank += m.bank || 0; this.cars(m.list); sfx.money();
     if (m.sold) notify(`${CAR_MODELS[m.sold]?.name || 'Машина'} продана: +${fmtMoney(m.cash)}`, 'ok');
     if (m.add) { const i = m.list.findIndex((c) => c.id === m.add); sfx.levelup(); chat.sys(`Поздравляем с покупкой ${CAR_MODELS[m.list[i]?.model]?.name}! Вызвать транспорт: телефон → Транспорт или /car`); G.gp.spawnOwnedCar(i); }
@@ -56,13 +57,9 @@ class Donate {
   // ---------- окно ----------
   open(tab) {
     if (this.root) { if (tab) this.go(tab); return; } const gp = G.gp; if (!gp || gp.dead || G.duel?.active) return; if (tab) this.tab = tab;
-    const r = this.root = el('vs'); r.id = 'shop'; r.innerHTML = `<div class="vs-stage" data-stage></div><header><b class="vs-logo">VX<i>ДОНАТ</i></b><span class="vs-vip"></span><button class="vs-bal" title="Пополнить">${COIN}<b></b><i>+</i></button><button class="vs-x" aria-label="Закрыть">${svg("M6 6l12 12M18 6 6 18")}</button></header><nav></nav><div class="vs-info"></div><aside></aside><section class="hidden"></section>`;
-    const nav = r.querySelector('nav'); for (const [k, name] of TABS) { const b = el('', `${svg(I[k])}<span>${name}</span>`, 'button'); b.dataset.k = k; b.onclick = () => { sfx.click(); this.go(k); }; nav.append(b); }
-    r.querySelector('.vs-x').onclick = () => { sfx.click(); this.close(); }; r.querySelector('.vs-bal').onclick = () => { sfx.click(); this.go('pay'); };
-    this.was = input.enabled; input.enabled = false; input.keys.clear(); input.release?.(); $('game').append(r); $('game').classList.add('staged'); this.stage = new Stage(r); this.stage.setArea(r.querySelector('.vs-stage')); picturesLive(true); sfx.open();
-    this.esc = (e) => { if (e.code === 'Escape' && $('dialog-layer').classList.contains('hidden')) { e.stopImmediatePropagation(); this.close(); } }; addEventListener('keydown', this.esc, true); if (this.has) this.send({ a: 'shop' }); this.go(this.tab);
+    const r = this.frame('shop', 'VX<i>ДОНАТ</i>', TABS.map(([k, name]) => [k, name, I[k]]), `<span class="vs-vip"></span><button class="vs-bal" title="Пополнить">${COIN}<b></b><i>+</i></button>`);
+    r.querySelector('.vs-bal').onclick = () => { sfx.click(); this.go('pay'); }; if (this.has) this.send({ a: 'shop' }); this.go(this.tab);
   }
-  close() { if (!this.root) return; picturesLive(false); this.stage.dispose(); this.stage = null; this.root.remove(); this.root = null; $('game').classList.remove('staged'); input.enabled = true; input.keys.clear(); removeEventListener('keydown', this.esc, true); }
   go(tab) { this.tab = tab; this.drawn = null; this.draw(); }
   draw() {
     const r = this.root; if (!r) return; const q = (s) => r.querySelector(s), s = this.s, wide = !['car', 'skin', 'acc'].includes(this.tab);

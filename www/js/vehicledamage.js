@@ -344,8 +344,8 @@ export class VehicleDamage {
   perf() {
     let flat = 0, gone = 0, pull = 0;
     for (const t of this.tires) { const s = t.left ? 1 : -1; if (t.st === 2) { gone++; pull += s; } else if (t.st === 1) { flat++; pull += s * 0.5; } }
-    if (!flat && !gone) return (this.perf0 ??= { top: 1, acc: 1, steer: 1, pull: 0, flat: 0, gone: 0 });
-    return { top: clamp(1 - 0.13 * flat - 0.3 * gone, 0.25, 1), acc: clamp(1 - 0.08 * flat - 0.2 * gone, 0.3, 1), steer: clamp(1 - 0.1 * flat - 0.3 * gone, 0.4, 1), pull: pull * 0.09, flat, gone };
+    const k = this.v.tk; if (!flat && !gone) return (this.perf0 ??= { top: k?.top || 1, acc: k?.acc || 1, steer: 1, pull: 0, flat: 0, gone: 0 });
+    return { top: (k?.top || 1) * clamp(1 - 0.13 * flat - 0.3 * gone, 0.25, 1), acc: (k?.acc || 1) * clamp(1 - 0.08 * flat - 0.2 * gone, 0.3, 1), steer: clamp(1 - 0.1 * flat - 0.3 * gone, 0.4, 1), pull: pull * 0.09, flat, gone };
   }
   // Открытые двери, капот, багажник и сорванный бампер качаются от рывков машины (CDoor::Process, CBouncingPanel)
   swing(dt) {

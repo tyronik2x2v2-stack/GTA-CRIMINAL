@@ -11,6 +11,8 @@ import { CarBody, rides } from './carbody.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
+import { dressCar } from './cartune.js';
+import { tuneK } from './tunes.js';
 import { tickFight } from './fight.js';
 
 let nextId = 1;
@@ -243,7 +245,8 @@ export class Vehicle {
     this.color = color;
     this.spec = CAR_MODELS[model];
     if (!this.spec) throw new Error('Неизвестная модель транспорта: ' + model);
-    this.m = makeCar(model, color);
+    this.tn = opts.tn || null; this.pl = opts.pl || ''; this.tk = this.tn && tuneK(this.tn); // тюнинг и номер
+    this.m = dressCar(makeCar(model, color), this);
     if (!this.m || !this.m.group) throw new Error('Не удалось создать 3D-модель транспорта: ' + model);
     this.group = this.m.group;
     this.braking = false;
@@ -288,12 +291,13 @@ export class Vehicle {
     if (this.disposed) return;
     const vis = this.group.visible, net = this.dmg?.netStr;
     G.scene.remove(this.group); this.dmg?.dispose();
-    this.m = makeCar(this.model, this.color); this.group = this.m.group; this.group.visible = vis;
+    this.m = dressCar(makeCar(this.model, this.color), this); this.group = this.m.group; this.group.visible = vis;
     this.doors = undefined; this.hasSiren = !!this.m.sirenMats?.length;
     this.dmg = new VehicleDamage(this); if (this.kind === 'remote' && net) this.dmg.importNet(net);
     if (this.tuning) this.onModel?.(this);
     G.scene.add(this.group); this.sync();
   }
+  setTune(tn, pl, color) { if (JSON.stringify([tn || {}, pl || '', color || this.color]) === JSON.stringify([this.tn || {}, this.pl, this.color])) return; this.tn = tn || null; this.pl = pl || ''; this.tk = tn && tuneK(tn); if (color) this.color = color; if (!this.m.blank) this.remodel(); }
   // та же машина становится другой моделью (трафик под район)
   recast(model, color) { this.model = model; this.color = color; this.spec = CAR_MODELS[model]; this.fuel = this.spec.tank; this.remodel(); if (this.m.blank) this.loadModel(); }
   get hp() { return this._hp; }

@@ -117,10 +117,11 @@ export class Phone {
         break;
       }
       case 'cars': {
-        const list = p.cars.map((c, i) => [CAR_MODELS[c.model]?.name || c.model, '📲 вызвать', 'c' + i]); if (list.length) list.push(['🔧 Гараж: продать, вызвать', `${list.length}/${G.don?.slots || 10}`, 'garage']);
+        const list = p.cars.map((c, i) => [CAR_MODELS[c.model]?.name || c.model, '📲 вызвать', 'c' + i]); if (list.length) list.push(['🔧 Гараж: продать, вызвать', `${list.length}/${G.don?.slots || 10}`, 'garage'], ['🛠 Мастерская тюнинга', '📍 GPS', 'tune']);
         const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], ['🛵 Аренда скутера', '', 'rent']]));
         const h = {
           garage: () => { this.close(); gp.carMenu(); },
+          tune: () => { const d = nearestPoi('tuning'); if (d) { G.waypoint = { x: d.x, z: d.z }; notify(`GPS: ${d.name}`, 'ok'); } this.close(); },
           dealer: () => { const d = nearestPoi('dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
           rent: () => { const d = nearestPoi('rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
         };
