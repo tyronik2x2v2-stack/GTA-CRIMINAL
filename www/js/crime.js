@@ -152,6 +152,7 @@ export class Crime {
 
   // Наезд на пешехода
   onCarHit(ped, v) {
+    G.traffic?.accident(ped.x, ped.z); // наезд на человека на перекрёстке переводит светофор в мигающий режим
     if (ped.kind === 'cop') { this.commit('Наезд на полицейского', 2); return; }
     if (isLaw(this.p.faction) && v.model === 'police' && ped.wanted) return;
     this.witnessed('Наезд на пешехода', 1, 0.7);

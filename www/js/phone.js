@@ -7,6 +7,7 @@ import { CAR_MODELS } from './models.js';
 import { chat } from './chat.js';
 import { isLaw, FACTIONS } from './factions.js';
 import { isNewYear } from './winter.js';
+import { fineCount, fineSum, markAtm } from './fines.js';
 
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
@@ -155,14 +156,12 @@ export class Phone {
       case 'fun': this.close(); G.fun.open(); break;
       case 'ny': this.close(); G.holiday.open(); break;
       case 'bank': {
-        const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
+        const nf = fineCount();
+        const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['🧾 Штрафы', nf ? `${nf} · ${fmtMoney(fineSum())}` : 'нет', 'fines'], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {
           tr: () => { this.close(); G.gp.bankPay(); },
-          atm: () => {
-            const atms = G.world.pois.filter((x) => x.type === 'atm' || x.type === 'bank');
-            atms.sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z));
-            G.waypoint = { x: atms[0].x, z: atms[0].z }; notify('Метка: ' + atms[0].name, 'info'); this.close();
-          },
+          fines: () => { this.close(); if (nf) G.gp.bank(false); else markAtm('Неоплаченных штрафов нет. Ближайший банкомат: '); },
+          atm: () => { markAtm(); this.close(); },
         });
         break;
       }

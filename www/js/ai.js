@@ -1,16 +1,19 @@
 // ИИ: трафик, пешеходы и «игроки»-боты, которые общаются в чате.
 import { G, rand, randi, pick, angleLerp, clamp } from './state.js';
 import { gtaReady } from './gtaanim.js';
-import { Ped, Vehicle, nearbyVehicles } from './entities.js';
-import { N, LOT, roadLine, blockCenter } from './world.js';
+import { Ped, Vehicle, invalidateVehicleGrid } from './entities.js';
+import { N, LOT, roadLine, blockCenter } from './citygrid.js';
 import { CAR_COLORS, SKINS } from './models.js';
 import { isLaw } from './factions.js';
-import { aiAngle } from './gtasa-world.js';
+import { aiAngle, aiDir } from './angles.js';
 import { swing, react, reaches, locked, stopFight, hurtBy } from './fight.js';
 
 // скины для горожан: обычная одежда (без фракционной формы и стартовых бомжей)
 export const civilSkins = () => SKINS.filter((s) => !s.hidden && !s.start).map((s) => s.id);
 const bumSkins = () => SKINS.filter((s) => s.start).map((s) => s.id);
+const REACH = 60;     // метров: с такого расстояния водитель уже знает про светофор впереди и притормаживает заранее
+const PATIENCE = 30; // секунд водитель трафика стоит перед красным, потом всё же едет (дорогу перекрыли?)
+const PUSHBACK = 12; // столько секунд он может простоять, упёршись в препятствие (сбит, зажат) — и его переносят
 const CRIMES = ['Ограбление', 'Угон транспорта', 'Нападение', 'Хулиганство', 'Кража', 'Мошенничество', 'Неуплата штрафа'];
 
 const FIRST = ['Artem', 'Ivan', 'Dmitry', 'Alexey', 'Nikita', 'Maxim', 'Egor', 'Kirill', 'Denis', 'Roman', 'Anna', 'Maria', 'Sofia', 'Alina', 'Daria', 'Polina', 'Viktor', 'Timur', 'Ruslan', 'Oleg', 'Kristina', 'Vlad', 'Mark', 'Arseny'];
@@ -57,9 +60,12 @@ export class AI {
     return v;
   }
 
-  placeCar(v, anywhere) {
+  // Машина трафика оказывается на другой улице (перенос — вдали от игрока, где он не видит, как она исчезла и появилась).
+  // what — для проверок, по чему её перенесли: 'затор' (стояла, упёршись во что-то) или 'далеко' (была больше чем в 260 м)
+  placeCar(v, anywhere, what = '') {
     const p = G.player;
-    v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null;
+    v.moved = (v.moved || 0) + 1; v.movedWhat = what;
+    v.kind = 'traffic'; v.engine = true; v.locked = false; v.stolen = false; v.pursuit = null; v.ai = null;
     if (v.hp < 1000 || v.dmg.count) v.repair();
     if (G.world.gta) { G.world.placeCar(v, anywhere ? 30 : 80, anywhere ? 200 : 220); return; }
     for (let tries = 0; tries < 30; tries++) {
@@ -71,7 +77,9 @@ export class AI {
       // выбрать соседний узел
       const dirs = this.dirsFrom(i, j);
       const [di, dj] = pick(dirs);
-      v.ai = { fi: i, fj: j, ti: i + di, tj: j + dj, wait: 0 };
+      // next — куда поедет после этого узла (задаётся сразу, см. road)
+      const [ni, nj] = pick(this.dirsFrom(i + di, j + dj, [-di || 0, -dj || 0]));
+      v.ai = { fi: i, fj: j, ti: i + di, tj: j + dj, next: [ni, nj], wait: 0 };
       const dx = di, dz = dj;
       v.ry = Math.atan2(dx, dz);
       v.x = x + (-dz) * 4.2 + dx * 8;
@@ -82,39 +90,69 @@ export class AI {
     }
   }
 
-  dirsFrom(i, j, exclude) {
+  // куда с перекрёстка (i, j) встроенного города можно ехать: улицы по сторонам света, которые не уходят за край города.
+  // back — откуда приехала машина: назад по той же улице ей ехать не обязательно, но больше-то и некуда — тогда развернётся
+  dirsFrom(i, j, back) {
     const out = [];
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const ni = i + di, nj = j + dj;
       if (ni < 0 || nj < 0 || ni > N || nj > N) continue;
-      if (exclude && di === exclude[0] && dj === exclude[1]) continue;
+      if (back && di === (back[0] || 0) && dj === (back[1] || 0)) continue;
       out.push([di, dj]);
     }
+    if (!out.length && back) out.push([back[0] || 0, back[1] || 0]);
     return out;
+  }
+
+  // где цель машины встроенного города. Путь её — от узла (fi, fj) к соседнему узлу (ti, tj) по прямой (в игре: AI.placeCar).
+  // У последнего узла (ti, tj) её ждёт поворот, если задан шаг после него a.next = [ni, nj] (номера улиц — куда она поедет
+  // после узла; в игре его ставит AI.placeCar): тогда поворачивает она на самом узле. Уже поехала после стоянки на красном
+  // (a.rolled) — едет, как собиралась: светофор её больше не держит, пока она не начнёт новый путь (узел пройден, перенесли).
+  // steerOn — она уже входит в поворот: её цель чуть за центром узла, в начале новой улицы. Возвращает: di, dj — шаг по улице,
+  // turn — свернёт ли она у этого узла, tx, tz — куда ей сейчас (точка на правой стороне улицы у узла).
+  road(v, steerOn = false) {
+    const a = v.ai, di = Math.sign(a.ti - a.fi), dj = Math.sign(a.tj - a.fj);
+    const n = a.next, turn = !!n && (n[0] !== di || n[1] !== dj) && !a.rolled;
+    return { di, dj, turn, tx: roadLine(a.ti) + (-dj) * 4.2 + (steerOn && turn ? (n[0] || 0) * 3.2 : 0), tz: roadLine(a.tj) + di * 4.2 + (steerOn && turn ? (n[1] || 0) * 3.2 : 0) };
   }
 
   updateCar(v, dt) {
     if (v.driver === G.player || !v.ai || v.pursuit) return;
+    // Машина на карте GTA SA (у неё водитель ведёт по дорожному графу) — там свои правила (updateGtaCar). Машина
+    // встроенного города (у неё путь по улицам a.fi…a.tj) едет по правой стороне дороги от узла к узлу, не наезжая
+    // ни на кого перед собой и останавливаясь перед красным (redAhead, redStop).
     const a = v.ai;
-    if (G.world.gta) { this.updateGtaCar(v, dt); return; }
-    const di = Math.sign(a.ti - a.fi), dj = Math.sign(a.tj - a.fj);
-    // полоса: правая сторона дороги
-    const tx = roadLine(a.ti) + (-dj) * 4.2;
-    const tz = roadLine(a.tj) + di * 4.2;
-    const dx = tx - v.x, dz = tz - v.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 5.5) {
-      a.fi = a.ti; a.fj = a.tj;
-      const dirs = this.dirsFrom(a.fi, a.fj, [-di, -dj]);
+    if (G.world.gta && a.ti === undefined) { this.updateGtaCar(v, dt); return; }
+    // полоса: правая сторона дороги; поворачивает на узле — цель чуть за его центром, в начале новой улицы
+    const fx = Math.sin(v.ry), fz = Math.cos(v.ry), sp = Math.abs(v.speed || 0);
+    let r = this.road(v), dx = r.tx - v.x, dz = r.tz - v.z, d = Math.hypot(dx, dz), wayOff = Math.abs(dx * fz - dz * fx);
+    // Стоит перед красным (светофор её держит) — свою улицу и узел не меняет, пока не поедет
+    const onRed = a.red > 0;
+    if (r.turn && !onRed) {
+      // поворачивает на узле: входит в него по своей улице и выходит по новой
+      const o = this.road(v, true); dx = o.tx - v.x; dz = o.tz - v.z; d = Math.hypot(dx, dz); wayOff = Math.abs(dx * fz - dz * fx);
+    }
+    // Узел пройден: цель не на её пути (узел впереди слева или справа — значит, она сворачивает на ближайшем узле) и до него меньше
+    // 12 м; или она доехала — до цели меньше 4.5 м (за рулём красного — не считается) — или на самом узле, и её держит пробка
+    // (впереди кто-то стоит): тогда она разворачивается и уезжает по другой улице, как разворачиваются водители, у которых нет
+    // терпения (на красном — не разворачиваются)
+    if (!onRed && (wayOff >= 1.2 ? d < 12 : d < 4.5 || (d < 12 && this.jammed(v)))) {
+      a.fi = a.ti; a.fj = a.tj; a.rolled = false;
+      const dirs = this.dirsFrom(a.fi, a.fj, [-r.di || 0, -r.dj || 0]); // куда можно ехать; улица, по которой приехала, — не в счёт
       const [ni, nj] = pick(dirs);
       a.ti = a.fi + ni; a.tj = a.fj + nj;
+      a.next = [ni, nj];
+      return; // следующую улицу выберет со следующего кадра
     }
     const want = Math.atan2(dx, dz);
-    let diff = ((want - v.ry + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    let diff = aiDir(want, v.ry);
     const steer = clamp(-diff * 2.2, -1, 1);
+    // красный или жёлтый впереди — тормозим у стоп-линии и стоим; едет прямо — можно смотреть на светофор. Поворачивает на
+    // узле (цель не на её пути) — светофор её не держит: она поворачивает на углу квартала, а не на перекрёстке со светофором
+    const red = Math.abs(diff) < 0.35 && (wayOff < 1.2 || (r.turn && d < 12)) && this.redAhead(v, v.ry + diff, dt, true);
+    if (red) { this.redStop(v, red, dt, steer); return; }
     // препятствия впереди
-    const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
-    let blocked = false;
+    let blocked = false, held = false; // held: впереди кто-то, кто стоит сам
     const check = (ox, oz, range) => {
       const rx = ox - v.x, rz = oz - v.z;
       const fwd = rx * fx + rz * fz;
@@ -123,19 +161,21 @@ export class AI {
     };
     const p = G.player;
     if (check(p.x, p.z, 9)) blocked = true;
-    if (!blocked) for (const o of nearbyVehicles(v.x, v.z, 22)) {
-      if (o !== v && check(o.x, o.z, 9 + o.spec.len / 2)) { blocked = true; break; }
+    if (!blocked) for (const o of this.around(v.x, v.z, 22)) {
+      if (o !== v && check(o.x, o.z, 9 + o.spec.len / 2)) { blocked = true; if (Math.abs(o.speed || 0) < 0.5 || o.ai?.red) held = true; break; }
     }
     if (!blocked) for (const r of G.remotes.values()) if (check(r.x, r.z, 8)) { blocked = true; break; }
     // лежащие на дороге и другие пешеходы прямо перед машиной
     if (!blocked) for (const q of G.peds) if (q.down > 0 && check(q.x, q.z, 7)) { blocked = true; break; }
-    const target = Math.abs(diff) > 0.5 ? 6 : v.spec.maxSpeed * 0.42;
+    let target = Math.abs(diff) > 0.5 ? 6 : v.spec.maxSpeed * 0.42;
     let throttle = v.speed < target ? 1 : 0;
     const brake = blocked || v.speed > target + 3;
     if (blocked) {
       a.wait += dt;
       if (a.wait > 4 && a.wait < 4.6 && Math.random() < 0.02) this.honk(v);
-      if (a.wait > 12) { a.wait = 0; this.placeCar(v, false); return; }
+      // давно не едет, упёршись во что-то (сбита, зажата) — переносится на другую улицу. Кто впереди и стоит сам (в том
+      // числе такая же машина у красного светофора), не повод: тогда ждёт, сколько нужно
+      if (a.wait > PUSHBACK && !held) { a.wait = 0; this.placeCar(v, false, 'затор'); return; }
     } else a.wait = 0;
     v.drive(dt, throttle, steer, brake);
   }
@@ -147,14 +187,21 @@ export class AI {
     const t = w.steer(v);
     if (!t) { w.placeCar(v, 80, 220); return; }
     const diff = aiAngle(v, t), fx = Math.sin(v.ry), fz = Math.cos(v.ry), sp = Math.abs(v.speed), range = 7 + sp * 0.75;
+    // Стоит перед красным — поворот в конце участка ей пока не светит: цель по-прежнему в конце её полосы, чтобы у самой линии
+    // она не свернула вбок на перекрёстке (steer сама начнёт новый участок, когда машина доедет до конца этого)
+    if (a.red > 0 && Math.abs(diff) < 0.35) a.turn = 0;
     const ahead = (o, half, extra = 0) => { const rx = o.x - v.x, rz = o.z - v.z, f = rx * fx + rz * fz; return f > 0 && f < range + extra && Math.abs(rx * fz - rz * fx) < half && Math.abs((o.y || 0) - v.y) < 3; };
     let blocked = ahead(G.player, 1.9);
-    if (!blocked) for (const o of nearbyVehicles(v.x, v.z, 30)) if (o !== v && ahead(o, 1.9, o.spec.len / 2)) { blocked = true; break; }
+    // красный или жёлтый впереди — тормозим у стоп-линии и стоим (только что стояла на красном — не «застряла», см. ниже)
+    const red = !a.turn && Math.abs(diff) < 0.35 && this.redAhead(v, v.ry + diff, dt, false);
+    if (red) { this.redStop(v, red, dt, clamp(-diff * 2.2, -1, 1)); return; }
+    if (!blocked) for (const o of this.around(v.x, v.z, range + 12)) if (o !== v && ahead(o, 1.9, o.spec.len / 2)) { blocked = true; break; }
     if (!blocked) for (const r of G.peds) if (ahead(r, 1.5) && (r.down > 0 || sp < 14)) { blocked = true; break; }
-    const next = Math.abs(diff) > 0.35 || a.turn > 0.5 ? (v.spec.len > 7 ? 5 : 6.5) : v.spec.maxSpeed * 0.4, target = Math.abs(diff) > 0.9 ? 4 : next;
     if (a.turn && Math.abs(diff) < 0.15) a.turn = 0;
+    let next = Math.abs(diff) > 0.35 || a.turn > 0.5 ? (v.spec.len > 7 ? 5 : 6.5) : v.spec.maxSpeed * 0.4, target = Math.abs(diff) > 0.9 ? 4 : next;
     a.wait = blocked || sp < 0.7 ? a.wait + dt : 0;
     if (a.wait > 4 && a.wait < 4.6 && Math.random() < 0.02) this.honk(v);
+    if (a.red) a.wait = 0;
     if (a.wait > 10 || v.sunk) { const near = Math.hypot(v.x - G.player.x, v.z - G.player.z) < 45; if (!near || a.wait > 25) { a.wait = 0; w.placeCar(v, 80, 220); return; } }
     // упёрлась в стену или не вписалась в поворот — сдаёт назад и пробует снова
     if (a.back > 0) { a.back -= dt; v.drive(dt, -0.8, clamp(diff * 2.2, -1, 1), false); return; }
@@ -162,6 +209,114 @@ export class AI {
     v.drive(dt, !blocked && v.speed < target ? 1 : 0, clamp(-diff * 2.2, -1, 1), blocked || v.speed > target + 3);
   }
 
+  // упёрлась в того, кто стоит перед ней, и стоять здесь долго
+  jammed(v) {
+    const a = v.ai;
+    if (Math.abs(v.speed || 0) > 0.5) return false;
+    const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
+    for (const o of this.around(v.x, v.z, 9)) {
+      if (o === v) continue;
+      const rx = o.x - v.x, rz = o.z - v.z;
+      if (rx * fx + rz * fz > 0 && Math.abs(rx * fz - rz * fx) < 2.2 && Math.abs(o.speed || 0) < 0.5) return true;
+    }
+    return false;
+  }
+
+  // Машины не дальше R метров от точки x, z. Из G.vehicles, а не из сетки nearbyVehicles(): за кадр водители трафика
+  // успевают сами сдвинуться (v.drive), а сетке это сообщается только в конце кадра (game.js, vehicleStep)
+  around(x, z, R) {
+    const out = [];
+    for (const o of G.vehicles) if (Math.abs(o.x - x) <= R && Math.abs(o.z - z) <= R) out.push(o);
+    return out;
+  }
+
+  // Остановка перед красным (red — то, что вернул redAhead): держаться скорости target, чтобы встать у стоп-линии. Если впереди
+  // такая же, стоящая на красном, — встать за ней, так и выстраивается очередь. Машину, которая просто стоит посреди
+  // дороги, не ждём (её объезжают, как и раньше); игрока в своей полосе — ждём, как и без светофора
+  redStop(v, red, dt, steer) {
+    const a = v.ai, sp = Math.abs(v.speed || 0), target = red.target;
+    a.wait = 0; a.jam = 0; a.red = (a.red || 0) + dt; // a.red: стоит или тормозит перед красным — по нему её видят те, кто едет за ней
+    // у самой стоп-линии (и когда уже встала, а до линии ещё пара десятков сантиметров) машина доводится до полной остановки, а не ползёт
+    if (sp < 0.3 && red.line < 0.6) { v.drive(dt, 0, steer, true); return; }
+    v.drive(dt, sp < target ? 1 : 0, steer, sp > target + 0.25);
+  }
+
+  // светофор впереди: если он красный или жёлтый и машину надо остановить → { target } (какой скорости держаться, чтобы встать
+  // у стоп-линии), иначе null (можно ехать). dir — куда она собирается ехать, own — машина встроенного города (в GTA SA поворот
+  // помечен a.turn и со светофором не считается). У одной машины в a: go — уже решила проехать этот перекрёсток, lit — что
+  // видела у него на подъезде (1 красный, 2 жёлтый), red — сколько стоит перед красным. Сбрасываются, когда перекрёсток проехан
+  // или остался позади. Жёлтый: кто и так не затормозит — доезжает, а не встаёт посреди перекрёстка; кто уже ждал на красном —
+  // не трогается и не разгоняется, а дожидается зелёного. Стоит дольше положенного (PATIENCE секунд: дорогу перекрыли,
+  // авария) — едет сам, как это бывает в жизни.
+  redAhead(v, dir, dt, own) {
+    const a = v.ai, T = G.traffic;
+    // поворачивает — едет по своим правилам: в GTA SA на перекрёстке (a.turn), во встроенном городе на узлах дорог (own = false)
+    if (!T || (!own && a.turn)) return null;
+    if (a.rolled) { a.go = false; a.red = 0; a.lit = 0; return null; } // поехала после красного — едет до следующего узла
+    const near = T.nearest(v.x, v.z, REACH);
+    if (!near || Math.abs((near.q.y ?? 0) - (v.y ?? 0)) > 4) { a.go = false; a.red = 0; a.lit = 0; return null; }
+    const fx = Math.sin(v.ry), fz = Math.cos(v.ry), q = near.q, rx = q.x - v.x, rz = q.z - v.z, along = rx * fx + rz * fz;
+    if (along < -2.5) { a.go = false; a.red = 0; a.lit = 0; return null; } // перекрёсток остался позади
+    // Уже на перекрёстке (до его центра меньше, чем до стоп-линии, — и на своей полосе улицы, а не на соседнем квартале): не тормозим
+    // посреди дороги — доезжаем, кто бы ни мешал. Заезжая туда, она ставит отметку «уже решила проехать» (a.go) и держит её, пока
+    // перекрёсток не останется позади (и то, что она там стоит — ждёт, пока освободят, или её сбили, — не считается стоянием на красном)
+    if (along < q.r + 1.5 && Math.abs(rx * fz - rz * fx) < q.r + 3) { a.go = true; a.red = 0; return null; }
+    // dir — куда она собирается ехать (в радианах, как ry). Поворачивает (отклонение от курса больше чем на 0.35) — не держим:
+    // в GTA SA поворот помечен a.turn; во встроенном городе на своём узле она сворачивает на другую улицу — цель её впереди не по пути
+    if (Math.abs(aiDir(dir, v.ry)) > 0.35 || (own && this.road(v).turn)) return null;
+    const sig = T.signal(q, fx, fz);
+    if (!sig || sig === 'green') { a.go = false; a.red = 0; a.lit = 0; return null; } // зелёный
+    if (sig === 'off') return null; // мигает жёлтым — правила не действуют, все едут осторожно; кто ждал, тот и едет
+    if (a.go) return null;
+    const stopAt = q.r + (v.spec?.len || 4.4) * 0.55 + 0.3, sp = Math.abs(v.speed || 0);
+    // очередь: впереди в моей полосе такая же, уже стоящая перед красным, — встану за ней, так и выстраивается очередь (кто просто
+    // стоит посреди дороги, не в счёт: его объезжают, как и раньше). Игрока в моей полосе ждём, как и без светофора.
+    // Встречную полосу не трогаем: та, что стоит на красном там, где мы едем сейчас, — не та, за кем вставать (её полоса — на
+    // восемь метров левее, она от нас в стороне; свернуть перед красным на встречную, объезжая пробку, — тоже повод встать за ней)
+    let line = along - stopAt;
+    const same = Math.abs(rx * fz - rz * fx) < 2.2, pl = G.player;
+    for (const o of this.around(v.x, v.z, 40)) {
+      if (o === v || !o.ai?.red) continue;
+      const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz;
+      if (f > 0 && f < 40 && Math.abs(ox * fz - oz * fx) < 2.2 && (same || T.signal(q, ox, oz) !== sig)) line = Math.min(line, f - (o.spec?.len || 4.4) / 2 - (v.spec?.len || 4.4) / 2 - 1.2);
+    }
+    if (pl) { const ox = pl.x - v.x, oz = pl.z - v.z, f = ox * fx + oz * fz; if (f > 0 && f < 9 && Math.abs(ox * fz - oz * fx) < 2.2) line = Math.min(line, f - 3.5); }
+    const toLine = line;
+    a.lit |= sig === 'red' ? 1 : 2;
+    if (toLine < -0.3 && line === along - stopAt) {
+      // уже за стоп-линией и на своей полосе: это она стояла здесь на красном и тронулась (красный загорелся у неё перед носом,
+      // пока она выезжала), а не проскочила. Сбитая и вытолкнутая не проехала бы перекрёсток сама — та попадёт под камеру, если
+      // поедет на красном дальше, от стоп-линии
+      if (sig === 'red' && sp > 1.5 && a.red < 3) T.botRan?.(q, v);
+      a.go = true; a.rolled = true; a.red = 0; return null;
+    }
+    // Жёлтый: тормозной путь (sp·1.3) длиннее, чем осталось до линии, — уже не остановиться, пусть доедет, а не встаёт посреди
+    // перекрёстка. Это при любом жёлтом, а не только в тот кадр, когда он загорелся: кто на красном не ждал (a.lit & 1) и не в
+    // очереди (иначе toLine меньше) — вправе доехать. Кто уже вставал на красном — ждёт зелёного. Во встроенном городе, если до жёлтого
+    // меньше пары метров, тоже доезжает: встать на месте на полном ходу она не может
+    if (sig === 'yellow' && !(a.lit & 1) && toLine < sp * 1.3 + (own ? 2 : 0)) { a.go = true; return null; }
+    a.red = (a.red || 0) + dt;
+    // дольше PATIENCE не ждёт только тот, кому мешают проехать (дорогу перекрыли, авария). В очереди перед светофором стоят сколько нужно:
+    // время считает первый в очереди, а за ним ждут остальные — в жизни так же
+    if (a.red > PATIENCE) {
+      let front = true;
+      for (const o of this.around(v.x, v.z, 30)) {
+        if (o === v || !o.ai?.red) continue;
+        const ox = o.x - v.x, oz = o.z - v.z, f = ox * fx + oz * fz;
+        if (f > 0 && f < 30 && Math.abs(ox * fz - oz * fx) < 2.2) { front = false; break; } // (та же полоса, что выше: встречная — не в счёт)
+      }
+      if (front) { a.red = 0; a.go = true; a.lit = 0; a.rolled = true; T.botRan?.(q, v); return null; }
+      a.red = PATIENCE;
+    }
+    // line — сколько ей осталось до стоп-линии (уже с учётом того, что впереди кто-то стоит)
+    return { target: Math.max(0, toLine * 0.9 - 0.4), line };
+  }
+
+
+  // тормозит или стоит перед красным светофором (одна или в очереди): её нельзя переносить, как застрявшую
+  atRed(v) {
+    return !!v.ai?.red;
+  }
   honk(v) {
     if (G.player && Math.hypot(v.x - G.player.x, v.z - G.player.z) < 25) G.sfx?.horn();
   }
@@ -435,12 +590,14 @@ export class AI {
   update(dt) {
     const pl = G.player;
     const far = G.settings.drawDistance;
+    invalidateVehicleGrid(); // состав машин мог измениться, пока шёл прошлый кадр
     for (const v of this.traffic) {
       const d = Math.hypot(v.x - pl.x, v.z - pl.z);
-      if (d > 260 && v.driver !== pl && !v.pursuit) { if (G.world.gta) { if (G.interior || (v.moveT || 0) > performance.now()) { v.group.visible = false; continue; } v.moveT = performance.now() + 1200; } this.placeCar(v, false); continue; }
+      if (d > 260 && v.driver !== pl && !v.pursuit) { if (G.world.gta) { if (G.interior || (v.moveT || 0) > performance.now()) { v.group.visible = false; continue; } v.moveT = performance.now() + 1200; } this.placeCar(v, false, 'далеко'); continue; }
       this.updateCar(v, dt);
       v.group.visible = d < far;
     }
+    // пешеходы (в том числе боты, которые притворяются игроками): дальних переносят поближе
     const updatePedList = (list) => {
       for (const p of list) {
         const dx = p.x - pl.x, dz = p.z - pl.z, d2 = dx * dx + dz * dz;
@@ -471,6 +628,7 @@ export class AI {
         this.updatePed(p, stepDt, near);
       }
     };
+    invalidateVehicleGrid(); // трафик уже проехал: сетку построят заново, когда её спросят
     updatePedList(this.peds);
     updatePedList(this.bots);
     this.updateChat(dt);

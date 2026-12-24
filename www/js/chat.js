@@ -4,6 +4,7 @@ import { track } from './daily.js';
 import { $, notify } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
+import { sayDebt, markAtm } from './fines.js';
 
 const COLORS = {
   say: '#ffffff', me: '#c2a2da', do: '#c2a2da', ooc: '#b9b9b9', shout: '#ffffff', ad: '#4fc864',
@@ -358,6 +359,10 @@ export function rpCommands() {
       chat.info('Ваш репорт отправлен администрации. Ожидайте ответа.');
       setTimeout(() => chat.admin(`${p().name}, ${pick(['ответ дан в /help', 'приятной игры!', 'по игровым вопросам смотрите телефон → Помощь', 'принято, разберёмся'])}`), 4000);
     },
+    fines: () => { if (sayDebt()) markAtm('Ближайший банкомат: '); },
+    штрафы: () => { if (sayDebt()) markAtm('Ближайший банкомат: '); },
+    atm: () => { markAtm('Ближайший банкомат: '); },
+    банкомат: () => { markAtm('Ближайший банкомат: '); },
     clear: () => { history.length = 0; render(); },
     time: () => {
       const d = new Date();
@@ -376,6 +381,7 @@ export function rpCommands() {
       chat.info('Фракции: /r рация /f чат банды /d волна департаментов /duty /armory /quitfaction /capture /heal [id] /revive');
       chat.info('Полиция: /su /cuff /uncuff /arrest /m (мегафон) /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /wanted');
       chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
+      chat.info('Деньги: /fines (или /штрафы) — неоплаченные штрафы и метка на банкомат, /atm (или /банкомат) — где ближайший банкомат. Оплата штрафов — в банкомате или в банке');
     },
     online: () => {
       const list = [`${p().name}[${G.playerId}]`, ...[...G.remotes.values()].map((r) => `${r.name}[${r.id}]`), ...G.ai.bots.map((b) => `${b.name}[${b.id}]`)];

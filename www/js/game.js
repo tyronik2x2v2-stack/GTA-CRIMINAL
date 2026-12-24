@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
+import { Traffic } from './traffic.js';
 import { farCars } from './carfar.js';
 import { Pace, setPlain, tooSlow } from './lite.js';
 import { Sharpness, carSamples, leanScene, warmShaders } from './lean.js';
@@ -137,6 +138,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   useZones(G.world ? 'sa' : 'v');
   if (!G.world) await loadCity((k) => onLoad?.('Загрузка города...', 0.3 + k * 0.2), renderer);
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
+  G.world.traffic = new Traffic(); G.traffic = G.world.traffic; G.traffic.init(); // светофоры и штрафы за проезд на красный
   G.world.spawnParked(Vehicle);
   if (G.world.gta) await loadSky();
   if (G.world.gta && A.fleet?.size) G.trains = new Trains(G.world.map.m.rails, Vehicle);
@@ -357,6 +359,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.territory.update(dt);
     updateWeather(dt); newYear.update(dt); holiday.update(dt); G.nb.update(dt); G.fun.update(dt); G.bag.update(dt); updateGtaSound(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
+    G.traffic.update(dt);
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && v.awake() && !(FX.ready && FX.movers.has(v))) v.drive(dt, 0, 0, true);

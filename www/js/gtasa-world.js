@@ -2,6 +2,7 @@
 // системы игры работают без изменений; отличие — у каждой точки есть высота (y).
 import * as THREE from '../lib/three.module.min.js';
 import { G, rand, randi, pick, clamp, angleLerp } from './state.js';
+import { Traffic } from './traffic.js';
 import { GtaMap } from './gtasa-map.js';
 import { PLACES } from './gtasa-places.js';
 import { RACES, SPOTS } from './races.js';
@@ -11,6 +12,7 @@ import { nearbyVehicles } from './entities.js';
 import { castCar, castPed, carFor, fleetColor, trimModels } from './district.js';
 import { STANDS } from './fleet.js';
 import { fleetHas } from './assets.js';
+import { Atms } from './props.js';
 
 const PARK_MODELS = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport', 'van'];
 const G0 = 18; // ускорение падения
@@ -39,6 +41,8 @@ export class GtaWorld {
     this.districtLabels.sort((a, b) => b[3] - a[3]);
     this.props = new THREE.Group(); scene.add(this.props);
     this.buildArena(); this.buildJail(); this.buildRocks();
+    this.atms = new Atms(this); this.atms.build();
+    // светофоры и штрафы за проезд на красный (traffic.js) — ставятся поверх карты
     this.apply(settings);
   }
 
@@ -230,7 +234,7 @@ export class GtaWorld {
   }
 
   update(dt, px, pz) {
-    const pl = G.player; trimModels(dt); this.map.update(dt, px, pl?.y ?? 0, pz);
+    const pl = G.player; trimModels(dt); this.map.update(dt, px, pl?.y ?? 0, pz); this.atms?.update(px, pz, dt);
     this.pt = (this.pt || 0) - dt; if (this.pt < 0) { this.pt = 0.35; if (!G.interior) this.updateParked(px, pz); for (const o of this.props.children) o.visible = Math.hypot(o.position.x - px, o.position.z - pz) < 260; }
   }
   setNight(k) { this.night = k; }
@@ -265,4 +269,4 @@ export class GtaWorld {
 }
 
 // Управление машиной ИИ на карте GTA: цель берётся из дорожного графа
-export function aiAngle(v, p) { const w = Math.atan2(p.x - v.x, p.z - v.z), d = w - v.ry; return Math.atan2(Math.sin(d), Math.cos(d)); }
+// aiAngle (на сколько радиан машине v повернуть, чтобы поехать к точке p) живёт в angles.js — здесь ради тех, кто брал её отсюда

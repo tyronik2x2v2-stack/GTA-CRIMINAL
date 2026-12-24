@@ -338,7 +338,7 @@ export class Interact {
 
   async fineDlg(t) {
     this.close();
-    const s = await dialog({ title: `Штраф для ${t.name}`, text: 'Сумма от $50 до $10.000', input: { type: 'number', placeholder: 'Сумма, $', value: '500' }, ok: 'Далее', cancel: 'Отмена' });
+    const s = await dialog({ title: `Штраф для ${t.name}`, text: 'Сумма от $50 до $10.000. Нарушитель заплатит сразу или в банкомате', input: { type: 'number', placeholder: 'Сумма, $', value: '500' }, ok: 'Далее', cancel: 'Отмена' });
     if (!s.ok) return;
     const reasons = ['Нарушение ПДД', 'Нарушение общественного порядка', 'Неподчинение сотруднику', 'Езда без прав', 'Парковка в неположенном месте'];
     const r = await dialog({ title: 'Причина штрафа', items: reasons.map((x) => ({ label: x })), ok: 'Выписать', cancel: 'Отмена' });
