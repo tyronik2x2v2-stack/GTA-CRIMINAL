@@ -95,10 +95,12 @@ export class GtaWorld {
     if (w != null && e.y > w - 5 && (f == null || f < w - 1.3)) { g = w - 1.3; e.swim = e.y < w - 0.9; }
     if (g == null) return (e.y = this.resolveY(e.x, e.z)); // под ногами пусто — вернуть на поверхность
     if (g > e.y) { if (j) e.jumpY = Math.max(0, j - (g - e.y)); e.y = g; e.fall = 0; return g; }
-    if (e.y - g > 0.45 && dt > 0) {
+    // земля ушла из-под прыжка: дальше обычное падение, с той же скоростью
+    if (j > 0 && e.y - g > 0.45) { e.y += j; e.fall = -(e.vy || 0); e.jumpY = 0; e.vy = 0; }
+    if (e.y - g > (e.fall ? 0 : 0.45) && dt > 0) {
       e.fall = (e.fall || 0) + G0 * dt; e.y -= e.fall * dt;
-      if (e.y <= g) { if (e === G.player && !e.swim && e.fall > 13) e.hurt((e.fall - 13) * 7, 'Падение с высоты'); if (e.fall > 5) e.landT = 0.25; e.y = g; e.fall = 0; }
-    } else { e.y = g; e.fall = 0; }
+      if (e.y <= g) { if (e === G.player && !e.swim && e.fall > 13) e.hurt((e.fall - 13) * 7, 'Падение с высоты'); if (e.fall > 5) e.landT = 0.25; e.impact = e.fall; e.y = g; e.fall = 0; }
+    } else { if (j > 0) e.jumpY = j + e.y - g; e.y = g; e.fall = 0; }
     return e.y;
   }
 

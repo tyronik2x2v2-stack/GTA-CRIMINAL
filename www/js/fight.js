@@ -3,6 +3,7 @@
 import { G, angleLerp } from './state.js';
 import { sfx } from './audio.js';
 import { rootAt, clipLen, hipHeight } from './gtaanim.js';
+import { netJump } from './jump.js';
 
 const F = 1 / 30;
 const mv = (clip, hit, chain, dmg, react) => ({ clip, hit: hit * F, chain: chain * F, dmg, react });
@@ -32,11 +33,12 @@ export function react(p, clip, from) {
   p.anim = 'punch'; p.onceT = 0; p.speed = 0; p.cur = 0;
 }
 // Поза для сети: punch1–3 — номер удара в серии, 4 и 5 — удар на ходу (чередуются, чтобы был виден каждый)
-export function netPose(p) { const s = p.sw; if (!s) return p.anim; if (s.idle || s.react || s.S === MELEE.throw) return 'walk'; return 'punch' + (s.part ? 4 + (p.swN & 1) : s.i + 1); }
+export function netPose(p) { const s = p.sw; if (!s) return p.jump && p.anim === 'walk' && ['up', 'fly'].includes(p.jump.st) ? 'jump' : p.anim; if (s.idle || s.react || s.S === MELEE.throw) return 'walk'; return 'punch' + (s.part ? 4 + (p.swN & 1) : s.i + 1); }
 export function setNetPose(r, a) {
   const was = r.netAnim; r.netAnim = a;
   const m = /^punch([1-5]?)$/.exec(a);
   if (m) { if (was !== a) { const n = +m[1] || 1; swing(r, { set: setOf(r), step: n - 1, run: n > 3 }); } return; }
+  if (a === 'jump') { if (was !== a && !r.jump) netJump(r); a = 'walk'; }
   if (r.sw && a === 'walk') return; // свой удар доигрывается до конца
   r.anim = a;
 }
