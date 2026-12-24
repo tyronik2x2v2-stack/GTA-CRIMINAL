@@ -109,3 +109,4 @@ section.vf-team .bt-list { grid-column: 1 / -1; } .vs button.bt.can { display: f
 
 /* Новичку */
 .vs-goods.nb .vg em { font-style: normal; color: #ffc53d; font-weight: 700; } .vs-goods.nb .later { opacity: .62; }
+.vg .vs-buy + .vs-buy { margin-top: 6px; }

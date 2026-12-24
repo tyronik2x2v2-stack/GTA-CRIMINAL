@@ -241,6 +241,7 @@ export class Interact {
     const common = isNpc ? [] : [
       ['💵', 'Передать деньги', () => this.payDlg(t)],
       ...(t.kind === 'remote' && G.bag.has ? [['🎒', 'Передать вещь', () => { this.close(); G.bag.open('all', 'me', t.id); }]] : []),
+      ...(G.mentor?.can(t) ? [['🎓', 'Взять в ученики', () => { this.close(); G.mentor.take(t.id); }]] : []),
       ['🪪', 'Показать паспорт', () => this.run(`/pass ${id}`)],
       ['📜', 'Показать лицензии', () => this.run(`/lic ${id}`)],
       ['🤝', 'Пожать руку', () => this.rp(`пожал руку ${t.name}`, 'wave')],

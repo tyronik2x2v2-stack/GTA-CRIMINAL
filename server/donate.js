@@ -43,8 +43,8 @@ export const push = (p, more = {}) => ctx.send(p, { t: 'don', s: stateOf(p.acc),
 const fail = (p, err) => ctx.send(p, { t: 'don', err });
 // что видят другие: значок VIP и надетые вещи
 const isNew = (acc) => (shielded(acc) ? 1 : undefined);
-export const lookOf = (acc) => ({ nb: isNew(acc), fm: ctx.tagOf?.(acc), vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
-export const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, nb: isNew(p.acc), vip: p.vip, on: don(p.acc).on, fm: ctx.tagOf?.(p.acc) }, p.id); };
+export const lookOf = (acc) => ({ nb: isNew(acc), mt: acc.mt?.n ? 1 : undefined, fm: ctx.tagOf?.(acc), vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
+export const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, nb: isNew(p.acc), mt: p.acc.mt?.n ? 1 : undefined, vip: p.vip, on: don(p.acc).on, fm: ctx.tagOf?.(p.acc) }, p.id); };
 
 // ---------- скидки дня: три товара на 30% дешевле, у всех одинаковые ----------
 function offers(now = Date.now()) {
