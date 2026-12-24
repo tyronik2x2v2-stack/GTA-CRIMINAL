@@ -7,6 +7,7 @@ import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
+import { httpOf, pingOnce, addPing } from './ping.js';
 import { loadAssets, loadPreview } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
@@ -209,16 +210,24 @@ let userPicked = false;
 async function probe(url) {
   if (url.startsWith('relay:')) return relayProbe(url.slice(6));
   // url вида ws(s)://host:port → http(s)://host:port/status
-  const http = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + '/status';
-  const t0 = performance.now();
+  const http = httpOf(url) + '/status';
   try {
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 2500);
     const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' });
     const j = await r.json();
-    return { ok: true, online: j.online, max: j.max, name: j.name, ping: Math.round(performance.now() - t0) };
+    return { ok: true, online: j.online, max: j.max, name: j.name };
   } catch { return { ok: false }; }
 }
+
+// пинг меряем отдельно, когда соединение уже открыто; дальше число обновляется само, пока открыт лаунчер
+async function measure(s, n = 1) {
+  if (!s.url || s.url.startsWith('relay:') || s.measuring) return; s.measuring = true;
+  try { for (let i = 0; i < n && servers.includes(s); i++) { addPing(s, await pingOnce(httpOf(s.url))); showPing(s); } } catch { /* сервер не ответил: остаётся прежнее число */ } finally { s.measuring = false; }
+}
+setInterval(() => { if (!document.hidden && $('menu').classList.contains('active')) for (const s of servers) if (s.ok && !s.pending && !s.waking) measure(s); }, 4000);
+const pingHtml = (s) => { const k = s.ping == null ? 0 : s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1; return `<div class="srv-ping ${k === 2 ? 'mid' : k === 1 ? 'bad' : ''}"><em>${s.ping ?? '…'} мс</em>${[4, 6, 8, 10].map((h, i) => `<b style="height:${h}px" class="${i < k ? 'on' : ''}"></b>`).join('')}</div>`; };
+function showPing(s) { const e = [...$('server-list').children].find((x) => x.dataset.id === s.id)?.querySelector('.srv-ping'); if (e) e.outerHTML = pingHtml(s); }
 
 async function buildServers() {
   servers.length = 0;
@@ -256,7 +265,7 @@ async function buildServers() {
     const r = await probe(s.url);
     s.pending = false;
     s.ok = r.ok;
-    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; measure(s, 4); }
     else if (isAccountServer(s) && s.id !== 'host') wakeServer(s); // бесплатный сервер спит — будим и даём зайти
     prune();
     renderServers();
@@ -278,7 +287,7 @@ function wakeServer(s) {
   const retry = async () => {
     if (!servers.includes(s) || !s.waking) return;
     const r = await probe(s.url);
-    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); return; }
+    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); measure(s, 4); return; }
     if (Date.now() - t0 < 120000) setTimeout(retry, 4000);
   };
   setTimeout(retry, 3000);
@@ -313,18 +322,17 @@ function renderServers() {
     if (s.ok && !s.waking && s.online != null) { total += s.online; any = true; }
     const d = document.createElement('div');
     d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
-    d.style.setProperty('--c', s.color);
+    d.style.setProperty('--c', s.color); d.dataset.id = s.id;
     let info;
     if (s.pending) info = '<span class="st-wait">проверка</span>';
     else if (s.waking) info = '<span class="st-wait">запускается…</span>';
     else if (!s.ok) info = '<span class="st-off">недоступен</span>';
     else if (s.online == null) info = '<div class="srv-online">∞</div><span class="st-bots">боты-жители</span>';
     else {
-      const bars = s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1;
       const load = s.max ? Math.min(100, Math.max(3, (s.online / s.max) * 100)) : 0;
       info = `<div class="srv-online"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>${s.online}<small>/${s.max}</small></div>`
         + `<div class="srv-load"><i style="width:${load.toFixed(0)}%"></i></div>`
-        + `<div class="srv-ping ${bars >= 3 ? '' : bars === 2 ? 'mid' : 'bad'}"><em>${s.ping} мс</em>${[4, 6, 8, 10].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
+        + pingHtml(s);
     }
     const tags = srvTags(s);
     d.innerHTML = `<div class="srv-ico"><i class="srv-chk"></i></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;

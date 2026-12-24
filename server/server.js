@@ -370,7 +370,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(result.status, headers); res.end(JSON.stringify(result.body)); return;
   }
   if (url.pathname === '/status') {
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'timing-allow-origin': '*', 'cache-control': 'no-store' }); // timing: лаунчер видит точное время ответа
     res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
     return;
   }
