@@ -8,7 +8,7 @@ export class Turns {
   // → обещание с результатом f; порядок дел сохраняется
   run(f) { return new Promise((ok, bad) => { this.q.push([f, ok, bad]); if (!this.on) { this.on = true; this.later(() => this.go(), 0); } }); }
   go() {
-    const t = this.now(), free = this.hidden(), ms = this.fast ? 30 : this.ms;
+    const t = this.now(), free = this.hidden(), ms = this.fast ? 120 : this.ms;
     while (this.q.length) {
       const [f, ok, bad] = this.q.shift(); try { ok(f()); } catch (e) { bad(e); }
       if (!free && this.q.length && this.now() - t >= ms) { this.later(() => this.go(), this.fast ? 0 : this.gap); return; }

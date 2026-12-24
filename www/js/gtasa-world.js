@@ -47,7 +47,7 @@ export class GtaWorld {
     const lim = { low: 900, medium: 1300, high: 1536 }[s.graphics] || 1300;
     this.map.lodDist = clamp(s.streamDistance || 768, 384, lim);
     this.map.hdDist = clamp(s.drawDistance, 120, s.graphics === 'low' ? 200 : s.graphics === 'medium' ? 260 : 380);
-    this.fogFar = this.map.lodDist * 0.98;
+    this.fogFar = this.map.lodDist * 0.98; this.map.tex.smooth(s.graphics === 'low' ? 1 : 4);
   }
 
   // ---------- высота ----------
