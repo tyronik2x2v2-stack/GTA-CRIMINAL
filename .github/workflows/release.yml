@@ -52,7 +52,7 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Донат: магазин VX с монетами, VIP Silver, Gold и Platinum, эксклюзивные машины, одежда и вещи (корона, крылья, очки); VX PASS на 30 уровней с бесплатным рядом; смена ника, места в гараже, промокоды; покупки и личные машины теперь хранит сервер; машины можно продавать"
+          node tools/build-version.mjs "$VERSION" "Новый автосалон: машина крутится на подиуме, выбор цвета, характеристики и тест-драйв на 90 секунд; мастерские TransFender в трёх городах: краска, матовый и перламутр, двигатель, тормоза, шины, посадка, тонировка, неон, диски; у каждой машины свой номер, можно заказать красивый; тюнинг видят все игроки"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';

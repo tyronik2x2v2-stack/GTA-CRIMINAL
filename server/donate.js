@@ -1,9 +1,10 @@
 // Донат: VX Coins, VIP, эксклюзивы, VX PASS, промокоды и личный транспорт. Всё хранится в аккаунте на сервере
 // (acc.don и profile.cars) и меняется только здесь: из сохранения игры берутся разве что литры в баке.
 import { readFile } from 'node:fs/promises';
+import { cleanTune, tuneBill, tuneStr, randomPlate, PLATE_RE } from './tunes.js';
 import { DAY, VIP, VIP_DAYS, HOUR_VC, SLOTS, SLOTS_MAX, GOODS, PASS, REWARDS } from './goods.js';
 
-let ctx = null, PRICE = {}, promos = {};
+let ctx = null, PRICE = {}, promos = {}, plates = {};
 const BY_ID = new Map(GOODS.map((g) => [g.id, g])), SKIN = new Map(GOODS.filter((g) => g.k === 'skin').map((g) => [g.s, g])), CAR = new Map(GOODS.filter((g) => g.k === 'car').map((g) => [g.m, g]));
 const int = (v, lo, hi, d = lo) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.floor(Number(v)))) : d);
 const CODE = /^[A-ZА-ЯЁ0-9_-]{3,20}$/, codeOf = (v) => String(v || '').trim().toUpperCase().slice(0, 24);
@@ -13,7 +14,9 @@ export async function initDonate(c) {
   ctx = c; // { db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe, reserved, houses }
   PRICE = JSON.parse(await readFile(new URL('./cars.json', import.meta.url), 'utf8'));
   promos = (await c.db.getKV('promos')) || { VEXORIUM: { vc: 100, money: 5000, left: 1e6, until: 0, used: 0, by: 'старт' } };
+  plates = (await c.db.getKV('plates')) || {}; // номер → чей
   setInterval(minute, 60000).unref();
+  setInterval(savePlates, 20000).unref();
 }
 
 // ---------- состояние ----------
@@ -56,15 +59,22 @@ const shop = () => ({ t: 'don', a: 'shop', goods: GOODS.map((g) => ({ ...g, give
 export function initCars(acc) {
   const pr = acc.profile; if (!Array.isArray(pr.cars)) pr.cars = [];
   pr.cars = pr.cars.filter((c) => c && typeof c.model === 'string').slice(0, 60);
-  for (const c of pr.cars) if (!Number.isInteger(c.id)) c.id = acc.carSeq = (acc.carSeq || 0) + 1;
+  for (const c of pr.cars) { if (!Number.isInteger(c.id)) c.id = acc.carSeq = (acc.carSeq || 0) + 1; if (!PLATE_RE.test(c.pl || '')) c.pl = newPlate(acc); }
 }
+// номера не повторяются на всём сервере
+let platesDirty = false;
+function savePlates() { if (platesDirty) { platesDirty = false; ctx.db.putKV('plates', plates); } }
+function newPlate(acc) { let pl; do pl = randomPlate(); while (Object.hasOwn(plates, pl)); plates[pl] = ctx.key(acc.name); platesDirty = true; return pl; }
+const freePlate = (pl) => { if (pl && Object.hasOwn(plates, pl)) { delete plates[pl]; platesDirty = true; } };
+// тюнинг машины, на которой едет игрок: берётся из гаража, а не из сообщения игры
+export function lookCar(p, id, model) { const c = Number.isInteger(id) && p.acc.profile.cars?.find((x) => x.id === id && x.model === model); return c ? { tn: tuneStr(c.tn) || undefined, pl: c.pl } : null; }
 export function mergeCars(acc, incoming) {
   const cars = acc.profile.cars || []; if (!Array.isArray(incoming)) return cars;
   const fuel = new Map(incoming.slice(0, 80).filter((c) => c && Number.isInteger(c.id)).map((c) => [c.id, c.fuel]));
   for (const c of cars) { const f = Number(fuel.get(c.id)); if (fuel.get(c.id) != null && Number.isFinite(f)) c.fuel = Math.max(0, Math.min(400, Math.round(f * 10) / 10)); }
   return cars;
 }
-const addCar = (acc, model, color, more = {}) => { const c = { id: (acc.carSeq = (acc.carSeq || 0) + 1), model, color, fuel: null, ...more }; acc.profile.cars.push(c); return c; };
+const addCar = (acc, model, color, more = {}) => { const c = { id: (acc.carSeq = (acc.carSeq || 0) + 1), model, color, fuel: null, pl: newPlate(acc), ...more }; acc.profile.cars.push(c); return c; };
 const COLOR = /^#[0-9a-f]{6}[cmp]?$/i;
 export function carMsg(p, m) {
   const pr = p.acc.profile, bad = (err) => ctx.send(p, { t: 'cars', list: pr.cars, err });
@@ -80,8 +90,19 @@ export function carMsg(p, m) {
   if (m.a === 'sell') {
     const i = pr.cars.findIndex((c) => c.id === m.id); if (i < 0) return bad('Машина не найдена');
     const c = pr.cars[i], price = Math.floor((PRICE[c.model] || 0) / 2); if (c.vc || CAR.has(c.model)) return bad('Эксклюзивную машину продать нельзя');
-    pr.cars.splice(i, 1); pr.cash += price; save(p.acc);
+    pr.cars.splice(i, 1); pr.cash += price; freePlate(c.pl); save(p.acc);
     ctx.send(p, { t: 'cars', list: pr.cars, sold: c.model, cash: price, bank: 0 });
+    return;
+  }
+  if (m.a === 'tune') {
+    const c = pr.cars.find((x) => x.id === m.id); if (!c) return bad('Машина не найдена');
+    const color = COLOR.test(m.c) && (m.c[7] !== 'c' || c.color?.[7] === 'c') ? m.c : undefined, pl = m.pl === 'new' || PLATE_RE.test(m.pl || '') ? m.pl : undefined;
+    if (m.pl && !pl) return bad('Неверный номер. Пример: A777AA77'); if (pl && pl !== 'new' && pl !== c.pl && Object.hasOwn(plates, pl)) return bad(`Номер ${pl} уже занят`);
+    const want = { tn: m.tn ? cleanTune(m.tn) : c.tn, color, pl }, { sum, rows } = tuneBill(c.vc ? 0 : PRICE[c.model] || 0, c, want); if (!rows.length) return bad('Ничего не изменено');
+    const have = (Number(pr.cash) || 0) + (Number(pr.bank) || 0); if (have < sum) return bad(`Недостаточно денег. Нужно $${sum}`);
+    const cash = Math.min(pr.cash, sum), bank = sum - cash; pr.cash -= cash; pr.bank -= bank; c.tn = want.tn; if (color) c.color = color;
+    if (pl && pl !== c.pl) { freePlate(c.pl); if (pl === 'new') c.pl = newPlate(p.acc); else { c.pl = pl; plates[pl] = ctx.key(p.acc.name); platesDirty = true; } }
+    save(p.acc); ctx.send(p, { t: 'cars', list: pr.cars, tuned: c.id, cash: -cash, bank: -bank });
   }
 }
 

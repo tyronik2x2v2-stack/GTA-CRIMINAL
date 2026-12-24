@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
+import { dealer, tuning, tickTrial } from './garage.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { special, flies } from './crafts.js';
@@ -73,7 +74,7 @@ export class Gameplay {
     const w = G.world;
     const H = {
       cityhall: () => this.cityHall(), bank: () => this.bank(false), atm: () => this.bank(true), shop: () => this.shop(),
-      gas: () => this.gasStation(), dealer: () => this.dealer(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
+      gas: () => this.gasStation(), dealer: () => this.dealer(), tuning: () => tuning.open(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
       garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'),
@@ -83,7 +84,7 @@ export class Gameplay {
       fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(),
     };
     const labels = {
-      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', school: 'Автошкола',
+      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Тюнинг', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
       garbage: 'Работа', bus: 'Работа', gardener: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
@@ -92,7 +93,7 @@ export class Gameplay {
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : 2.2, label: labels[poi.type], fn: H[poi.type], car: poi.type === 'gas', type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'tuning' ? 5 : 2.2, label: labels[poi.type], fn: H[poi.type], car: ['gas', 'tuning'].includes(poi.type), type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
@@ -121,7 +122,7 @@ export class Gameplay {
     G.crime.update(dt);
     G.police.update(dt);
     G.factions.update(dt);
-    G.street.update(dt);
+    G.street.update(dt); tickTrial(dt);
     if (this.dead) return;
     // маркеры
     const t = performance.now() / 1000;
@@ -533,7 +534,7 @@ export class Gameplay {
     let v;
     try {
       v = new Vehicle(rec.model, color, s.x, s.z, s.ry, {
-        kind: 'owned', owner: this.p.name, fuel, y: s.y,
+        kind: 'owned', owner: this.p.name, fuel, y: s.y, tn: rec.tn, pl: rec.pl,
       });
     } catch (err) {
       console.error('[Vexorium] Не удалось создать личный транспорт:', err);
@@ -741,40 +742,7 @@ export class Gameplay {
   gasStation() { this.fill(); }
 
   // Автосалон: разделы как в San Andreas; у катеров и авиации свои
-  async dealer() {
-    const all = Object.entries(CAR_MODELS).filter(([m, s]) => s.price > 0 && !s.blocked && (!s.fleet || fleetHas(m)) && (G.world.gta || !['boat', 'heli', 'plane'].includes(s.kind))), money = () => `Наличные: ${fmtMoney(this.p.cash)} · Банк: ${fmtMoney(this.p.bank)}`;
-    const secs = new Map(); for (const e of all) { const k = e[1].fleet ? e[1].section : 'Машины Vexorium'; (secs.get(k) || secs.set(k, []).get(k)).push(e); }
-    let list = all;
-    if (secs.size > 1) {
-      const own = (k) => (secs.get(k)[0][1].own ? 0 : 1), keys = [...secs.keys()].sort((a, b) => own(a) - own(b) || (a < b ? 1 : -1) * !own(a)), q = await dialog({ title: 'Автосалон', text: money(), items: keys.map((k) => { const l = secs.get(k); return { label: k, right: `${l.length} · от ${fmtMoney(Math.min(...l.map((e) => e[1].price)))}` }; }), ok: 'Открыть' });
-      if (!q.ok) return; list = secs.get(keys[q.index]);
-    }
-    list.sort((a, b) => a[1].price - b[1].price);
-    dialog({
-      title: 'Автосалон',
-      text: `${money()}\nОплата с банковского счёта или наличными.`,
-      items: list.map(([k, s]) => ({ label: `${s.name} · ${Math.round(s.maxSpeed * 3.6)} км/ч${s.seats ? ' · мест ' + s.seats : ''}`, right: fmtMoney(s.price) })),
-      ok: 'Купить',
-    }).then(async (r) => {
-      if (!r.ok) return;
-      const [model, spec] = list[r.index];
-      if (!this.p.licenses.car && spec.type !== 'bmx' && !['boat', 'heli', 'plane'].includes(spec.kind)) { notify('Для покупки нужны водительские права (автошкола)', 'err'); return; }
-      const max = G.don?.slots || 10; if (this.p.cars.length >= max) { notify(`Гараж заполнен: ${this.p.cars.length} из ${max}. Продайте машину (телефон → Транспорт) или расширьте гараж в донате`, 'err', 5000); return; }
-      const rc = await dialog({ title: 'Цвет', items: (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS).slice(0, 24).map((c, i) => ({ label: '■■■■■■  цвет ' + (i + 1), color: c })), ok: 'Далее' });
-      if (!rc.ok) return;
-      const total = this.p.cash + this.p.bank;
-      if (total < spec.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(spec.price)}`, 'err'); return; }
-      if (!(await confirmBox('Покупка', `Купить ${spec.name} за ${fmtMoney(spec.price)}?`, 'Купить', 'Отмена'))) return;
-      if (G.don?.has) { G.don.buyCar(model, (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS)[rc.index]); return; } // покупку проверяет сервер
-      const fromCash = Math.min(this.p.cash, spec.price);
-      this.p.cash -= fromCash;
-      this.p.bank -= spec.price - fromCash;
-      this.p.cars.push({ model, color: (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS)[rc.index], fuel: spec.tank });
-      sfx.levelup();
-      chat.sys(`Поздравляем с покупкой ${spec.name}! Вызвать транспорт: телефон → Транспорт или /car`);
-      this.spawnOwnedCar(this.p.cars.length - 1);
-    });
-  }
+  dealer() { dealer.open(); }
 
   async drivingSchool() {
     const p = this.p;
