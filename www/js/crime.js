@@ -126,6 +126,7 @@ export class Crime {
     if (!reaches(pl, best, reach + 0.15) || G.gp.dead) return;
     const dmg = Math.round((mw ? rand(mw.dmg[0], mw.dmg[1]) : rand(24, 28)) * hit.dmg / (mw ? 0.95 : 1));
     if (best.kind === 'remote') {
+      const why = G.nb?.cant(best); if (why) { notify(why, 'info', 2500); return; }
       G.net?.act(best.id, 'hit', Math.min(35, dmg));
       sfx.punch?.();
       react(best, hit.react, pl);

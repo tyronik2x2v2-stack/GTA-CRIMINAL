@@ -23,6 +23,7 @@ import { voiceFrame } from './voice.js'; // голос рядом
 import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
 import { initFamily, famMsg, famLeave, famRenamed, famCar, famSay, tagOf } from './family.js'; // семьи
 import { initStart, startMsg, startState } from './start.js'; // новичок: первый день
+import { blocks, shielded } from './shield.js'; // защита новичка до 2 уровня
 import { initFriends, friendsMsg, friendsState } from './friends.js'; // приведи друга
 import { initFun, funMsg, funState } from './fun.js'; // гонки, трюки, машины на заказ
 import { initHoliday, holidayMsg, holidayState } from './holiday.js'; // Новый год: подарки, салюты, снежки
@@ -544,7 +545,7 @@ function handle(p, m) {
         }
       }
       break;
-    case 'save': acceptSave(p, m.p); break;
+    case 'save': { const green = shielded(p.acc); acceptSave(p, m.p); if (green && !shielded(p.acc)) showLook(p); break; }
     case 'vox': p.voxOff = !m.on; break; // голосовой чат выключен в настройках
     case 'chat': {
       const now = Date.now();
@@ -574,6 +575,7 @@ function handle(p, m) {
       const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
       const to = players.get(num(m.to));
       if (!a || !to || to === p) return;
+      const why = blocks(p, to, a); if (why) { if (now - (p.whyAt || 0) > 2500) { p.whyAt = now; sys(p, why, '#ffd43b'); } return; }
       const d = Math.hypot(to.x - p.x, to.z - p.z);
       let n = int(m.n, 0, 100);
       let text = clip(m.text, 400);
@@ -701,6 +703,7 @@ function gunMsg(p, m) {
   const d = Math.hypot(to.x - p.x, to.z - p.z);
   if (d > w.range * 1.2 + 3) { send(p, { t: 'gun', a: 'deny', why: 'Слишком далеко' }); return; }
   if (to.hp <= 0) return;
+  const why = blocks(p, to, w.stun ? 'stun' : 'gun'); if (why) { if (now - (p.whyAt || 0) > 2500) { p.whyAt = now; send(p, { t: 'gun', a: 'deny', why }); } return; }
   const lawful = LAW.includes(p.f) && to.w > 0;
   if (w.stun) {
     send(to, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg: 0, stun: w.stun });
@@ -733,7 +736,7 @@ function boomMsg(p, m, k, w, now) {
     if (q !== p && d < 260) q.ws.send(ev);
     if (d >= w.boom || q.hp <= 0 || q.duel || q.i !== p.i) continue;
     const dmg = Math.round((w.dmg[0] + Math.random() * (w.dmg[1] - w.dmg[0])) * (1 - d / w.boom));
-    if (dmg < 1) continue;
+    if (dmg < 1 || (q !== p && blocks(p, q, 'boom'))) continue;
     q.hp = Math.max(0, q.hp - dmg); q.hurtAt = now;
     send(q, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg, hp: q.hp });
     if (q === p) continue;
@@ -900,7 +903,7 @@ function command(p, c, a) {
       toAdmins(`[A] ${p.name} выдал $${sum} игроку ${t.name}`, '#ffa8a8');
       return;
     }
-    case 'setlevel': { const t = target(t0); if (!t) return; const l = int(Number(a[1]), 1, 200, 1); t.acc.profile.level = l; send(t, { t: 'adm', a: 'level', level: l }); sys(p, 'Готово'); return; }
+    case 'setlevel': { const t = target(t0); if (!t) return; const l = int(Number(a[1]), 1, 200, 1); t.acc.profile.level = l; showLook(t); send(t, { t: 'adm', a: 'level', level: l }); sys(p, 'Готово'); return; }
     case 'makeleader': case 'setfaction': {
       const t = target(t0); if (!t) return;
       const f = fac(a[1] || '');

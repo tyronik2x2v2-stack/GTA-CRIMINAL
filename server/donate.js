@@ -1,5 +1,6 @@
 // Донат: VX Coins, VIP, эксклюзивы, VX PASS, промокоды и личный транспорт. Всё хранится в аккаунте на сервере
 // (acc.don и profile.cars) и меняется только здесь: из сохранения игры берутся разве что литры в баке.
+import { shielded } from './shield.js';
 import { readFile } from 'node:fs/promises';
 import { cleanTune, tuneBill, tuneStr, randomPlate, PLATE_RE } from './tunes.js';
 import { DAY, VIP, VIP_DAYS, HOUR_VC, SLOTS, SLOTS_MAX, GOODS, PASS, REWARDS } from './goods.js';
@@ -41,8 +42,9 @@ export function stateOf(acc) {
 export const push = (p, more = {}) => ctx.send(p, { t: 'don', s: stateOf(p.acc), ...more });
 const fail = (p, err) => ctx.send(p, { t: 'don', err });
 // что видят другие: значок VIP и надетые вещи
-export const lookOf = (acc) => ({ fm: ctx.tagOf?.(acc), vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
-export const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, vip: p.vip, on: don(p.acc).on, fm: ctx.tagOf?.(p.acc) }, p.id); };
+const isNew = (acc) => (shielded(acc) ? 1 : undefined);
+export const lookOf = (acc) => ({ nb: isNew(acc), fm: ctx.tagOf?.(acc), vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
+export const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, nb: isNew(p.acc), vip: p.vip, on: don(p.acc).on, fm: ctx.tagOf?.(p.acc) }, p.id); };
 
 // ---------- скидки дня: три товара на 30% дешевле, у всех одинаковые ----------
 function offers(now = Date.now()) {
