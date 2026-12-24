@@ -80,9 +80,13 @@ class Textures {
     }
     gl.texParameteri(MAGIC, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(MAGIC, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     const t = new THREE.DataArrayTexture(null, 1, 1, 1), p = this.r.properties.get(t); p.__webglTexture = tex; p.__webglInit = true; // готовая GL-текстура внутри three
     return { t, tex, size, alpha, levels, fmt, free: Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i), layers };
+  }
+  // чёткость наклонных поверхностей вдали: на слабом устройстве она занимает заметную часть кадра
+  smooth(k) {
+    const gl = this.gl, an = gl.getExtension('EXT_texture_filter_anisotropic'), st = this.r.state; if (!an || this.an === k) return; this.an = k;
+    for (const p of this.pools) { st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, p.tex); gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, k); }
   }
   acquire(id) {
     let s = this.slots.get(id);

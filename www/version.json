@@ -1,8 +1,8 @@
 {
- "version": "4.27.8",
+ "version": "4.27.9",
  "date": "2026-12-24",
  "notes": [
-  "Магазин оружия, инвентарь, колесо оружия и гардероб открываются без остановки игры: картинки появляются сами по мере готовности"
+  "На низкой графике кадр рисуется немного быстрее, картинка та же"
  ],
  "shell": 1,
  "shells": {
@@ -837,8 +837,8 @@
   },
   {
    "path": "js/gtasa-map.js",
-   "size": 26704,
-   "hash": "602b6496fd060620377ba4e7678dfbfe561f8b060f34f3dc5de5c8cfbcc9d803"
+   "size": 27071,
+   "hash": "92cdd59044dfbe0747a0ef91db966c68548f3db30385b77d0777e85feb453725"
   },
   {
    "path": "js/gtasa-names.js",
@@ -857,8 +857,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 24165,
-   "hash": "4cde8add82806b3086122bdfa2d68c47b013b3cd0391f3ae3c4a18bb3c978368"
+   "size": 24216,
+   "hash": "3afa454e60f52c89dfcfa766f3a22bed1ad974f4cffb6a88f938e3c86fea1362"
   },
   {
    "path": "js/gtasky.js",
@@ -1083,7 +1083,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "143cfc32849a472284b32c1af9c8f95fb27e23e0d5d844973ef85f50eaf72438"
+   "hash": "d6e7aacb73fe61aa28009a45c674fa78765b97e5877c2bee9610513b0b750a3e"
   },
   {
    "path": "js/storage.js",
@@ -1122,8 +1122,8 @@
   },
   {
    "path": "js/turns.js",
-   "size": 1411,
-   "hash": "85039cf294ca13ba9b97505d79bb0a66a555d86b5f7369c96733685841a3f3e5"
+   "size": 1412,
+   "hash": "0ed9de5eeaa664a759f6857631a3b3d479188c01a4ae8dff43cd66c2e8d4a949"
   },
   {
    "path": "js/tutorial.js",
