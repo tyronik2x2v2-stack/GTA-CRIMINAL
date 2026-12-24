@@ -202,7 +202,7 @@ export class RP {
       if (t.kind === 'remote') G.net?.act(t.id, 'givegun', n, k);
       w.take(k);
       this.me(`передал ${WEAPONS[k].name.toLowerCase()} ${t.name}`);
-      this.gp.save();
+      this.gp.save(); if (t.kind === 'remote') G.net?.resume.undo({ weapons: { [k]: n } });
       if (t.kind !== 'remote') setTimeout(() => chat.say(t.name, t.id, pick(['Благодарю', 'Пригодится', 'Спрятал']), t), 1200);
     });
   }
