@@ -1,0 +1,297 @@
+// Высокооплачиваемые работы: автоугонщик, дальнобойщик и охранник инкассатора.
+// Прежние работы (грузчик, шахтёр, мусорщик…) платят сотнями, эти — тысянями: они длиннее, опаснее и требуют машины.
+// Места устройства не вписаны в карту руками: они ставятся рядом с тем, что уже есть (тюнинг — там принимают угнанное,
+// автосалон и заправка — там автобаза, банк — там инкассация), поэтому работают и во встроенном городе, и на карте GTA SA.
+import { G, rand, randi, pick, fmtMoney } from './state.js';
+import { Ped, Vehicle } from './entities.js';
+import { CAR_MODELS } from './models.js';
+import { civilSkins } from './ai.js';
+import { chat } from './chat.js';
+import { notify, confirmBox } from './ui.js';
+import { sfx } from './audio.js';
+
+export const EXTRA = ['thief', 'truck', 'guard'];
+export const isExtra = (t) => EXTRA.includes(t);
+
+export const EXTRA_NAME = { thief: 'Автоугонщик', truck: 'Дальнобойщик', guard: 'Охранник инкассатора' };
+export const EXTRA_DESC = {
+  thief: 'Угоняйте машины и пригоняйте их в гараж. Работа опасная: после угона на вас объявят розыск.\nОплата: $2 500–6 000 за машину, чем дороже машина и дальше гараж, тем больше.\nНужен 3 уровень.',
+  truck: 'Берите груз на автобазе и везите его в другой город. Дальние рейсы, хорошие деньги.\nОплата: от $1 500 и дальше по $1,5 за метр — рейс через весь штат приносит $5 000–9 000.\nБонус за целый груз. Нужны права и 2 уровень.',
+  guard: 'Сопровождайте инкассаторскую машину по точкам: банки и магазины. На одной из точек на вас могут напасть.\nОплата: $900–1 400 за точку и $2 500 за весь маршрут, плюс бонус, если машина цела.\nНужны права и 2 уровень.',
+};
+const LABEL = { thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация' };
+
+// ---------- места устройства ----------
+export function addJobPlaces(W) {
+  if (!W || !Array.isArray(W.pois) || W.pois.some((p) => p.type === 'thief')) return 0;
+  const src = W.pois.slice(), made = [];
+  const put = (type, base, name, dx, dz) => {
+    const x = base.x + dx, z = base.z + dz, y = W.groundY?.(x, z) ?? base.y;
+    // не ближе 12 м к другим местам (сама точка, рядом с которой ставим, не в счёт)
+    if (src.some((q) => q !== base && Math.hypot(q.x - x, q.z - z) < 12) || made.some((q) => Math.hypot(q.x - x, q.z - z) < 12)) return null;
+    const q = { type, name, x, y, z, color: type === 'thief' ? '#ff6b6b' : type === 'truck' ? '#4dabf7' : '#ffd24d', icon: type === 'thief' ? 'У' : type === 'truck' ? 'Г' : 'О' };
+    made.push(q); W.pois.push(q); W.addHint?.(q);
+    return q;
+  };
+  const of = (t) => src.filter((q) => q.type === t);
+  // угон: там, где принимают машины (тюнинг), а где его нет — у автосалона и в порту
+  for (const b of of('tuning')) put('thief', b, 'Угон · ' + (b.name || 'Гараж'), 15, -9);
+  if (!made.some((q) => q.type === 'thief')) for (const b of [...of('dealer'), ...of('loader'), ...of('gas')].slice(0, 3)) put('thief', b, 'Угон · ' + (b.name || 'Гараж'), 15, -9);
+  // автобаза: у автосалонов и грузового двора
+  for (const b of [...of('dealer'), ...of('loader')].slice(0, 4)) put('truck', b, 'Автобаза · ' + (b.name || 'Депо'), -16, 10);
+  if (!made.some((q) => q.type === 'truck')) for (const b of of('gas').slice(0, 2)) put('truck', b, 'Автобаза · ' + (b.name || 'Депо'), -16, 10);
+  // инкассация: у банков
+  for (const b of of('bank')) put('guard', b, 'Инкассация · ' + (b.name || 'Банк'), 13, 9);
+  if (!made.some((q) => q.type === 'guard')) for (const b of of('cityhall').slice(0, 1)) put('guard', b, 'Инкассация · ' + (b.name || 'Мэрия'), 13, 9);
+  return made.length;
+}
+
+// ---------- меню и начало смены ----------
+export function extraMenu(gp, type) {
+  const p = gp.p, name = EXTRA_NAME[type];
+  if (G.job && G.job.type === type) {
+    confirmBox(name, `Вы работаете: ${name}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => { if (ok) gp.quitJob(); });
+    return;
+  }
+  if (G.job) { notify('Сначала закончите текущую работу (/quitjob)', 'err'); return; }
+  if ((type === 'truck' || type === 'guard') && !p.licenses?.car) { notify('Нужны водительские права', 'err'); return; }
+  if (p.level < (type === 'thief' ? 3 : 2)) { notify(`Работа доступна с ${type === 'thief' ? 3 : 2} уровня`, 'err'); return; }
+  confirmBox(name, EXTRA_DESC[type], 'Начать работу', 'Отмена').then((ok) => { if (ok) startExtra(gp, type); });
+}
+
+const nearPoi = (type, x, z, not) => {
+  const l = G.world.pois.filter((q) => q.type === type && q !== not && Number.isFinite(q.x));
+  if (!l.length) return null;
+  return l.map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) })).sort((a, b) => b.d - a.d)[0].q; // самая дальняя
+};
+// модель есть в игре: на карте GTA SA берутся модели парка GTA, во встроенном городе — свои
+const known = (list) => list.filter((m) => CAR_MODELS[m]);
+const BASE_CARS = ['sedan', 'sport', 'muscle', 'suv', 'hatch', 'lux'];
+const carModels = () => { const l = G.world.gta ? known(['sentinel', 'bu llalo'.replace(' ', ''), 'previon', 'stallion', 'elegy', 'uranus', 'primo', 'tampa', 'mesa']) : []; return l.length ? l : known(BASE_CARS); };
+const truckModel = () => (G.world.gta ? pick(known(['mule', 'linerun', 'flatbed', 'yankee']).concat('van').filter((m) => CAR_MODELS[m])) : 'van');
+const guardModel = () => (G.world.gta ? pick(known(['burrito', 'boxville', 'pony', 'rumpo']).concat('van').filter((m) => CAR_MODELS[m])) : 'van');
+
+function startExtra(gp, type) {
+  const w = G.world, pl = G.player;
+  G.job = { type, name: EXTRA_NAME[type], step: 0, earned: 0, count: 0, target: null, extra: true };
+  chat.sys(`Вы начали работу: ${EXTRA_NAME[type]}. Закончить: /quitjob или в месте устройства.`);
+  if (type === 'thief') { thiefNext(gp); return; }
+  // дальнобойщик и инкассатор работают на служебной машине: она ждёт на стоянке рядом
+  const base = nearestPoi(type, pl.x, pl.z) || { x: pl.x, z: pl.z, y: pl.y };
+  const s = gp.roadSpotNear(base.x, base.z) || { x: base.x + 4, z: base.z + 4, y: base.y };
+  const model = type === 'truck' ? truckModel() : guardModel();
+  const v = new Vehicle(model, type === 'truck' ? '#3f3e45' : '#1f253b', s.x, s.z, Math.random() * 6.28, { kind: 'job', locked: false, y: s.y });
+  G.job.vehicle = v;
+  G.job.base = { x: base.x, z: base.z };
+  G.job.step = -1;
+  G.job.target = { x: s.x, z: s.z };
+  gp.jobText(type === 'truck' ? 'Сядьте в грузовик (метка на карте)' : 'Сядьте в инкассаторскую машину (метка на карте)');
+  gp.setJobTarget(s.x, s.z);
+}
+
+const nearestPoi = (type, x, z) => {
+  const l = G.world.pois.filter((q) => q.type === type && Number.isFinite(q.x));
+  let b = null, bd = 1e9;
+  for (const q of l) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } }
+  return b;
+};
+
+// ---------- автоугонщик ----------
+function thiefNext(gp) {
+  const j = G.job, w = G.world, pl = G.player;
+  if (j.stolen) { if (G.player.vehicle === j.stolen) gp.exitVehicle(true); j.stolen.dispose(); j.stolen = null; }
+  const base = nearestPoi('thief', pl.x, pl.z) || { x: pl.x, z: pl.z };
+  const s = gp.roadSpotNear(base.x + rand(-60, 60), base.z + rand(-60, 60)) || { x: base.x + 20, z: base.z + 20, y: base.y };
+  const model = pick(carModels().filter((m) => !j.lastModel || m !== j.lastModel));
+  j.lastModel = model;
+  const v = new Vehicle(model, pick(['#1f253b', '#661c26', '#20202c', '#46597a', '#3f3e45', '#223457']), s.x, s.z, Math.random() * 6.28, { kind: 'parked', locked: true, y: s.y });
+  j.stolen = v; j.step = 0; j.paid = false;
+  j.target = { x: s.x, z: s.z };
+  gp.setJobTarget(s.x, s.z);
+  gp.jobText(`Найдите машину и угоните её (${j.count + 1})`);
+  chat.info(`[Угон] Есть заказ: ${carName(v)}. Машина отмечена на карте. Пригоните её в гараж.`);
+}
+
+const carName = (v) => v?.spec?.name || v?.model || 'машина';
+const carWorth = (v) => Math.max(1500, Math.min(4200, Math.round(((v?.spec?.price || 20000) / 10000) * 900)));
+
+// ---------- дальнобойщик ----------
+function truckNext(gp) {
+  const j = G.job, w = G.world, v = j.vehicle;
+  if (j.phase === 'return') { j.phase = 'out'; j.dest = j.base; }
+  else {
+    // куда везти: самая дальняя отсюда точка, куда вообще можно доехать
+    const kinds = ['loader', 'station', 'gas', 'dealer', 'cityhall', 'truck'];
+    const pool = w.pois.filter((q) => kinds.includes(q.type) && Number.isFinite(q.x) && Math.hypot(q.x - v.x, q.z - v.z) > (w.gta ? 1200 : 260));
+    const far = pool.length ? pool : w.pois.filter((q) => Number.isFinite(q.x));
+    const dst = pick(far);
+    const s = gp.roadSpotNear(dst.x, dst.z) || { x: dst.x, z: dst.z };
+    j.dest = { x: s.x, z: s.z, name: dst.name || 'Точка' };
+    j.phase = 'return';
+  }
+  j.way = Math.hypot(j.dest.x - v.x, j.dest.z - v.z);
+  j.cargo = true;
+  j.hp0 = v.hp;
+  gp.setJobTarget(j.dest.x, j.dest.z);
+  gp.jobText(j.phase === 'return' ? `Везите груз: ${j.dest.name} · ${Math.round(j.way)} м` : `Обратный рейс на базу · ${Math.round(j.way)} м`);
+  chat.info(`[Автобаза] Груз принят. Пункт назначения: ${j.dest.name || 'база'}, ${Math.round(j.way)} м.`);
+}
+
+// ---------- охранник инкассатора ----------
+function guardNext(gp) {
+  const j = G.job, w = G.world, v = j.vehicle;
+  const kinds = ['bank', 'shop', 'gas', 'casino'];
+  if (!j.route) {
+    j.route = [];
+    for (let i = 0; i < 4; i++) {
+      const pool = w.pois.filter((q) => kinds.includes(q.type) && Number.isFinite(q.x));
+      const far = pool.filter((q) => { const d = Math.hypot(q.x - v.x, q.z - v.z); return d > 250 && d < 2600 && !j.route.some((r) => Math.hypot(r.x - q.x, r.z - q.z) < 200); });
+      const dst = pick(far.length ? far : pool);
+      const s = gp.roadSpotNear(dst.x, dst.z) || { x: dst.x, z: dst.z };
+      j.route.push({ x: s.x, z: s.z, name: dst.name || 'Точка' });
+    }
+    j.stop = 0; j.attackAt = randi(1, 3); j.attackDone = false;
+  }
+  if (j.stop >= j.route.length) { j.dest = j.base; j.phase = 'return'; }
+  else { j.dest = j.route[j.stop]; j.phase = 'stop'; }
+  gp.setJobTarget(j.dest.x, j.dest.z);
+  gp.jobText(j.phase === 'return' ? 'Вернитесь в банк за премией' : `Точка ${j.stop + 1}/${j.route.length}: ${j.dest.name}`);
+}
+
+// нападение на инкассацию
+function guardAttack(gp) {
+  const j = G.job, v = j.vehicle;
+  const n = G.world.gta ? 2 : 2;
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(9, 16);
+    const ped = new Ped(pick(civilSkins()), { kind: 'npc' });
+    ped.x = v.x + Math.cos(a) * r; ped.z = v.z + Math.sin(a) * r; ped.y = v.y;
+    ped.attack = G.player; ped.hostile = true;
+    (j.thugs ||= []).push(ped);
+  }
+  chat.addLine('[Инкассация] Нападение! Не останавливайтесь и уходите.', '#ff6b6b');
+  notify('На инкассацию напали — увозите машину!', 'err', 4000);
+  sfx.wanted?.();
+}
+
+// ---------- каждый кадр ----------
+export function updateExtra(gp, dt) {
+  const j = G.job, pl = G.player, v = j.vehicle, t = j.target;
+  const d = t ? Math.hypot(t.x - pl.x, t.z - pl.z) : 1e9;
+
+  if (j.type === 'thief') {
+    const c = j.stolen;
+    if (!c || !c.group?.parent) { notify('Машина потеряна — заказ сорван', 'err'); gp.quitJob(); return; }
+    if (c.hp <= 120) { notify('Машина разбита — заказ сорван', 'err'); gp.quitJob(); return; }
+    if (j.step === 0) {
+      if (d < 3.2 && !pl.vehicle) gp.setAction({ label: 'Угнать машину', fn: () => extraAct(gp) }, 'Угнать машину');
+      else gp.setAction(null);
+      if (pl.vehicle === c) { j.step = 1; thiefDeliver(gp); }
+      return;
+    }
+    if (pl.vehicle !== c) { gp.jobText('Вернитесь в угнанную машину'); j.target = { x: c.x, z: c.z }; return; }
+    const dd = Math.hypot(j.dest.x - c.x, j.dest.z - c.z);
+    if (dd < 9 && Math.abs(c.speed) < 2) {
+      const way = j.way || dd, pay = Math.round((carWorth(c) + way * 0.9) / 50) * 50;
+      j.earned += pay; j.count++; gp.addMoney(pay, 'за угон');
+      chat.sys(`[Угон] Машина сдана: ${carName(c)}. Оплата ${fmtMoney(pay)}. Следующий заказ уже готов.`);
+      sfx.money();
+      thiefNext(gp);
+    } else {
+      gp.jobText(`Везите машину в гараж · ${Math.round(dd)} м`);
+    }
+    return;
+  }
+
+  // дальнобойщик и инкассатор: сначала сесть в служебную машину
+  gp.setAction(null);
+  if (j.step === -1) { if (pl.vehicle === v) { j.step = 0; if (j.type === 'truck') truckNext(gp); else guardNext(gp); } return; }
+  if (pl.vehicle !== v) {
+    gp.jobText('Вернитесь в рабочую машину');
+    j.target = { x: v.x, z: v.z };
+    j.away = (j.away || 0) + dt;
+    if (j.away > 120) { notify('Вы слишком долго отсутствовали — работа окончена', 'err'); gp.quitJob(); }
+    return;
+  }
+  j.away = 0;
+  if (!j.dest) { if (j.type === 'truck') truckNext(gp); else guardNext(gp); if (!j.dest) return; } // маршрут ещё не задан — не падаем, а задаём
+  const dd = Math.hypot(j.dest.x - v.x, j.dest.z - v.z);
+  if (j.type === 'guard' && j.phase === 'stop' && j.stop === j.attackAt && !j.attackDone && dd < 160) { j.attackDone = true; guardAttack(gp); }
+
+  if (j.type === 'truck') {
+    if (dd < 12 && Math.abs(v.speed) < 3) {
+      if (j.phase === 'return') {
+        const way = j.way || 0, hurt = Math.max(0, (j.hp0 ?? v.hp) - v.hp), whole = hurt < 40;
+        let pay = Math.round((1500 + way * 1.5) / 50) * 50;
+        if (whole) pay = Math.round(pay * 1.15 / 50) * 50;
+        j.earned += pay; j.count++;
+        gp.addMoney(pay, `за рейс · ${Math.round(way)} м${whole ? ' · груз цел +15 %' : ''}`);
+        chat.sys(`[Автобаза] Груз доставлен. Оплата ${fmtMoney(pay)}.${whole ? ' Груз цел — премия начислена.' : ''}`);
+        sfx.money();
+        truckNext(gp);
+      } else {
+        j.earned += 500; gp.addMoney(500, 'за подачу машины');
+        truckNext(gp);
+      }
+    } else {
+      gp.jobText(`${j.phase === 'return' ? 'Везите груз' : 'Возвращайтесь на базу'} · ${Math.round(dd)} м`);
+    }
+    return;
+  }
+
+  // инкассатор
+  if (dd < 12 && Math.abs(v.speed) < 3) {
+    if (j.phase === 'stop') {
+      const pay = randi(900, 1400);
+      j.earned += pay; j.count++; gp.addMoney(pay, 'за охрану точки');
+      chat.info(`[Инкассация] Точка ${j.stop + 1} сдана. Оплата ${fmtMoney(pay)}.`);
+      sfx.money(); j.stop++; guardNext(gp);
+    } else {
+      const hurt = Math.max(0, (j.hp0 ?? v.hp) - v.hp), bonus = hurt < 120 ? 2500 : 1200;
+      j.earned += bonus; gp.addMoney(bonus, hurt < 120 ? 'за маршрут · машина цела' : 'за маршрут');
+      chat.sys(`[Инкассация] Маршрут пройден. Премия ${fmtMoney(bonus)}. Новый маршрут готов.`);
+      sfx.money();
+      j.route = null; j.thugs?.forEach((p) => p.dispose?.()); j.thugs = [];
+      guardNext(gp);
+    }
+  } else {
+    gp.jobText(`${j.phase === 'return' ? 'В банк за премией' : 'Везите деньги'} · ${Math.round(dd)} м`);
+  }
+}
+
+function thiefDeliver(gp) {
+  const j = G.job, w = G.world, c = j.stolen;
+  // гараж, куда сдают машину: самая дальняя точка приёма, но в пределах разумного
+  const l = w.pois.filter((q) => q.type === 'thief' && Number.isFinite(q.x));
+  let dst = l.length ? pick(l) : { x: c.x + 400, z: c.z + 400 };
+  if (l.length > 1) { const far = l.map((q) => ({ q, d: Math.hypot(q.x - c.x, q.z - c.z) })).filter((o) => o.d > 300 && o.d < 4000); if (far.length) dst = far.sort((a, b) => a.d - b.d)[0].q; }
+  const s = gp.roadSpotNear(dst.x, dst.z) || { x: dst.x, z: dst.z };
+  j.dest = { x: s.x, z: s.z, name: dst.name || 'Гараж' };
+  j.way = Math.hypot(j.dest.x - c.x, j.dest.z - c.z);
+  gp.setJobTarget(s.x, s.z);
+  gp.jobText(`Везите угнанную машину в гараж: ${j.dest.name} · ${Math.round(j.way)} м`);
+  chat.info(`[Угон] Розыск! Везите машину в гараж и не попадайтесь патрулю. ${Math.round(j.way)} м.`);
+}
+
+// действие по кнопке «Угнать машину»
+export function extraAct(gp) {
+  const j = G.job, c = j.stolen;
+  if (!j || j.type !== 'thief' || !c) return;
+  c.locked = false; c.stolen = true; c.engine = true;
+  sfx.door?.();
+  G.crime?.commit?.('Угон автомобиля', 2);
+  j.step = 1;
+  thiefDeliver(gp);
+}
+
+// ---------- конец смены ----------
+export function endExtra(gp) {
+  const j = G.job;
+  if (!j?.extra) return;
+  if (j.stolen) { if (G.player.vehicle === j.stolen) gp.exitVehicle(true); j.stolen.dispose(); j.stolen = null; }
+  if (j.vehicle) { if (G.player.vehicle === j.vehicle) gp.exitVehicle(true); j.vehicle.dispose(); j.vehicle = null; }
+  for (const p of j.thugs || []) p.dispose?.();
+  j.thugs = null;
+}
+
+export { LABEL };

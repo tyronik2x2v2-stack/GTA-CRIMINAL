@@ -86,7 +86,7 @@ test('сервер: штраф полицейского живёт до опла
   assert.match(src, /to\.finesOut = /); assert.match(src, /if \(k < 0\) return;\s*\n\s*n = Math\.min\(list\[k\]\.sum,/);
   assert.doesNotMatch(src, /p\.fine\.until/, 'больше нет штрафа, который сгорает через две минуты');
   // лишние действия не тянут за собой модули с циклическими ссылками
-  for (const [f, need] of [['traffic.js', /addFine\(\{ sum, reason, by, kind: 'light' \}\)/], ['store.js', /payFines\(/], ['rp.js', /addFine\(\{ sum, reason, by: m\.name, kind: 'police', officer: m\.from \}\)/], ['police.js', /addFine\(\{ sum: fine, reason: 'Штраф суда'/],
+  for (const [f, need] of [['store.js', /payFines\(/], ['rp.js', /addFine\(\{ sum, reason, by: m\.name, kind: 'police', officer: m\.from \}\)/], ['police.js', /addFine\(\{ sum: fine, reason: 'Штраф суда'/],
     ['gameplay.js', /autoPayFines\(\)/], ['chat.js', /sayDebt\(/], ['phone.js', /fineSum\(\)/], ['crime.js', /G\.traffic\?\.accident\(ped\.x, ped\.z\)/]]) {
     const s = fs.readFileSync(new URL('../../www/js/' + f, import.meta.url), 'utf8');
     assert.match(s, /from '\.\/fines\.js'|G\.traffic\?\.accident/, f + ' связан со штрафами'); assert.match(s, need, f);

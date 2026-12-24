@@ -4,6 +4,8 @@ import * as TX from './textures.js';
 import { mat, makeCar, CAR_COLORS } from './models.js';
 import { A, propParts } from './assets.js';
 import { lampMaterials, lightModel } from './props.js';
+// Светофоры убраны из игры (24.12.2026): столбы на перекрёстках встроенного города больше не ставятся.
+const NO_LIGHTS = true;
 import { mergeVertices } from '../lib/addons/utils/BufferGeometryUtils.js';
 
 function smoothIco(r, d) {
@@ -1469,7 +1471,7 @@ export class World {
       }
     };
     this.lampMats = new Set();
-    for (const [name, list] of Object.entries(this.propInst)) make(name, list);
+    for (const [name, list] of Object.entries(this.propInst)) { if (name === 'trafficlight') continue; make(name, list); } // светофоров в игре больше нет
     // светофоры: столбы из props.glb у каждого перекрёстка, но фонари у каждого свои — оси и перекрёстки не зависят друг от друга.
     // Если модели нет (не загрузилась), столб собирается из коробок (props.js), как на карте GTA SA
     this.tlPoles = [];
@@ -1515,17 +1517,7 @@ export class World {
     if (this.clock && G.time != null) this.clock.draw(G.time);
     // Сигнал каждого столба даёт traffic.js (по перекрёстку и оси; без него — простой общий цикл).
     // Материалы меняются только при смене сигнала. Дальние столбы не рисуются.
-    this.tlT = G.traffic?.t ?? (this.tlT || 0) + dt;
-    // без traffic.js столбы светят по тому же циклу (phaseOf), только по одному на весь город: ось X начинает первой
-    const plain = (axis) => phaseOf({ o: 0 }, axis, this.tlT);
-    const far = (this.drawDistance || 200) + 30, sig = this.tlSignal;
-    for (const t of this.tlPoles || []) {
-      const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
-      if (t.group) t.group.visible = d2 < far * far;
-      if (d2 > (far + 20) ** 2) continue;
-      const s = (sig ? sig(t.axis, t.i, t.j) : plain(t.axis)) || 'red';
-      if (t.state !== s) { t.state = s; t.lamp.set(s); }
-    }
+    // столбов светофоров в игре больше нет — и переключать нечего
     this.fireFxT = (this.fireFxT || 0) - dt;
     if (this.fireFxT <= 0) {
       this.fireFxT = 0.1;
