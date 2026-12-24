@@ -959,7 +959,7 @@ setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 *
 await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); }, sale: saleNear, tagOf, famCar });
 await initMarket({ db, players, send, key });
 await initFamily({ db, players, send, key, look: showLook });
-initStart({ db, send, key });
+initStart({ db, players, send, key });
 await initHoliday({ db, players, send, broadcast, key });
 initThings({ db, players, send, broadcast, key });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });

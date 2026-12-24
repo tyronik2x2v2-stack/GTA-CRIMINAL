@@ -554,12 +554,12 @@ export class Gameplay {
     dialog({
       title: 'Мой транспорт',
       text: G.don?.has ? `Гараж: ${this.p.cars.length} из ${G.don.slots}` : '',
-      items: this.p.cars.map((c) => ({ label: CAR_MODELS[c.model]?.name || c.model, right: Math.round(c.fuel ?? CAR_MODELS[c.model]?.tank ?? 0) + 'л' })),
+      items: this.p.cars.map((c) => ({ label: CAR_MODELS[c.model]?.name || c.model, right: (c.until ? `ещё ${Math.max(1, Math.ceil((c.until - Date.now()) / 36e5))} ч · ` : '') + Math.round(c.fuel ?? CAR_MODELS[c.model]?.tank ?? 0) + 'л' })),
       ok: 'Выбрать',
     }).then(async (r) => {
       if (!r.ok) return; const c = this.p.cars[r.index], s = CAR_MODELS[c.model]; if (!G.don?.has || !s) { this.spawnOwnedCar(r.index); return; }
-      const sell = Math.floor(s.price / 2), a = await dialog({ title: s.name, items: [{ label: 'Вызвать' }, { label: 'Продать автосалону', right: c.vc ? 'эксклюзив' : fmtMoney(sell) }] }); if (!a.ok) return;
-      if (a.index === 0) this.spawnOwnedCar(this.p.cars.indexOf(c)); else if (c.vc) notify('Эксклюзивную машину продать нельзя', 'err'); else if (await confirmBox('Продажа', `Продать ${s.name} за ${fmtMoney(sell)}?`, 'Продать', 'Отмена')) G.don.sellCar(c.id);
+      const sell = Math.floor(s.price / 2), a = await dialog({ title: s.name, items: [{ label: 'Вызвать' }, { label: 'Продать автосалону', right: c.until ? 'выдана на время' : c.vc ? 'эксклюзив' : fmtMoney(sell) }] }); if (!a.ok) return;
+      if (a.index === 0) this.spawnOwnedCar(this.p.cars.indexOf(c)); else if (c.vc) notify(c.until ? 'Машина выдана на время' : 'Эксклюзивную машину продать нельзя', 'err'); else if (await confirmBox('Продажа', `Продать ${s.name} за ${fmtMoney(sell)}?`, 'Продать', 'Отмена')) G.don.sellCar(c.id);
     });
   }
 

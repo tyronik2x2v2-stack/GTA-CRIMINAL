@@ -59,7 +59,7 @@ const shop = () => ({ t: 'don', a: 'shop', goods: GOODS.map((g) => ({ ...g, give
 export function initCars(acc) {
   const pr = acc.profile; if (!Array.isArray(pr.cars)) pr.cars = [];
   pr.cars = pr.cars.filter((c) => c && typeof c.model === 'string').slice(0, 60);
-  for (const c of pr.cars) { if (!Number.isInteger(c.id)) c.id = acc.carSeq = (acc.carSeq || 0) + 1; if (!PLATE_RE.test(c.pl || '')) c.pl = newPlate(acc); }
+  dropLent(acc); for (const c of pr.cars) { if (!Number.isInteger(c.id)) c.id = acc.carSeq = (acc.carSeq || 0) + 1; if (!PLATE_RE.test(c.pl || '')) c.pl = newPlate(acc); }
 }
 // номера не повторяются на всём сервере
 let platesDirty = false;
@@ -75,6 +75,10 @@ export function mergeCars(acc, incoming) {
   return cars;
 }
 const addCar = (acc, model, color, more = {}) => { const c = { id: (acc.carSeq = (acc.carSeq || 0) + 1), model, color, fuel: null, pl: newPlate(acc), ...more }; acc.profile.cars.push(c); return c; };
+// машина на время: место в гараже не занимает, продать и тюнинговать её нельзя, по истечении срока пропадает
+export const lendCar = (acc, model, hours, color = '#d6172c') => addCar(acc, model, color, { vc: 1, until: Date.now() + hours * 36e5 });
+export function dropLent(acc, now = Date.now()) { const l = acc.profile.cars || [], out = l.filter((c) => c.until && c.until < now); if (out.length) { acc.profile.cars = l.filter((c) => !out.includes(c)); for (const c of out) freePlate(c.pl); } return out; }
+export const ownCars = (acc) => (acc.profile.cars || []).filter((c) => !c.until).length;
 // рынок и семьи: машина уходит из гаража целиком и приходит с тем же номером и тюнингом
 export const takeCar = (acc, id) => { const i = acc.profile.cars.findIndex((c) => c.id === id); return i < 0 ? null : acc.profile.cars.splice(i, 1)[0]; };
 export const putCar = (acc, rec) => { const c = { ...rec, id: (acc.carSeq = (acc.carSeq || 0) + 1) }; if (c.pl) { plates[c.pl] = ctx.key(acc.name); platesDirty = true; } acc.profile.cars.push(c); return c; };
@@ -84,7 +88,7 @@ export function carMsg(p, m) {
   if (m.a === 'buy') {
     const model = String(m.m || '').slice(0, 10), price = Object.hasOwn(PRICE, model) ? PRICE[model] : 0;
     if (!(price > 0)) return bad('Эта машина не продаётся');
-    if (pr.cars.length >= slotsOf(p.acc)) return bad(`Гараж заполнен: ${pr.cars.length} из ${slotsOf(p.acc)}. Продайте машину или расширьте гараж в донате`);
+    if (ownCars(p.acc) >= slotsOf(p.acc)) return bad(`Гараж заполнен: ${ownCars(p.acc)} из ${slotsOf(p.acc)}. Продайте машину или расширьте гараж в донате`);
     const have = (Number(pr.cash) || 0) + (Number(pr.bank) || 0); if (have < price) return bad(`Недостаточно денег. Нужно $${price}`);
     const cash = Math.min(pr.cash, price), bank = price - cash; pr.cash -= cash; pr.bank -= bank;
     const c = addCar(p.acc, model, COLOR.test(m.c) ? m.c : '#8a8f96'); save(p.acc);
@@ -98,7 +102,7 @@ export function carMsg(p, m) {
     return;
   }
   if (m.a === 'tune') {
-    const c = pr.cars.find((x) => x.id === m.id); if (!c) return bad('Машина не найдена');
+    const c = pr.cars.find((x) => x.id === m.id); if (!c) return bad('Машина не найдена'); if (c.until) return bad('Эта машина выдана на время, тюнинг на неё не ставят');
     const color = COLOR.test(m.c) && (m.c[7] !== 'c' || c.color?.[7] === 'c') ? m.c : undefined, pl = m.pl === 'new' || PLATE_RE.test(m.pl || '') ? m.pl : undefined;
     if (m.pl && !pl) return bad('Неверный номер. Пример: A777AA77'); if (pl && pl !== 'new' && pl !== c.pl && Object.hasOwn(plates, pl)) return bad(`Номер ${pl} уже занят`);
     const want = { tn: m.tn ? cleanTune(m.tn) : c.tn, color, pl }, { sum, rows } = tuneBill(c.vc ? 0 : PRICE[c.model] || 0, c, want); if (!rows.length) return bad('Ничего не изменено');
