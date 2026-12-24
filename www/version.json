@@ -1,12 +1,11 @@
 {
- "version": "4.13.0",
+ "version": "4.14.0",
  "date": "2026-12-24",
  "notes": [
-  "Свой бизнес: 30 магазинов, заправок, оружейных, автосалонов и мастерских — покупайте, завозите товар, улучшайте и забирайте доход, даже если вас нет в игре",
-  "владелец получает десятую часть покупок других игроков",
-  "20 достижений с наградами: монеты VC и деньги",
-  "рейтинг игроков: богатейшие, время, уровень, дуэли, достижения, VX PASS",
-  "новые приложения в телефоне: Бизнес и Достижения"
+  "Новый инвентарь: персонаж крупным планом, предметы, оружие, одежда и вещи картинками",
+  "новые окна магазина 24/7, Ammu-Nation, склада оружия, банка и банкомата в одном стиле",
+  "у оружия видны урон, дальность и скорострельность",
+  "перевод денег: игрока выбирают из списка, ID вводить не нужно"
  ],
  "shell": 1,
  "shells": {
@@ -601,8 +600,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 25619,
-   "hash": "59ac3c5420598d0e8d6025e82debaf0dea228fc06e542c01b8f7da90073188bc"
+   "size": 30159,
+   "hash": "20294e5609c6a9d4020af7121ed0b9732ea7854ca294481b9bdddf11b30335ca"
   },
   {
    "path": "css/style.css",
@@ -731,8 +730,8 @@
   },
   {
    "path": "js/donate.js",
-   "size": 20005,
-   "hash": "1ae2b2278ef32599121ddf012c9cc14b866d7bc79790d9a643c1285be667ead7"
+   "size": 19486,
+   "hash": "ee64fd5e46ef695b9c4e3e7073aa466a11c46782cf5924e3fa940e5fee6f5c72"
   },
   {
    "path": "js/duel.js",
@@ -776,13 +775,13 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 72999,
-   "hash": "8e290042cc9af4d83593e7700baf8fe8116ca67292196811691d05c26f638945"
+   "size": 68852,
+   "hash": "dbf1ef6b28f3619eb7abf7ef037e72d60321d457cc436bbdbb9f405a0b0a56ab"
   },
   {
    "path": "js/garage.js",
-   "size": 18329,
-   "hash": "132f031d81022c0c61f0b5c96e7f07ee58bbc5e822a1647c8a279cfebc61f9d5"
+   "size": 18139,
+   "hash": "7db4def7f6e9828ce8eb67a8a2917b6ff332be17d0aeed1b6474d19c4780e73a"
   },
   {
    "path": "js/gtaanim.js",
@@ -860,6 +859,11 @@
    "hash": "684008f2d9451b92a8b3280eab97d70fb3780eef65b7ae9d9b1deb31833e9b7b"
   },
   {
+   "path": "js/items.js",
+   "size": 1826,
+   "hash": "b3c44b84b14fdc457b933c5fc06674f04d4ca7b4d141cfd6adf485227ceaa272"
+  },
+  {
    "path": "js/launcher.js",
    "size": 9283,
    "hash": "f157cde6b6444d5d30b372db75852593e3bec93c2ebe83ca743a28e8958c3a8c"
@@ -911,8 +915,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13401,
-   "hash": "31ee15d14b3182c1eda7f708c0475e92f6a0759509c96a180272f39d21b654dd"
+   "size": 13392,
+   "hash": "b01babb2ce96ebd7c0fbc32f17d72973509f70d66998bd4375ea87abc3baae1a"
   },
   {
    "path": "js/player.js",
@@ -921,8 +925,8 @@
   },
   {
    "path": "js/podium.js",
-   "size": 3179,
-   "hash": "31dca262b8ff3b77506e40f753a4d9945c7416e303dd2b83cdb1534bfc28f79f"
+   "size": 3396,
+   "hash": "d7f519aeab469ea61facdf9e84b4d8234d1ed7c673018aee1052cc4e6cb275a6"
   },
   {
    "path": "js/police.js",
@@ -967,12 +971,17 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "d2f991f68df934ad81a04dee3a036c39451fb8942b24cc4604d57b9153363bc6"
+   "hash": "e086dc341dafa4d850c128800d222d96590140984e930e27531ba58de7b3ad74"
   },
   {
    "path": "js/storage.js",
    "size": 5774,
    "hash": "5475037ddbf98e4b9ee067234456157a2ff011413013b27d0cc802c43cf05bba"
+  },
+  {
+   "path": "js/store.js",
+   "size": 15535,
+   "hash": "1f980ccf97e87d984637f2ba8ab2d339f3d9a83291d73861d2681db2fbe02f6c"
   },
   {
    "path": "js/street.js",
@@ -1016,8 +1025,8 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 59067,
-   "hash": "5a29de46432fa21e83714fb623d30310773ab4601a04f4f43712cc7712c7a0ca"
+   "size": 56603,
+   "hash": "9389d5dda6058503996dbd0c7fda2f5c1bbb18200d5db1974365583351f024ef"
   },
   {
    "path": "js/world.js",
