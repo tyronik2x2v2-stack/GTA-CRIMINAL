@@ -69,7 +69,7 @@ export class Gameplay {
       gas: () => this.gasStation(), dealer: () => this.dealer(), tuning: () => tuning.open(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
-      garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'), porter: () => this.jobMenu('porter'),
+      garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'), porter: () => this.jobMenu('porter'), pizza: () => this.jobMenu('pizza'),
       gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
@@ -78,7 +78,7 @@ export class Gameplay {
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Тюнинг', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
-      garbage: 'Работа', bus: 'Работа', gardener: 'Работа', porter: 'Работа',
+      garbage: 'Работа', bus: 'Работа', gardener: 'Работа', porter: 'Работа', pizza: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
       fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль',
@@ -612,7 +612,7 @@ export class Gameplay {
   }
 
   jobsList() {
-    const jobs = [['porter', 'Носильщик (вокзал)', '1 lvl'], ['loader', 'Грузчик (склад)', '1 lvl'], ['miner', 'Шахтёр (шахта)', '1 lvl'], ['taxi', 'Таксист (нужны права)', '2 lvl'], ['courier', 'Доставщик (нужны права)', '2 lvl'], ['garbage', 'Мусорщик (переработка)', '1 lvl'], ['gardener', 'Садовник (Вексор-Хиллз)', '1 lvl'], ['bus', 'Водитель маршрутки (нужны права)', '2 lvl']];
+    const jobs = [['porter', 'Носильщик (вокзал)', '1 lvl'], ['pizza', 'Развозчик пиццы (без прав)', '1 lvl'], ['loader', 'Грузчик (склад)', '1 lvl'], ['miner', 'Шахтёр (шахта)', '1 lvl'], ['taxi', 'Таксист (нужны права)', '2 lvl'], ['courier', 'Доставщик (нужны права)', '2 lvl'], ['garbage', 'Мусорщик (переработка)', '1 lvl'], ['gardener', 'Садовник (Вексор-Хиллз)', '1 lvl'], ['bus', 'Водитель маршрутки (нужны права)', '2 lvl']];
     dialog({ title: 'Центр занятости', text: 'Выберите работу — на карте появится метка.', items: jobs.map((j) => ({ label: j[1], right: j[2] })), ok: 'Метка GPS' }).then((r) => {
       if (!r.ok) return;
       const poi = G.world.pois.find((x) => x.type === jobs[r.index][0]);
@@ -794,10 +794,11 @@ export class Gameplay {
 
   // ---------- Работы ----------
   jobMenu(type) {
-    const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик', garbage: 'Мусорщик', bus: 'Водитель маршрутки', gardener: 'Садовник', porter: 'Носильщик' };
+    const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик', garbage: 'Мусорщик', bus: 'Водитель маршрутки', gardener: 'Садовник', porter: 'Носильщик', pizza: 'Развозчик пиццы' };
     const desc = {
       loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
       porter: 'Помогайте пассажирам у вокзала: берите чемоданы и относите их к стоянке такси.\nОплата: $70–95 за чемодан.',
+      pizza: 'Развозите горячую пиццу на скутере. Права не нужны, уровень любой.\nОплата: $90–190 за заказ, чаевые — если пицца не остыла, и бонус $200 за пять заказов.',
       miner: 'Добывайте руду и относите её в вагонетку.\nОплата: $130–170 за руду.',
       taxi: 'Получайте вызовы диспетчера, забирайте пассажира и везите к точке назначения.\nОплата по счётчику за фактическое расстояние; за аккуратную поездку бывают чаевые и бонус.\nТребуются права и 2 уровень.',
       courier: 'Развозите товары по магазинам и домам на фургоне.\nОплата: $220 за точку + бонус $300 за рейс.\nТребуются права и 2 уровень.',
@@ -825,15 +826,16 @@ export class Gameplay {
     G.job = { type, name, step: 0, earned: 0, count: 0, target: null };
     chat.sys(`Вы начали работу: ${name}. Закончить: /quitjob или в месте устройства.`);
     G.player.anim = 'walk';
-    if (type === 'taxi' || type === 'courier' || type === 'bus') {
-      const sp = type === 'taxi' ? w.taxiSpawn : type === 'bus' ? w.busSpawn : w.vanSpawn;
+    if (type === 'pizza') { const pl = G.player, D = (q) => Math.hypot(q.x - pl.x, q.z - pl.z), q = w.pois.filter((x) => x.type === 'pizza').sort((a, b) => D(a) - D(b))[0]; G.job.base = { x: q.x, z: q.z, y: q.y }; G.job.left = 5; }
+    if (type === 'taxi' || type === 'courier' || type === 'bus' || type === 'pizza') {
+      const sp = type === 'pizza' ? G.job.base : type === 'taxi' ? w.taxiSpawn : type === 'bus' ? w.busSpawn : w.vanSpawn;
       const s = this.roadSpotNear(sp.x, sp.z);
       if (!s) { notify('Парковка занята — подойдите чуть позже', 'err'); this.quitJob(); return; }
-      const v = new Vehicle(type === 'taxi' ? (Math.random() < 0.5 ? 'taxi' : 'taxi2109') : type === 'bus' ? 'paz3205' : 'van', type === 'taxi' ? '#f5c518' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
+      const v = new Vehicle(type === 'taxi' ? (Math.random() < 0.5 ? 'taxi' : 'taxi2109') : type === 'bus' ? 'paz3205' : type === 'pizza' ? (w.gta ? 'pizzaboy' : 'scooter') : 'van', type === 'pizza' ? '#b3121c' : type === 'taxi' ? '#f5c518' : '#ffffff', s.x, s.z, s.ry, { kind: 'job', owner: this.p.name });
       G.job.vehicle = v;
       G.job.step = -1;
       G.job.target = { x: s.x, z: s.z };
-      this.jobText('Сядьте в рабочий транспорт (метка)');
+      this.jobText(type === 'pizza' ? 'Садитесь на скутер с пиццей (метка)' : 'Сядьте в рабочий транспорт (метка)');
     } else this.nextJobStep();
   }
 
@@ -945,6 +947,7 @@ export class Gameplay {
         }
         break;
       }
+      case 'pizza': j.client?.sync(dt);
       case 'taxi':
       case 'bus':
       case 'courier': {
@@ -972,6 +975,7 @@ export class Gameplay {
             this.jobText(`Пассажир в салоне · ${Math.round(j.rideDistance)} м · счётчик ${fmtMoney(Math.round(80 + j.rideDistance * 0.55))}`);
           }
         }
+        if (j.type === 'pizza' && j.phase !== 'return' && (j.meterUiT = (j.meterUiT || 0) + dt) >= 0.5) { j.meterUiT = 0; const s = Math.ceil((j.due - performance.now()) / 1000); this.jobText(`Заказ ${6 - j.left}/5 · ${s > 0 ? `пицца горячая ещё ${s} с` : 'пицца остыла'}`); }
         const dd = Math.hypot(j.target.x - v.x, j.target.z - v.z);
         if (dd < 7 && Math.abs(v.speed) < 2) this.jobVehicleArrive();
         break;
@@ -1003,6 +1007,19 @@ export class Gameplay {
 
   jobNextVehicleTarget(resume = false) {
     const j = G.job;
+    if (j.type === 'pizza') {
+      if (!(resume && j.dest)) {
+        j.client?.dispose(); j.client = null;
+        if (j.left <= 0) { j.phase = 'return'; j.dest = this.roadSpotNear(j.base.x, j.base.z) || j.base; }
+        else {
+          j.phase = 'go'; let s = null; for (let i = 0; i < 12; i++) { s = this.randomSidewalk(90, 420); if (Math.hypot(s.x - j.base.x, s.z - j.base.z) < 520) break; }
+          const c = j.client = new Ped(pick(civilSkins()), { kind: 'npc' }); c.x = s.x; c.z = s.z; c.y = s.y ?? c.y; c.hintY = s.y; c.anim = 'wave'; c.sync(0);
+          j.dest = this.roadSpotNear(s.x, s.z) || s; j.way = Math.hypot(j.dest.x - j.vehicle.x, j.dest.z - j.vehicle.z); c.ry = Math.atan2(j.dest.x - s.x, j.dest.z - s.z);
+          j.due = performance.now() + (j.way / 6 + 25) * 1000;
+        }
+      }
+      this.setJobTarget(j.dest.x, j.dest.z); this.jobText(j.phase === 'return' ? 'Вернитесь в пиццерию за бонусом' : `Заказ ${6 - j.left}/5: везите пиццу к клиенту`); return;
+    }
     if (j.type === 'bus') {
       if (!j.route) {
         j.route = [];
@@ -1051,6 +1068,14 @@ export class Gameplay {
 
   jobVehicleArrive() {
     const j = G.job;
+    if (j.type === 'pizza') {
+      if (j.phase === 'return') { j.earned += 200; this.addMoney(200, 'бонус за рейс'); j.left = 5; chat.sys('[Пиццерия] Пять заказов доставлено! Вот следующие пять.'); }
+      else {
+        const hot = j.due > performance.now(), tip = hot ? randi(25, 70) : 0, pay = Math.min(190, Math.round(90 + j.way * 0.22)); j.left--; j.count++; j.earned += pay + tip;
+        this.addMoney(pay + tip, `за доставку пиццы${tip ? ` · чаевые ${fmtMoney(tip)}` : ''}`); if (j.client) chat.say('Клиент', '-', pick(hot ? ['Спасибо, ещё горячая!', 'Быстро! Держи чаевые', 'О, моя пепперони!'] : ['Пицца остыла, но спасибо', 'Долго же вы ехали']), G.player);
+      }
+      sfx.door(); this.jobNextVehicleTarget(); return;
+    }
     if (j.type === 'bus') {
       if (j.stop < j.route.length) {
         const inn = randi(0, 5), out = randi(0, 4);
