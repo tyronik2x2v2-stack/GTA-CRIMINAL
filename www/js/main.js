@@ -381,7 +381,7 @@ function renderNews() {
   if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
   $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span><button class="news-x" aria-label="Закрыть">✕</button></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
-    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
+    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь носильщиком на вокзале, сдайте на права и купите первую машину.</div>`;
   $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
   $('news-card').querySelector('.news-x').onclick = () => { sfx.click(); toggleNews(false); };
 }

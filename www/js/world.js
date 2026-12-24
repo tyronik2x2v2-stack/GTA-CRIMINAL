@@ -1131,6 +1131,8 @@ export class World {
     this.poi('station', 'Вокзал (спавн)', cx, cz + 3, '#fff', 'S');
     this.spawn = { x: cx, z: cz + 18.5 };
     this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
+    this.poi('porter', 'Работа: Носильщик', cx + 14, cz + 14, '#ffd43b', '🧳');
+    this.porter = { pick: [-20, -12, -6, 6, 12, 20].map((d) => ({ x: cx + d, z: cz + 19 })), drop: { x: cx - 22, z: cz + 17 } };
   }
 
   parkingLot(x, z) {

@@ -26,11 +26,12 @@ export class GtaWorld {
     this.pois = P.pois.map((p) => ({ ...p })); this.houses = P.houses.map((h) => ({ ...h }));
     for (const k of ['spawn', 'jail', 'loaderPick', 'loaderDrop', 'mineDrop', 'taxiSpawn', 'vanSpawn', 'busSpawn', 'garbageBase', 'garbageDrop']) this[k] = P[k];
     this.spawns = P.spawns;
+    this.porter = { pick: [[1702,1863],[1712,1862],[1722,1863],[1733,1861],[1776,1863],[1786,1862],[1796,1863],[1714,1876]].map(([x, z]) => ({ x, z, y: 12.58 })), drop: { x: 1757, z: 1859, y: 12.42 } }; // чемоданы у вокзала Юнити
     this.trashBins = (map.m.bins || []).map(([x, y, z]) => ({ x, y, z }));
     this.parkSlots = (map.m.cars || []).map(([x, y, z, ry]) => ({ x, y, z, ry }));
     this.parked = []; this.colliders = []; this.trees = [];
     this.hints = new Map(); this.temp = [];
-    for (const q of [...this.pois, ...this.houses, this.spawn, this.jail, this.jail.exit, this.loaderPick, this.loaderDrop, this.mineDrop, this.taxiSpawn, this.vanSpawn, this.busSpawn, this.garbageBase, this.garbageDrop, ...P.rocks, ...P.spawns.map((s) => s[1])]) this.addHint(q);
+    for (const q of [...this.pois, ...this.houses, this.spawn, this.jail, this.jail.exit, this.loaderPick, this.loaderDrop, this.mineDrop, this.taxiSpawn, this.vanSpawn, this.busSpawn, this.garbageBase, this.garbageDrop, ...P.rocks, ...P.spawns.map((s) => s[1]), ...this.porter.pick, this.porter.drop]) this.addHint(q);
     const seen = new Set(), size = {}; this.districtLabels = [];
     for (const z of map.m.zones) { const s = (z.b[2] - z.b[0]) * (z.b[3] - z.b[1]); if (!size[z.k] || size[z.k][0] < s) size[z.k] = [s, z]; }
     for (const [k, [s, z]] of Object.entries(size)) if (ZONE_NAMES[k] && !seen.has(k)) { seen.add(k); this.districtLabels.push([ZONE_NAMES[k], (z.b[0] + z.b[2]) / 2, (z.b[1] + z.b[3]) / 2, s]); }
