@@ -204,7 +204,12 @@ try {
     await enter();
     const n = await see();
     ok('версия и кнопка', n.ver === '8.2.0' && n.btn === 'ИГРАТЬ', { s, n });
-    ok('номер оболочки', (await js('return window.vxPatch')) === 3);
+    ok('номер оболочки', (await js('return window.vxPatch')) === (kind === 'pc' ? 3 : 4));
+    if (kind === 'android') { // голосовой чат: после замены программы ей можно выдать микрофон, и страница его получает
+      ok('разрешение на микрофон', adb('shell', `dumpsys package ${PKG}`).includes('android.permission.RECORD_AUDIO')); adb('shell', 'pm', 'grant', PKG, 'android.permission.RECORD_AUDIO');
+      const mic = await js("return Promise.race([navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { const t = s.getAudioTracks()[0]; const r = 'открылся: ' + t.readyState; t.stop(); return r; }, (e) => e.name + ' ' + e.message), new Promise((r) => setTimeout(() => r('нет ответа'), 9000))])");
+      steps.push('микрофон в игре: ' + mic); ok('микрофон не запрещён', !/NotAllowed|Security/.test(mic), mic);
+    }
     ok('ничего лишнего не скачано', got().length === 1 && /Vexorium/.test(got()[0]), got());
     ok('карта на месте', (await js("return (await fetch('assets/gtasa/radar.png')).status")) === 200);
     ok('сохранения на месте', (await js("return localStorage.getItem('e2e')")) === '1');
