@@ -25,6 +25,13 @@ export const OWN = {
   dps2109: { name: 'ВАЗ-2109 «ДПС»', section: RU, price: 0, maxSpeed: 47, accel: 10.6, len: 4.0, wid: 1.66, h: 1.45, seats: 4, tank: 43, mass: 985, turnMass: 2000, grip0: 0.78, lock: 36, brake: 28, dmg: 0.45, like: 'blistac', police: true,
     ride: [2.0, 0, 0.15, -0.1, 0.85, 0.5, 'F', 0.58, 1.3, 0.13, 0.26, -0.14, 0.5, 0.3], colors: ['#ffffff'] },
 };
+// эксклюзивы доната (server/goods.js): та же модель, другой кузов; буква после цвета — покрытие, см. paintOf в assets.js
+Object.assign(OWN, {
+  m5gold: { ...OWN.m5f90, name: 'BMW M5 F90 «Gold»', price: 0, vc: true, maxSpeed: 88, colors: ['#d99a1ec'] },
+  chrome07: { ...OWN.vaz2107, name: 'ВАЗ-2107 «Хром»', price: 0, vc: true, maxSpeed: 55.5, accel: 12.5, brake: 30, grip0: 0.8, colors: ['#c9d2dcc'] },
+  gold07: { ...OWN.vaz2107, name: 'ВАЗ-2107 «Золото»', price: 0, vc: true, maxSpeed: 58, accel: 13.5, brake: 30, grip0: 0.82, colors: ['#d99a1ec'] },
+});
+export const SAME_AS = { m5gold: 'm5f90', chrome07: 'vaz2107', gold07: 'vaz2107' };
 // русские машины в потоке: чем чаще в списке, тем чаще на дороге; за городом — свои
 export const RU_CARS = ['vaz2107', 'vaz2107', 'vaz2107', 'vaz2109', 'vaz2109', 'vaz2109', 'gaz3110', 'gaz3110', 'vesta', 'vesta', 'taxi2109', 'paz3205'], RU_LAND = ['vaz2107', 'vaz2107', 'vaz2109', 'gaz3110', 'gaz66', 'gaz66', 'paz3205', 'gazm1'];
 export const isOwn = (model) => !!OWN[model];

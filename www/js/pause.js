@@ -50,6 +50,7 @@ async function act(a) {
   switch (a) {
     case 'resume': closePause(); break;
     case 'phone': closePause(); api.phone.open(); break;
+    case 'donate': closePause(); G.don?.open(); break;
     case 'map': closePause(); openBigMap(); break;
     case 'daily': closePause(); openDaily(); break;
     case 'settings': closePause(); api.settings(); break;

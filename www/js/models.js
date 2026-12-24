@@ -68,7 +68,18 @@ export const SKINS = [
   ['Азиатский стиль', 'omyst', 3900],
   ['Звезда клуба', 'bfyri', 4700],
   ['Деловая леди', 'sofybu', 4000],
-].map(([name, ped, price, more], id) => ({ id, name, gender: RESIDENTS[ped][1], model: 'p_' + ped, anim: RESIDENTS[ped][2], price, hidden: !!more?.faction, ...more }));
+  // эксклюзивы доната (server/goods.js): в магазине одежды их нет
+  ['Дон', 'mafboss', 0, { vc: true }],
+  ['Глава Триады', 'triboss', 0, { vc: true }],
+  ['Король рок-н-ролла', 'vimyelv', 0, { vc: true }],
+  ['Хозяин улиц', 'bmypimp', 0, { vc: true }],
+  ['Боксёр', 'vbmybox', 0, { vc: true }],
+  ['Святой отец', 'wmych', 0, { vc: true }],
+  ['Крупье', 'vwfycrp', 0, { vc: true }],
+  ['Леди-механик', 'mecgrl3', 0, { vc: true }],
+  ['Роллерша', 'wfyro', 0, { vc: true }],
+  ['Мастер карате', 'omykara', 0, { vc: true }],
+].map(([name, ped, price, more], id) => ({ id, name, gender: RESIDENTS[ped][1], model: 'p_' + ped, anim: RESIDENTS[ped][2], price, hidden: !!(more?.faction || more?.vc), ...more }));
 export const skinBy = (faction) => SKINS.find((s) => s.faction === faction);
 
 // жители GTA — тоже скины: номер 1000 + номер модели в GTA

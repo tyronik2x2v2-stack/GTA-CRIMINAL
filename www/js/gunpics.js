@@ -22,13 +22,17 @@ function shoot(r, o) {
   cam.position.set(c.x + 5, c.y, c.z); cam.lookAt(c); scene.add(cam);
   const key = new THREE.DirectionalLight('#ffffff', 5); key.position.set(c.x + 3, c.y + 4, c.z + 2); key.target.position.copy(c);
   scene.add(new THREE.HemisphereLight('#ffffff', '#b9c2d4', 5), key, key.target);
-  const rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }), was = r.getRenderTarget(), col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(), sh = r.shadowMap.autoUpdate, buf = new Uint8Array(S * S * 4);
+  return grab(r, scene, cam, S, S);
+}
+// снимок сцены в PNG с прозрачным фоном
+export function grab(r, scene, cam, W, H) {
+  const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 }), was = r.getRenderTarget(), col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(), sh = r.shadowMap.autoUpdate, buf = new Uint8Array(W * H * 4);
   try {
-    r.shadowMap.autoUpdate = false; r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, S, S, buf);
+    r.shadowMap.autoUpdate = false; r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.render(scene, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, buf);
   } finally { r.setRenderTarget(was); r.setClearColor(col, al); r.shadowMap.autoUpdate = sh; rt.dispose(); }
-  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), im = g.createImageData(S, S); let any = 0;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const a = ((S - 1 - y) * S + x) * 4, b = (y * S + x) * 4, al2 = buf[a + 3] / 255; if (!al2) continue; any++;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), im = g.createImageData(W, H); let any = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4, al2 = buf[a + 3] / 255; if (!al2) continue; any++;
     for (let i = 0; i < 3; i++) { const v = Math.min(1, buf[a + i] / 255 / al2); im.data[b + i] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); }
     im.data[b + 3] = buf[a + 3];
   }

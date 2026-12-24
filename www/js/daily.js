@@ -44,7 +44,7 @@ export function track(id, amount = 1) {
     t.prog = Math.min(def.goal, t.prog + amount);
     if (t.prog >= def.goal) {
       t.done = true;
-      G.profile.cash += def.money;
+      G.profile.cash += def.money; G.don?.task();
       sfx.levelup();
       notify(`Задание дня выполнено: ${def.name} (+${fmtMoney(def.money)})`, 'ok', 4500);
       chat.sys(`[Задания дня] «${def.name}» выполнено! Награда: ${fmtMoney(def.money)}`);

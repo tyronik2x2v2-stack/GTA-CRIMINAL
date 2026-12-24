@@ -66,5 +66,5 @@ export function castPed(p) {
 let t = 0;
 export function trimModels(dt) {
   t += dt; if (t < 15) return; t = 0;
-  trimFleet(new Set(G.vehicles.map((v) => carKey(v.model))));
+  trimFleet(new Set([...G.vehicles.map((v) => carKey(v.model)), ...(G.stage?.cars || [])]));
 }

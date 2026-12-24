@@ -3,6 +3,7 @@
 // Переменные окружения:
 //   PORT, MAX_PLAYERS, SERVER_NAME
 //   ADMIN_NAMES=Ivan_Petrov,Anna_Volkova — эти аккаунты получают админку 5 уровня при входе
+//   DONATE_URL=https://... — страница оплаты монет (кнопка «Пополнить» в донате)
 //   DATABASE_URL=postgres://... — хранить аккаунты в Postgres (иначе файл server/data/db.json)
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
+import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed } from './donate.js'; // донат и личный транспорт
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -96,6 +98,8 @@ function broadcast(obj, except) {
 }
 const admins = () => [...players.values()].filter((p) => p.acc.admin > 0);
 const toAdmins = (text, color = '#ff8787') => { for (const a of admins()) send(a, { t: 'sys', text, color }); };
+// аккаунт по нику; прежний ник ведёт к тому же аккаунту (смена ника в donate.js)
+async function getAcc(name) { let a = await db.getAccount(key(name)); for (let i = 0; a?.moved && i < 20; i++) a = await db.getAccount(key(a.moved)); return a?.moved ? null : a; }
 const byName = (n) => [...players.values()].find((p) => key(p.name) === key(n));
 const findP = (arg) => { const id = Number(arg); return players.get(id) || (arg ? byName(arg) : null); };
 
@@ -127,9 +131,12 @@ function acceptSave(p, incoming) {
   if (!incoming || typeof incoming !== 'object') return;
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
-  for (const k of ['inv', 'cars', 'jobStats', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  for (const k of ['inv', 'jobStats', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
   for (const k of ['tut', 'duelWins', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
+  if (!skinAllowed(acc, np.skin)) np.skin = skinNum(old.skin);
+  if (!skinAllowed(acc, np.civSkin)) np.civSkin = 0;
   np.health = int(incoming.health, 0, 100);
   np.armor = int(incoming.armor, 0, 100);
   np.hunger = int(incoming.hunger, 0, 100);
@@ -234,13 +241,13 @@ async function requestPasswordReset(body, ip) {
   const name = clip(body.name, 32).trim();
   const generic = { ok: true, message: 'Если аккаунт существует и к нему привязана подтверждённая почта, письмо для сброса пароля отправлено.' };
   if (!NAME_RE.test(name) || !takeRate(forgotNameRates, key(name), 1, 60 * 1000)) return { status: 200, body: generic };
-  const acc = await db.getAccount(key(name));
+  const acc = await getAcc(name);
   if (!acc || !acc.email || !acc.emailVerifiedAt) return { status: 200, body: generic };
   const token = randomBytes(32).toString('hex');
   acc.passwordReset = { hash: sha(token), email: acc.email, expiresAt: Date.now() + EMAIL_TOKEN_TTL };
-  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
+  await db.putAccount(key(acc.name), acc); if (db.flush) await db.flush();
   try { await sendAccountEmail(acc.email, 'reset', acc.name, token); }
-  catch (e) { delete acc.passwordReset; await db.putAccount(key(name), acc); if (db.flush) await db.flush(); console.error('[email] reset delivery failed:', e.message); }
+  catch (e) { delete acc.passwordReset; await db.putAccount(key(acc.name), acc); if (db.flush) await db.flush(); console.error('[email] reset delivery failed:', e.message); }
   return { status: 200, body: generic };
 }
 async function resetAccountPassword(body, ip) {
@@ -248,27 +255,27 @@ async function resetAccountPassword(body, ip) {
   const name = clip(body.name, 32).trim(), token = typeof body.token === 'string' ? body.token.slice(0, 128) : '';
   const password = typeof body.password === 'string' ? body.password : '';
   if (!NAME_RE.test(name) || password.length < 8 || password.length > 32) return { status: 400, body: { ok: false, message: 'Пароль должен содержать от 8 до 32 символов.' } };
-  const acc = await db.getAccount(key(name)), reset = acc?.passwordReset;
+  const acc = await getAcc(name), reset = acc?.passwordReset;
   if (!reset || !Number.isFinite(reset.expiresAt) || reset.expiresAt < Date.now() || !acc.emailVerifiedAt || reset.email !== acc.email || !safeHashEqual(reset.hash, sha(token)))
     return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите новое письмо.' } };
   const credentials = hashPass(password);
   acc.salt = credentials.salt; acc.hash = credentials.hash; acc.tokens = []; delete acc.passwordReset;
-  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
-  const active = byName(name); if (active) active.ws.close(4001, 'password-reset');
+  await db.putAccount(key(acc.name), acc); if (db.flush) await db.flush();
+  const active = byName(acc.name); if (active) active.ws.close(4001, 'password-reset');
   return { status: 200, body: { ok: true, message: 'Пароль изменён. Теперь войдите в игру с новым паролем.' } };
 }
 async function verifyAccountEmail(body, ip) {
   if (!takeRate(verifyRates, ip, 12, 15 * 60 * 1000)) return { status: 429, body: { ok: false, message: 'Слишком много попыток. Попробуйте позже.' } };
   const name = clip(body.name, 32).trim(), token = typeof body.token === 'string' ? body.token.slice(0, 128) : '';
   if (!NAME_RE.test(name)) return { status: 400, body: { ok: false, message: 'Ссылка недействительна.' } };
-  const acc = await db.getAccount(key(name)), pending = acc?.emailVerification;
+  const acc = await getAcc(name), pending = acc?.emailVerification;
   if (!pending || !Number.isFinite(pending.expiresAt) || pending.expiresAt < Date.now() || !safeHashEqual(pending.hash, sha(token)))
     return { status: 400, body: { ok: false, message: 'Ссылка недействительна или срок её действия истёк. Запросите письмо повторно.' } };
   const all = await db.allAccounts();
-  const owner = all.find((other) => other && key(other.name) !== key(name) && other.emailVerifiedAt && normalizeEmail(other.email) === pending.email);
+  const owner = all.find((other) => other && key(other.name) !== key(acc.name) && other.emailVerifiedAt && normalizeEmail(other.email) === pending.email);
   if (owner) return { status: 409, body: { ok: false, message: 'Этот адрес уже привязан к другому аккаунту.' } };
   acc.email = pending.email; acc.emailVerifiedAt = Date.now(); delete acc.emailVerification; delete acc.passwordReset;
-  await db.putAccount(key(name), acc); if (db.flush) await db.flush();
+  await db.putAccount(key(acc.name), acc); if (db.flush) await db.flush();
   return { status: 200, body: { ok: true, message: 'Почта успешно подтверждена. Теперь она подходит для восстановления пароля.' } };
 }
 async function accountAction(p, m) {
@@ -374,7 +381,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 32768 });
 let nextId = 1;
 const freeIds = [];
-const pub = (p) => ({ id: p.id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w, adm: p.acc.admin > 0 ? 1 : 0 });
+const pub = (p) => ({ id: p.id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w, adm: p.acc.admin > 0 ? 1 : 0, ...lookOf(p.acc) });
 
 wss.on('connection', (ws, req) => {
   // без этого обработчика ошибка одного соединения роняет весь сервер
@@ -422,8 +429,8 @@ async function auth(ws, m, ip, tries) {
   if (!NAME_RE.test(name)) return fail('Ник должен быть в формате Имя_Фамилия латиницей');
   if (m.mode !== 'token' && String(m.pass || '').length < 4) return fail('Пароль должен быть не короче 4 символов');
   const k = key(name);
-  let acc = await db.getAccount(k);
-  let old = byName(name);
+  let acc = m.mode === 'reg' ? await db.getAccount(k) : await getAcc(name);
+  let old = byName(acc?.name || name);
   if (m.mode === 'reg') {
     if (acc) return fail('Этот ник уже занят на сервере');
     if (players.size >= MAX) return fail('Сервер заполнен');
@@ -456,14 +463,17 @@ async function auth(ws, m, ip, tries) {
     freeIds.sort((a, b) => a - b);
     old.ws.close(4002, 'session-replaced');
   }
-  if (ADMINS.has(k) && (acc.admin || 0) < ADMINS.get(k)) acc.admin = ADMINS.get(k);
+  const own = key(acc.name);
+  if (ADMINS.has(own) && (acc.admin || 0) < ADMINS.get(own)) acc.admin = ADMINS.get(own);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {} };
+  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name;
+  if (!skinAllowed(acc, pr.skin)) pr.skin = 0;
+  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
-  db.putAccount(k, acc);
-  send(p, { t: 'welcome', id, token, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  db.putAccount(own, acc);
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -472,7 +482,7 @@ async function auth(ws, m, ip, tries) {
 }
 
 // число мест у транспорта GTA SA (у остальных — 4)
-const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5, gaz3110: 5, vesta: 5, gazm1: 5, paz3205: 6, gaz66: 2 };
+const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5, m5gold: 5, gaz3110: 5, vesta: 5, gazm1: 5, paz3205: 6, gaz66: 2 };
 for (const [n, l] of Object.entries({ 1: 'predator rhino rcbandit squalo pizzaboy speeder reefer tropic pcj600 faggio freeway rcbaron rcraider sanchez quad coastg dinghy rustler bmx marquis baggage dozer jetmax rcgoblin bike mtbike cropdust stunt hydra fcr900 nrg500 copbike forklift tractor combine vortex rctiger kart mower sweeper bf400 tug wayfarer dodo rccam launch', 2: 'bravura buffalo linerun dumper firetruk trash manana infernus voodoo mule cheetah leviathn esperant bobcat mrwhoop bfinject hunter banshee barracks hotknife artict1 previon stallion romero packer monster seaspar tram artict2 turismo flatbed yankee caddy skimmer sparrow hermes sabre zr350 walton comet maverick vcnmav rancher virgo hotring sandking blistac polmav benson mesa hotrina hotrinb rnchlure supergt journey beagle petro rdtrain majestic buccanee shamal cement towtruck fortune cadrona fbitruck feltzer remingtn slamvan blade freight streak bullet clover sadler firela hustler cargobob tampa utility nevada yosemite windsor monstera monsterb uranus jester elegy raindanc flash bandito freiflat streakc duneride broadway tornado at400 dft30 petrotr euros hotdog club freibox artict3 androm copcarru picador swatvan alpha phoenix sadlshit bagboxa bagboxb tugstair farmtr1 utiltr1' })) for (const m of l.split(' ')) SEATS[m] = Math.max(1, Math.min(5, +n));
 
 function handle(p, m) {
@@ -481,7 +491,7 @@ function handle(p, m) {
       if (p.frozen) return;
       p.mp = m.mp === 'sa' ? 'sa' : undefined; p.y = num(m.y); // карта и высота
       p.x = num(m.x); p.z = num(m.z); p.ry = num(m.ry); p.s = num(m.s); p.a = clip(m.a, 10);
-      if (m.k != null) p.skin = skinNum(m.k);
+      if (m.k != null && skinAllowed(p.acc, skinNum(m.k))) p.skin = skinNum(m.k);
       if (m.f != null) p.f = fac(m.f);
       if (m.w != null) p.w = int(m.w, 0, 5);
       p.wp = p.acc.profile.weapons?.[wkey(m.wp)] ? wkey(m.wp) : '';
@@ -514,10 +524,11 @@ function handle(p, m) {
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep'].includes(m.k) ? m.k : 'say';
+      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip'].includes(m.k) ? m.k : 'say';
       const text = clip(m.text, 120);
       if (!text) return;
       if (k === 'dep' && !DEP.includes(p.f)) return;
+      if (k === 'vip') { if (!vipSay(p, text)) sys(p, 'VIP-чат доступен владельцам VIP: /donate', '#ffd43b'); return; }
       const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
       for (const [i, q] of players) {
         if (i === p.id || q.ws.readyState !== 1) continue;
@@ -626,6 +637,8 @@ function handle(p, m) {
       sys(p, `Вы приняты: ${FAC_NAMES[f]}`, '#51cf66');
       break;
     }
+    case 'don': donMsg(p, m); break; // донат
+    case 'cars': carMsg(p, m); break; // личный транспорт
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -766,6 +779,7 @@ const ADMIN_HELP = [
   [3, '/ban [id или ник] [дней, 0 = навсегда] [причина] · /unban [ник] · /setskin [id] [скин] · /getstats [id]'],
   [4, '/givemoney [id] [сумма] · /setlevel [id] [lvl] · /makeleader [id] [орг] · /setfaction [id] [орг] [ранг]'],
   [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома] · /terreset — сброс территорий банд'],
+  [5, DON_HELP],
 ];
 
 function command(p, c, a) {
@@ -880,9 +894,10 @@ function command(p, c, a) {
       const t = findP(t0);
       const apply = (acc) => { acc.admin = lv; db.putAccount(key(acc.name), acc); };
       if (t) { apply(t.acc); sys(t, lv ? `Вам выдана админка ${lv} уровня. Команды: /ahelp` : 'С вас снята админка', '#ffa8a8'); send(t, { t: 'adm', a: 'admin', level: lv }); sys(p, 'Готово'); return; }
-      db.getAccount(key(t0 || '')).then((acc) => { if (!acc) { sys(p, 'Аккаунт не найден'); return; } apply(acc); sys(p, `Админка ${lv} выдана ${acc.name} (оффлайн)`); });
+      getAcc(t0 || '').then((acc) => { if (!acc) { sys(p, 'Аккаунт не найден'); return; } apply(acc); sys(p, `Админка ${lv} выдана ${acc.name} (оффлайн)`); });
       return;
     }
+    case 'givevc': case 'setvip': case 'promo': case 'promos': case 'delpromo': donCmd(p, c, a).catch((e) => { console.error('donate', e); sys(p, 'Не удалось выполнить команду'); }); return; // донат
     case 'terreset': terrReset(); sys(p, 'Территории банд сброшены к стартовым'); return; // территории банд
     case 'freehouse': { const id = int(Number(t0), 0, 1e5); delete houses[id]; db.putKV('houses', houses); broadcast({ t: 'house', id, owner: null }); sys(p, `Дом №${id} освобождён`); return; }
   }
@@ -891,7 +906,7 @@ function command(p, c, a) {
 
 async function banCmd(p, c, a) {
   const t = findP(a[0]);
-  const acc = t ? t.acc : await db.getAccount(key(a[0] || ''));
+  const acc = t ? t.acc : await getAcc(a[0] || '');
   if (!acc) { sys(p, 'Аккаунт не найден'); return; }
   if (acc !== p.acc && (acc.admin || 0) >= p.acc.admin) { sys(p, 'Нельзя забанить администратора своего уровня или выше'); return; }
   if (c === 'unban') { acc.ban = null; db.putAccount(key(acc.name), acc); toAdmins(`[A] ${p.name} разбанил ${acc.name}`, '#ffa8a8'); return; }
@@ -915,6 +930,7 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
+await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));

@@ -148,7 +148,7 @@ export function loadChar(key) {
 }
 export const residentHas = (n) => !!A.residents?.has(n);
 // модели, которые сейчас есть в сцене (и сотрудники закрытых интерьеров): их выгружать нельзя
-export function charsInScene() { const s = new Set(); G.scene?.traverse((o) => { if (o.userData.char) s.add(o.userData.char); }); return s; }
+export function charsInScene() { const s = new Set(); G.scene?.traverse((o) => { if (o.userData.char) s.add(o.userData.char); }); if (G.stage?.char) s.add(G.stage.char); return s; }
 export function trimChars(inUse) {
   const now = performance.now(), all = [...charUsed].filter(([k]) => A.chars[k]);
   let n = all.length - (CHAR_LIMIT[G.settings?.graphics] || CHAR_LIMIT.medium);
@@ -448,6 +448,16 @@ function plateTexture() {
   return plateCache[Math.floor(Math.random() * plateCache.length)];
 }
 
+// Цвет кузова «#rrggbb» и буква покрытия: c — хром и золото, m — матовый, p — перламутр
+export const hexOf = (color) => String(color || '').slice(0, 7);
+export function applyPaint(paint, color) {
+  if (!color) return ''; const f = String(color)[7] || ''; paint.color.set(hexOf(color));
+  if (f === 'c') { paint.metalness = 1; paint.roughness = 0.13; paint.clearcoat = 0.6; paint.envMapIntensity = 1.5; paint.map = null; }
+  else if (f === 'm') { paint.metalness = 0.25; paint.roughness = 0.72; paint.clearcoat = 0; paint.envMapIntensity = 0.8; }
+  else if (f === 'p') { paint.metalness = 0.55; paint.roughness = 0.22; paint.iridescence = 1; paint.iridescenceIOR = 1.6; paint.iridescenceThicknessRange = [180, 420]; paint.envMapIntensity = 1.35; }
+  return f;
+}
+
 export function createCarModel(model, color) {
   const g = A.cars[carKey(model)];
   if (!g) return null;
@@ -488,9 +498,9 @@ export function createCarModel(model, color) {
   paint.roughness = 0.25;
   paint.envMapIntensity = 1.15;
   if (gta.matt) { paint.clearcoat = 0; paint.roughness = 0.75; paint.envMapIntensity = 0.7; } // рабочие машины с картинкой на кузове не блестят
-  if (color) paint.color.set(color);
+  const finish = applyPaint(paint, color);
   const hsl = paint.color.getHSL({});
-  paint.metalness = gta.matt ? 0.05 : hsl.l > 0.55 ? 0.15 : hsl.s < 0.15 ? 0.6 : 0.45;
+  if (!finish) paint.metalness = gta.matt ? 0.05 : hsl.l > 0.55 ? 0.15 : hsl.s < 0.15 ? 0.6 : 0.45;
   const group = new THREE.Group();
   const body = new THREE.Group();
   body.add(root);
