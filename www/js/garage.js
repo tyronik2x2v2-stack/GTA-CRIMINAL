@@ -8,7 +8,7 @@ import { CAR_MODELS, CAR_COLORS } from './models.js';
 import { Vehicle } from './entities.js';
 import { fleetHas, hexOf } from './assets.js';
 import { picture } from './showroom.js';
-import { Podium, el, esc, svg } from './podium.js';
+import { Podium, el, esc, svg, cashLine } from './podium.js';
 import { PARTS, NEON, NEON_PRICE, RIMS, RIM_PRICE, PAINT, PLATE_RE, PLATE_NEW, partPrice, platePrice, tuneBill, cleanTune, tuneK, randomPlate } from './tunes.js';
 
 const CAR = 'M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0';
@@ -21,7 +21,6 @@ const craft = (s) => ['boat', 'heli', 'plane'].includes(s.kind), kmh = (v) => Ma
 const bar = (n, v, t, was) => `<div><small>${n}</small><i><u style="width:${Math.round(Math.min(1, v) * 100)}%"></u></i><b>${t}${was ? `<em>${was}</em>` : ''}</b></div>`;
 const stats = (s, k = null) => `<div class="vs-stats">${bar('Скорость', (s.maxSpeed * (k?.top || 1)) / 95, kmh(s.maxSpeed * (k?.top || 1)))}${bar('Разгон', (s.accel * (k?.acc || 1)) / 19, (s.accel * (k?.acc || 1)).toFixed(1))}${k ? bar('Тормоза', k.brk / 1.6, '×' + k.brk) + bar('Хват', k.grip / 1.25, '×' + k.grip) : bar('Мест', (s.seats || 2) / 6, s.seats || 2)}</div>`;
 const paints = (s) => (s.colors?.length ? [...new Set([...s.colors, ...CAR_COLORS])] : CAR_COLORS).slice(0, 16);
-const cashLine = () => `<span class="vs-money">${fmtMoney(G.profile.cash)}<small>наличные</small></span><span class="vs-money bank">${fmtMoney(G.profile.bank)}<small>банк</small></span>`;
 
 // ---------- автосалон ----------
 class Dealer extends Podium {

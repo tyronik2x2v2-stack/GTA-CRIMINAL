@@ -1,5 +1,5 @@
 // Окно с подиумом: слева разделы, посередине модель, справа карточки. Общее для доната, автосалона и тюнинга.
-import { G } from './state.js';
+import { G, fmtMoney } from './state.js';
 import { sfx } from './audio.js';
 import { input } from './input.js';
 import { Stage, picturesLive } from './showroom.js';
@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 export const el = (cls, html = '', tag = 'div') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 export const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const svg = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+export const cashLine = () => `<span class="vs-money">${fmtMoney(G.profile.cash)}<small>наличные</small></span><span class="vs-money bank">${fmtMoney(G.profile.bank)}<small>банк</small></span>`;
 let open = null;
 
 export class Podium {

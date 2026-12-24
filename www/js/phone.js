@@ -110,7 +110,7 @@ export class Phone {
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {
-          tr: () => { this.close(); gp.transferDialog(true); },
+          tr: () => { this.close(); G.gp.bankPay(); },
           atm: () => {
             const atms = G.world.pois.filter((x) => x.type === 'atm' || x.type === 'bank');
             atms.sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z));
