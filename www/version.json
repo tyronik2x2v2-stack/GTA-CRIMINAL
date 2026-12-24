@@ -1,11 +1,11 @@
 {
- "version": "4.23.0",
+ "version": "4.24.0",
  "date": "2026-12-24",
  "notes": [
-  "Подарки за время в игре: через 5, 15, 30 и 60 минут — деньги и еда, новая одежда, 50 VC и спорткар на сутки",
-  "Подарки новичка можно собирать и за несколько дней, потом каждый день — новый набор",
-  "Время идёт, пока вы играете: стоять на месте бесполезно",
-  "Смотреть и забирать: телефон → Новичку → Подарки или карточка под картой"
+  "Гонки на время: 6 трасс в Лос-Сантосе, Сан-Фиерро, Лас-Вентурасе и по шоссе. Медали, деньги и рекорды сервера",
+  "Трюки: прыгайте на машине и получайте деньги за дальность, высоту и перевороты. 16 трамплинов на карте, за все — 100 VC",
+  "Угон на заказ: найдите машину, вскройте замок и привезите покупателю целой, до $3 000 за заказ",
+  "Всё в телефоне: «Гонки и трюки». Работает и когда вы на сервере один"
  ],
  "shell": 1,
  "shells": {
@@ -595,8 +595,8 @@
   },
   {
    "path": "css/map.css",
-   "size": 7627,
-   "hash": "065fb8c541503df583d8515b88a4f7e4d32029cde75b5815a02614ee54a26a5d"
+   "size": 8525,
+   "hash": "7a154b2b169e1e75cc91003aa5e1cfc1d6e42eb6bdfefb018654f9abd83f59ae"
   },
   {
    "path": "css/shop.css",
@@ -680,8 +680,8 @@
   },
   {
    "path": "js/carbody.js",
-   "size": 29768,
-   "hash": "362e4c46a0d3a1cf968a3815d1f38c040bd7f5156b5741ee5ca5953197dc1891"
+   "size": 29927,
+   "hash": "f9f05f94e4b1f24292e7825c8be7802f0d90fbcb1c59baac25c1166b175511fe"
   },
   {
    "path": "js/cardoors.js",
@@ -784,19 +784,24 @@
    "hash": "eceba163fbccfc1fb5273c6d5e24c50f58b33915345e90f22664a0a36566776a"
   },
   {
+   "path": "js/fun.js",
+   "size": 18617,
+   "hash": "b792bf4c8af406027739058852ecf2b6fb24dfee4eb7e3b5c35050affb274767"
+  },
+  {
    "path": "js/fx.js",
    "size": 15656,
    "hash": "578f8e2439bd5a7961660d9d7801fe8c63aa79bb5493a2d5ea1b4d6b430b561d"
   },
   {
    "path": "js/game.js",
-   "size": 25935,
-   "hash": "80787a1d096ca3bd5981836e154c432edfdce5d3441cee594edddbe58887f009"
+   "size": 25953,
+   "hash": "74dfc8ef2be01b57555f78b77735c2fff3de58de544f4d2c14b1e32d25c9aabf"
   },
   {
    "path": "js/gameplay.js",
-   "size": 76291,
-   "hash": "cd8b937e674986498574372679053c0664ce2c8fdef333fc652030e31a2201ec"
+   "size": 76486,
+   "hash": "7c8ec050434d6d4a98560ae30f0a14671c303471b66303abd20afdc879f0568d"
   },
   {
    "path": "js/garage.js",
@@ -840,8 +845,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 23817,
-   "hash": "a42bc5f60e9dfffdeabf49e12d5cf9d5e160f92762c67b44034323f3ef0af404"
+   "size": 24165,
+   "hash": "4cde8add82806b3086122bdfa2d68c47b013b3cd0391f3ae3c4a18bb3c978368"
   },
   {
    "path": "js/gtasky.js",
@@ -920,8 +925,8 @@
   },
   {
    "path": "js/map.js",
-   "size": 43562,
-   "hash": "e57b270810f240397c49ac996a48afda75e5eca193f3d995df7a205c6b2bf613"
+   "size": 43596,
+   "hash": "aad2c46c3f8f88ab2a923435bbb81f8662fd7b0259f577c9edc162488e6abf7e"
   },
   {
    "path": "js/market.js",
@@ -935,8 +940,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 29434,
-   "hash": "4fc7c9e05156834b4b10cb326140e82d0fd0ef94276fedcd6ce8dfeae348a528"
+   "size": 29532,
+   "hash": "ba242257aa26faf380335b8a17e8b8959cb4d77a52ec85ad70f4dbb8e17de6c1"
   },
   {
    "path": "js/newbie.js",
@@ -975,8 +980,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 14382,
-   "hash": "6a65b91e2d5d8efafa5d4f81f74f33e583e2b96c754594c606bedae2b26dee97"
+   "size": 14515,
+   "hash": "95aa9a83bf6358fef7614e3f7d1b2f7d599c8d4c4676d783ead5521813ce2bfc"
   },
   {
    "path": "js/player.js",
@@ -1007,6 +1012,11 @@
    "path": "js/quick.js",
    "size": 4611,
    "hash": "b836e22be6086d7e103dcfac1bbd63bd4dd76bac7e924dddbd4bf06a039099f8"
+  },
+  {
+   "path": "js/races.js",
+   "size": 4943,
+   "hash": "59e45312ef8e774842fb073117cd1da32f151dda8980bf1920599c5936d912d4"
   },
   {
    "path": "js/relay.js",
@@ -1041,7 +1051,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "fdb6f061ee1178d5b901f85957ec1465a1df5c0645c63e85abf9f2ec3f526e27"
+   "hash": "c2eb5456bcc8a82bd34fad92a2defe56e1508cc908d8597cf3c44491d859a73d"
   },
   {
    "path": "js/storage.js",

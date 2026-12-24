@@ -16,11 +16,12 @@ import { netPose, setNetPose, hurtBy } from './fight.js';
 import { stepNetJump } from './jump.js';
 import './holiday.js';
 import './newbie.js';
+import './fun.js';
 import { Resume } from './resume.js';
 
 const QUIET = 6; // проверок по 2 секунды: сервер шлёт положения игроков 10 раз в секунду, 12 секунд тишины — связи нет
 // ответы, после которых изменение уже записано в профиле на сервере
-const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam', 'ny', 'inv', 'nb'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
+const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam', 'ny', 'inv', 'nb', 'fun'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
 const NEED = { cars: 1, buyhouse: 1, sellhouse: 1, terr: 1, cmd: 1, pay: 1, report: 1 }; // без связи не выполнить: об этом надо сказать
 
 export class Net {
@@ -215,7 +216,7 @@ export class Net {
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.bag?.set(this.welcome.things); }
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.fun?.set(this.welcome.fun); G.bag?.set(this.welcome.things); }
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];
@@ -447,6 +448,7 @@ export class Net {
       case 'fam': G.fam?.onNet(m); break;
       case 'ny': G.holiday?.onNet(m); break;
       case 'nb': G.nb?.onNet(m); break;
+      case 'fun': G.fun?.onNet(m); break;
       case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
       case 'nick': { G.biz?.renamed(m.old, m.name); const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
       case 'act': this.handleAct(m); break;

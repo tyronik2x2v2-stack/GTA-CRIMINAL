@@ -323,8 +323,12 @@ export class CarBody {
     const v = this.v; if (up2.set(0, 1, 0).applyQuaternion(this.q).y > 0.35) return false;
     this.center(); const x = v.x + com.x, z = v.z + com.z, g = G.world.col.floor(x, z, v.y + com.y, 0.5); if (g == null || G.world.col.ceiling(x, z, g + 0.3) < g + v.spec.h) return false;
     const ry = Math.hypot(f.set(0, 0, 1).applyQuaternion(this.q).x, f.z) > 0.2 ? Math.atan2(f.x, f.z) : v.ry;
-    v.x = x; v.z = z; v.y = g + 0.35; v.ry = this.ry0 = ry; v.pitch = v.roll = 0; v.speed = v.slx = v.slz = v.vy = v.spin = v.yawRate = this.spin0 = 0; v._sx = x; v._sz = z;
-    this.q.setFromAxisAngle(Y, ry); this.spin.set(0, 0, 0); this.flipT = 0; this.axes(); this.center(); this.lift(); this.wake(); FX.movers.add(v); v.sync(0); return true;
+    this.put(x, g, z, ry); return true;
+  }
+  // поставить машину на колёса в точку, лицом по ry
+  put(x, g, z, ry) {
+    const v = this.v; v.x = x; v.z = z; v.y = g + 0.35; v.ry = this.ry0 = ry; v.pitch = v.roll = 0; v.speed = v.slx = v.slz = v.vy = v.spin = v.yawRate = this.spin0 = 0; v._sx = x; v._sz = z;
+    this.q.setFromAxisAngle(Y, ry); this.spin.set(0, 0, 0); this.flipT = 0; this.axes(); this.center(); this.lift(); this.wake(); FX.movers.add(v); v.sync(0);
   }
 
   // Поза: кузов и колёса на своих пружинах

@@ -4,6 +4,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, rand, randi, pick, clamp, angleLerp } from './state.js';
 import { GtaMap } from './gtasa-map.js';
 import { PLACES } from './gtasa-places.js';
+import { RACES, SPOTS } from './races.js';
 import { ZONE_NAMES } from './gtasa-names.js';
 import { CAR_COLORS, CAR_MODELS } from './models.js';
 import { nearbyVehicles } from './entities.js';
@@ -23,7 +24,7 @@ export class GtaWorld {
   constructor(scene, map, settings) {
     this.gta = true; this.scene = scene; this.map = map; this.col = map.col; this.paths = map.paths; this.quality = settings.graphics;
     const P = PLACES;
-    this.pois = P.pois.map((p) => ({ ...p })); this.houses = P.houses.map((h) => ({ ...h }));
+    this.pois = [...P.pois.map((p) => ({ ...p })), ...RACES.map((r) => ({ type: 'race', race: r.id, name: 'Гонка: ' + r.name, x: r.cp[0][0], y: r.cp[0][1], z: r.cp[0][2], color: '#ff3045', icon: '⚑' })), ...SPOTS.map(([x, y, z], i) => ({ type: 'stunt', spot: i, name: `Трамплин №${i + 1}`, x, y, z, color: '#7048e8', icon: '⤴' }))]; this.houses = P.houses.map((h) => ({ ...h }));
     for (const k of ['spawn', 'jail', 'loaderPick', 'loaderDrop', 'mineDrop', 'taxiSpawn', 'vanSpawn', 'busSpawn', 'garbageBase', 'garbageDrop']) this[k] = P[k];
     this.spawns = P.spawns;
     this.porter = { pick: [[1702,1863],[1712,1862],[1722,1863],[1733,1861],[1776,1863],[1786,1862],[1796,1863],[1714,1876]].map(([x, z]) => ({ x, z, y: 12.58 })), drop: { x: 1757, z: 1859, y: 12.42 } }; // чемоданы у вокзала Юнити
