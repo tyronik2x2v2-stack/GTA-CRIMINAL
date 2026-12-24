@@ -16,6 +16,7 @@ const ICON = {
   ride: ['M6 17a2.2 2.2 0 1 0 .01 0M18 17a2.2 2.2 0 1 0 .01 0M8 17h7l2.5-9H15M8 17l-2-5h6', '#ffd43b'], job: ['M4 8h16v11H4zM9 8V5h6v3M4 13h16', '#ff9f43'], food: ['M4 11a8 5 0 0 1 16 0zM3.5 14h17M5 17h14v1.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z', '#ffb52e'],
   hall: ['M12 3 3 8v2h18V8zM5 12v6M10 12v6M14 12v6M19 12v6M3 20.5h18', '#7ab8ff'], licence: ['M3 6h18v12H3zM8 10.2a1.7 1.7 0 1 0 .01 0M5.5 15.5c.4-1.8 4.6-1.8 5 0M14 10h4M14 13.5h4', '#6df08a'], car: ['M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0', '#ff5f6d'],
 };
+const SHIELD = 2, PEOPLE = /^(Вас ударил|Вас сбила|Удар дубинкой|В вас стреляет|Взрыв$|Огонь)/;
 const DAY = 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.3l6-.7z';
 const GIFT = 'M4 9h16v4H4zM5.5 13h13v8h-13zM12 9v12M12 9C8 9 6.5 7.5 7 5.5S10.5 4 12 9M12 9c4 0 5.5-1.5 5-3.5S13.5 4 12 9';
 const far = (d) => (d < 1000 ? `${Math.round(d)} м` : `${(d / 1000).toFixed(1).replace('.', ',')} км`);
@@ -30,6 +31,13 @@ class Newbie extends Wide {
   get played() { return this.g ? this.g.sec + (performance.now() - this.gAt) / 1000 : 0; }
   gift() { const x = this.g && this.gifts[this.g.got]; return x && this.g.sec >= x[0] * 60 ? x : null; } // готов — только со слов сервера
   take() { if (!G.net?.connected) { notify('Нет связи с сервером', 'err'); return; } G.gp.save(); G.net.send({ t: 'nb', a: 'gift' }); }
+  // ---------- защита до 2 уровня: люди и боты не ранят, а от аварии или падения новичок не умирает (на сервере — server/shield.js) ----------
+  get safe() { return (G.profile?.level || 1) < SHIELD && !G.duel?.active; }
+  guard(v, why = '') {
+    if (!this.safe) return v; if (!PEOPLE.test(why)) return Math.min(v, Math.max(0, G.profile.health - 5));
+    const now = performance.now(); if (now - (this.saidAt || -1e5) > 15000) { this.saidAt = now; notify(`Защита новичка: до ${SHIELD} уровня вас нельзя ранить`, 'ok', 3000); } return 0;
+  }
+  cant(r) { return r?.nb ? `${r.name} — новичок: до ${SHIELD} уровня его нельзя ранить` : this.safe ? `До ${SHIELD} уровня вы под защитой и сами не можете ранить игроков` : ''; }
   has() { return this.q != null; }
   get step() { return this.q == null ? null : STEPS[this.q] || null; }
   poi(s) { const pl = G.player, l = G.world.pois.filter((x) => x.type === s.poi && !x.int), D = (x) => Math.hypot(x.x - pl.x, x.z - pl.z); return l.sort((a, b) => D(a) - D(b))[0] || null; }
@@ -63,7 +71,7 @@ class Newbie extends Wide {
     this.draw();
   }
   update(dt) {
-    if ((this.wait -= dt) > 0) return; this.wait = 0.5; const s = this.step, gift = this.gift(), hide = (!s && !gift) || tutorialActive() || G.gp?.dead || !!G.duel?.active; let c = $('nb-card');
+    if ((this.wait -= dt) > 0) return; this.wait = 0.5; const safe = this.safe; if (this.wasSafe && !safe && !G.duel?.active) { chat.sys(`[Защита] У вас ${SHIELD} уровень: защита новичка закончилась. Теперь вас могут ранить, а вы — ответить`); notify('Защита новичка закончилась', 'info', 5000); } if (safe && this.wasSafe == null) chat.info(`[Защита] До ${SHIELD} уровня вас нельзя убить, обыскать и оштрафовать. Щит рядом со здоровьем — защита включена`); if (!G.duel?.active) { this.wasSafe = safe; document.querySelector('.hud-vit')?.classList.toggle('safe', safe); } const s = this.step, gift = this.gift(), hide = (!s && !gift) || tutorialActive() || G.gp?.dead || !!G.duel?.active; let c = $('nb-card');
     if (hide) { c?.classList.add('hidden'); return; }
     if (s) if (this.want === s.k || this.ready(s)) this.done(s);
     if (!c) { c = el('hidden', '<small></small><b></b><span></span>', 'button'); c.id = 'nb-card'; c.onclick = (e) => { e.stopPropagation(); sfx.click(); this.open(this.gift() ? 'gift' : 'day'); }; $('minimap-wrap').append(c); }
@@ -85,7 +93,7 @@ class Newbie extends Wide {
   }
   tab_day(s, note) {
     if (this.q == null) { note('Сервер ещё не прислал шаги. Откройте окно чуть позже.'); return; }
-    note(this.step ? `Шаг ${this.q + 1} из ${STEPS.length}. Шаги идут по порядку, награда приходит сразу.` : 'Все шаги пройдены. Загляните в задания дня: меню ☰ → «Задания дня».');
+    note(this.step ? `Шаг ${this.q + 1} из ${STEPS.length}. Шаги идут по порядку, награда приходит сразу.${this.safe ? ` До ${SHIELD} уровня вас нельзя убить, обыскать и оштрафовать.` : ''}` : 'Все шаги пройдены. Загляните в задания дня: меню ☰ → «Задания дня».');
     for (const [i, x] of STEPS.entries()) {
       const ok = i < this.q, on = i === this.q, t = tile(ic(ICON[x.k][0], ok ? '#6df08a' : ICON[x.k][1]), x.name, `${esc(x.hint)}<br><em>${esc(prizeText(this.srv ? x.prize : { ...x.prize, vc: 0 }))}</em>`, btn(ok ? 'Готово' : on ? 'На карте' : 'Позже', () => { this.close(); this.mark(true); }, ok ? 'ok' : '', !on), on ? 'Сейчас' : '');
       if (!ok && !on) t.classList.add('later'); s.append(t);

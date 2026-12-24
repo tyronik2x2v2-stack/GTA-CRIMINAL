@@ -6,7 +6,7 @@ import { notify, msgBox, confirmBox } from './ui.js';
 import { FACTIONS } from './factions.js';
 
 const VIP_TAG = ['', '★VIP', '★GOLD VIP', '★PLATINUM'];
-const tagSub = (r) => [r.fm ? `[${r.fm[0]}]` : '', VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
+const tagSub = (r) => [r.nb ? 'новичок' : '', r.fm ? `[${r.fm[0]}]` : '', VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
@@ -311,7 +311,7 @@ export class Net {
     const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id });
     ped.x = ped.tx = p.x || 0; ped.z = ped.tz = p.z || 0; ped.tr = 0;
     ped.f = p.f || ''; ped.wanted = ped.w = p.w || 0;
-    ped.vip = p.vip || 0; ped.fm = p.fm; ped.setThings(p.on);
+    ped.nb = p.nb || 0; ped.vip = p.vip || 0; ped.fm = p.fm; ped.setThings(p.on);
     this.retag(ped);
     G.remotes.set(p.id, ped);
   }
@@ -451,7 +451,7 @@ export class Net {
       case 'nb': G.nb?.onNet(m); break;
       case 'fun': G.fun?.onNet(m); break;
       case 'fr': G.pals?.onNet(m); break;
-      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
+      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.nb || 0) !== (m.nb || 0) || (r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.nb = m.nb || 0; r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
       case 'nick': { G.biz?.renamed(m.old, m.name); const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;

@@ -238,7 +238,7 @@ export class Player extends Ped {
       const px = B.w / 2 + 0.3 - Math.abs(lx), pz = B.l / 2 + 0.3 - Math.abs(lz);
       if (px <= 0 || pz <= 0) continue;
       if (Math.abs(v.speed) > 8 && v.driver !== this) {
-        this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
+        if (![...G.remotes.values()].some((r) => r.nb && r.vehicle === v)) this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина'); // новичок под защитой и сам никого не ранит
         this.move((dx / (d || 1)) * 3, (dz / (d || 1)) * 3);
       } else {
         const ox = px < pz ? Math.sign(lx || 1) * px : 0, oz = px < pz ? 0 : Math.sign(lz || 1) * pz;
@@ -267,6 +267,7 @@ export class Player extends Ped {
   }
 
   hurt(v, reason) {
+    if (G.nb) v = G.nb.guard(v, reason); if (!(v > 0)) return; // защита новичка
     if (v >= 4 && performance.now() - (this._ouch || 0) > 600) { this._ouch = performance.now(); sfx.pain?.(this); }
     G.profile.health = Math.max(0, G.profile.health - v);
     if (G.onHurt) G.onHurt(reason);
