@@ -200,7 +200,7 @@ try {
       const back = adb('shell', 'dumpsys activity activities | grep ResumedActivity').includes(PKG);
       steps.push('после замены программы игра открылась сама: ' + (back ? 'да' : 'нет'));
       shell.start();
-    } else await sleep(4000);
+    } else await until("S.ver === '8.2.0'", 120000); // прежнее окно закроется, когда новая программа скачана и распакована
     await enter();
     const n = await see();
     ok('версия и кнопка', n.ver === '8.2.0' && n.btn === 'ИГРАТЬ', { s, n });
