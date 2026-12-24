@@ -9,6 +9,7 @@ import { compactDevice } from './textures.js';
 import { Breakables } from './breakables.js';
 import { SNOW, snowU, setSnow, roadMask } from './winter.js';
 import { convert } from './etc.js';
+import { Turns } from './turns.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -60,7 +61,7 @@ class Textures {
     // при сворачивании игры, поэтому считается только сбой сразу после создания текстур на открытом экране.
     const born = performance.now();
     renderer.domElement.addEventListener('webglcontextlost', () => { if ((this.etc || this.bc) && !ios && !document.hidden && performance.now() - born < 20000) localStorage.setItem(this.etc ? 'vx_noetc2' : 'vx_nobc', String(Date.now())); });
-    this.slots = new Map(); this.pools = []; this.over = 0;
+    this.slots = new Map(); this.pools = []; this.over = 0; this.turns = new Turns(); // чтение и запись текстур — понемногу
     const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
     for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
   }
@@ -102,10 +103,13 @@ class Textures {
   release(s) { if (s.dead) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(s.id); } }
   dispose() { this.work?.dispose(); for (const p of this.pools) { this.gl.deleteTexture(p.tex); p.t.dispose(); } this.pools = []; this.slots.clear(); }
   async load(id, s) {
-    const url = `${this.base}tex/${id >> 8}/${id}.bin`, { P } = s, gl = this.gl, st = this.r.state; let b;
-    if (this.work) b = await this.work.run({ url: new URL(url, document.baseURI).href, size: P.size, levels: P.levels, alpha: P.alpha, how: this.bc ? 'bc' : 'raw' });
-    else { const r = await fetch(url); if (!r.ok) throw httpError(r.status, 'текстура ' + id); b = new Uint8Array(await r.arrayBuffer()); }
-    if (!this.pools.length) return;
+    const url = `${this.base}tex/${id >> 8}/${id}.bin`, { P } = s; let b;
+    if (this.work) b = await this.turns.run(() => this.work.run({ url: new URL(url, document.baseURI).href, size: P.size, levels: P.levels, alpha: P.alpha, how: this.bc ? 'bc' : 'raw' }));
+    else { const r = await this.turns.run(() => fetch(url)); if (!r.ok) throw httpError(r.status, 'текстура ' + id); b = new Uint8Array(await r.arrayBuffer()); }
+    await this.turns.run(() => this.write(s, b));
+  }
+  write(s, b) {
+    const { P } = s, gl = this.gl, st = this.r.state; if (!this.pools.length) return;
     st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, P.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(0x9243, 0);
     let o = 0;
     for (let l = 0, n = P.size; l < P.levels; l++, n >>= 1) {
@@ -301,12 +305,15 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   ready(x, z) { return this.col.has(x, z) && !this.lists.hd.some((c) => c.st !== 2 && this.dist(c, x, z) < 60 && !(c.retry > performance.now())); }
   // Дождаться земли и ближних домов вокруг точки (старт игры, телепорт)
   async preload(x, y, z, ms = 20000) {
-    const t0 = performance.now(); await this.col.ensure(x, z);
-    for (;;) {
-      this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
-      if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
-      await new Promise((r) => setTimeout(r, 60));
-    }
+    const t0 = performance.now(), T = this.tex.turns; T.fast++;
+    try {
+      await this.col.ensure(x, z);
+      for (;;) {
+        this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
+        if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    } finally { T.fast--; }
     this.t = 9; this.update(0, x, y, z);
   }
   stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, bc: this.tex.bc, cut: this.tex.cut || 0, col: this.col.cells.size, fails: this.fails }; }

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 const root = new URL('../../www/', import.meta.url), lib = new URL('lib/three.module.min.js', root).href;
 const T = await import(lib);
 const load = (f, cut = (s) => s) => import('data:text/javascript,' + encodeURIComponent(cut(fs.readFileSync(new URL('js/' + f, root), 'utf8')).replaceAll("'../lib/three.module.min.js'", `'${lib}'`)));
-const { Sharpness, leanScene } = await load('lean.js');
+const { Sharpness, carSamples, leanScene, shaderKind, warmShaders } = await load('lean.js');
 const { mergeParts, visibleParts } = await load('carfar.js', (s) => s.replace(/^import \{ (A|G|carKey) \} from .*$/gm, 'const $1 = {};'));
 
 test('спрятанное пересчитывается, когда появляется', () => {
@@ -38,4 +38,14 @@ test('склейка: места, цвет, вывернутые детали и
   const P = p.attributes.position, N = p.attributes.normal, I = p.index, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3();
   for (let i = 0; i < I.count; i += 3) { a.fromBufferAttribute(P, I.getX(i)); b.fromBufferAttribute(P, I.getX(i + 1)).sub(a); c.fromBufferAttribute(P, I.getX(i + 2)).sub(a); n.fromBufferAttribute(N, I.getX(i)); assert.ok(b.cross(c).dot(n) > 0); }
   root.add(new T.Points()); assert.equal(visibleParts(root), null, 'что склеить нельзя — не трогаем');
+});
+
+test('краска кузова: все сочетания готовы заранее, в мире образцов не остаётся', async () => {
+  const S = new T.Scene(), car = new T.Group(), geo = new T.BoxGeometry(), paint = new T.MeshPhysicalMaterial({ clearcoat: 1, map: new T.Texture() }); paint.name = 'Paint'; const trim = () => Object.assign(new T.MeshStandardMaterial(), { name: 'Trim' });
+  car.add(new T.Mesh(geo, paint), new T.Mesh(geo, trim()), new T.Mesh(geo, trim()), new T.Mesh(geo, new T.MeshStandardMaterial({ transparent: true })));
+  const g = carSamples([car, undefined]), kinds = g.children.map((o) => shaderKind(o.geometry, o.material)); assert.equal(new Set(kinds).size, kinds.length); assert.equal(kinds.length, 8 + 2);
+  for (const map of [paint.map, null]) for (const clearcoat of [1, 0.6, 0]) for (const iridescence of [0, 1]) assert.ok(kinds.includes(shaderKind(geo, Object.assign(new T.MeshPhysicalMaterial({ clearcoat, iridescence }), { map }))));
+  let seen = 0; const R = { info: { programs: [] }, getRenderTarget: () => null, setRenderTarget() {}, compileAsync: async (s) => { seen = s.children.length; } };
+  await warmShaders(R, S, null, null, 50, g); assert.equal(seen, 1); assert.equal(S.children.length, 0);
+  R.compileAsync = () => { throw new Error('видео'); }; const w = console.warn; console.warn = () => {}; await warmShaders(R, S, null, null, 50, g); console.warn = w; assert.equal(S.children.length, 0, 'и после сбоя');
 });

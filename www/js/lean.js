@@ -48,12 +48,28 @@ export class Sharpness {
   }
 }
 
+// Вид материала: от этого зависит, какой шейдер ему нужен. Цвет, картинка и блеск шейдер не меняют
+const MAPS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap'];
+export const shaderKind = (geo, m) => [m.type, ...MAPS.map((k) => (m[k] ? 1 + (m[k].channel || 0) : 0)), m.side, +m.transparent, +(m.alphaTest > 0), +!!m.vertexColors, +!!m.flatShading, +(m.clearcoat > 0), +(m.iridescence > 0), +!!geo.attributes.tangent, +!!geo.attributes.normal].join();
+// По одной детали на каждый вид материала машин и все сочетания краски: с рисунком и без, лак, матовая, перламутр.
+// Краска перечислена явно, потому что часть машин загружается уже в игре. Без этого автобус или чужая перламутровая машина,
+// впервые появившись на улице, останавливали игру на время сборки шейдера. Материалы не освобождать: с ними пропадут и шейдеры.
+export function carSamples(scenes) {
+  const g = new THREE.Group(), seen = new Set(); let paint = null;
+  const put = (geo, m) => { const k = shaderKind(geo, m); if (!seen.has(k)) { seen.add(k); g.add(new THREE.Mesh(geo, m)); } };
+  for (const s of scenes) s?.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) for (const m of [].concat(o.material)) if (m.name !== 'Paint') put(o.geometry, m); else if (!paint || (m.map && !paint.m.map)) paint = { geo: o.geometry, m }; });
+  if (paint) for (const map of [paint.m.map, null]) for (const coat of [1, 0]) for (const pearl of [0, 1]) put(paint.geo, Object.assign(new THREE.MeshPhysicalMaterial().copy(paint.m), { map, clearcoat: coat, iridescence: pearl }));
+  return g;
+}
+
 // Шейдеры собираются заранее и все сразу, в потоках видеодрайвера, пока виден экран загрузки
-export async function warmShaders(renderer, scene, camera, target = null, ms = 8000) {
+export async function warmShaders(renderer, scene, camera, target = null, ms = 8000, extra = null) {
   const t0 = performance.now(), n = renderer.info.programs?.length || 0, was = renderer.getRenderTarget();
   try {
+    if (extra) scene.add(extra);
     renderer.setRenderTarget(target); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(was);
+    if (extra) scene.remove(extra);
     await Promise.race([ready, new Promise((r) => setTimeout(r, ms))]);
-  } catch (e) { renderer.setRenderTarget(was); console.warn('[шейдеры]', e); }
+  } catch (e) { renderer.setRenderTarget(was); if (extra) scene.remove(extra); console.warn('[шейдеры]', e); }
   return { ms: Math.round(performance.now() - t0), made: (renderer.info.programs?.length || 0) - n };
 }
