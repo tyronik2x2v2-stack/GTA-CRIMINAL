@@ -599,7 +599,7 @@ export class Gameplay {
         dialog({ title: 'Смена имени', text: 'Введите новое имя в формате Имя_Фамилия.\n(Смена имени отразится в чате и над головой)', input: { placeholder: 'Ivan_Petrov' }, ok: 'Сменить' }).then((r2) => {
           if (!r2.ok) return;
           if (!/^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/.test(r2.value)) { notify('Неверный формат имени (пример: Ivan_Petrov)', 'err'); return; }
-          if (!this.spend(5000)) return;
+          if (G.net?.offline() || !this.spend(5000)) return;
           G.renameProfile?.(r2.value);
         });
       }
@@ -626,6 +626,7 @@ export class Gameplay {
     sum = Math.floor(sum);
     if (!(id > 0) || !(sum > 0)) { chat.info('Используйте: /pay [id] [сумма]'); return; }
     if (sum > 100000) { notify('Максимум $100.000 за раз', 'err'); return; }
+    if (G.net?.offline()) return;
     const remote = G.remotes.get(id);
     const bot = G.ai.bots.find((b) => b.id === id);
     const target = remote || bot;
@@ -635,7 +636,7 @@ export class Gameplay {
     else { if (p.cash < sum) { notify('Недостаточно наличных', 'err'); return; } p.cash -= sum; }
     if (!fromBank) chat.me(p.name, `передал ${target.name} деньги`);
     chat.money(`Вы передали ${fmtMoney(sum)} игроку ${target.name}[${id}]`);
-    if (remote) { this.save(); G.net?.pay(id, sum); }
+    if (remote) { this.save(); G.net?.pay(id, sum); G.net?.resume.undo({ bank: sum }); }
     else setTimeout(() => chat.say(bot.name, bot.id, pick(['Спасибо!', 'О, благодарю', 'Спасибо, брат']), bot), 1200);
   }
 
@@ -739,8 +740,8 @@ export class Gameplay {
         if (!r.ok) return;
         if (r.index === 0) { p.health = 100; p.hunger = 100; chat.me(p.name, 'зашёл домой и отдохнул'); notify('Вы отдохнули дома', 'ok'); }
         if (r.index === 1 && (await confirmBox('Продажа', `Продать дом за ${fmtMoney(h.price * 0.7)}?`))) {
-          if (G.net?.isServer) G.net.send({ t: 'sellhouse', price: h.price });
-          p.house = null; p.bank += Math.floor(h.price * 0.7); notify('Дом продан. Деньги на счёте', 'ok');
+          this.selling = { id: h.id, sum: Math.floor(h.price * 0.7) };
+          if (G.net?.isServer) G.net.send({ t: 'sellhouse', price: h.price }); else this.houseSold(h.id); // на сервере деньги — после его ответа
         }
       });
       return;
@@ -767,6 +768,11 @@ export class Gameplay {
     sfx.levelup();
     chat.sys(`Поздравляем! Вы купили дом №${m.id}. Теперь вы появляетесь здесь после входа.`);
     this.save();
+  }
+
+  houseSold(id) {
+    const s = this.selling; if (s?.id !== id || this.p.house !== id) return;
+    this.selling = null; this.p.house = null; this.p.bank += s.sum; notify('Дом продан. Деньги на счёте', 'ok'); this.save();
   }
 
   goHome() {

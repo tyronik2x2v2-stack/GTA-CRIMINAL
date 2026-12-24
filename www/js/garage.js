@@ -50,6 +50,7 @@ class Dealer extends Podium {
     if (p.cars.length >= max) { notify(`Гараж заполнен: ${p.cars.length} из ${max}. Продайте машину (телефон → Транспорт) или расширьте гараж в донате`, 'err', 5000); return; }
     if (!this.can(s)) { notify(`Недостаточно денег. Нужно ${fmtMoney(s.price)}`, 'err'); return; }
     if (!(await confirmBox('Покупка', `Купить ${s.name} за ${fmtMoney(s.price)}?`, 'Купить', 'Отмена'))) return; this.close();
+    if (G.net?.offline()) return;
     if (G.don?.has) { G.don.buyCar(m, c); return; }
     const cash = Math.min(p.cash, s.price); moneyWhy('автосалон'); p.cash -= cash; p.bank -= s.price - cash; p.cars.push({ model: m, color: c, fuel: s.tank, pl: randomPlate() });
     sfx.levelup(); chat.sys(`Поздравляем с покупкой ${s.name}! Вызвать транспорт: телефон → Транспорт или /car`); G.gp.spawnOwnedCar(p.cars.length - 1);
@@ -111,6 +112,7 @@ class Tuning extends Podium {
   }
   pay(sum) {
     const w = this.want, q = this.was, p = G.profile, tn = cleanTune(w.tn);
+    if (G.net?.offline()) return;
     if (G.don?.has) { G.gp.save(); G.net.send({ t: 'cars', a: 'tune', id: this.rec.id, tn, c: w.color !== q.color ? w.color : undefined, pl: w.pl !== q.pl ? w.pl : undefined }); return; }
     const cash = Math.min(p.cash, sum); moneyWhy('тюнинг'); p.cash -= cash; p.bank -= sum - cash; Object.assign(this.rec, { tn, color: w.color, pl: w.pl === 'new' ? randomPlate() : w.pl }); this.done(this.rec);
   }

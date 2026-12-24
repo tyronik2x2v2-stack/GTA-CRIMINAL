@@ -1,5 +1,5 @@
 // Сетевой мультиплеер через WebSocket (сервер в папке /server).
-import { G, angleLerp, VERSION } from './state.js';
+import { G, angleLerp, VERSION, fmtMoney } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
 import { notify, msgBox, confirmBox } from './ui.js';
@@ -13,6 +13,12 @@ import { RelaySocket } from './relay.js';
 import { onTerrNet } from './territory.js';
 import { parseTune, tuneStr } from './tunes.js';
 import { netPose, setNetPose, hurtBy } from './fight.js';
+import { Resume } from './resume.js';
+
+const QUIET = 6; // проверок по 2 секунды: сервер шлёт положения игроков 10 раз в секунду, 12 секунд тишины — связи нет
+// ответы, после которых изменение уже записано в профиле на сервере
+const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
+const NEED = { cars: 1, buyhouse: 1, sellhouse: 1, terr: 1, cmd: 1, pay: 1, report: 1 }; // без связи не выполнить: об этом надо сказать
 
 export class Net {
   constructor(url) {
@@ -29,7 +35,12 @@ export class Net {
     this.reconnectAttempts = 0;
     this.reconnectDisabled = false;
     this.onForcedExit = null;
+    this.resume = new Resume(url);
   }
+  // сервер есть, но связь с ним сейчас потеряна
+  get down() { return !!this.isServer && !this.connected; }
+  // сделки, которые проводит сервер: без связи не начинаем
+  offline() { if (!this.down) return false; notify('Нет связи с сервером. Повторите, когда она вернётся', 'err', 3500); return true; }
 
   // Вход/регистрация на сервере с аккаунтами (до загрузки мира). Сообщения копятся до start().
   auth(mode, name, pass, profile, extra = {}) {
@@ -45,7 +56,7 @@ export class Net {
       let done = false;
       let accepted = false;
       let rejected = false;
-      let timer = null;
+      let timer = null, watch = null, quiet = 0;
       const finish = (result) => {
         if (done) return;
         done = true;
@@ -75,7 +86,7 @@ export class Net {
         }
       };
       socket.onmessage = (event) => {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return; quiet = 0;
         if (typeof event.data !== 'string') { if (accepted) G.voice?.onFrame(event.data); return; } // голос
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
@@ -98,6 +109,8 @@ export class Net {
           if (this.reauth && message.token) this.reauth.token = message.token;
           this.reconnectAttempts = 0;
           this.keepAwake();
+          watch = setInterval(() => { if (!isCurrent() || !this.connected) clearInterval(watch); else if (++quiet >= QUIET) { this.socketSeq++; try { socket.close(); } catch {} gone({ code: 1006 }); } }, 2000);
+          this.rejoin(message, extra.reconnect && G.profile);
           G.playerId = message.id;
           G.admin = message.admin || 0;
           G.leader = message.leader || null;
@@ -107,10 +120,10 @@ export class Net {
         if (this.queue) this.queue.push(message);
         else this.handle(message);
       };
-      socket.onclose = (event) => {
-        finish({ ok: false, error: 'Сервер закрыл соединение', closeCode: event.code });
-        // Поздний onclose старого WebSocket не должен сбрасывать новую сессию.
-        if (!isCurrent()) return;
+      // Поздний onclose старого WebSocket не должен сбрасывать новую сессию.
+      socket.onclose = (event) => { finish({ ok: false, error: 'Сервер закрыл соединение', closeCode: event.code }); if (isCurrent()) gone(event); };
+      const gone = (event) => {
+        clearInterval(watch);
         this.connected = false;
         clearInterval(this.awakeH);
 
@@ -132,7 +145,7 @@ export class Net {
         }
 
         if (!rejected && (accepted || extra.reconnect) && this.reauth && !this.reconnectDisabled) {
-          chat.err('Соединение с сервером потеряно. Пытаемся восстановить связь…');
+          chat.err('Соединение с сервером потеряно. Можно играть дальше: прогресс сохранится, когда связь вернётся');
           for (const id of [...G.remotes.keys()]) this.removeRemote(id);
           G.online = false;
           this.scheduleReconnect();
@@ -169,7 +182,8 @@ export class Net {
         G.net = this;
         this.reconnecting = false;
         this.reconnectAttempts = 0;
-        chat.info('Соединение с сервером восстановлено');
+        chat.info('Соединение с сервером восстановлено' + (this.kept ? ', сделанное без связи сохранено' : ''));
+        G.gp?.save();
         return;
       }
 
@@ -204,10 +218,25 @@ export class Net {
     const q = this.queue || [];
     this.queue = null;
     for (const m of q) this.handle(m);
+    const r = this.kept;
+    if (r?.gain && !this.reconnecting) chat.info(`Сделанное без связи сохранено: ${r.gain > 0 ? '+' : '−'}${fmtMoney(Math.abs(r.gain))}`);
+    if (r && G.gp) G.gp.saveT = 10; // доложить серверу, не дожидаясь обычного автосохранения
+    if (r?.lost) chat.err(`Без связи сервер засчитывает не больше ${fmtMoney(this.welcome.room ?? 21000)}: ${fmtMoney(r.lost)} не зачислено`);
+    if (r?.back) chat.money(`Перевод не дошёл из-за обрыва связи: ${fmtMoney(r.back)} вернулись на счёт`);
     if (G.admin) chat.addLine(`Вы вошли как администратор ${G.admin} уровня. Команды: /ahelp`, '#ffa8a8');
   }
 
-  save(profile) { this.send({ t: 'save', p: profile }); }
+  // профиль с сервера плюс то, чего он ещё не получил: из игры или, если её закрыли без связи, из памяти устройства
+  rejoin(m, live) {
+    const s = m.profile, l = live || this.resume.load(s), r = l && this.resume.join(s, l, { owned: !!m.don, room: m.room });
+    this.resume.base(s); this.kept = r || null; if (r) m.profile = r.profile;
+  }
+
+  save(profile) {
+    const on = this.connected && this.ws.readyState === 1; if (on && this.isServer) this.resume.stamp(profile);
+    this.send({ t: 'save', p: profile });
+    if (this.isServer && this.reauth && (!on || document.hidden)) this.resume.store(profile); // игру могут закрыть, пока сервер этого не получил
+  }
   cmd(c, args) { this.send({ t: 'cmd', c, a: args }); }
 
   connect(profile) {
@@ -257,7 +286,10 @@ export class Net {
     this.awakeH = setInterval(() => { if (this.connected) fetch(http, { cache: 'no-store' }).catch(() => {}); }, 240000);
   }
 
-  send(o) { if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  send(o) {
+    if (this.connected && this.ws.readyState === 1) this.ws.send(JSON.stringify(o));
+    else if (NEED[o.t]) this.offline();
+  }
 
   accountRequest(action, data = {}) {
     if (!this.connected || !this.ws || this.ws.readyState !== 1) return Promise.resolve({ ok: false, error: 'Нет соединения с сервером.' });
@@ -301,6 +333,11 @@ export class Net {
     if (m.t === 'account_result') {
       const pending = this.accountRequests.get(String(m.id || ''));
       if (pending) { clearTimeout(pending.timer); this.accountRequests.delete(String(m.id)); pending.resolve(m); }
+      return;
+    }
+    if (!this.tying && this.isServer && G.profile && TIED(m)) {
+      this.tying = true;
+      try { this.resume.tied(G.profile, () => this.handle(m), m.a === 'money_set'); } finally { this.tying = false; }
       return;
     }
     switch (m.t) {
@@ -387,6 +424,7 @@ export class Net {
         sfx.money();
         chat.money(`${m.name}[${m.from}] передал вам $${m.sum}`);
         notify(`+$${m.sum} от ${m.name}`, 'ok');
+        G.gp?.save();
         break;
       case 'sys':
         if (m.color) chat.addLine(m.text, m.color); else chat.admin(m.text);
@@ -396,7 +434,7 @@ export class Net {
         if (m.ok) G.gp?.houseBought(m);
         else if (m.fail) { notify(m.fail, 'err'); if (m.owner) G.gp.houseOwners[m.id] = m.owner; }
         else if (m.owner) G.gp.houseOwners[m.id] = m.owner;
-        else delete G.gp.houseOwners[m.id];
+        else { delete G.gp.houseOwners[m.id]; G.gp.houseSold(m.id); }
         break;
       case 'don': G.don?.onNet(m); break;
       case 'city': G.biz?.onNet(m); break;
