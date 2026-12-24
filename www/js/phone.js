@@ -16,6 +16,7 @@ const APPS = [
   ['job', '💼', 'Работа', '#f08c00'],
   ['house', '🏠', 'Дом', '#e8590c'],
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
+  ['donate', '💎', 'Донат', '#e67700'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
   ['org', '🏛', 'Фракция', '#5f3dc4'],
   ['wanted', '⭐', 'Розыск', '#c92a2a', () => isLaw(G.profile.faction)],
@@ -102,6 +103,7 @@ export class Phone {
         break;
       }
       case 'map': this.close(); openBigMap(); break;
+      case 'donate': this.close(); G.don?.open(); break;
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {
@@ -115,9 +117,10 @@ export class Phone {
         break;
       }
       case 'cars': {
-        const list = p.cars.map((c, i) => [CAR_MODELS[c.model].name, '📲 вызвать', 'c' + i]);
+        const list = p.cars.map((c, i) => [CAR_MODELS[c.model]?.name || c.model, '📲 вызвать', 'c' + i]); if (list.length) list.push(['🔧 Гараж: продать, вызвать', `${list.length}/${G.don?.slots || 10}`, 'garage']);
         const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], ['🛵 Аренда скутера', '', 'rent']]));
         const h = {
+          garage: () => { this.close(); gp.carMenu(); },
           dealer: () => { const d = nearestPoi('dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
           rent: () => { const d = nearestPoi('rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
         };

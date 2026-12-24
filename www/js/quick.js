@@ -2,17 +2,17 @@
 import { G } from './state.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
-import { runCommand } from './chat.js';
 
 const P = { // контуры 24×24
   doc: 'M4 5h16v14H4zM8 10.5a1.8 1.8 0 1 0 .01 0M5.8 16c.4-1.7 3.9-1.7 4.4 0M13 9h5M13 12h5M13 15h3', anim: 'M12 3.5a1.8 1.8 0 1 0 .01 0M12 8v6M12 9 6.5 6M12 9l5.5-3M12 14l-3.5 6.5M12 14l3.5 6.5',
   bag: 'M5 8h14l1 12H4zM8.5 8a3.5 3.5 0 0 1 7 0', phone: 'M8 2.5h8v19H8zM11 18.5h2', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', task: 'M5 4h14v16H5zM8 9l1.5 1.5L12 8M14 9h2.5M8 15l1.5 1.5L12 14M14 15h2.5',
   car: 'M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0', lic: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
+  vx: 'M12 2.5 20.2 7.2v9.6L12 21.5l-8.2-4.7V7.2zM8 9l4 7.5L16 9',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', eng: 'M6 9h3l1.5-2H15v2h2l2 2v6h-3l-1.5 2H9l-3-3zM3 10v5M6 12.5H3M11 4.5h4', exit: 'M10 4H5v16h5M13 8l4 4-4 4M17 12H9', fix: 'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z',
 };
 const foot = (gp) => [
   ['Документы', 'doc', () => gp.passport()], ['Анимации', 'anim', () => gp.animMenu()], ['Инвентарь', 'bag', () => gp.inventory()], ['Мой транспорт', 'car', () => gp.carMenu()],
-  ['Телефон', 'phone', () => G.phone?.open()], ['Лицензии', 'lic', () => runCommand('/lic')], ['Замок машины', 'lock', () => gp.toggleLock()], ['Задания дня', 'task', async () => (await import('./daily.js')).openDaily()],
+  ['Телефон', 'phone', () => G.phone?.open()], ['Донат', 'vx', () => G.don?.open()], ['Замок машины', 'lock', () => gp.toggleLock()], ['Задания дня', 'task', async () => (await import('./daily.js')).openDaily()],
 ];
 const drive = (gp) => [
   ['Двигатель', 'eng', () => gp.toggleEngine()], ['Замок', 'lock', () => gp.toggleLock()], ['Починить', 'fix', () => gp.useItem('repair')], ['Выйти', 'exit', () => gp.exitVehicle()],

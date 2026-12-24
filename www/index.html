@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/map.css">
 <link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/shop.css">
 </head>
 <body>
 
@@ -172,6 +173,7 @@
     <div id="hud-wanted" class="hidden"></div>
     <div class="hud-lvl"><small>LVL</small><b id="hud-lvl">1</b><div class="xp"><i id="hb-exp"></i></div><span id="hud-exp">0/6</span></div>
     <div id="top-buttons">
+      <button class="tb tb-vx" data-act="donate" title="Донат" aria-label="Донат"><svg class="ic" viewBox="0 0 24 24"><path d="M12 1.5 21 6.7v10.6l-9 5.2-9-5.2V6.7z" fill="#ffc42e" stroke="none"/><path d="m7.4 8.2 3.3 8h2.6l3.3-8h-2.5L12 13.6 9.9 8.2z" fill="#7a3c00" stroke="none"/></svg></button>
       <button class="tb" data-act="phone" title="Телефон"><svg class="ic"><use href="#i-phone"/></svg></button>
       <button class="tb" data-act="map" title="Карта"><svg class="ic"><use href="#i-map"/></svg></button>
       <button class="tb" data-act="inventory" title="Инвентарь"><svg class="ic"><use href="#i-bag"/></svg></button>
@@ -283,6 +285,7 @@
       </div>
       <div class="pause-btns">
         <button class="pbtn primary" data-p="resume">▶ Продолжить</button>
+        <button class="pbtn vx" data-p="donate"><svg class="ic" viewBox="0 0 24 24"><path d="M12 1.5 21 6.7v10.6l-9 5.2-9-5.2V6.7z" fill="#ffc42e" stroke="none"/><path d="m7.4 8.2 3.3 8h2.6l3.3-8h-2.5L12 13.6 9.9 8.2z" fill="#7a3c00" stroke="none"/></svg> Донат и VX PASS</button>
         <button class="pbtn" data-p="phone"><svg class="ic"><use href="#i-phone"/></svg> Телефон</button>
         <button class="pbtn" data-p="map"><svg class="ic"><use href="#i-map"/></svg> Карта штата</button>
         <button class="pbtn" data-p="daily"><svg class="ic"><use href="#i-star"/></svg> Задания дня</button>

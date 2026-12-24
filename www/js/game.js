@@ -22,6 +22,7 @@ import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { openDaily, dailyLogin } from './daily.js';
+import { donate } from './donate.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { applyLayout } from './layout.js';
@@ -31,7 +32,7 @@ import { RP } from './rp.js';
 import { Territory } from './territory.js'; // территории банд
 import { Interiors } from './interiors.js'; // интерьеры зданий
 import { Interact } from './interact.js'; // меню взаимодействия с игроками
-import { saveSettings } from './storage.js';
+import { saveSettings, getRemember, setRemember } from './storage.js';
 import { A, loadCity, trimChars, charsInScene } from './assets.js';
 import { explain, kindOf } from './errors.js';
 import { Sky } from '../lib/addons/objects/Sky.js';
@@ -184,6 +185,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.rebuildPlayer = () => {
     pl.setSkin(profile.skin);
   };
+  // ник сменён на сервере: запомненный вход и переподключение — уже с новым
+  G.onNick = (name) => { const r = getRemember(server.id); if (r) setRemember(server.id, { ...r, name }); try { localStorage.setItem('crp_last_account', JSON.stringify({ server: server.id, name })); } catch { /* */ } if (net?.reauth) net.reauth.name = name; };
   G.renameProfile = (name) => {
     chat.sys(`Имя изменено: ${profile.name} → ${name}`);
     profile.name = name;
@@ -206,6 +209,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('action', () => gp.action());
   on('chat', () => openChat());
   on('chatSlash', () => openChat('/'));
+  on('donate', () => donate.open());
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
@@ -277,6 +281,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   let prMax = 1, prCur = 1, dynT = 0, dynN = 0;
   // динамическое разрешение: при низком FPS снижаем, при высоком — возвращаем
   G.dynRes = (dt) => {
+    if (G.stage) return;
     dynT += dt; dynN++;
     if (dynT < 2) return;
     const fps = dynN / dynT; dynT = 0; dynN = 0;
@@ -285,6 +290,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     else if (fps > 55) next = Math.min(prMax, prCur + 0.06);
     if (Math.abs(next - prCur) > 0.01) { prCur = next; renderer.setPixelRatio(prCur); composer?.setPixelRatio(Math.min(prCur, 1.5)); resize(); }
   };
+  // подиум (донат, автосалон): мир не рисуется, поэтому модель показываем чётко на любой графике
+  G.sharp = (on) => { renderer.setPixelRatio(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur); resize(); };
   applySettings();
 
   // ---------- Приветствие ----------
@@ -352,7 +359,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
     G.dynRes(dt);
-    if (!G.webglLost) { if (composer) composer.render(); else renderer.render(scene, camera); }
+    if (!G.webglLost) { if (G.stage) G.stage.render(dt); else if (composer) composer.render(); else renderer.render(scene, camera); }
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }
   }

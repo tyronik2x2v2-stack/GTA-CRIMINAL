@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
 import { sfx } from './audio.js';
+import { wearThings, thingsInCar } from './accessories.js';
 import { makeHuman, missingModel, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
 import { A, loadFleet, loadChar, freeCharacter } from './assets.js';
 import { carKey } from './gtafiles.js';
@@ -128,8 +129,11 @@ export class Ped {
     this.group.position.set(this.x, this.y, this.z);
     this.group.rotation.y = this.ry;
     if (this.propName) this.h.setProp?.(this.propName);
+    if (this.things?.length) { wearThings(this.h, this.things); if (this.inCar) thingsInCar(this.h, this.vehicle?.spec?.kind !== 'bike'); }
     this.onDress?.();
   }
+  // Вещи из доната: корона, крылья, очки (accessories.js)
+  setThings(list) { const l = Array.isArray(list) ? list : []; if (l.join() === (this.things || []).join()) return; this.things = l; wearThings(this.h, l); this.fpHidden = false; }
   // Предмет в руке: 'sign' | 'baton' | 'phone' | null
   setProp(name) {
     this.propName = name || null;
@@ -168,6 +172,7 @@ export class Ped {
         const cam = G.camera.position;
         if (this.kind === 'player' || (cam.x - v.x) ** 2 + (cam.z - v.z) ** 2 < 2500) seated(this, v, dt, this.vehicleSeat || 0);
         else this.group.visible = false;
+        if (!this.inCar) thingsInCar(this.h, v.spec?.kind !== 'bike');
         this.inCar = true;
         return;
       }
@@ -190,7 +195,7 @@ export class Ped {
     this.prevRy = this.ry;
     const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
-    if (this.inCar) { this.inCar = false; this.group.rotation.set(0, this.ry, 0); }
+    if (this.inCar) { this.inCar = false; thingsInCar(this.h, false); this.group.rotation.set(0, this.ry, 0); }
     this.group.rotation.z = this.lean;
     this.group.visible = true;
     this.y = this.floorY ?? (G.world.gta ? G.world.settle(this, dt) : G.world.groundY(this.x, this.z)); // floorY — пол интерьера (interiors.js)

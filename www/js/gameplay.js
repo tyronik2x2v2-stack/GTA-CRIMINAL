@@ -241,6 +241,8 @@ export class Gameplay {
     if (v > 0) { sfx.money(); track('earn', v); }
   }
 
+  off(v) { return G.don?.off(v) ?? v; } // цена со скидкой VIP
+
   spend(v) {
     if (this.p.cash < v) { notify(`Недостаточно денег. Нужно ${fmtMoney(v)}`, 'err'); return false; }
     this.p.cash -= v;
@@ -256,18 +258,19 @@ export class Gameplay {
     const interest = Math.min(500, Math.floor(p.bank * 0.005));
     const benefit = p.level <= 3 ? 150 : 0;
     const salary = G.job ? 100 : 0;
-    const fsal = G.factions?.salary() || 0;
-    p.bank += interest + benefit + salary + fsal;
+    const fsal = G.factions?.salary() || 0, vip = Math.round((benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
+    p.bank += interest + benefit + salary + fsal + vip;
     p.exp += 1;
     chat.info(`Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
     if (fsal) chat.info(`Зарплата (${FACTIONS[p.faction].name}, ${G.factions.rankName()}): ${fmtMoney(fsal)}`);
+    if (vip) chat.info(`Надбавка VIP: ${fmtMoney(vip)}`);
     chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
     chat.sys('___________________________________');
     if (p.exp >= expNeed(p.level)) {
       p.exp = 0; p.level++;
       chat.sys(`Поздравляем! Вы достигли ${p.level} уровня!`);
     }
-    banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal)} · опыт +1`, 'pay');
+    banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal + vip)} · опыт +1`, 'pay');
   }
 
   // ---------- Смерть / здоровье ----------
@@ -525,11 +528,11 @@ export class Gameplay {
       return;
     }
 
-    const savedFuel = rec.fuel == null ? NaN : Number(rec.fuel);
+    const color = rec.color || spec.colors?.[0] || '#c0392b', savedFuel = rec.fuel == null ? NaN : Number(rec.fuel);
     const fuel = Number.isFinite(savedFuel) ? clamp(savedFuel, 0, spec.tank) : spec.tank;
     let v;
     try {
-      v = new Vehicle(rec.model, rec.color || '#c0392b', s.x, s.z, s.ry, {
+      v = new Vehicle(rec.model, color, s.x, s.z, s.ry, {
         kind: 'owned', owner: this.p.name, fuel, y: s.y,
       });
     } catch (err) {
@@ -552,9 +555,14 @@ export class Gameplay {
     if (!this.p.cars.length) { msgBox('Мой транспорт', 'У вас нет личного транспорта.\nКупить машину можно в автосалоне (иконка 🚗 на карте).'); return; }
     dialog({
       title: 'Мой транспорт',
-      items: this.p.cars.map((c) => ({ label: CAR_MODELS[c.model].name, right: Math.round(c.fuel ?? 0) + 'л' })),
-      ok: 'Вызвать',
-    }).then((r) => { if (r.ok) this.spawnOwnedCar(r.index); });
+      text: G.don?.has ? `Гараж: ${this.p.cars.length} из ${G.don.slots}` : '',
+      items: this.p.cars.map((c) => ({ label: CAR_MODELS[c.model]?.name || c.model, right: Math.round(c.fuel ?? CAR_MODELS[c.model]?.tank ?? 0) + 'л' })),
+      ok: 'Выбрать',
+    }).then(async (r) => {
+      if (!r.ok) return; const c = this.p.cars[r.index], s = CAR_MODELS[c.model]; if (!G.don?.has || !s) { this.spawnOwnedCar(r.index); return; }
+      const sell = Math.floor(s.price / 2), a = await dialog({ title: s.name, items: [{ label: 'Вызвать' }, { label: 'Продать автосалону', right: c.vc ? 'эксклюзив' : fmtMoney(sell) }] }); if (!a.ok) return;
+      if (a.index === 0) this.spawnOwnedCar(this.p.cars.indexOf(c)); else if (c.vc) notify('Эксклюзивную машину продать нельзя', 'err'); else if (await confirmBox('Продажа', `Продать ${s.name} за ${fmtMoney(sell)}?`, 'Продать', 'Отмена')) G.don.sellCar(c.id);
+    });
   }
 
   fill() {
@@ -562,7 +570,7 @@ export class Gameplay {
     if (!v) { notify('Заправлять можно только находясь в транспорте', 'err'); return; }
     const need = Math.ceil(v.spec.tank - v.fuel);
     if (need <= 0) { notify('Бак полон', 'info'); return; }
-    const cost = need * 3;
+    const cost = this.off(need * 3);
     confirmBox('АЗС', `Заправить ${need} л за ${fmtMoney(cost)}?\nЦена: $3 за литр`, 'Заправить', 'Отмена').then((ok) => {
       if (!ok || !this.spend(cost)) return;
       v.fuel = v.spec.tank;
@@ -579,7 +587,7 @@ export class Gameplay {
       items: [
         { label: 'Центр занятости (список работ)' },
         { label: 'Пособие для новичков', right: p.benefitTaken ? 'получено' : '$300' },
-        { label: 'Сменить имя', right: '$5.000' },
+        { label: 'Сменить имя', right: G.don?.has ? 'донат' : '$5.000' },
         { label: 'Информация о городе' },
         { label: 'Лицензия на оружие', right: p.licenses?.gun ? 'есть' : '$3.000' },
       ],
@@ -591,7 +599,8 @@ export class Gameplay {
         p.benefitTaken = true; this.addMoney(300, 'пособие');
         chat.info('Вы получили пособие для новичков. Удачи в городе!');
       }
-      if (r.index === 2) {
+      if (r.index === 2 && G.don?.has) G.don.open('srv');
+      else if (r.index === 2) {
         dialog({ title: 'Смена имени', text: 'Введите новое имя в формате Имя_Фамилия.\n(Смена имени отразится в чате и над головой)', input: { placeholder: 'Ivan_Petrov' }, ok: 'Сменить' }).then((r2) => {
           if (!r2.ok) return;
           if (!/^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/.test(r2.value)) { notify('Неверный формат имени (пример: Ivan_Petrov)', 'err'); return; }
@@ -669,7 +678,7 @@ export class Gameplay {
     const keys = Object.keys(ITEMS);
     dialog({
       title: 'Магазин 24/7',
-      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(ITEMS[k].price) })), { label: 'Магазин одежды (смена скина)', right: '👕' }, { label: 'Сдать бутылки', right: `${p.inv.bottle || 0} шт × $3` }, { label: 'Ограбить кассу (/rob)', color: '#ff8787' }],
+      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(this.off(ITEMS[k].price)) })), { label: 'Магазин одежды (смена скина)', right: '👕' }, { label: 'Сдать бутылки', right: `${p.inv.bottle || 0} шт × $3` }, { label: 'Ограбить кассу (/rob)', color: '#ff8787' }],
       ok: 'Купить',
     }).then((r) => {
       if (!r.ok) return;
@@ -677,7 +686,7 @@ export class Gameplay {
       if (r.index === keys.length + 1) { G.street.sellBottles(); return; }
       if (r.index === keys.length + 2) { G.crime.rob(); return; }
       const k = keys[r.index];
-      if (!this.spend(ITEMS[k].price)) return;
+      if (!this.spend(this.off(ITEMS[k].price))) return;
       p.inv[k] = (p.inv[k] || 0) + 1;
       sfx.money();
       notify(`Куплено: ${ITEMS[k].name}. Инвентарь: 🎒`, 'ok');
@@ -688,11 +697,11 @@ export class Gameplay {
   clothes() {
     const list = SKINS.filter((s) => !s.hidden && !s.start);
     const owned = this.p.wardrobe || (this.p.wardrobe = []);
-    dialog({ title: 'Магазин одежды', text: `Наличные: ${fmtMoney(this.p.cash)}`, items: list.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : owned.includes(s.id) ? 'куплено' : fmtMoney(s.price ?? 500) })), ok: 'Купить' }).then((r) => {
+    dialog({ title: 'Магазин одежды', text: `Наличные: ${fmtMoney(this.p.cash)}`, items: list.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : owned.includes(s.id) ? 'куплено' : fmtMoney(this.off(s.price ?? 500)) })), ok: 'Купить' }).then((r) => {
       if (!r.ok) return;
       const s = list[r.index];
       if (s.id === this.p.skin) return;
-      if (!owned.includes(s.id)) { if (!this.spend(s.price ?? 500)) return; owned.push(s.id); }
+      if (!owned.includes(s.id)) { if (!this.spend(this.off(s.price ?? 500))) return; owned.push(s.id); }
       if (this.p.faction && this.p.duty) { this.p.civSkin = s.id; notify('Одежда куплена. Снимите форму, чтобы её надеть', 'info'); return; }
       this.p.skin = s.id;
       this.p.civSkin = s.id;
@@ -750,12 +759,13 @@ export class Gameplay {
       if (!r.ok) return;
       const [model, spec] = list[r.index];
       if (!this.p.licenses.car && spec.type !== 'bmx' && !['boat', 'heli', 'plane'].includes(spec.kind)) { notify('Для покупки нужны водительские права (автошкола)', 'err'); return; }
-      if (this.p.cars.length >= 10) { notify('Максимум 10 единиц транспорта', 'err'); return; }
+      const max = G.don?.slots || 10; if (this.p.cars.length >= max) { notify(`Гараж заполнен: ${this.p.cars.length} из ${max}. Продайте машину (телефон → Транспорт) или расширьте гараж в донате`, 'err', 5000); return; }
       const rc = await dialog({ title: 'Цвет', items: (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS).slice(0, 24).map((c, i) => ({ label: '■■■■■■  цвет ' + (i + 1), color: c })), ok: 'Далее' });
       if (!rc.ok) return;
       const total = this.p.cash + this.p.bank;
       if (total < spec.price) { notify(`Недостаточно денег. Нужно ${fmtMoney(spec.price)}`, 'err'); return; }
       if (!(await confirmBox('Покупка', `Купить ${spec.name} за ${fmtMoney(spec.price)}?`, 'Купить', 'Отмена'))) return;
+      if (G.don?.has) { G.don.buyCar(model, (spec.colors?.length ? [...new Set([...spec.colors, ...CAR_COLORS])] : CAR_COLORS)[rc.index]); return; } // покупку проверяет сервер
       const fromCash = Math.min(this.p.cash, spec.price);
       this.p.cash -= fromCash;
       this.p.bank -= spec.price - fromCash;
@@ -800,7 +810,7 @@ export class Gameplay {
   heal() {
     const p = this.p;
     if (p.health >= 100) { msgBox('Больница', 'Врач: «Вы полностью здоровы!»'); return; }
-    const cost = Math.ceil((100 - p.health) * 3);
+    const cost = this.off(Math.ceil((100 - p.health) * 3));
     confirmBox('Больница', `Лечение до 100 HP стоит ${fmtMoney(cost)}`, 'Лечиться', 'Отмена').then((ok) => {
       if (ok && this.spend(cost)) { p.health = 100; chat.me(p.name, 'прошёл курс лечения'); }
     });
@@ -1203,6 +1213,7 @@ export class Gameplay {
       },
       repair: () => this.useItem('repair'),
       quitjob: () => this.quitJob(),
+      donate: () => G.don?.open(), don: () => G.don?.open(),
       gps: () => G.phone?.open('gps'),
       home: () => this.goHome(),
       sit: () => this.emote('sit'),
@@ -1226,8 +1237,9 @@ export class Gameplay {
   // команды, которые выполняет сервер: админка, лидеры, репорты
   serverCommands() {
     const out = {};
-    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers'];
+    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'givevc', 'setvip', 'promo', 'promos', 'delpromo', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers'];
     for (const c of list) out[c] = (a, r) => { this.save(); G.net.cmd(c, r.filter(Boolean)); };
+    out.vip = (a) => { if (a) G.net.chat('vip', a); else G.don?.open('vip'); };
     out.report = (a) => { if (!a) chat.info('Используйте: /report [вопрос администрации]'); else G.net.send({ t: 'report', text: a }); };
     return out;
   }

@@ -177,7 +177,7 @@ export class VehicleDamage {
     if (vis) {
       const c = Math.cos(v.ry), s = Math.sin(v.ry);
       FX.sparks(w.x, w.y, w.z, Math.min(40, Math.round(I / 10) + 4), -(c * dx + s * dz) * 2, -(-s * dx + c * dz) * 2, 3.5);
-      FX.chunks(w.x, w.y, w.z, Math.min(8, Math.floor(I / 100) + 1), v.color || '#555', 3.5);
+      FX.chunks(w.x, w.y, w.z, Math.min(8, Math.floor(I / 100) + 1), (v.color || '#555').slice(0, 7), 3.5);
       if (I > 150) FX.smoke(w.x, w.y, w.z, { alpha: 0.25, size: 0.5, life: 0.8, tone: 0.3, up: 0.6 });
     }
     if (I * 4 * SOFT.door * mul > BREAK && this.prepare() && this.parts) { if (roof) { this.count++; const p = this.parts.panels.screen; if (p && I * 4 * SOFT.screen * mul > BREAK) this.progress(p); } else this.crash(I, x, z, dx, dz, mass, mul); }

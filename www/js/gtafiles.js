@@ -3,10 +3,11 @@
 // по тому же открытому списку (assets/private.json) и держит в памяти устройства (IndexedDB) — новая сборка приложения не нужна.
 import { inflateSync } from '../lib/inflate.js';
 import { GameError, httpError } from './errors.js';
+import { SAME_AS } from './owncars.js';
 
 const DIR = 'assets/gta/', DB = 'vx_gta';
 // эти машины игры — те же модели, что и в общем парке
-const SAME = { humvee: 'fbiranch' };
+const SAME = { humvee: 'fbiranch', ...SAME_AS };
 export const carKey = (model) => SAME[model] || model;
 const selfShell = () => !!(window.VxNative || window.vxPost); // оболочка качает файлы сама
 // Google Диск не отдаёт файлы страницам. Их передаёт приложение iPhone (tools/ios/main.m) или сервер игры (server/server.js) — адрес один и тот же;
