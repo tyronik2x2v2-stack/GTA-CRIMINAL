@@ -16,7 +16,8 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
-import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar } from './donate.js'; // донат и личный транспорт
+import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush } from './donate.js'; // донат и личный транспорт
+import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -125,14 +126,22 @@ function newProfile(name, d) {
   };
 }
 
+const wallet = (p) => `${p.acc.profile.cash}|${p.acc.profile.bank}`;
+const ROOM = 60000;
+// Время в городе и число заказов присылает игра, а за них дают достижения: растут не быстрее настоящих. Победы и захваты считает сам сервер.
+function counters(p, np, inc) {
+  const now = Date.now(), min = Math.max(0, now - (p.cntAt || p.joined)) / 60000; p.cntAt = now;
+  const was = num(np.playedMin); np.playedMin = Math.min(Math.max(was, num(inc.playedMin)), was + min * 1.05);
+  const done = num(np.jobStats?.done); p.jobRoom = Math.min(40, (p.jobRoom ?? 5) + min * 8); const add = Math.min(Math.max(0, Math.floor(num(inc.jobStats?.done)) - done), Math.floor(p.jobRoom)); p.jobRoom -= add; np.jobStats = { done: done + add };
+}
 // Проверка сохранения от клиента: деньги и уровень не могут вырасти больше, чем позволяет игра.
 function acceptSave(p, incoming) {
   const acc = p.acc, old = acc.profile;
   if (!incoming || typeof incoming !== 'object') return;
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
-  for (const k of ['inv', 'jobStats', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
-  for (const k of ['tut', 'duelWins', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'turfs', 'captureCd', 'playedMin', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  for (const k of ['inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
   if (!skinAllowed(acc, np.skin)) np.skin = skinNum(old.skin);
@@ -142,9 +151,12 @@ function acceptSave(p, incoming) {
   np.hunger = int(incoming.hunger, 0, 100);
   np.wanted = int(incoming.wanted, 0, 5);
   np.jailT = Math.max(num(incoming.jailT), p.adminJail > Date.now() ? (p.adminJail - Date.now()) / 1000 : 0);
+  counters(p, np, incoming);
   // уровень: не больше +1 за сохранение (админ может выставить через /setlevel)
   np.level = int(incoming.level, 1, 200, old.level);
   if (np.level > old.level + 1) { np.level = old.level + 1; flag(p, `уровень ${old.level}→${incoming.level}`); }
+  // и не раньше, чем набирается опыт за PayDay: с запасом на бонусы за задания дня
+  if (np.level > old.level) { if (acc.lvMin != null && np.playedMin - acc.lvMin < 5 * (4 + 2 * old.level) * 0.45) np.level = old.level; else acc.lvMin = np.playedMin; }
   np.exp = int(incoming.exp, 0, 1e7);
   // организация: ранг растёт не быстрее чем на 1
   const f = fac(incoming.faction || '');
@@ -159,19 +171,20 @@ function acceptSave(p, incoming) {
   np.house = old.house; // дом — только через сервер
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
   const now = Date.now();
-  const mins = Math.max(0.25, (now - (p.lastSave || p.joined)) / 60000);
   const before = num(old.cash) + num(old.bank);
   const cash = Math.max(0, Math.floor(num(incoming.cash, old.cash)));
   const bank = Math.max(0, Math.floor(num(incoming.bank, old.bank)));
-  const allowed = before + 6000 * mins + 20000 + (p.allowance || 0);
-  if (cash + bank > allowed) {
-    flag(p, `деньги ${before} → ${cash + bank} за ${mins.toFixed(1)} мин`);
+  if (now - (p.moneyAt || 0) < 1500) { acc.profile = np; db.putAccount(key(acc.name), acc); return; } // сервер только что менял деньги: ждём следующего сохранения
+  // запас на рост: 6000 в минуту, копится до 60 000; потраченное возвращается в запас, поэтому частые сохранения денег не добавляют
+  acc.room = Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, now - (acc.roomAt || now)) / 60000); acc.roomAt = now;
+  const diff = cash + bank - before, gift = Math.min(Math.max(0, diff), p.allowance || 0);
+  if (diff - gift > acc.room) {
+    flag(p, `деньги ${before} → ${cash + bank}, запас ${Math.round(acc.room)}`);
     send(p, { t: 'adm', a: 'money_set', cash: old.cash, bank: old.bank });
   } else {
     np.cash = cash; np.bank = bank;
-    p.allowance = 0;
+    p.allowance = (p.allowance || 0) - gift; acc.room = Math.min(ROOM, acc.room - (diff - gift));
   }
-  p.lastSave = now;
   acc.profile = np;
   db.putAccount(key(acc.name), acc);
 }
@@ -473,7 +486,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -637,8 +650,8 @@ function handle(p, m) {
       sys(p, `Вы приняты: ${FAC_NAMES[f]}`, '#51cf66');
       break;
     }
-    case 'don': donMsg(p, m); break; // донат
-    case 'cars': carMsg(p, m); break; // личный транспорт
+    // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
+    case 'don': case 'cars': case 'city': { const b = wallet(p); (m.t === 'don' ? donMsg : m.t === 'cars' ? carMsg : cityMsg)(p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -930,7 +943,8 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
-await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses });
+await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed, sale: saleNear });
+await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));

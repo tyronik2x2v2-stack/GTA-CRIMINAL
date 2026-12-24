@@ -873,12 +873,12 @@ body.in-duel #btn-weapon{display:none}
       if ((G.crime?.wanted || 0) > 0) { notify('Продавец: «Вы в розыске. Уходите!»', 'err'); return; }
       const W = WEAPONS[it.k];
       if (it.buy) {
-        if (!this.gp.spend(it.price)) return;
+        if (!this.gp.spend(it.price)) return; G.biz?.sale(it.price);
         this.give(it.k, W.type === 'gun' ? W.mag + (W.pack || 0) : 1);
         chat.me(p.name, `купил ${W.name.toLowerCase()}`);
         if (!this.cur) this.equip(it.k);
       } else if (W.type === 'gun') {
-        if (!this.gp.spend(W.packPrice)) return;
+        if (!this.gp.spend(W.packPrice)) return; G.biz?.sale(W.packPrice);
         this.give(it.k, W.pack);
       }
       setTimeout(() => this.gunShop(), 50);

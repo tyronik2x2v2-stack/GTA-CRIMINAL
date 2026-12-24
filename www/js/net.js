@@ -197,7 +197,7 @@ export class Net {
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars);
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) G.biz?.set(this.welcome.city);
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];
@@ -398,9 +398,10 @@ export class Net {
         else delete G.gp.houseOwners[m.id];
         break;
       case 'don': G.don?.onNet(m); break;
+      case 'city': G.biz?.onNet(m); break;
       case 'cars': G.don?.onCars(m); break;
       case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0)) { r.vip = m.vip || 0; this.retag(r); } } break; }
-      case 'nick': { const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
+      case 'nick': { G.biz?.renamed(m.old, m.name); const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;
       case 'gun': G.weapons?.onNet(m); break;

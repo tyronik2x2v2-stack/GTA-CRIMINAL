@@ -38,7 +38,7 @@ export function stateOf(acc) {
   return { vc: d.vc, vip: l, until: l ? d.vip.until : 0, pay: v?.pay || 1, off: v?.off || 0, slots: slotsOf(acc), skins: d.skins, acc: d.acc, on: d.on, once: d.once, log: d.log,
     bp: { s: d.bp.s, xp: d.bp.xp, lvl: levelOf(d.bp), prem: d.bp.prem, got: d.bp.got, gotp: d.bp.gotp, end: seasonEnd(d.bp.s) } };
 }
-const push = (p, more = {}) => ctx.send(p, { t: 'don', s: stateOf(p.acc), ...more });
+export const push = (p, more = {}) => ctx.send(p, { t: 'don', s: stateOf(p.acc), ...more });
 const fail = (p, err) => ctx.send(p, { t: 'don', err });
 // что видят другие: значок VIP и надетые вещи
 export const lookOf = (acc) => ({ vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
@@ -85,7 +85,7 @@ export function carMsg(p, m) {
     const have = (Number(pr.cash) || 0) + (Number(pr.bank) || 0); if (have < price) return bad(`Недостаточно денег. Нужно $${price}`);
     const cash = Math.min(pr.cash, price), bank = price - cash; pr.cash -= cash; pr.bank -= bank;
     const c = addCar(p.acc, model, COLOR.test(m.c) ? m.c : '#8a8f96'); save(p.acc);
-    ctx.send(p, { t: 'cars', list: pr.cars, add: c.id, cash: -cash, bank: -bank }); return;
+    ctx.send(p, { t: 'cars', list: pr.cars, add: c.id, cash: -cash, bank: -bank }); ctx.sale?.(p, 'dealer', price); return;
   }
   if (m.a === 'sell') {
     const i = pr.cars.findIndex((c) => c.id === m.id); if (i < 0) return bad('Машина не найдена');
@@ -102,7 +102,7 @@ export function carMsg(p, m) {
     const have = (Number(pr.cash) || 0) + (Number(pr.bank) || 0); if (have < sum) return bad(`Недостаточно денег. Нужно $${sum}`);
     const cash = Math.min(pr.cash, sum), bank = sum - cash; pr.cash -= cash; pr.bank -= bank; c.tn = want.tn; if (color) c.color = color;
     if (pl && pl !== c.pl) { freePlate(c.pl); if (pl === 'new') c.pl = newPlate(p.acc); else { c.pl = pl; plates[pl] = ctx.key(p.acc.name); platesDirty = true; } }
-    save(p.acc); ctx.send(p, { t: 'cars', list: pr.cars, tuned: c.id, cash: -cash, bank: -bank });
+    save(p.acc); ctx.send(p, { t: 'cars', list: pr.cars, tuned: c.id, cash: -cash, bank: -bank }); ctx.sale?.(p, 'tuning', sum);
   }
 }
 
@@ -185,7 +185,7 @@ async function rename(p, name) {
     d.vc -= g.vc; note(d, `Ник: ${old} → ${name}`, -g.vc); acc.name = name; acc.profile.name = name; p.name = name;
     await db.putAccount(key(name), acc); await db.putAccount(key(old), { name: old, moved: name });
     let h = false; for (const [i, o] of Object.entries(ctx.houses)) if (o === old) { ctx.houses[i] = name; h = true; ctx.broadcast({ t: 'house', id: Number(i), owner: name }); } if (h) db.putKV('houses', ctx.houses);
-    console.log(`[ник] ${old} → ${name}`); ctx.broadcast({ t: 'nick', id: p.id, name, old }); push(p, { ok: `Ваш новый ник: ${name}`, nick: name });
+    ctx.renamed?.(old, name); console.log(`[ник] ${old} → ${name}`); ctx.broadcast({ t: 'nick', id: p.id, name, old }); push(p, { ok: `Ваш новый ник: ${name}`, nick: name });
   } finally { p.renaming = false; }
 }
 

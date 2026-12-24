@@ -17,6 +17,8 @@ const APPS = [
   ['house', '🏠', 'Дом', '#e8590c'],
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
   ['donate', '💎', 'Донат', '#e67700'],
+  ['biz', '🏪', 'Бизнес', '#0ca678'],
+  ['ach', '🏆', 'Достижения', '#f59f00'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
   ['org', '🏛', 'Фракция', '#5f3dc4'],
   ['wanted', '⭐', 'Розыск', '#c92a2a', () => isLaw(G.profile.faction)],
@@ -104,6 +106,7 @@ export class Phone {
       }
       case 'map': this.close(); openBigMap(); break;
       case 'donate': this.close(); G.don?.open(); break;
+      case 'biz': case 'ach': this.close(); G.biz.open(id); break;
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {

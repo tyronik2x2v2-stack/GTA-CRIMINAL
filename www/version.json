@@ -1,11 +1,12 @@
 {
- "version": "4.12.0",
+ "version": "4.13.0",
  "date": "2026-12-24",
  "notes": [
-  "Новый автосалон: машина крутится на подиуме, выбор цвета, характеристики и тест-драйв на 90 секунд",
-  "мастерские TransFender в трёх городах: краска, матовый и перламутр, двигатель, тормоза, шины, посадка, тонировка, неон, диски",
-  "у каждой машины свой номер, можно заказать красивый",
-  "тюнинг видят все игроки"
+  "Свой бизнес: 30 магазинов, заправок, оружейных, автосалонов и мастерских — покупайте, завозите товар, улучшайте и забирайте доход, даже если вас нет в игре",
+  "владелец получает десятую часть покупок других игроков",
+  "20 достижений с наградами: монеты VC и деньги",
+  "рейтинг игроков: богатейшие, время, уровень, дуэли, достижения, VX PASS",
+  "новые приложения в телефоне: Бизнес и Достижения"
  ],
  "shell": 1,
  "shells": {
@@ -600,8 +601,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 19569,
-   "hash": "bdcd25cff640883737a9cfacf0d65c824d25932aa7c6793dff2da314bc639b35"
+   "size": 25619,
+   "hash": "59ac3c5420598d0e8d6025e82debaf0dea228fc06e542c01b8f7da90073188bc"
   },
   {
    "path": "css/style.css",
@@ -699,6 +700,11 @@
    "hash": "9c312066aa152f4760b8718870316edb5823ec35246cc7820d75b3c7e4ee5c4b"
   },
   {
+   "path": "js/city.js",
+   "size": 14081,
+   "hash": "87ae158a25d875ffc0e7732df5a79d2102fbe89303177df7d481d51067df24b3"
+  },
+  {
    "path": "js/crafts.js",
    "size": 17237,
    "hash": "ab699a54ddae9bceffd189051a762ccc6919a51d2be9305cae0c17b49919f392"
@@ -765,13 +771,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 25564,
-   "hash": "9a0ec8e6b13986cc06e68bc59229e17c999dbdc318147633b2f54630dd73d537"
+   "size": 25598,
+   "hash": "d53d1b6fb83b4a3a704656745f063baa654ff026dbcfef0259371f02d21852bb"
   },
   {
    "path": "js/gameplay.js",
-   "size": 72514,
-   "hash": "aa818961c02cbbfd2a25e066099ae225966e414493ba4306f5abd70a2e11b1cd"
+   "size": 72999,
+   "hash": "8e290042cc9af4d83593e7700baf8fe8116ca67292196811691d05c26f638945"
   },
   {
    "path": "js/garage.js",
@@ -840,8 +846,8 @@
   },
   {
    "path": "js/input.js",
-   "size": 13055,
-   "hash": "5e50cc4d9b1bfe3eedc77f2f60b8db4490b6de2b687f5533d9cace8daf38c7b1"
+   "size": 13069,
+   "hash": "6a4f7da303fe09a373328bbecea40048df92567144c3f0ddc9fe5ca7d05f0ec6"
   },
   {
    "path": "js/interact.js",
@@ -880,8 +886,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 25146,
-   "hash": "bd1a48655f73c5c172dcc3b8aca8bf7fe78c36ea274d45bd2f3c310045eb6127"
+   "size": 25261,
+   "hash": "c881d1083e601d1a845ca7a1c9aa6ae5d179127644b43bfaf1d332cabc788357"
   },
   {
    "path": "js/notifications.js",
@@ -905,8 +911,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13234,
-   "hash": "90f09ff06eda69295818574ae9cb8c483bcb9f1da185398aacc42a6cda0c4f5e"
+   "size": 13401,
+   "hash": "31ee15d14b3182c1eda7f708c0475e92f6a0759509c96a180272f39d21b654dd"
   },
   {
    "path": "js/player.js",
@@ -961,7 +967,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "4e99ac7060c09e872c31230a65dbbcce7fc232bf15012d3d916d14c24db55822"
+   "hash": "d2f991f68df934ad81a04dee3a036c39451fb8942b24cc4604d57b9153363bc6"
   },
   {
    "path": "js/storage.js",
@@ -1010,8 +1016,8 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 59018,
-   "hash": "968c9905bbf54eca07cbbb7313695fa7474b4b312936bcbabe5bacf9b110e2b2"
+   "size": 59067,
+   "hash": "5a29de46432fa21e83714fb623d30310773ab4601a04f4f43712cc7712c7a0ca"
   },
   {
    "path": "js/world.js",
