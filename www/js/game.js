@@ -2,6 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
+import { farCars } from './carfar.js';
+import { Sharpness, leanScene, warmShaders } from './lean.js';
 import { GtaWorld } from './gtasa-world.js';
 import { useZones } from './zones.js';
 import { Player } from './player.js';
@@ -68,9 +70,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   // ---------- Рендер ----------
   const renderer = new THREE.WebGLRenderer({ antialias: settings.graphics === 'high', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.debug.checkShaderErrors = false; // проверка каждого шейдера останавливала загрузку до конца его сборки
   $('canvas-wrap').appendChild(renderer.domElement);
   G.renderer = renderer;
-  const scene = new THREE.Scene();
+  const scene = leanScene(new THREE.Scene());
   G.scene = scene;
   const camera = new THREE.PerspectiveCamera(65, 1, 0.25, 4500);
   G.camera = camera;
@@ -80,7 +83,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     try { G.gp?.save(); sessionStorage.setItem('vx_lobby_notice', 'Система забрала видеопамять, пока игра была свёрнута или занята. Прогресс сохранён, нажмите «Играть».'); } catch { /* без сообщения */ }
     setTimeout(() => location.reload(), 300);
   });
-  window.addEventListener('pageshow', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
+  window.addEventListener('pageshow', () => { const w = window.innerWidth, h = window.innerHeight, q = renderer.getSize(new THREE.Vector2()); if (q.x !== w || q.y !== h) renderer.setSize(w, h, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
@@ -245,9 +248,9 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     const dpr = window.devicePixelRatio || 1;
     // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
     prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.6);
+    dyn.reset(prMax, clamp(430 / Math.max(1, window.innerHeight), 0.4, 0.55)); // на большом экране слабому ПК можно спуститься ниже
     prCur = prMax;
     const pr = prCur;
-    renderer.setPixelRatio(pr);
     // свечение (bloom) — на высоком качестве
     if (s.graphics === 'high' && !composer) {
       composer = new EffectComposer(renderer);
@@ -276,29 +279,27 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     resize();
   }
 
-  function resize() {
+  // размер и чёткость ставим одним разом: каждая смена заново выделяет память кадра
+  function resize(pr = prCur) {
     const wv = window.innerWidth, hv = window.innerHeight;
-    renderer.setSize(wv, hv, false);
+    renderer.setDrawingBufferSize(wv, hv, pr);
     composer?.setSize(wv, hv);
     camera.aspect = wv / hv;
     camera.updateProjectionMatrix();
   }
-  window.addEventListener('resize', resize);
-  let prMax = 1, prCur = 1, dynT = 0, dynN = 0;
+  window.addEventListener('resize', () => resize(G.stage ? Math.min(window.devicePixelRatio || 1, 2) : prCur));
+  let prMax = 1, prCur = 1; const dyn = new Sharpness();
   // динамическое разрешение: при низком FPS снижаем, при высоком — возвращаем
-  G.dynRes = (dt) => {
+  G.dynRes = (ms) => {
     if (G.stage) return;
-    dynT += dt; dynN++;
-    if (dynT < 2) return;
-    const fps = dynN / dynT; dynT = 0; dynN = 0;
-    let next = prCur;
-    if (fps < 38) next = Math.max(0.55, prCur - 0.12);
-    else if (fps > 55) next = Math.min(prMax, prCur + 0.06);
-    if (Math.abs(next - prCur) > 0.01) { prCur = next; renderer.setPixelRatio(prCur); composer?.setPixelRatio(Math.min(prCur, 1.5)); resize(); }
+    const next = dyn.frame(ms); if (!next) return;
+    prCur = next; composer?.setPixelRatio(Math.min(prCur, 1.5)); resize();
   };
   // подиум (донат, автосалон): мир не рисуется, поэтому модель показываем чётко на любой графике
-  G.sharp = (on) => { renderer.setPixelRatio(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur); resize(); };
+  G.sharp = (on) => resize(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur);
   applySettings();
+  onLoad?.('Подготовка изображения...', 0.93);
+  await tick(); updateSky(); G.warm = await warmShaders(renderer, scene, camera, composer?.renderTarget1);
 
   // ---------- Приветствие ----------
   chat.sys(`Добро пожаловать на ${G.serverName}, ${profile.name}!`);
@@ -332,10 +333,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 
   // ---------- Главный цикл ----------
   const clock = new THREE.Clock();
-  let fpsT = 0, fpsN = 0, mmT = 0, skyUpdateT = 0;
+  let fpsT = 0, fpsN = 0, mmT = 0, skyUpdateT = 0, lastT = performance.now();
   function frame() {
     requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const now = performance.now(), real = now - lastT, dt = Math.min(clock.getDelta(), 0.05); lastT = now;
     beginVehicleFrame();
     G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
     if (!gp.dead) pl.update(dt);
@@ -354,7 +355,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && v.awake() && !(FX.ready && FX.movers.has(v))) v.drive(dt, 0, 0, true);
-    idleCrafts(dt); G.trains?.update(dt);
+    idleCrafts(dt); G.trains?.update(dt); farCars();
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
     skyUpdateT += dt;
     if (skyUpdateT >= 0.16) {
@@ -365,7 +366,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     updateHud();
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
-    G.dynRes(dt);
+    G.dynRes(real);
     if (!G.webglLost) { if (G.stage) G.stage.render(dt); else if (composer) composer.render(); else renderer.render(scene, camera); }
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }

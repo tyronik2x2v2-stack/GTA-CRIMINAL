@@ -90,7 +90,7 @@ export class Gameplay {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
         const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
-        this.markers.push(m);
+        m.userData.poi = true; this.markers.push(m);
       }
     }
     // дома: часть уже куплена ботами
@@ -117,8 +117,10 @@ export class Gameplay {
     G.street.update(dt); tickTrial(dt); G.biz.update(dt); G.voice.update(dt);
     if (this.dead) return;
     // маркеры
-    const t = performance.now() / 1000;
+    const t = performance.now() / 1000, seen = Math.min(1500, G.scene.fog.far + 20);
     for (const m of this.markers) {
+      if (m.userData.poi) m.visible = Math.hypot(m.position.x - pl.x, m.position.z - pl.z) < seen; // дальше сплошной туман
+      if (!m.visible) continue;
       m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
       m.userData.arrow.rotation.y = t * 2;
     }

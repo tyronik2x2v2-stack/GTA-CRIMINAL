@@ -27,7 +27,7 @@ function hullOf(m, spec) {
   const pts = [], M = new THREE.Matrix4(), box = [], p = new THREE.Vector3(), dirs = [];
   for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (x || y || z) dirs.push([x / spec.wid, y / spec.h, z / spec.len, -1e9, null]);
   const walk = (o, at) => {
-    if (!o.visible || /^wheel_|^kit$/.test(o.name)) return;
+    if (!o.visible && o !== m.root || /^wheel_|^kit$/.test(o.name)) return; // root спрятан, когда машина далеко (carfar.js)
     o.updateMatrix(); const w = at.clone().multiply(o.matrix), g = o.isMesh && o.geometry?.attributes.position;
     if (g) for (let i = 0; i < g.count; i++) {
       p.set(g.getX(i), g.getY(i), g.getZ(i)).applyMatrix4(w);
