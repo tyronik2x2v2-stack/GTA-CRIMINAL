@@ -11,16 +11,20 @@ import { chat } from './chat.js';
 import { sfx } from './audio.js';
 
 const I = { bag: 'M5 8h14l1 12H4zM8.5 8a3.5 3.5 0 0 1 7 0', gun: 'M3 8h17v4h-7l-1 3H9l-1 5H4l1.5-8H3zM13 12v2', wear: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', food: ITEMS.burger.d, tool: ITEMS.repair.d, more: 'M4.5 12h1.5M11.3 12h1.5M18 12h1.5', shot: 'M2 9h20v3H12l-1 2H8l-3 5H2l2-7H2z', auto: 'M2 9h15l1-2h2v2h2v2h-9l-1 6h-3l1-6H8l-4 5H2z', knife: 'M20 4 9 15M20 4c1 6-4 11-9 12M9 15l-2-2M7 15l3 3M8 16l-4 4', acc: 'M3 10h18M5 10v9h14v-9M4 10l8-6 8 6M9 13v3M15 13v3', pay: 'M4 12h14M13 6l6 6-6 6' };
-const card = (cls, im, name, price) => el('vs-card ' + cls, `${im}<span>${esc(name)}</span><p>${price}</p>`, 'button'), ic = (d, c) => `<i class="im it" style="color:${c}">${svg(d)}</i>`;
+const card = (cls, im, name, price) => el('vs-card ' + cls, `${im}<span>${esc(name)}</span><p>${price}</p>`, 'button');
+export const ic = (d, c) => `<i class="im it" style="color:${c}">${svg(d)}</i>`;
 const gunIm = (k) => { const u = gunPic(k); return u ? `<i class="im" style="background-image:url(${u})"></i>` : ic(I.gun, '#c9ccd6'); };
 const refresh = (w) => { const m = w.root?.querySelectorAll('.vs-money'); if (m?.length === 2) { m[0].firstChild.data = fmtMoney(G.profile.cash); m[1].firstChild.data = fmtMoney(G.profile.bank); } };
-const btn = (text, fn, cls = '', off = false) => { const b = el('vs-buy ' + cls, text, 'button'); b.disabled = off; b.onclick = () => { sfx.click(); fn(); }; return b; };
+export const btn = (text, fn, cls = '', off = false) => { const b = el('vs-buy ' + cls, text, 'button'); b.disabled = off; b.onclick = () => { sfx.click(); fn(); }; return b; };
 // карточка на широкой странице: картинка, пояснение, кнопка
-const tile = (im, name, sub, button, tag = '') => { const t = el('vg', `${im}<h3>${esc(name)}</h3><div class="vg-p">${sub}</div>${tag ? `<u>${tag}</u>` : ''}`); t.append(button); return t; };
-class Wide extends Podium {
+export const tile = (im, name, sub, button, tag = '') => { const t = el('vg', `${im}<h3>${esc(name)}</h3><div class="vg-p">${sub}</div>${tag ? `<u>${tag}</u>` : ''}`); t.append(button); return t; };
+// поле для числа: пробелы между тысячами ставятся сами
+export function sumField(ph, v, on) { const e = el('', '', 'input'); e.inputMode = 'numeric'; e.placeholder = ph; e.maxLength = 13; const show = (n) => { e.value = n ? n.toLocaleString('ru-RU') : ''; }; e.oninput = () => { const n = Math.floor(Number(e.value.replace(/\D/g, '')) || 0); show(n); on(n); }; e.set = (n) => { show(n); on(n); }; show(v); return e; }
+export class Wide extends Podium {
   begin(id, logo, tabs, tab) { const q = (s) => this.root.querySelector(s); this.frame(id, logo, tabs, cashLine()).classList.add('wide'); this.stage.show(null); q('aside').classList.add('hidden'); q('.vs-info').classList.add('hidden'); q('section').classList.remove('hidden'); this.go(tabs.some((t) => t[0] === tab) ? tab : tabs[0][0]); }
   go(tab) { this.tab = tab; this.tabOn(tab); this.draw(true); }
-  sec(cls, top) { const s = this.root.querySelector('section'); this.keep = top ? 0 : s.scrollTop; s.className = 'vs-' + cls; s.innerHTML = ''; refresh(this); return s; }
+  lazy(t, make) { this.seen ||= new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { this.seen?.unobserve(e.target); e.target._pic?.(); } }, { root: this.root.querySelector('section'), rootMargin: '120px' }); t._pic = () => make().then((u) => { if (u && t.isConnected) t.querySelector('.im').style.backgroundImage = `url(${u})`; }); this.seen.observe(t); }
+  sec(cls, top) { const s = this.root.querySelector('section'); this.seen?.disconnect(); this.seen = null; this.keep = top ? 0 : s.scrollTop; s.className = 'vs-' + cls; s.innerHTML = ''; refresh(this); return s; }
 }
 
 // ---------- инвентарь: персонаж посередине, вещи справа ----------
@@ -53,11 +57,10 @@ class Shop extends Wide {
   draw(top) {
     if (!this.root) return; const p = G.profile, gp = G.gp, s = this.sec('goods' + (this.tab === 'wear' ? ' wear' : ''), top);
     if (this.tab === 'food' || this.tab === 'tool') for (const [k, t] of Object.entries(ITEMS).filter(([, x]) => x.kind === this.tab)) { const cost = gp.off(t.price); s.append(tile(ic(t.d, t.c), t.name, esc(t.desc), btn(`Купить · ${fmtMoney(cost)}`, () => { if (gp.buyItem(k)) this.draw(); }), p.inv[k] > 0 ? `У вас: ${p.inv[k]}` : '')); }
-    else if (this.tab === 'wear') { this.seen?.disconnect(); this.seen = null; for (const x of SKINS.filter((q) => !q.hidden && !q.start)) { const own = (p.wardrobe || []).includes(x.id), on = x.id === p.skin, t = tile('<i class="im"></i>', x.name, x.gender === 'f' ? 'Женская' : 'Мужская', btn(on ? 'Надето' : own ? 'Надеть' : `Купить · ${fmtMoney(gp.off(x.price ?? 500))}`, () => { gp.wear(x.id); this.draw(); }, own ? 'ok' : '', on)); s.append(t); this.lazy(t, () => picture({ skin: x.id })); } }
+    else if (this.tab === 'wear') { for (const x of SKINS.filter((q) => !q.hidden && !q.start)) { const own = (p.wardrobe || []).includes(x.id), on = x.id === p.skin, t = tile('<i class="im"></i>', x.name, x.gender === 'f' ? 'Женская' : 'Мужская', btn(on ? 'Надето' : own ? 'Надеть' : `Купить · ${fmtMoney(gp.off(x.price ?? 500))}`, () => { gp.wear(x.id); this.draw(); }, own ? 'ok' : '', on)); s.append(t); this.lazy(t, () => picture({ skin: x.id })); } }
     else { const n = p.inv.bottle || 0; s.append(tile(ic(EXTRA_ITEMS.bottle.d, EXTRA_ITEMS.bottle.c), 'Сдать бутылки', 'Магазин платит $3 за каждую', btn(n ? `Сдать · ${fmtMoney(n * 3)}` : 'Бутылок нет', () => { G.street.sellBottles(); this.draw(); }, '', !n), n ? `У вас: ${n}` : ''), tile(ic(I.gun, '#ff6b6b'), 'Ограбить кассу', 'Приедет полиция, дадут звёзды розыска', btn('Ограбить', () => { this.close(); G.crime.rob(); }, 'off'))); }
     s.scrollTop = this.keep;
   }
-  lazy(t, make) { this.seen ||= new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { this.seen?.unobserve(e.target); e.target._pic?.(); } }, { root: this.root.querySelector('section'), rootMargin: '120px' }); t._pic = () => make().then((u) => { if (u && t.isConnected) t.querySelector('.im').style.backgroundImage = `url(${u})`; }); this.seen.observe(t); }
 }
 
 // ---------- оружие: магазин и склад организации ----------

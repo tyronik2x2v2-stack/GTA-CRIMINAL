@@ -24,6 +24,8 @@ import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { donate } from './donate.js';
 import { city } from './city.js';
+import './market.js';
+import './family.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { applyLayout } from './layout.js';

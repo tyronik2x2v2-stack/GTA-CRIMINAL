@@ -29,7 +29,7 @@ export function don(acc) {
   return d;
 }
 export const vipOf = (acc) => (acc.don?.vip && acc.don.vip.until > Date.now() ? acc.don.vip.l : 0);
-const slotsOf = (acc) => Math.min(SLOTS_MAX, SLOTS + don(acc).slots) + (VIP[vipOf(acc)]?.slots || 0);
+export const slotsOf = (acc) => Math.min(SLOTS_MAX, SLOTS + don(acc).slots) + (VIP[vipOf(acc)]?.slots || 0);
 const levelOf = (bp) => Math.min(REWARDS.length, Math.floor(bp.xp / PASS.need));
 const save = (acc) => ctx.db.putAccount(ctx.key(acc.name), acc);
 const note = (d, what, vc = 0) => { d.log.unshift({ at: Date.now(), what: String(what).slice(0, 60), vc }); d.log.length = Math.min(d.log.length, 20); };
@@ -41,8 +41,8 @@ export function stateOf(acc) {
 export const push = (p, more = {}) => ctx.send(p, { t: 'don', s: stateOf(p.acc), ...more });
 const fail = (p, err) => ctx.send(p, { t: 'don', err });
 // что видят другие: значок VIP и надетые вещи
-export const lookOf = (acc) => ({ vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
-const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, vip: p.vip, on: don(p.acc).on }, p.id); };
+export const lookOf = (acc) => ({ fm: ctx.tagOf?.(acc), vip: vipOf(acc) || undefined, on: acc.don?.on?.length ? acc.don.on : undefined });
+export const showLook = (p) => { p.vip = vipOf(p.acc); ctx.broadcast({ t: 'look', id: p.id, vip: p.vip, on: don(p.acc).on, fm: ctx.tagOf?.(p.acc) }, p.id); };
 
 // ---------- скидки дня: три товара на 30% дешевле, у всех одинаковые ----------
 function offers(now = Date.now()) {
@@ -67,7 +67,7 @@ function savePlates() { if (platesDirty) { platesDirty = false; ctx.db.putKV('pl
 function newPlate(acc) { let pl; do pl = randomPlate(); while (Object.hasOwn(plates, pl)); plates[pl] = ctx.key(acc.name); platesDirty = true; return pl; }
 const freePlate = (pl) => { if (pl && Object.hasOwn(plates, pl)) { delete plates[pl]; platesDirty = true; } };
 // тюнинг машины, на которой едет игрок: берётся из гаража, а не из сообщения игры
-export function lookCar(p, id, model) { const c = Number.isInteger(id) && p.acc.profile.cars?.find((x) => x.id === id && x.model === model); return c ? { tn: tuneStr(c.tn) || undefined, pl: c.pl } : null; }
+export function lookCar(p, id, model) { const c = Number.isInteger(id) && (id > 1e6 ? ctx.famCar?.(p, id - 1e6, model) : p.acc.profile.cars?.find((x) => x.id === id && x.model === model)); return c ? { tn: tuneStr(c.tn) || undefined, pl: c.pl } : null; }
 export function mergeCars(acc, incoming) {
   const cars = acc.profile.cars || []; if (!Array.isArray(incoming)) return cars;
   const fuel = new Map(incoming.slice(0, 80).filter((c) => c && Number.isInteger(c.id)).map((c) => [c.id, c.fuel]));
@@ -75,6 +75,9 @@ export function mergeCars(acc, incoming) {
   return cars;
 }
 const addCar = (acc, model, color, more = {}) => { const c = { id: (acc.carSeq = (acc.carSeq || 0) + 1), model, color, fuel: null, pl: newPlate(acc), ...more }; acc.profile.cars.push(c); return c; };
+// рынок и семьи: машина уходит из гаража целиком и приходит с тем же номером и тюнингом
+export const takeCar = (acc, id) => { const i = acc.profile.cars.findIndex((c) => c.id === id); return i < 0 ? null : acc.profile.cars.splice(i, 1)[0]; };
+export const putCar = (acc, rec) => { const c = { ...rec, id: (acc.carSeq = (acc.carSeq || 0) + 1) }; if (c.pl) { plates[c.pl] = ctx.key(acc.name); platesDirty = true; } acc.profile.cars.push(c); return c; };
 const COLOR = /^#[0-9a-f]{6}[cmp]?$/i;
 export function carMsg(p, m) {
   const pr = p.acc.profile, bad = (err) => ctx.send(p, { t: 'cars', list: pr.cars, err });
