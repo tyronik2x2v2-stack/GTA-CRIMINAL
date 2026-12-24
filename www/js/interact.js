@@ -212,6 +212,7 @@ export class Interact {
     } else {
       actions.push(['🚪', d <= 7 ? 'Сесть за руль' : 'Подойти к машине', () => { this.close(); if (d <= 7) this.gp.tryEnter(v); else notify('Подойдите ближе к водительской двери', 'info'); }]);
       if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
+      if (G.bag.has && G.bag.car() === v) actions.push(['🧳', 'Багажник', () => { this.close(); G.bag.open('all', 'car'); }]);
     }
     actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${v.spec?.name || v.model || 'Транспорт'} · ${v.hp > 0 ? 'исправен' : 'повреждён'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
     el.querySelector('.ia-x').type = 'button';
@@ -239,11 +240,11 @@ export class Interact {
     const isNpc = t.kind === 'npc';
     const common = isNpc ? [] : [
       ['💵', 'Передать деньги', () => this.payDlg(t)],
+      ...(t.kind === 'remote' && G.bag.has ? [['🎒', 'Передать вещь', () => { this.close(); G.bag.open('all', 'me', t.id); }]] : []),
       ['🪪', 'Показать паспорт', () => this.run(`/pass ${id}`)],
       ['📜', 'Показать лицензии', () => this.run(`/lic ${id}`)],
       ['🤝', 'Пожать руку', () => this.rp(`пожал руку ${t.name}`, 'wave')],
       ['👋', 'Поприветствовать', () => this.rp(`поприветствовал ${t.name}`, 'wave')],
-      ['🙏', 'Попросить помощь', () => this.rp(`попросил ${t.name} о помощи`)],
     ];
     let fac = [];
     if (F && isLaw(p.faction)) {
@@ -264,10 +265,11 @@ export class Interact {
     }
     if (F && !isNpc && (p.frank || 1) >= 5) fac.push(['📨', 'Пригласить во фракцию', () => (G.online ? this.run(`/invite ${id}`) : (this.close(), notify('Приглашение работает на сервере', 'info')))]);
     const other = isNpc ? [] : [
-      ['🔫', 'Передать оружие', () => this.run(`/givegun ${id}`)],
+      ...(t.kind === 'remote' && G.bag.has ? [] : [['🔫', 'Передать оружие', () => this.run(`/givegun ${id}`)]]),
       ['⚔️', 'Вызвать на дуэль', () => this.run(`/duel ${id}`)],
       ['🎲', 'Бросить кубик', () => this.run('/dice')],
       ['🫂', 'Обнять', () => this.rp(`обнял ${t.name}`)],
+      ['🙏', 'Попросить помощь', () => this.rp(`попросил ${t.name} о помощи`)],
     ];
     return { common, fac, other };
   }
