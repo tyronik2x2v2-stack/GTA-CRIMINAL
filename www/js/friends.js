@@ -7,6 +7,7 @@ import { banner } from './hud.js';
 import { notify } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
+import { CAP } from './mentors.js';
 
 const PALS = 'M8.5 7.5a3 3 0 1 0 .01 0M16.5 9a2.4 2.4 0 1 0 .01 0M3 19.5c.3-4 2.6-6 5.5-6s5.2 2 5.5 6M14.5 14c3.2-.6 5.9 1.2 6.5 5', STAR = 'M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.3l6-.7z';
 const GOALS = [[3, 'VIP Silver на 7 дней'], [5, 'Рюкзак: +15 кг в инвентаре'], [10, 'Крылья ангела'], [20, '1 000 VC']], LINK = 'https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest';
@@ -29,8 +30,9 @@ class Pals extends Wide {
     try { await navigator.clipboard.writeText(text); notify('Приглашение скопировано: вставьте его в чат другу', 'ok', 4000); return; } catch { /* нет доступа к буферу */ }
     const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* */ } t.remove(); notify(ok ? 'Приглашение скопировано: вставьте его в чат другу' : `Передайте другу свой ник: ${G.profile.name}`, ok ? 'ok' : 'info', 5000);
   }
-  tabs() { return [['pals', 'Пригласить', PALS]]; }
-  open(tab) { const gp = G.gp; if (!gp || gp.dead || G.duel?.active) return; if (this.root) { this.close(); return; } this.begin('pals', 'ВМЕСТЕ<i>ВЕСЕЛЕЕ</i>', this.tabs(), tab || this.tab); if (this.s) G.net.send({ t: 'fr', a: 'state' }); }
+  tabs() { return [['pals', 'Пригласить', PALS], ['mentor', 'Наставник', CAP]]; }
+  open(tab) { const gp = G.gp; if (!gp || gp.dead || G.duel?.active) return; if (this.root) { this.close(); return; } this.begin('pals', 'ВМЕСТЕ<i>ВЕСЕЛЕЕ</i>', this.tabs(), tab || this.tab); if (this.s) { G.net.send({ t: 'fr', a: 'state' }); if (G.mentor.s) G.net.send({ t: 'mt', a: 'state' }); } }
+  tab_mentor(s, note) { G.mentor.tab(s, note); }
   draw(top) { if (!this.root) return; const s = this.sec('goods nb', top), note = (t) => s.append(el('bz-note', t, 'p')); if (!this.s) note('Друзья работают только на сервере.'); else this['tab_' + this.tab](s, note); s.scrollTop = this.keep; }
   tab_pals(s, note) {
     const f = this.s; note(`Позовите друга. Когда он дойдёт до 3 уровня, вы получите $10 000 и 100 VC, а он — $5 000 и 50 VC. Ваш ник: ${G.profile.name}`);

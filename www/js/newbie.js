@@ -11,6 +11,7 @@ import { notify, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { tutorialActive } from './tutorial.js';
+import { CAP } from './mentors.js';
 
 const ICON = {
   ride: ['M6 17a2.2 2.2 0 1 0 .01 0M18 17a2.2 2.2 0 1 0 .01 0M8 17h7l2.5-9H15M8 17l-2-5h6', '#ffd43b'], job: ['M4 8h16v11H4zM9 8V5h6v3M4 13h16', '#ff9f43'], food: ['M4 11a8 5 0 0 1 16 0zM3.5 14h17M5 17h14v1.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z', '#ffb52e'],
@@ -94,6 +95,7 @@ class Newbie extends Wide {
   tab_day(s, note) {
     if (this.q == null) { note('Сервер ещё не прислал шаги. Откройте окно чуть позже.'); return; }
     note(this.step ? `Шаг ${this.q + 1} из ${STEPS.length}. Шаги идут по порядку, награда приходит сразу.${this.safe ? ` До ${SHIELD} уровня вас нельзя убить, обыскать и оштрафовать.` : ''}` : 'Все шаги пройдены. Загляните в задания дня: меню ☰ → «Задания дня».');
+    if (G.mentor?.s?.role === 'pupil') { const q = G.mentor.s; s.append(tile(ic(CAP, '#ffc53d'), q.by ? `Наставник: ${q.by}` : 'Нужна помощь?', q.by ? `Вместе уже ${q.min} мин` : 'Опытный игрок всё покажет. Награду получите оба', btn(q.by ? 'Открыть' : 'Наставник', () => { this.close(); G.pals.open('mentor'); }, 'gold'))); }
     for (const [i, x] of STEPS.entries()) {
       const ok = i < this.q, on = i === this.q, t = tile(ic(ICON[x.k][0], ok ? '#6df08a' : ICON[x.k][1]), x.name, `${esc(x.hint)}<br><em>${esc(prizeText(this.srv ? x.prize : { ...x.prize, vc: 0 }))}</em>`, btn(ok ? 'Готово' : on ? 'На карте' : 'Позже', () => { this.close(); this.mark(true); }, ok ? 'ok' : '', !on), on ? 'Сейчас' : '');
       if (!ok && !on) t.classList.add('later'); s.append(t);

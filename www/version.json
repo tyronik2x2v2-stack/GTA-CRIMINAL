@@ -1,11 +1,11 @@
 {
- "version": "4.26.0",
+ "version": "4.27.0",
  "date": "2026-12-24",
  "notes": [
-  "Защита новичка до 2 уровня: другие игроки, банды и полиция не могут его ранить, обыскать и оштрафовать",
-  "От падения, аварии и голода новичок тоже не умирает",
-  "Пока защита действует, новичок и сам не может ранить других игроков",
-  "Щит виден рядом со здоровьем, а над новичком другие видят подпись «новичок»"
+  "Наставники: игрок с 4 уровня берёт новичка в ученики, награду получают оба",
+  "За каждые 10 минут рядом  000 новичку и  500 наставнику, до часа в день",
+  "На 3 уровне новичок получает  000 и 2 аптечки, наставник —  000 и 60 VC",
+  "Новичок может позвать наставника, увидеть его на карте и написать ему: телефон → Друзья → Наставник"
  ],
  "shell": 1,
  "shells": {
@@ -600,8 +600,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 39574,
-   "hash": "5a2b0d18c3cd610f9cec8436e2b369897b4f8d1e9b2b5bc9c61c9f003e2ffddb"
+   "size": 39617,
+   "hash": "b3845ba1fa99f88fe315c3db79c7a46e91ae2eac3791c17ddb3359a3f699b951"
   },
   {
    "path": "css/style.css",
@@ -785,8 +785,8 @@
   },
   {
    "path": "js/friends.js",
-   "size": 6011,
-   "hash": "24d442c6f993e9304403c4625c749c1b1825f9cf560540662aae5fb29e9b2d84"
+   "size": 6192,
+   "hash": "54ddf5669de436a6ec6009da18f753cab9a109e62957f68737a4662ff009e44d"
   },
   {
    "path": "js/fun.js",
@@ -885,8 +885,8 @@
   },
   {
    "path": "js/interact.js",
-   "size": 25010,
-   "hash": "05439af4645105910c55ee3d1a59aa6d1776f38ee21c1e8f145bc2210d6433cb"
+   "size": 25135,
+   "hash": "d77599c023c3ed1e046ddf0c3d39e7c57c9f292c7149e1674478405caea65c6f"
   },
   {
    "path": "js/interiors.js",
@@ -939,19 +939,24 @@
    "hash": "0cfb212db6ba64df34ccd79266862bfee9581ba10417f1ec6dfac7da3eca9e17"
   },
   {
+   "path": "js/mentors.js",
+   "size": 8514,
+   "hash": "4a1658ef158f6c6122a6fb0ee2eca3785c3d39f42619823d44654aa5e9178945"
+  },
+  {
    "path": "js/models.js",
    "size": 20753,
    "hash": "e324fbb708200c5c021d747ff6a0869e8f36aee2b83526b593656f7b7d766588"
   },
   {
    "path": "js/net.js",
-   "size": 29732,
-   "hash": "12cd8b3a0b5f1f9a7258dbd094e581f034d8ee2193e936eb4c7fb4b2733e874c"
+   "size": 29917,
+   "hash": "6a69455eea3c3b7b9f96993a39dbeac6af5b9d0bcdce28978be0cc1c781635fa"
   },
   {
    "path": "js/newbie.js",
-   "size": 12825,
-   "hash": "11bcb6daea961526720b8c2a0a3deff9241cefd0cda46fda5d9e544a4b4569db"
+   "size": 13276,
+   "hash": "74f1b1ef07345d7933388a51364acde839dd0e9923041f45a9f5968d6826dafc"
   },
   {
    "path": "js/newyear-places.js",
@@ -1056,7 +1061,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "82e903f2bd21aeb974c579c5fc10a99893f5725eca0973a686f069d6b809be49"
+   "hash": "852dea60065ba666ca0ffb493ee7ffc6970f9ba8b77a26ac46f2f863ad12ff54"
   },
   {
    "path": "js/storage.js",
