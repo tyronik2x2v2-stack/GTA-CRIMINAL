@@ -11,11 +11,11 @@ import { notify, confirmBox } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 
-const I = { bag: 'M5 8h14l1 12H4zM8.5 8a3.5 3.5 0 0 1 7 0', gun: 'M3 8h17v4h-7l-1 3H9l-1 5H4l1.5-8H3zM13 12v2', wear: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', food: ITEMS.burger.d, tool: ITEMS.repair.d, more: 'M4.5 12h1.5M11.3 12h1.5M18 12h1.5', shot: 'M2 9h20v3H12l-1 2H8l-3 5H2l2-7H2z', auto: 'M2 9h15l1-2h2v2h2v2h-9l-1 6h-3l1-6H8l-4 5H2z', knife: 'M20 4 9 15M20 4c1 6-4 11-9 12M9 15l-2-2M7 15l3 3M8 16l-4 4', acc: 'M3 10h18M5 10v9h14v-9M4 10l8-6 8 6M9 13v3M15 13v3', pay: 'M4 12h14M13 6l6 6-6 6' };
-const card = (cls, im, name, price) => el('vs-card ' + cls, `${im}<span>${esc(name)}</span><p>${price}</p>`, 'button');
+export const I = { bag: 'M5 8h14l1 12H4zM8.5 8a3.5 3.5 0 0 1 7 0', gun: 'M3 8h17v4h-7l-1 3H9l-1 5H4l1.5-8H3zM13 12v2', wear: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', food: ITEMS.burger.d, tool: ITEMS.repair.d, more: 'M4.5 12h1.5M11.3 12h1.5M18 12h1.5', shot: 'M2 9h20v3H12l-1 2H8l-3 5H2l2-7H2z', auto: 'M2 9h15l1-2h2v2h2v2h-9l-1 6h-3l1-6H8l-4 5H2z', knife: 'M20 4 9 15M20 4c1 6-4 11-9 12M9 15l-2-2M7 15l3 3M8 16l-4 4', acc: 'M3 10h18M5 10v9h14v-9M4 10l8-6 8 6M9 13v3M15 13v3', pay: 'M4 12h14M13 6l6 6-6 6' };
+export const card = (cls, im, name, price) => el('vs-card ' + cls, `${im}<span>${esc(name)}</span><p>${price}</p>`, 'button');
 export const ic = (d, c) => `<i class="im it" style="color:${c}">${svg(d)}</i>`;
-const gunIm = (k) => { const u = gunPic(k); return u ? `<i class="im" style="background-image:url(${u})"></i>` : ic(I.gun, '#c9ccd6'); };
-const refresh = (w) => { const m = w.root?.querySelectorAll('.vs-money'); if (m?.length === 2) { m[0].firstChild.data = fmtMoney(G.profile.cash); m[1].firstChild.data = fmtMoney(G.profile.bank); } };
+export const gunIm = (k) => { const u = gunPic(k); return u ? `<i class="im" style="background-image:url(${u})"></i>` : ic(I.gun, '#c9ccd6'); };
+export const refresh = (w) => { const m = w.root?.querySelectorAll('.vs-money'); if (m?.length === 2) { m[0].firstChild.data = fmtMoney(G.profile.cash); m[1].firstChild.data = fmtMoney(G.profile.bank); } };
 export const btn = (text, fn, cls = '', off = false) => { const b = el('vs-buy ' + cls, text, 'button'); b.disabled = off; b.onclick = () => { sfx.click(); fn(); }; return b; };
 // карточка на широкой странице: картинка, пояснение, кнопка
 export const tile = (im, name, sub, button, tag = '') => { const t = el('vg', `${im}<h3>${esc(name)}</h3><div class="vg-p">${sub}</div>${tag ? `<u>${tag}</u>` : ''}`); t.append(button); return t; };
@@ -28,29 +28,7 @@ export class Wide extends Podium {
   sec(cls, top) { const s = this.root.querySelector('section'); this.seen?.disconnect(); this.seen = null; this.keep = top ? 0 : s.scrollTop; s.className = 'vs-' + cls; s.innerHTML = ''; refresh(this); return s; }
 }
 
-// ---------- инвентарь: персонаж посередине, вещи справа ----------
-class Bag extends Podium {
-  sel = {}; tab = 'bag';
-  open(tab) { const gp = G.gp; if (!gp || gp.dead || G.duel?.active) return; if (this.root) { this.close(); return; } this.last = ''; this.frame('bag', 'ИНВЕНТАРЬ<i></i>', [['bag', 'Предметы', I.bag], ['gun', 'Оружие', I.gun], ['wear', 'Одежда', I.wear], ['acc', 'Вещи', 'M4 17 3 8l5 4 4-7 4 7 5-4-1 9zM4 20h16']], cashLine()); this.go(tab || this.tab); }
-  go(tab) { this.tab = tab; this.tabOn(tab); this.draw(true); }
-  // что лежит в разделе: [ключ, картинка, название, подпись, подробности, кнопка, действие]
-  rows() {
-    const p = G.profile, W = G.weapons;
-    if (this.tab === 'bag') return Object.keys({ ...ITEMS, ...EXTRA_ITEMS }).filter((k) => p.inv[k] > 0).map((k) => { const t = itemInfo(k); return { k, im: ic(t.d, t.c), name: t.name, right: `×${p.inv[k]}`, d: t.desc, act: t.use, go: () => this.use(k) }; });
-    if (this.tab === 'gun') return W.order().filter((k) => W.owns(k)).map((k) => { const t = W.spec(k), on = p.wsel === k; return { k, im: gunIm(k), name: t.name, right: t.type === 'gun' ? `${p.weapons[k]} патр.` : 'холодное', d: `${W.legal(k) ? '' : 'Без лицензии — полиция изымет при обыске. '}${t.type === 'gun' ? `Урон ${t.dmg[0]}–${t.dmg[1]}, дальность ${t.range} м, магазин ${t.mag}` : `Урон ${t.dmg[0]}–${t.dmg[1]}`}`, on, act: on ? 'Убрать' : 'Взять в руки', go: () => { W.equip(on ? null : k); this.draw(); } }; });
-    if (this.tab === 'wear') return SKINS.filter((s) => s.id === p.skin || (p.wardrobe || []).includes(s.id) || G.don?.s?.skins.includes(s.id)).map((s) => ({ k: 's' + s.id, pic: { skin: s.id }, name: s.name, right: s.id === p.skin ? '<em class="ok">Надето</em>' : 'В гардеробе', d: 'Одежда видна всем игрокам', on: s.id === p.skin, show: { skin: s.id }, act: s.id === p.skin ? '' : 'Надеть', go: () => { G.gp.wear(s.id); this.draw(); } }));
-    const d = G.don?.s; return (d?.acc || []).map((id) => { const g = G.don.shop?.goods?.find((x) => x.id === id), on = d.on.includes(id), slot = SLOT[id]; return { k: 'a' + id, pic: { acc: id }, name: g?.name || NAMES[id] || id, right: on ? '<em class="ok">Надето</em>' : 'В сумке', d: ({ head: 'На голову', face: 'На лицо', back: 'На спину' }[slot] || '') + ' · виден всем игрокам', on, show: { skin: p.skin, things: [...d.on.filter((x) => SLOT[x] !== slot), id], focus: slot }, act: on ? 'Снять' : 'Надеть', go: () => G.don.send({ a: 'wear', on: on ? d.on.filter((x) => x !== id) : [...d.on.filter((x) => SLOT[x] !== slot), id] }) }; });
-  }
-  draw(fresh) {
-    if (!this.root) return; const box = this.root.querySelector('aside'), info = this.root.querySelector('.vs-info'), l = this.rows(), top = fresh ? 0 : box.scrollTop, cur = l.find((r) => r.k === this.sel[this.tab]) || l[0]; box.innerHTML = ''; box.className = 'k-bag' + (this.tab === 'acc' ? ' k-acc' : this.tab === 'wear' ? ' k-skin' : ''); refresh(this);
-    for (const r of l) { const c = card(r === cur ? 'on' : '', r.im || '<i class="im"></i>', r.name, r.right); if (r.on) c.classList.add('worn'); c.onclick = () => { sfx.click(); this.sel[this.tab] = r.k; this.draw(); }; box.append(c); if (r.pic) this.lazy(c, () => picture(r.pic)); } box.scrollTop = top;
-    const p = G.profile, s = cur?.show || { skin: p.skin, things: G.don?.s?.on || [] }, key = JSON.stringify(s); if (key !== this.last) { this.last = key; this.stage.show({ things: G.don?.s?.on || [], ...s, turn: !!s.focus }); }
-    if (!l.length) box.append(el('bz-note', { bag: 'Пусто. Еду, аптечки и инструменты продают в магазине 24/7.', gun: 'Оружия нет. Его продают в Ammu-Nation, лицензию выдают в полиции или мэрии.', wear: 'Другой одежды нет. Она есть в магазине 24/7.', acc: 'Крылья, короны и очки есть в донат-магазине и VX PASS.' }[this.tab], 'p'));
-    info.innerHTML = cur ? `<h3>${esc(cur.name)}</h3><p>${esc(cur.d)}</p>` : `<h3>${esc(p.name)}</h3><p>${p.level} уровень</p>`; if (cur?.act) { const a = el('vs-acts'); a.append(btn(cur.act, cur.go, cur.on ? 'off' : '')); info.append(a); }
-  }
-  use(k) { if (['lockpick', 'salut', 'sparkler'].includes(k)) this.close(); G.gp.useItem(k); this.draw(); }
-}
-const NAMES = { crown: 'Корона', halo: 'Нимб', horns: 'Рога', tophat: 'Цилиндр', santa: 'Шапка Деда Мороза', phones: 'Наушники', cap: 'Кепка', shades: 'Очки', pixel: 'Пиксельные очки', wings: 'Крылья', dwings: 'Тёмные крылья', pack: 'Рюкзак', deer: 'Оленьи рога', sack: 'Мешок с подарками' };
+export const ACC_NAMES = { crown: 'Корона', halo: 'Нимб', horns: 'Рога', tophat: 'Цилиндр', santa: 'Шапка Деда Мороза', phones: 'Наушники', cap: 'Кепка', shades: 'Очки', pixel: 'Пиксельные очки', wings: 'Крылья', dwings: 'Тёмные крылья', pack: 'Рюкзак', deer: 'Оленьи рога', sack: 'Мешок с подарками' };
 
 // ---------- магазин 24/7 ----------
 class Shop extends Wide {
@@ -93,5 +71,4 @@ class Bank extends Wide {
     s.append(box);
   }
 }
-export const bag = new Bag(), shop = new Shop(), guns = new Guns(), bank = new Bank();
-G.bag = bag;
+export const shop = new Shop(), guns = new Guns(), bank = new Bank();

@@ -16,6 +16,8 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
+import { KG } from './kg.js';
+import { initThings, thingsMsg, thingsJoin, dropsNow } from './things.js'; // вещи: передать, выбросить, багажник, дом
 import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush, showLook } from './donate.js'; // донат и личный транспорт
 import { voiceFrame } from './voice.js'; // голос рядом
 import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
@@ -95,6 +97,8 @@ function cleanWeapons(w, faction) {
   }
   return out;
 }
+// предметы из сохранения: только известные, по 0..999 штук
+const cleanInv = (o) => Object.fromEntries(Object.keys(KG).map((k) => [k, int(Number(o && typeof o === 'object' ? o[k] : 0), 0, 999, 0)]));
 const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)); };
 const sys = (p, text, color) => send(p, { t: 'sys', text, color });
 function broadcast(obj, except) {
@@ -145,6 +149,7 @@ function acceptSave(p, incoming) {
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
   for (const k of [Date.now() - (p.invAt || 0) < 1500 ? '' : 'inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  if (np.inv !== old.inv) np.inv = cleanInv(np.inv);
   for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
@@ -170,7 +175,7 @@ function acceptSave(p, incoming) {
   if (f && f !== old.faction && !p.inviteOk?.[f]) np.frank = 1;
   if (acc.leader && acc.leader !== f) acc.leader = null;
   np.fexp = int(incoming.fexp, 0, 1e6);
-  np.weapons = cleanWeapons(incoming.weapons, np.faction);
+  np.weapons = Date.now() - (p.gunAt || 0) < 1500 ? old.weapons || {} : cleanWeapons(incoming.weapons, np.faction);
   np.wsel = np.weapons[wkey(incoming.wsel)] ? wkey(incoming.wsel) : '';
   np.house = old.house; // дом — только через сервер
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
@@ -485,13 +490,13 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(own) && (acc.admin || 0) < ADMINS.get(own)) acc.admin = ADMINS.get(own);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const news = marketJoin(acc);
+  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const back = thingsJoin(acc), news = marketJoin(acc);
   if (!skinAllowed(acc, pr.skin)) pr.skin = 0;
   const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -658,7 +663,7 @@ function handle(p, m) {
       break;
     }
     // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
-    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
+    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -954,6 +959,7 @@ await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, take
 await initMarket({ db, players, send, key });
 await initFamily({ db, players, send, key, look: showLook });
 await initHoliday({ db, players, send, broadcast, key });
+initThings({ db, players, send, broadcast, key });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 

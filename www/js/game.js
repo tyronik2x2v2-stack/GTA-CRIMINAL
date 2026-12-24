@@ -348,7 +348,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
-    updateWeather(dt); newYear.update(dt); holiday.update(dt); updateGtaSound(dt);
+    updateWeather(dt); newYear.update(dt); holiday.update(dt); G.bag.update(dt); updateGtaSound(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте

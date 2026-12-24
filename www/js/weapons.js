@@ -789,7 +789,7 @@ body.in-duel #btn-weapon{display:none}
       }),
       act: (r) => {
         const W = WEAPONS[r.k], ammo = W.type === 'gun' ? W.pack || W.mag * 3 : 0;
-        if (!r.have) { if (r.price && !this.gp.spend(r.price)) return false; this.give(r.k, W.type === 'gun' ? W.mag + ammo : 1); chat.me(p.name, `${r.price ? 'купил' : 'получил'} на складе: ${W.name.toLowerCase()}`); if (!this.cur) this.equip(r.k); return true; }
+        if (!r.have) { if (G.bag.full('gun:' + r.k) || (r.price && !this.gp.spend(r.price))) return false; this.give(r.k, W.type === 'gun' ? W.mag + ammo : 1); chat.me(p.name, `${r.price ? 'купил' : 'получил'} на складе: ${W.name.toLowerCase()}`); if (!this.cur) this.equip(r.k); return true; }
         if (!r.price && p.weapons[r.k] >= W.mag * 5) { notify('Патронов достаточно', 'info'); return false; }
         if (r.price && !this.gp.spend(W.packPrice)) return false; this.give(r.k, ammo); return true;
       },
@@ -829,7 +829,7 @@ body.in-duel #btn-weapon{display:none}
       list: () => [...GUNSHOP, ...own()].map(([k, price, lic]) => { const W = WEAPONS[k], have = this.owns(k), gun = W.type === 'gun', no = lic && !p.licenses?.gun; return { k, price, have, lock: no || (have && !gun), label: no ? 'Нужна лицензия' : have ? (gun ? `+${W.pack} патр. · ${fmtMoney(W.packPrice)}` : 'Уже у вас') : `Купить · ${fmtMoney(price)}` }; }),
       act: (r) => {
         if ((G.crime?.wanted || 0) > 0) { notify('Продавец: «Вы в розыске. Уходите!»', 'err'); return false; }
-        const W = WEAPONS[r.k], cost = r.have ? W.packPrice : r.price; if (!this.gp.spend(cost)) return false; G.biz?.sale(cost); sfx.money();
+        const W = WEAPONS[r.k], cost = r.have ? W.packPrice : r.price; if ((!r.have && G.bag.full('gun:' + r.k)) || !this.gp.spend(cost)) return false; G.biz?.sale(cost); sfx.money();
         this.give(r.k, r.have ? W.pack : W.type === 'gun' ? W.mag + (W.pack || 0) : 1); if (!r.have) { chat.me(p.name, `купил ${W.name.toLowerCase()}`); if (!this.cur) this.equip(r.k); } return true;
       },
     });

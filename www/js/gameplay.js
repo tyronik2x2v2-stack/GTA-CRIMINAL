@@ -4,7 +4,8 @@ import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
-import { bag, shop, bank } from './store.js';
+import { shop, bank } from './store.js';
+import { bag } from './inventory.js';
 import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
@@ -642,6 +643,7 @@ export class Gameplay {
 
   shop() { shop.open(); }
   buyItem(k) {
+    if (bag.full(k)) return false;
     const cost = this.off(ITEMS[k].price); if (!this.spend(cost)) return false;
     G.biz.sale(cost); this.p.inv[k] = (this.p.inv[k] || 0) + 1; sfx.money(); notify(`Куплено: ${ITEMS[k].name}`, 'ok', 1600); return true;
   }

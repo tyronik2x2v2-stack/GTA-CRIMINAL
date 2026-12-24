@@ -1,15 +1,11 @@
 {
- "version": "4.17.0",
+ "version": "4.18.0",
  "date": "2026-12-24",
  "notes": [
-  "Новый год: во всей игре зима, снег на улицах, крышах и деревьях, снегопад",
-  "Пять больших ёлок с гирляндами и музыкой, маленькие ёлки, снеговики и огни в городах",
-  "Каждый день 60 подарков на улицах трёх городов: деньги, VC, салюты, мандарины. За найденные подарки дают шапку Деда Мороза, оленьи рога и мешок с подарками",
-  "Под большой ёлкой раз в день подарок, с каждым днём больше",
-  "Салюты и бенгальские огни в магазине 24/7, их видят все вокруг",
-  "Снежки: кнопка со снежинкой или X без оружия в руках",
-  "Меню: телефон, раздел «Новый год». Снег можно убрать в настройках",
-  "Камеру теперь можно поднять и посмотреть в небо"
+  "Новый инвентарь: ячейки, вес и перетаскивание пальцем или мышью",
+  "Багажник своей машины и шкаф в доме для вещей и оружия",
+  "Вещи можно передать игроку рядом, выбросить и подобрать с земли",
+  "Рюкзак добавляет 15 кг"
  ],
  "shell": 1,
  "shells": {
@@ -604,8 +600,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 32721,
-   "hash": "3ee1d0aaa567162adf1590e44c6a69ccbc9788c9c14ec4d61aab7720040e317e"
+   "size": 39436,
+   "hash": "12db84ce28c24a9b3387111c6fefd59d95e6d316e2208008a70da81091964b2e"
   },
   {
    "path": "css/style.css",
@@ -789,13 +785,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 25853,
-   "hash": "8dca4c87b90f9e7b6e95018cbe262074305f64a7e5f1919a9d3237aa4575d7ef"
+   "size": 25871,
+   "hash": "1e68200b98331a8d1b71b151f341426f0d7e0ab73dae90487c65b8b9c3227206"
   },
   {
    "path": "js/gameplay.js",
-   "size": 69971,
-   "hash": "74b7837fad5917e263c28cf1ff739c02220b14b0fd93b24ecb3a204ccb1c4dc4"
+   "size": 70039,
+   "hash": "8ae2770f62bea777ee9aa942e2f332a1eaea06d765cad673c60839650e24584a"
   },
   {
    "path": "js/garage.js",
@@ -874,18 +870,28 @@
   },
   {
    "path": "js/interact.js",
-   "size": 24678,
-   "hash": "67d1faa2f1ed38c44151b46bb02edad750a1e64cb079ad28ed7d7d1c19a717b4"
+   "size": 25010,
+   "hash": "05439af4645105910c55ee3d1a59aa6d1776f38ee21c1e8f145bc2210d6433cb"
   },
   {
    "path": "js/interiors.js",
-   "size": 76720,
-   "hash": "684008f2d9451b92a8b3280eab97d70fb3780eef65b7ae9d9b1deb31833e9b7b"
+   "size": 76804,
+   "hash": "02032616ebe1855c4275bce022989c1f556d14c750e84c2083889b5465e643ae"
+  },
+  {
+   "path": "js/inventory.js",
+   "size": 26615,
+   "hash": "e916dbcba021a6d0bfaa8d9b17c377f83bcbc3f0c472a32bdc28caf38fa8c57c"
   },
   {
    "path": "js/items.js",
    "size": 2664,
    "hash": "f7fb1cfa7bcca0b18b544299fbb55342b9f4b7a3e565ddc9ce77d504a2ecfe4f"
+  },
+  {
+   "path": "js/kg.js",
+   "size": 2010,
+   "hash": "2c7ec75bec24a3abbf73effa662317b2ceb4092af04376116ed14cacf6aee54c"
   },
   {
    "path": "js/launcher.js",
@@ -899,8 +905,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 43900,
-   "hash": "d2c55b3e264390b35fd65b8c27c574abd4747035e5da414736ed7da47f6d1749"
+   "size": 44050,
+   "hash": "cf53cc96a196fe3777c4f65505e26f266d657819ed1c1ba66fe2393fe482b147"
   },
   {
    "path": "js/map.js",
@@ -919,8 +925,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 29195,
-   "hash": "75af59e00acb396de78e27f70d3c1afa79636b0f580ef9ab64ef7c217165852b"
+   "size": 29277,
+   "hash": "613566e23517c2b73a6e57faeeb77db80df2d43e7b4a212350b994dc87cae748"
   },
   {
    "path": "js/newyear-places.js",
@@ -1015,7 +1021,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "cdb4d4f8e71dccc4ed9e347ded62a2ded896e35950503deccede8c2986f47db7"
+   "hash": "408614ba7ab525800b9641643188768b4aa5c4d80b3628df3405f6f25137b779"
   },
   {
    "path": "js/storage.js",
@@ -1024,8 +1030,8 @@
   },
   {
    "path": "js/store.js",
-   "size": 16244,
-   "hash": "b822cb3065758d223d4e710b0909b3a39b3f87ef925227bd8883e9d4989c66c3"
+   "size": 11597,
+   "hash": "65c6203e04df28d2e4f180711795b1f7f2e3b31592dcfccb8cf9d359e14d3a92"
   },
   {
    "path": "js/street.js",
@@ -1074,8 +1080,8 @@
   },
   {
    "path": "js/weapons.js",
-   "size": 56699,
-   "hash": "bee33f96f653b12e06dff78dfcdd0764ad80a47d4077026ef1e666c6dbb4ab86"
+   "size": 56770,
+   "hash": "dd40ed21646a2339fa6b86f63d9b7ef78c41703215efeb57916c71898ae839d1"
   },
   {
    "path": "js/winter.js",
