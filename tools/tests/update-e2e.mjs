@@ -148,7 +148,7 @@ try {
   });
   await step('испорчен файл карты: находит и восстанавливает', async () => {
     shell.spoil('files/gtasa/radar.png', 'x');
-    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    await js("document.querySelector('#btn-check-files').click(); return 1");
     const s = await until("S.btn === 'ОБНОВИТЬ'");
     ok('найден', s.sub.includes('Восстановить') && s.sub.endsWith('1'), s);
     await press(); await until("S.btn === 'ИГРАТЬ'", 120000);
@@ -156,7 +156,7 @@ try {
   });
   await step('испорчен файл обновления: возврат к встроенной версии', async () => {
     shell.spoil('update/8.0.1/js/state.js', 'x');
-    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    await js("document.querySelector('#btn-check-files').click(); return 1");
     const s = await until("S.ver === '8.0.0' && S.btn === 'ОБНОВИТЬ'");
     await press(); await until("S.ver === '8.0.1' && S.btn === 'ИГРАТЬ'", 120000);
     ok('обновлена снова', true, s);

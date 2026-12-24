@@ -50,21 +50,26 @@ export async function checkLatest(force = false) {
   // Нативные сборки (включая ПК) должны сначала читать удалённый манифест, и именно из репозитория:
   // оттуда же качаются файлы, а сервер Render может работать на старой версии и скрыть обновление.
   // Локальный version.json встроен в установленное приложение и всегда может быть устаревшим.
-  const sources = isNative()
+  // Спрашиваем оба адреса сразу: если GitHub молчит, ответ сервера игры уже есть, и ждать по очереди не нужно.
+  const [first, second, last] = isNative()
     ? [RAW + 'www/version.json', RENDER + 'version.json', UPDATE_CHECK]
     : [UPDATE_CHECK, RENDER + 'version.json', RAW + 'www/version.json'];
-  for (const url of sources) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 6000);
-    try {
-      const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
-      if (!r.ok) continue;
-      const data = await r.json();
-      if (data?.version) { latest = data; checkedAt = Date.now(); return latest; }
-    } catch { /* пробуем резервный адрес */ }
-    finally { clearTimeout(timer); }
-  }
+  const main = askVersion(first), spare = isNative() ? askVersion(second) : null;
+  const data = await firstAnswer(main, spare, 3000) || (spare ? null : await askVersion(second)) || await askVersion(last);
+  if (data) { latest = data; checkedAt = Date.now(); }
   return latest;
+}
+async function askVersion(url) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }), data = r.ok ? await r.json() : null;
+    return data?.version ? data : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+// главный ответ важнее; запасной берём, если главный не пришёл за wait мс или не удался
+export async function firstAnswer(main, spare, wait) {
+  if (!spare) return main; const late = new Promise((ok) => setTimeout(ok, wait));
+  return await Promise.race([main, late]) || await Promise.race([main.then((x) => x || spare), spare.then((x) => x || main)]);
 }
 
 // нужно ли обновить установленное приложение (браузерная версия обновляется сама)
