@@ -55,6 +55,16 @@ function drawGun() {
   $('gun-ring').style.strokeDashoffset = 100 - 100 * (re ? g.reload : gun ? clamp(g.mag / g.max, 0, 1) : 0);
 }
 
+// под звёздами розыска — сколько осталось до снятия следующей (каждая гаснет через 15 минут игры)
+export function drawStarTimer(sec) {
+  const el = $('hud-wanted'); if (!el) return;
+  let t = el.querySelector('b');
+  if (!sec) { if (t) t.remove(); return; }
+  const m = Math.ceil(sec / 60), txt = m + ' мин';
+  if (!t) { t = document.createElement('b'); el.append(t); }
+  if (t.textContent !== txt) t.textContent = txt;
+}
+
 export function drawStars(n) {
   const el = $('hud-wanted'); if (!el) return;
   if (el.dataset.n !== String(n)) { el.dataset.n = n; el.innerHTML = ''; for (let i = 0; i < 5; i++) { const s = document.createElement('i'); if (i < n) s.className = 'on'; el.append(s); } if (n) again(el, 'pop'); }

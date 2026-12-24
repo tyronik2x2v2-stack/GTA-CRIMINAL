@@ -14,7 +14,7 @@ import { special, flies } from './crafts.js';
 import { fleetHas } from './assets.js';
 import { dialog, dialogOpen, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
 import { autoPayFines, fineSum, fineCount, markAtm, sayDebt, owedHint } from './fines.js';
-import { moneyWhy, banner } from './hud.js';
+import { moneyWhy, banner, drawStarTimer } from './hud.js';
 import { initQuick } from './quick.js';
 import { chat } from './chat.js';
 import { sfx, engineSound } from './audio.js';
@@ -133,6 +133,7 @@ export class Gameplay {
   update(dt) {
     const p = this.p, pl = G.player;
     G.crime.update(dt);
+    drawStarTimer(G.crime.wanted ? G.crime.starLeft : 0); // под звёздами: сколько осталось до снятия следующей
     G.police.update(dt);
     G.factions.update(dt);
     G.street.update(dt); tickTrial(dt); G.biz.update(dt); G.voice.update(dt);

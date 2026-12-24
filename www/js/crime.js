@@ -10,6 +10,9 @@ import { isLaw } from './factions.js';
 import { MELEE, swing, react, reaches } from './fight.js';
 
 const STAR_FULL = '★', STAR_EMPTY = '☆';
+// Каждая звезда розыска гаснет сама через 15 минут игры — даже если полиция вас так и не потеряла. Считается только
+// время в игре: на паузе, в меню, пока вы погибли или арестованы, счётчик стоит.
+export const STAR_DROP = 15 * 60;
 
 export class Crime {
   constructor() {
@@ -21,6 +24,7 @@ export class Crime {
     this.lockpick = null;
     this.witnessT = 0;
     this.lastCrime = '';
+    this.starT = Number(G.profile.starT) || 0; // сколько игрок уже ходит в розыске с текущей звездой
     this.renderStars();
   }
 
@@ -32,6 +36,8 @@ export class Crime {
     const before = this.wanted;
     this.wanted = clamp(opts.set ? Math.max(this.wanted, stars) : this.wanted + stars, 0, 5);
     this.lostT = 0;
+    if (this.wanted > before) this.starT = 0; // новая звезда — отсчёт пятнадцати минут заново
+    this.p.starT = this.starT;
     this.lastCrime = reason;
     this.p.wanted = this.wanted;
     if (this.wanted > before) {
@@ -62,6 +68,8 @@ export class Crime {
     this.wanted = 0;
     this.p.wanted = 0;
     this.lostT = 0;
+    this.starT = 0;
+    this.p.starT = 0;
     this.renderStars();
     if (had && !silent) { chat.addLine('[Розыск] Полиция потеряла вас из виду. Розыск снят.', '#8ce99a'); notify('Розыск снят', 'ok'); }
   }
@@ -80,16 +88,29 @@ export class Crime {
     if (this.seen || G.gp?.arrested) this.lostT = 0;
     else this.lostT += dt;
     el?.classList.toggle('blink', !this.seen);
-    const need = 18 + this.wanted * 7;
-    if (this.lostT > need) {
-      this.lostT = 0;
-      this.wanted--;
-      this.p.wanted = this.wanted;
-      this.renderStars();
-      if (!this.wanted) this.clear();
-      else notify('Уровень розыска снижен: ' + STAR_FULL.repeat(this.wanted), 'info');
+    // звёзды гаснут, когда полиция потеряла игрока из виду (быстрее) — и сами по себе, по одной за 15 минут игры
+    const playing = !G.paused && !G.gp?.dead && !G.gp?.arrested;
+    if (playing) {
+      this.starT += dt;
+      this.p.starT = this.starT;
+      if (this.starT >= STAR_DROP) { this.starT = 0; this.p.starT = 0; this.dropStar('прошло 15 минут игры'); return; }
     }
+    const need = 18 + this.wanted * 7;
+    if (this.lostT > need) { this.lostT = 0; this.dropStar('полиция потеряла вас'); }
   }
+
+  // снять одну звезду розыска
+  dropStar(why) {
+    if (!this.wanted) return;
+    this.wanted--;
+    this.p.wanted = this.wanted;
+    this.renderStars();
+    if (!this.wanted) { this.clear(true); chat.addLine(`[Розыск] Розыск снят: ${why}.`, '#8ce99a'); notify('Розыск снят', 'ok'); sfx.checkpoint?.(); }
+    else { chat.addLine(`[Розыск] Одна звезда снята: ${why}. Осталось: ${STAR_FULL.repeat(this.wanted)}`, '#8ce99a'); notify(`Уровень розыска снижен: ${STAR_FULL.repeat(this.wanted)} · ${why}`, 'info'); sfx.blip?.(); }
+  }
+
+  // сколько осталось до снятия следующей звезды, секунд
+  get starLeft() { return Math.max(0, STAR_DROP - this.starT); }
 
   // ---------- Драка ----------
   punch() {
