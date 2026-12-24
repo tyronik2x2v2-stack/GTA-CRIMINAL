@@ -1,12 +1,11 @@
 {
- "version": "4.20.0",
+ "version": "4.21.0",
  "date": "2026-12-24",
  "notes": [
-  "Новичкам: «Первый день» — шесть шагов с меткой на карте: скутер, первая зарплата, еда, пособие, права, свой транспорт",
-  "За каждый шаг награда сразу: деньги, опыт, предметы, а в конце — 50 VC",
-  "Карточка следующего шага под мини-картой, все шаги — телефон → Новичку",
-  "Обучение больше не заставляет идти пешком в мэрию",
-  "Исправлено: пособие новичка в мэрии можно было взять повторно"
+  "Скутер из проката бесплатный весь первый час игры, его можно вызвать к себе через телефон → Транспорт",
+  "Новая работа рядом с вокзалом — носильщик: берите чемоданы у пассажиров и относите к стоянке такси, $70–95 за каждый",
+  "Первая зарплата в «Первом дне» теперь в нескольких шагах от места появления",
+  "Застрявший или сломанный скутер подают заново"
  ],
  "shell": 1,
  "shells": {
@@ -776,8 +775,8 @@
   },
   {
    "path": "js/firststeps.js",
-   "size": 2033,
-   "hash": "fe4f9c47a021cbc68589eb1de80a5e07852fe54f77f366591b5eb7cd1d874221"
+   "size": 2093,
+   "hash": "cd49c8be3639b31def2901aa79d5775a3558c09bb77047b904be04ee3886bfc1"
   },
   {
    "path": "js/fleet.js",
@@ -796,8 +795,8 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 70101,
-   "hash": "8e1a71e2d3637339837eabc2a860b6bf32bb8d22f4c0bfb8073d0803f706f773"
+   "size": 72892,
+   "hash": "594d793453b33f933de3665108be455b031fa1349b907dd7b0df0309bfb14b1e"
   },
   {
    "path": "js/garage.js",
@@ -836,13 +835,13 @@
   },
   {
    "path": "js/gtasa-places.js",
-   "size": 20230,
-   "hash": "13b33464746f0d846a3a08be2f8d0b93483a6fd0e955351afe67c308257f28e3"
+   "size": 20350,
+   "hash": "26ec106f7e37463b14fb36589d3ecfcebb6b47402b364a7260a362691cdfb2d8"
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 23526,
-   "hash": "0b372ae65bd9d1956fad4ab1e81705a2b2b76db4728bbd5ee8fd6f21e3f0ab5d"
+   "size": 23817,
+   "hash": "a42bc5f60e9dfffdeabf49e12d5cf9d5e160f92762c67b44034323f3ef0af404"
   },
   {
    "path": "js/gtasky.js",
@@ -917,12 +916,12 @@
   {
    "path": "js/main.js",
    "size": 44050,
-   "hash": "cf53cc96a196fe3777c4f65505e26f266d657819ed1c1ba66fe2393fe482b147"
+   "hash": "5d209ab8887a7ed7818bb54006ace9df8fec51e5ea0cd22b900ba7e132f987f9"
   },
   {
    "path": "js/map.js",
-   "size": 43543,
-   "hash": "d171b022e9c1e4373340c3c51f292ba8d050f2c4e7666849d1106dc08bba473a"
+   "size": 43553,
+   "hash": "2abbd69e5f34090fc9dd4ea1ac1bd2d1917d55a9fb9766fe5bff8048615f15b4"
   },
   {
    "path": "js/market.js",
@@ -976,13 +975,13 @@
   },
   {
    "path": "js/phone.js",
-   "size": 14114,
-   "hash": "f2a07f15210f61a7a59a423a540f6ad04a5599d78eda94dd175806673e55d542"
+   "size": 14382,
+   "hash": "6a65b91e2d5d8efafa5d4f81f74f33e583e2b96c754594c606bedae2b26dee97"
   },
   {
    "path": "js/player.js",
-   "size": 21274,
-   "hash": "72f98c7effc7cb35b93cf86a09d770ac02a84e01e3c4d1d411b8660b9dda538a"
+   "size": 21382,
+   "hash": "982ce28ff49ef3d028c4253d53fb415fde5ee8bf0d9ac1db55543efaccefd1f0"
   },
   {
    "path": "js/podium.js",
@@ -1037,7 +1036,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "eb035461b9ee51520a6a211815c21bb899259f4386723fd94ce4202cf689120d"
+   "hash": "b616ead04988fa6c1215b68318b41bf8ff7f13ee0fa68f152713fa7546a7dc13"
   },
   {
    "path": "js/storage.js",
@@ -1106,8 +1105,8 @@
   },
   {
    "path": "js/world.js",
-   "size": 88193,
-   "hash": "8f875aba7a4bb34fa5370e734ac08baa56075e8eac83a92a7fe2322452f7a8f9"
+   "size": 88419,
+   "hash": "f53e117548c2fb375033c87bf41dbdf7d3df13d374f7fd2faac88182ff12e8f7"
   },
   {
    "path": "js/zones.js",

@@ -64,7 +64,7 @@ poi('fbi', 'ФБР', door('ATRIUME', 1728, -1637), '#1c7ed6', 'F'); poi('gov', '
 poi('army', 'Армия · Зона 69', spot(96, 1920), '#82c91e', '🎖'); poi('fire', 'Пожарная часть Сан-Фиерро', spot(-2026, 84), '#fa5252', '🔥');
 poi('casino', 'Казино «Четыре дракона»', door('TRICAS', 2019, 1007), '#ffd43b', '🎰'); poi('casino', 'Казино «Калигула»', door('MAFCAS', 2197, 1677), '#ffd43b', '🎰');
 poi('gunshop', 'Ammu-Nation · Маркет', door('AMMUN1', 1368, -1279), '#e8590c', '🔫'); poi('gunshop', 'Ammu-Nation · Уиллоуфилд', door('AMMUN3', 2401, -1981), '#e8590c', '🔫'); poi('gunshop', 'Ammu-Nation · Сан-Фиерро', door('AMMUN1', -2626, 208), '#e8590c', '🔫'); poi('gunshop', 'Ammu-Nation · Лас-Вентурас', door('AMMUN2', 2160, 943), '#e8590c', '🔫');
-const st = poi('station', 'Вокзал Юнити', spot(1743, -1862), '#fff', 'S'); const rent = poi('rent', 'Аренда скутеров', spot(1770, -1862), '#ffd43b', '🛵');
+const st = poi('station', 'Вокзал Юнити', spot(1743, -1862), '#fff', 'S'); const rent = poi('rent', 'Аренда скутеров', spot(1770, -1862), '#ffd43b', '🛵'); poi('porter', 'Работа: Носильщик', spot(1760, -1863), '#ffd43b', '🧳');
 poi('station', 'Вокзал Крэнберри', spot(-1973, 118), '#fff', 'S'); poi('station', 'Вокзал Йеллоу-Белл', spot(1433, 2620), '#fff', 'S');
 for (const q of [...pois]) if (['shop', 'cityhall', 'hospital', 'station'].includes(q.type)) try { poi('atm', 'Банкомат', spot(q.x + 5, -q.z + 1, q.y, 9), '#3ddc84', '$'); } catch { /* тесно — без банкомата */ }
 

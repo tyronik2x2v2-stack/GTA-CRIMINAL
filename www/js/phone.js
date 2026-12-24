@@ -130,11 +130,12 @@ export class Phone {
       }
       case 'cars': {
         const list = p.cars.map((c, i) => [CAR_MODELS[c.model]?.name || c.model, '📲 вызвать', 'c' + i]); if (list.length) list.push(['🔧 Гараж: продать, вызвать', `${list.length}/${G.don?.slots || 10}`, 'garage'], ['🛠 Мастерская тюнинга', '📍 GPS', 'tune']);
-        const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], ['🛵 Аренда скутера', '', 'rent']]));
+        const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], gp.freeRide() ? ['🛵 Скутер новичка', 'бесплатно', 'scoot'] : ['🛵 Аренда скутера', '', 'rent']]));
         const h = {
           garage: () => { this.close(); gp.carMenu(); },
           tune: () => { const d = nearestPoi('tuning'); if (d) { G.waypoint = { x: d.x, z: d.z }; notify(`GPS: ${d.name}`, 'ok'); } this.close(); },
           dealer: () => { const d = nearestPoi('dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          scoot: () => { this.close(); if (G.player.vehicle || G.interior) notify('Сначала выйдите на улицу', 'err'); else gp.rent(); },
           rent: () => { const d = nearestPoi('rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
         };
         p.cars.forEach((c, i) => (h['c' + i] = () => { gp.spawnOwnedCar(i); this.close(); }));
@@ -188,7 +189,7 @@ export class Phone {
       }
       case 'help': {
         this.page('Помощь', this.rows([
-          ['Начало', 'Возьмите пособие в мэрии, затем работа грузчиком'],
+          ['Начало', 'Возьмите пособие в мэрии, затем работа носильщиком на вокзале'],
           ['PayDay', 'каждые 5 минут: опыт +1'],
           ['Голос', 'Держать кнопку с микрофоном (на ПК Tab). Одно нажатие — без рук'],
           ['Рынок и семья', '/market и /fam, чат семьи: /fam текст'],
