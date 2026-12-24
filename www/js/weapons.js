@@ -3,6 +3,7 @@
 // (онлайн попадания проверяет сервер), ответный огонь полиции при высоком розыске.
 import * as THREE from '../lib/three.module.min.js';
 import { gunIcon } from './gunpics.js';
+import { guns } from './store.js';
 import { G, clamp, rand, randi, fmtMoney } from './state.js';
 import { makeMarker } from './entities.js';
 import { dialog, msgBox, confirmBox, notify, $ } from './ui.js';
@@ -130,6 +131,8 @@ export class Weapons {
   }
 
   get p() { return G.profile; }
+  order() { return ORDER; }
+  spec(k) { return WEAPONS[k]; }
   owns(k) { return !!WEAPONS[k] && (this.p.weapons[k] || 0) > 0; }
   get cur() { const k = this.p.wsel; return k && this.owns(k) ? k : null; }
   get def() { return WEAPONS[this.cur]; }
@@ -777,57 +780,19 @@ body.in-duel #btn-weapon{display:none}
     const free = list.every((x) => !x[2]);
     if (free && p.duty === false) { notify('Сначала наденьте форму (раздевалка)', 'err'); return; }
     const rank = p.frank || 1;
-    const items = [];
-    for (const [k, r, price] of list) {
-      const W = WEAPONS[k], have = this.owns(k);
-      if (rank < r) { items.push({ label: `${W.icon} ${W.name}`, right: `с ${r} ранга`, color: '#868e96', k, lock: true }); continue; }
-      if (W.type === 'melee') items.push({ label: `${W.icon} ${W.name}`, right: have ? 'есть' : price ? fmtMoney(price) : 'выдать', k, price, buy: !have });
-      else {
-        items.push({ label: `${W.icon} ${W.name}${have ? ` (${p.weapons[k]} пт.)` : ''}`, right: have ? (price ? `патроны ${fmtMoney(W.packPrice)}` : 'патроны') : price ? fmtMoney(price) : 'выдать', k, price, buy: !have });
-      }
-    }
-    if (free) items.push({ label: 'Сдать служебное оружие', a: 'return', color: '#ffa94d' });
-    dialog({ title: `Склад оружия · ${F.name}`, text: free ? `Служебное оружие выдаётся бесплатно по рангу (ваш ранг: ${rank}).` : `Оружие для своих. Ранг: ${rank}. Наличные: ${fmtMoney(p.cash)}`, items }).then((r) => {
-      if (!r.ok || !r.item) return;
-      const it = r.item;
-      if (it.a === 'return') {
-        for (const [k] of list) if (this.owns(k)) this.take(k);
-        chat.me(p.name, 'сдал служебное оружие на склад');
-        this.gp.save();
-        return;
-      }
-      if (it.lock) { notify('Недостаточно высокий ранг', 'err'); return; }
-      const W = WEAPONS[it.k];
-      const ammo = W.type === 'gun' ? (W.pack || W.mag * 3) : 0;
-      if (it.buy) {
-        if (it.price && !this.gp.spend(it.price)) return;
-        this.give(it.k, W.type === 'gun' ? W.mag + ammo : 1);
-        chat.me(p.name, `${it.price ? 'купил' : 'получил'} на складе: ${W.name.toLowerCase()}`);
-        if (!this.cur) this.equip(it.k);
-      } else if (W.type === 'gun') {
-        if (!it.price && p.weapons[it.k] >= W.mag * 5) { notify('Патронов достаточно', 'info'); return; }
-        if (it.price && !this.gp.spend(W.packPrice)) return;
-        this.give(it.k, ammo);
-      }
-      setTimeout(() => this.armory(f), 50);
-    });
-  }
-
-  // ---------- лицензия на оружие ----------
-  licenseMenu() {
-    const p = this.p;
-    if (p.licenses?.gun) { msgBox('Лицензия на оружие', 'У вас уже есть лицензия на оружие.\nПоказать документы: /lic [id]'); return; }
-    confirmBox('Лицензия на оружие', `Разрешение на хранение и ношение гражданского оружия (пистолет, дробовик).\n\nТребования:\n• ${LICENSE_LEVEL} уровень\n• Не находиться в розыске\n\nСтоимость: ${fmtMoney(LICENSE_PRICE)}`, 'Оформить', 'Отмена').then((ok) => {
-      if (!ok) return;
-      if ((p.level || 1) < LICENSE_LEVEL) { notify(`Лицензия выдаётся с ${LICENSE_LEVEL} уровня`, 'err'); return; }
-      if ((G.crime?.wanted || 0) > 0) { notify('Вы в розыске — в лицензии отказано', 'err'); return; }
-      if (!this.gp.spend(LICENSE_PRICE)) return;
-      p.licenses = { ...(p.licenses || {}), gun: true };
-      chat.sys('Вы получили лицензию на оружие! Оружейный магазин отмечен на карте.');
-      sfx.levelup?.();
-      const s = this.shopPoi;
-      if (s) G.waypoint = { x: s.x, z: s.z };
-      this.gp.save();
+    guns.open({
+      logo: 'СКЛАД<i>ОРУЖИЯ</i>', note: () => (free ? `${F.name}. Служебное оружие выдают бесплатно, по рангу. Ваш ранг: ${rank}.` : `${F.name}. Оружие только для своих. Ваш ранг: ${rank}.`),
+      list: () => list.map(([k, r, price]) => {
+        const W = WEAPONS[k], have = this.owns(k), gun = W.type === 'gun', low = rank < r;
+        return { k, price, have, lock: low || (have && !gun), label: low ? `С ${r} ранга` : have ? (gun ? (price ? `+${W.pack || W.mag * 3} патр. · ${fmtMoney(W.packPrice)}` : 'Взять патроны') : 'Уже у вас') : price ? `Купить · ${fmtMoney(price)}` : 'Получить' };
+      }),
+      act: (r) => {
+        const W = WEAPONS[r.k], ammo = W.type === 'gun' ? W.pack || W.mag * 3 : 0;
+        if (!r.have) { if (r.price && !this.gp.spend(r.price)) return false; this.give(r.k, W.type === 'gun' ? W.mag + ammo : 1); chat.me(p.name, `${r.price ? 'купил' : 'получил'} на складе: ${W.name.toLowerCase()}`); if (!this.cur) this.equip(r.k); return true; }
+        if (!r.price && p.weapons[r.k] >= W.mag * 5) { notify('Патронов достаточно', 'info'); return false; }
+        if (r.price && !this.gp.spend(W.packPrice)) return false; this.give(r.k, ammo); return true;
+      },
+      end: !free ? null : (redraw) => { const b = document.createElement('button'); b.className = 'vs-buy off vg-end'; b.textContent = 'Сдать всё служебное оружие'; b.onclick = () => { for (const [k] of list) if (this.owns(k)) this.take(k); chat.me(p.name, 'сдал служебное оружие на склад'); this.gp.save(); redraw(); }; return b; },
     });
   }
 
@@ -857,31 +822,15 @@ body.in-duel #btn-weapon{display:none}
   }
 
   gunShop() {
-    const p = this.p;
-    const items = [];
-    for (const [k, price, lic] of GUNSHOP) {
-      const W = WEAPONS[k], have = this.owns(k);
-      items.push({ label: `${W.icon} ${W.name}${have && W.type === 'gun' ? ` (${p.weapons[k]} пт.)` : ''}`, right: have ? (W.type === 'gun' ? `патроны ${fmtMoney(W.packPrice)}` : 'есть') : fmtMoney(price) + (lic ? ' · лиц.' : ''), k, price, lic, buy: !have });
-    }
-    for (const k of ORDER) if (this.owns(k) && WEAPONS[k].packPrice && !GUNSHOP.some((g) => g[0] === k)) items.push({ label: `${WEAPONS[k].icon} Патроны: ${WEAPONS[k].name}`, right: fmtMoney(WEAPONS[k].packPrice), k, lic: true, ammoOnly: true });
-    if (!p.licenses?.gun) items.push({ label: 'Как получить лицензию на оружие?', a: 'lic', color: '#ffd43b' });
-    dialog({ title: 'Оружейный магазин «Калибр»', text: `Лицензия на оружие: ${p.licenses?.gun ? 'есть' : 'нет'} · Наличные: ${fmtMoney(p.cash)}`, items }).then((r) => {
-      if (!r.ok || !r.item) return;
-      const it = r.item;
-      if (it.a === 'lic') { msgBox('Лицензия на оружие', `Оформляется в полицейском участке или мэрии: ${fmtMoney(LICENSE_PRICE)}, с ${LICENSE_LEVEL} уровня.\nБез лицензии продаётся только бита.\n\nОружие без лицензии — статья! Полиция изымет его при обыске (/frisk).`); return; }
-      if (it.lic && !p.licenses?.gun) { notify('Нужна лицензия на оружие (полиция или мэрия)', 'err'); return; }
-      if ((G.crime?.wanted || 0) > 0) { notify('Продавец: «Вы в розыске. Уходите!»', 'err'); return; }
-      const W = WEAPONS[it.k];
-      if (it.buy) {
-        if (!this.gp.spend(it.price)) return; G.biz?.sale(it.price);
-        this.give(it.k, W.type === 'gun' ? W.mag + (W.pack || 0) : 1);
-        chat.me(p.name, `купил ${W.name.toLowerCase()}`);
-        if (!this.cur) this.equip(it.k);
-      } else if (W.type === 'gun') {
-        if (!this.gp.spend(W.packPrice)) return; G.biz?.sale(W.packPrice);
-        this.give(it.k, W.pack);
-      }
-      setTimeout(() => this.gunShop(), 50);
+    const p = this.p, own = () => ORDER.filter((k) => this.owns(k) && WEAPONS[k].packPrice && !GUNSHOP.some((g) => g[0] === k)).map((k) => [k, 0, true]);
+    guns.open({
+      logo: 'AMMU<i>NATION</i>', note: () => (p.licenses?.gun ? 'Лицензия на оружие есть: можно купить всё, что здесь продают.' : `Лицензии на оружие нет. Её выдают в полиции или мэрии: ${fmtMoney(LICENSE_PRICE)}, с ${LICENSE_LEVEL} уровня. Без неё продают только биту и нож, а остальное полиция изымет при обыске.`),
+      list: () => [...GUNSHOP, ...own()].map(([k, price, lic]) => { const W = WEAPONS[k], have = this.owns(k), gun = W.type === 'gun', no = lic && !p.licenses?.gun; return { k, price, have, lock: no || (have && !gun), label: no ? 'Нужна лицензия' : have ? (gun ? `+${W.pack} патр. · ${fmtMoney(W.packPrice)}` : 'Уже у вас') : `Купить · ${fmtMoney(price)}` }; }),
+      act: (r) => {
+        if ((G.crime?.wanted || 0) > 0) { notify('Продавец: «Вы в розыске. Уходите!»', 'err'); return false; }
+        const W = WEAPONS[r.k], cost = r.have ? W.packPrice : r.price; if (!this.gp.spend(cost)) return false; G.biz?.sale(cost); sfx.money();
+        this.give(r.k, r.have ? W.pack : W.type === 'gun' ? W.mag + (W.pack || 0) : 1); if (!r.have) { chat.me(p.name, `купил ${W.name.toLowerCase()}`); if (!this.cur) this.equip(r.k); } return true;
+      },
     });
   }
 

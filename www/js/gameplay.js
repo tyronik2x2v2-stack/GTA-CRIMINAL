@@ -4,6 +4,8 @@ import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
+import { bag, shop, bank } from './store.js';
+import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { special, flies } from './crafts.js';
@@ -24,17 +26,6 @@ import { Police } from './police.js';
 import { Factions, FACTIONS } from './factions.js';
 import { Street } from './street.js';
 
-const ITEMS = {
-  burger: { name: 'Бургер', price: 40, desc: '+35 сытости' },
-  water: { name: 'Вода', price: 15, desc: '+10 сытости, +5 HP' },
-  medkit: { name: 'Аптечка', price: 250, desc: '+60 HP' },
-  repair: { name: 'Ремкомплект', price: 400, desc: 'Чинит транспорт' },
-  canister: { name: 'Канистра 10л', price: 120, desc: 'Заправляет транспорт' },
-  lockpick: { name: 'Отмычка', price: 150, desc: 'Взлом машин (/lockpick)' },
-};
-// предметы, которые нельзя купить, но можно носить
-const EXTRA_ITEMS = { bottle: { name: 'Пустая бутылка', desc: 'Сдать в магазине 24/7 по $3' } };
-const itemInfo = (k) => ITEMS[k] || EXTRA_ITEMS[k];
 const ANIMS = [['beg', 'Просить милостыню (табличка)'], ['handsup', 'Руки вверх'], ['sit', 'Сесть'], ['phone', 'Говорить по телефону'], ['lie', 'Лечь'], ['wave', 'Помахать рукой'], ['stand', 'Встать']];
 
 export class Gameplay {
@@ -625,37 +616,8 @@ export class Gameplay {
     });
   }
 
-  bank(atm) {
-    const p = this.p;
-    const items = [{ label: 'Баланс' }, { label: 'Снять наличные' }, { label: 'Положить на счёт' }];
-    if (!atm) items.push({ label: 'Перевод игроку (по ID)' });
-    dialog({ title: atm ? 'Банкомат' : 'Банк', text: `Наличные: ${fmtMoney(p.cash)}\nНа счёте: ${fmtMoney(p.bank)}`, items }).then(async (r) => {
-      if (!r.ok) return;
-      if (r.index === 0) msgBox('Баланс', `На счёте: ${fmtMoney(p.bank)}\nНаличные: ${fmtMoney(p.cash)}`);
-      if (r.index === 1 || r.index === 2) {
-        const r2 = await dialog({ title: r.index === 1 ? 'Снять' : 'Положить', text: 'Введите сумму', input: { type: 'number', placeholder: '1000' }, ok: 'Готово' });
-        const v = Math.floor(Number(r2.value));
-        if (!r2.ok || !(v > 0)) return;
-        if (r.index === 1) {
-          if (p.bank < v) { notify('Недостаточно средств на счёте', 'err'); return; }
-          p.bank -= v; p.cash += v;
-        } else {
-          if (p.cash < v) { notify('Недостаточно наличных', 'err'); return; }
-          p.cash -= v; p.bank += v;
-        }
-        sfx.money();
-        notify(`Операция выполнена. На счёте: ${fmtMoney(p.bank)}`, 'ok');
-      }
-      if (r.index === 3) this.transferDialog(true);
-    });
-  }
-
-  async transferDialog(fromBank) {
-    const r = await dialog({ title: 'Перевод', text: 'Введите ID и сумму через пробел\nПример: 12 500', input: { placeholder: 'ID сумма' }, ok: 'Перевести' });
-    if (!r.ok) return;
-    const [id, sum] = r.value.split(/\s+/).map(Number);
-    this.pay(id, sum, fromBank);
-  }
+  bank(atm) { bank.open(atm); }
+  bankPay() { bank.open(false, 'pay'); }
 
   pay(id, sum, fromBank = false) {
     const p = this.p;
@@ -675,53 +637,21 @@ export class Gameplay {
     else setTimeout(() => chat.say(bot.name, bot.id, pick(['Спасибо!', 'О, благодарю', 'Спасибо, брат']), bot), 1200);
   }
 
-  shop() {
-    const p = this.p;
-    const keys = Object.keys(ITEMS);
-    dialog({
-      title: 'Магазин 24/7',
-      items: [...keys.map((k) => ({ label: `${ITEMS[k].name} — ${ITEMS[k].desc}`, right: fmtMoney(this.off(ITEMS[k].price)) })), { label: 'Магазин одежды (смена скина)', right: '👕' }, { label: 'Сдать бутылки', right: `${p.inv.bottle || 0} шт × $3` }, { label: 'Ограбить кассу (/rob)', color: '#ff8787' }],
-      ok: 'Купить',
-    }).then((r) => {
-      if (!r.ok) return;
-      if (r.index === keys.length) { this.clothes(); return; }
-      if (r.index === keys.length + 1) { G.street.sellBottles(); return; }
-      if (r.index === keys.length + 2) { G.crime.rob(); return; }
-      const k = keys[r.index];
-      const cost = this.off(ITEMS[k].price); if (!this.spend(cost)) return; G.biz.sale(cost);
-      p.inv[k] = (p.inv[k] || 0) + 1;
-      sfx.money();
-      notify(`Куплено: ${ITEMS[k].name}. Инвентарь: 🎒`, 'ok');
-      setTimeout(() => this.shop(), 200);
-    });
+  shop() { shop.open(); }
+  buyItem(k) {
+    const cost = this.off(ITEMS[k].price); if (!this.spend(cost)) return false;
+    G.biz.sale(cost); this.p.inv[k] = (this.p.inv[k] || 0) + 1; sfx.money(); notify(`Куплено: ${ITEMS[k].name}`, 'ok', 1600); return true;
   }
 
-  clothes() {
-    const list = SKINS.filter((s) => !s.hidden && !s.start);
-    const owned = this.p.wardrobe || (this.p.wardrobe = []);
-    dialog({ title: 'Магазин одежды', text: `Наличные: ${fmtMoney(this.p.cash)}`, items: list.map((s) => ({ label: `${s.name} (${s.gender === 'f' ? 'жен.' : 'муж.'})`, right: s.id === this.p.skin ? 'надето' : owned.includes(s.id) ? 'куплено' : fmtMoney(this.off(s.price ?? 500)) })), ok: 'Купить' }).then((r) => {
-      if (!r.ok) return;
-      const s = list[r.index];
-      if (s.id === this.p.skin) return;
-      if (!owned.includes(s.id)) { if (!this.spend(this.off(s.price ?? 500))) return; owned.push(s.id); }
-      if (this.p.faction && this.p.duty) { this.p.civSkin = s.id; notify('Одежда куплена. Снимите форму, чтобы её надеть', 'info'); return; }
-      this.p.skin = s.id;
-      this.p.civSkin = s.id;
-      G.player.setSkin(s.id);
-      sfx.money();
-      chat.me(this.p.name, 'переоделся в новую одежду');
-      G.net?.sendNow?.();
-    });
+  // надеть облик; новый сначала покупается
+  wear(id) {
+    const s = SKINS.find((x) => x.id === id), p = this.p, owned = p.wardrobe || (p.wardrobe = []); if (!s || id === p.skin) return;
+    if (!owned.includes(id) && !G.don?.s?.skins.includes(id)) { const cost = this.off(s.price ?? 500); if (!this.spend(cost)) return; G.biz.sale(cost); sfx.money(); owned.push(id); }
+    if (p.faction && p.duty) { p.civSkin = id; notify('Снимите форму, чтобы надеть эту одежду', 'info'); return; }
+    p.skin = p.civSkin = id; G.player.setSkin(id); chat.me(p.name, 'переоделся в новую одежду'); G.net?.sendNow?.(); this.save();
   }
 
-  inventory() {
-    const p = this.p;
-    const keys = Object.keys({ ...ITEMS, ...EXTRA_ITEMS }).filter((k) => p.inv[k] > 0);
-    if (!keys.length) { msgBox('Инвентарь', 'Инвентарь пуст.\nКупите еду и предметы в магазине 24/7.'); return; }
-    dialog({ title: 'Инвентарь', items: keys.map((k) => ({ label: itemInfo(k).name + ' — ' + itemInfo(k).desc, right: 'x' + p.inv[k] })), ok: 'Использовать' }).then((r) => {
-      if (r.ok) this.useItem(keys[r.index]);
-    });
-  }
+  inventory() { bag.open(); }
 
   useItem(k) {
     const p = this.p, pl = G.player;

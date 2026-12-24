@@ -8,6 +8,7 @@ import { input } from './input.js';
 import { moneyWhy } from './hud.js';
 import { CAR_MODELS } from './models.js';
 import { picture } from './showroom.js';
+import { ITEMS as ITEM } from './items.js';
 import { Podium, el, esc, svg } from './podium.js';
 import { SLOT } from './accessories.js';
 import { tuning } from './garage.js';
@@ -16,7 +17,6 @@ const COIN = '<svg class="vc" viewBox="0 0 24 24"><path d="M12 1.5 21 6.7v10.6l-
 const I = { car: 'M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0', skin: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', acc: 'M4 17 3 8l5 4 4-7 4 7 5-4-1 9zM4 20h16', vip: 'M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1l-5.9 3.2 1.3-6.5-4.9-4.5 6.6-.8z', pass: 'M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10', srv: 'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z', pay: 'M3 6h18v12H3zM3 10h18M7 14.5h4' };
 const TABS = [['car', 'Машины'], ['skin', 'Одежда'], ['acc', 'Вещи'], ['vip', 'VIP'], ['pass', 'VX PASS'], ['srv', 'Услуги'], ['pay', 'Монеты']];
 const PAGE = { vip: 'vipPage', pass: 'passPage', srv: 'srvPage', pay: 'payPage' };
-const ITEM = { burger: ['Бургер', 'M4 11c0-4 3.5-6 8-6s8 2 8 6zM3 14h18M5 17h14v1a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z', '#ffb35c'], water: ['Вода', 'M10 2h4v4l2 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V9l2-3zM8 13h8', '#6cc4ff'], medkit: ['Аптечка', 'M3 8h18v12H3zM8 8V5h8v3M12 11v6M9 14h6', '#ff7d85'], repair: ['Ремкомплект', 'M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5L15 12l-3-3z', '#c6cbd8'], canister: ['Канистра', 'M6 8h12v13H6zM9 8V4h6M9 12l6 6M15 12l-6 6', '#ff8a4c'], lockpick: ['Отмычка', 'M4 20 14 10M14 10a4 4 0 1 0 2-5M7 17l2 2', '#d7c08a'] };
 const VIP_CLS = ['', 'silver', 'gold', 'plat'], num = (n) => Number(n || 0).toLocaleString('ru-RU'), date = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 
 class Donate extends Podium {
@@ -124,7 +124,7 @@ class Donate extends Podium {
   // ---------- пропуск ----------
   claimable() { const b = this.s?.bp, out = []; if (!b || !this.shop) return out; for (let i = 1; i <= b.lvl; i++) { if (!b.got.includes(i)) out.push([i, 0]); if (b.prem && !b.gotp.includes(i)) out.push([i, 1]); } return out; }
   reward(r) {
-    if (r.money) return [`<i class="tx">$</i>`, fmtMoney(r.money)]; if (r.vc) return [COIN, r.vc + ' VC']; if (r.inv) { const [k, n] = Object.entries(r.inv)[0]; const t = ITEM[k] || [k, 'M4 7h16v13H4z', '#fff']; return [`<svg class="it" style="color:${t[2]}" viewBox="0 0 24 24"><path d="${t[1]}"/></svg>`, `${t[0]} ×${n}`]; }
+    if (r.money) return [`<i class="tx">$</i>`, fmtMoney(r.money)]; if (r.vc) return [COIN, r.vc + ' VC']; if (r.inv) { const [k, n] = Object.entries(r.inv)[0]; const t = ITEM[k] && [ITEM[k].name, ITEM[k].d, ITEM[k].c] || [k, 'M4 7h16v13H4z', '#fff']; return [`<svg class="it" style="color:${t[2]}" viewBox="0 0 24 24"><path d="${t[1]}"/></svg>`, `${t[0]} ×${n}`]; }
     const g = this.shop.goods.find((x) => r.acc ? x.id === r.acc : r.skin ? x.s === r.skin : x.m === r.car); return ['<i class="im"></i>', g?.name || '', g];
   }
   passPage(box) {
