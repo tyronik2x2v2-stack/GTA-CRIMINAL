@@ -9,6 +9,7 @@ import { isLaw, FACTIONS } from './factions.js';
 import { isNewYear } from './winter.js';
 
 const APPS = [
+  ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
   ['ny', '🎄', 'Новый год', '#c92a2a', () => isNewYear()],
   ['stats', '👤', 'Профиль', '#5c7cfa'],
   ['gps', '📍', 'GPS', '#20c997'],
@@ -113,6 +114,7 @@ export class Phone {
       case 'biz': case 'ach': this.close(); G.biz.open(id); break;
       case 'market': this.close(); G.market.open(); break;
       case 'fam': this.close(); G.fam.open(); break;
+      case 'nb': this.close(); G.nb.open(); break;
       case 'ny': this.close(); G.holiday.open(); break;
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));

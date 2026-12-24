@@ -243,6 +243,11 @@ export class Gameplay {
     return true;
   }
 
+  gainExp(n) {
+    const p = this.p; p.exp += n; if (p.exp < expNeed(p.level)) return;
+    p.exp = 0; p.level++; chat.sys(`Поздравляем! Вы достигли ${p.level} уровня!`);
+  }
+
   // ---------- PayDay ----------
   payday() {
     const p = this.p;
@@ -260,10 +265,7 @@ export class Gameplay {
     if (vip) chat.info(`Надбавка VIP: ${fmtMoney(vip)}`);
     chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
     chat.sys('___________________________________');
-    if (p.exp >= expNeed(p.level)) {
-      p.exp = 0; p.level++;
-      chat.sys(`Поздравляем! Вы достигли ${p.level} уровня!`);
-    }
+    this.gainExp(0);
     banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal + vip)} · опыт +1`, 'pay');
   }
 
