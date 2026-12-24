@@ -1,10 +1,11 @@
 {
- "version": "4.27.4",
+ "version": "4.27.5",
  "date": "2026-12-24",
  "notes": [
-  "ПК: карта больше не распаковывается в главном потоке, поэтому загрузка идёт без зависаний, а при езде по городу меньше рывков",
-  "ПК: текстуры карты занимают в 6–8 раз меньше видеопамяти, картинка та же",
-  "Видеокарты без сжатия текстур: распаковка идёт в фоне"
+  "Игра идёт плавнее на всех устройствах: в кадре заметно меньше лишней работы, картинка та же",
+  "Далёкие машины, метки за туманом и спрятанные детали больше не нагружают процессор",
+  "Чёткость подстраивается умнее: если замыливание не помогает скорости, картинка остаётся чёткой",
+  "Вход в игру быстрее: графика готовится заранее, пока виден экран загрузки"
  ],
  "shell": 1,
  "shells": {
@@ -664,8 +665,8 @@
   },
   {
    "path": "js/assets.js",
-   "size": 30739,
-   "hash": "99276b666d50821df259ebce8ff81435b434b272ac360be57ea7058374d7b027"
+   "size": 31251,
+   "hash": "2365df039014327002470173d26ceed78872e1d62f5fae569f3c5424e6611753"
   },
   {
    "path": "js/audio.js",
@@ -679,8 +680,8 @@
   },
   {
    "path": "js/carbody.js",
-   "size": 29927,
-   "hash": "f9f05f94e4b1f24292e7825c8be7802f0d90fbcb1c59baac25c1166b175511fe"
+   "size": 30016,
+   "hash": "f25f94bd282ab5448a90fae6d8647812736d1975b3dcfba81f18b58b2ed62d0f"
   },
   {
    "path": "js/cardoors.js",
@@ -691,6 +692,11 @@
    "path": "js/carentry.js",
    "size": 11671,
    "hash": "f0ee6e8d43b88baceedaf2a219b1106e67e58bc7932c113dc10609e393572317"
+  },
+  {
+   "path": "js/carfar.js",
+   "size": 6136,
+   "hash": "801f9aedc6f0acf7eec59082600a9504458cd19dd89dba3573dc1b6d6e63eaea"
   },
   {
    "path": "js/carparts.js",
@@ -749,8 +755,8 @@
   },
   {
    "path": "js/entities.js",
-   "size": 34391,
-   "hash": "80edf88188ccbe542b7590f9ebf1ef17568d814b50c937c7e2a6408e7486d907"
+   "size": 34499,
+   "hash": "44cd7cadfabff013379f62389a2048146aa4dcb0e5cca49030ae42f7e98b4525"
   },
   {
    "path": "js/errors.js",
@@ -804,13 +810,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 25953,
-   "hash": "74dfc8ef2be01b57555f78b77735c2fff3de58de544f4d2c14b1e32d25c9aabf"
+   "size": 26709,
+   "hash": "1c36041213ce17df8f7bd48d062445563e7ee9f150fdfccb4908b597a0fd26ba"
   },
   {
    "path": "js/gameplay.js",
-   "size": 76486,
-   "hash": "7c8ec050434d6d4a98560ae30f0a14671c303471b66303abd20afdc879f0568d"
+   "size": 76729,
+   "hash": "748ad32944272419272a7457b3f25f1bdb1365d64daeab65cc3dd606e8d52bea"
   },
   {
    "path": "js/garage.js",
@@ -869,8 +875,8 @@
   },
   {
    "path": "js/gunpics.js",
-   "size": 3258,
-   "hash": "ffe06612b3a065598af175352afa07dc1b9baf13f1a653141fcb2ca5bba4acc3"
+   "size": 4506,
+   "hash": "e3d507fadd06c9925599968945164fa7f14cfe1310ebf422b2ac35eaf64a3063"
   },
   {
    "path": "js/holiday.js",
@@ -879,8 +885,8 @@
   },
   {
    "path": "js/hud.js",
-   "size": 6038,
-   "hash": "c6fb6e7831e0b12b2e5b5524707f55204ebd06be17cc8efdb473f4143b1e6c38"
+   "size": 6226,
+   "hash": "0f01ed3c420658bc717c8cd70fb6e32d3d1d3dc3ad6dcef7cd3490b052c78d39"
   },
   {
    "path": "js/input.js",
@@ -926,6 +932,11 @@
    "path": "js/layout.js",
    "size": 13618,
    "hash": "744ce8cfd5f5f98dfdc39c930b91e3b7415a220877c82af398428a7cd722f3a3"
+  },
+  {
+   "path": "js/lean.js",
+   "size": 4108,
+   "hash": "1ef0ee8c9da175c4f14e9188149c67c9d32ad489501a97c7ca6b04f5c91260e6"
   },
   {
    "path": "js/main.js",
@@ -1070,7 +1081,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "b26c2f95e653d4e7d3699356f97199c5d51d0be591b515446950209034562d3a"
+   "hash": "9e9b8c599d7c670874d301463bb4632441e770cdc7d199c6795261f75329a7e2"
   },
   {
    "path": "js/storage.js",

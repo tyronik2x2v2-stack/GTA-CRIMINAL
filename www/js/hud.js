@@ -1,7 +1,7 @@
 // HUD: здоровье, броня, сытость и силы с цифрами, оружие с патронами, деньги, розыск, уровень;
 // всплывающие суммы, новый уровень, название района и машины, красный край экрана при уроне.
 import { G, clamp, fmtMoney } from './state.js';
-import { gunPic } from './gunpics.js';
+import { gunPic, gunPicReady, gunPicSoon } from './gunpics.js';
 
 const $ = (id) => document.getElementById(id);
 export const expNeed = (lvl) => 4 + lvl * 2;
@@ -45,8 +45,9 @@ function drawGun() {
   const g = G.weapons?.hudInfo?.() || {}, key = [g.k, g.mag, g.left, Math.round((g.reload ?? -1) * 20)].join('|'); if (key === gunKey) return;
   const swap = gunKey.split('|')[0] !== (g.k || ''); gunKey = key;
   if (swap) {
-    const im = $('gun-pic'), u = g.k ? gunPic(g.k) : null; im.classList.toggle('hidden', !u); if (u) im.src = u;
-    $('gun-fist').classList.toggle('hidden', !!u); again($('hud-gun'), 'swap');
+    const show = (u) => { const im = $('gun-pic'); im.classList.toggle('hidden', !u); if (u) im.src = u; $('gun-fist').classList.toggle('hidden', !!u); again($('hud-gun'), 'swap'); };
+    show(g.k && gunPicReady(g.k) ? gunPic(g.k) : null);
+    if (g.k && !gunPicReady(g.k)) gunPicSoon(g.k).then((u) => { if (u && gunKey.split('|')[0] === g.k) show(u); });
   }
   const gun = g.mag != null, re = g.reload >= 0;
   $('gun-ammo').classList.toggle('hidden', !gun); if (gun) { $('gun-mag').textContent = re ? '…' : g.mag; $('gun-left').textContent = g.left; }

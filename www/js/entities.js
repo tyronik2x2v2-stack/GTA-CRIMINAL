@@ -601,7 +601,7 @@ export class Vehicle {
 // Маркер (кольцо-цилиндр как в RP-серверах)
 const markerGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.2, 24, 1, true);
 export function makeMarker(color = '#ffcc00', size = 1) {
-  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })); // цвет ровный: второй проход дал бы то же самое
   m.scale.set(size, 1, size);
   m.renderOrder = 5;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshBasicMaterial({ color }));
