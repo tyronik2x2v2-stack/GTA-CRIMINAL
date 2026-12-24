@@ -1,8 +1,9 @@
 {
- "version": "4.28.0",
+ "version": "4.28.1",
  "date": "2026-12-24",
  "notes": [
-  "Интерфейс телефона обновлён: поиск приложений, уровень в шапке, новогодний снег на экране в сезон"
+  "Новогодняя иконка приложения: шапка Деда Мороза, снег, ёлка, гирлянда и надпись «С НОВЫМ ГОДОМ»",
+  "меняется сама с 15 декабря по 14 января и выключается вместе с зимним оформлением"
  ],
  "shell": 1,
  "shells": {
@@ -12,8 +13,8 @@
  "files": [
   {
    "path": "index.html",
-   "size": 38032,
-   "hash": "a129946640cf504ee007312c60e5fb8daeaa129a433d889a1ad2f2e241912480"
+   "size": 39478,
+   "hash": "dec5ccd11298204b08e96d8015c28f762412a296abec0803d1d252912f42b74b"
   },
   {
    "path": "account-email.html",
@@ -617,18 +618,53 @@
   },
   {
    "path": "icons/icon-192.png",
+   "size": 63763,
+   "hash": "f690883ba543143457ae39bf64141b2339490e1b2ea044dd394825e2c1f40fbf"
+  },
+  {
+   "path": "icons/icon-512.png",
+   "size": 330180,
+   "hash": "149c3d698a793277b8ab0bf076de290d550532573d237253f36ecf1c90a8842b"
+  },
+  {
+   "path": "icons/ny.json",
+   "size": 13,
+   "hash": "3ceedf7a0a9762334047988cae9d0ce4c220348c4d36e96b1a35fd2e1c5ed05d"
+  },
+  {
+   "path": "icons/ny/icon-192.png",
+   "size": 63763,
+   "hash": "f690883ba543143457ae39bf64141b2339490e1b2ea044dd394825e2c1f40fbf"
+  },
+  {
+   "path": "icons/ny/icon-512.png",
+   "size": 330180,
+   "hash": "149c3d698a793277b8ab0bf076de290d550532573d237253f36ecf1c90a8842b"
+  },
+  {
+   "path": "icons/plain/icon-192.png",
    "size": 65093,
    "hash": "bbb694902df2c0ea3ae32248e780fdfd3878508379c6dbd1ddfd0445d250026b"
   },
   {
-   "path": "icons/icon-512.png",
+   "path": "icons/plain/icon-512.png",
    "size": 394104,
    "hash": "12fcb8cc65b8c024dd839568f67b9da70f75c82a9b7f770cb9a4c1726b282534"
   },
   {
+   "path": "img/logo-ny.jpg",
+   "size": 86562,
+   "hash": "a7016bcc0bf2d5dfb50de9fa9c3624698277158a1dd46e2781b41fd13f45f934"
+  },
+  {
+   "path": "img/logo-plain.jpg",
+   "size": 83036,
+   "hash": "ff08ba865d7e9e42c8ef286900737fee98e8a28c3a48a3f9a0a39174c38734c6"
+  },
+  {
    "path": "img/logo.jpg",
-   "size": 75302,
-   "hash": "ced3562a367fdb5664547bf577ccaa9fddeec9972bddf8ec9b1ada4a1ec9fc7e"
+   "size": 86562,
+   "hash": "a7016bcc0bf2d5dfb50de9fa9c3624698277158a1dd46e2781b41fd13f45f934"
   },
   {
    "path": "img/menu-bg.jpg",
@@ -659,6 +695,11 @@
    "path": "js/ai.js",
    "size": 25760,
    "hash": "c193e0d12871c96cb7af80728b25d1de809867b3ca2a70eb389f7f477355dff9"
+  },
+  {
+   "path": "js/appicon.js",
+   "size": 3848,
+   "hash": "29254d485ffb872de66b19704aebb6fdf05074b64543b166b7ecbb3da716a64e"
   },
   {
    "path": "js/assets.js",
@@ -942,8 +983,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 45564,
-   "hash": "19abcd311b37d6832b2967bede112162557283f87601689199b4d4b1224ed246"
+   "size": 45631,
+   "hash": "6d9c51d44ebbb70e2222b926c8333aab624d6f010c7ed1c5dd6bd1d635af2194"
   },
   {
    "path": "js/map.js",
@@ -1072,8 +1113,8 @@
   },
   {
    "path": "js/settings.js",
-   "size": 10043,
-   "hash": "04a6ca8e3a0eddbd8d0e226778ce5c7c01456b9ffd58318656d26e9e853e4308"
+   "size": 10159,
+   "hash": "5018e260b3f49b3a611bc31035d9a2dcea42e589090d48b95723197b9309c9b0"
   },
   {
    "path": "js/showroom.js",
@@ -1083,7 +1124,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "4a3641cd8410f065b14e51ab94755a0f22886584f87f2d4c1bf62256bb85beb7"
+   "hash": "11d9fc607c9c5e118918a44454c8fb7d02efd9add2db5cc07d035285b42aebc4"
   },
   {
    "path": "js/storage.js",
@@ -1256,9 +1297,14 @@
    "hash": "08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7"
   },
   {
+   "path": "manifest-ny.webmanifest",
+   "size": 604,
+   "hash": "9d1d3c82fdf518d5ee744a77bde02d51658624cb43c5180c6542359acca3462e"
+  },
+  {
    "path": "manifest.webmanifest",
-   "size": 542,
-   "hash": "cc1374e7493860261879dbfa7ef30dd764aacad29d0eaf8140d76bf47ff54bc9"
+   "size": 610,
+   "hash": "de4e14eedfee34086035549ac7499676f89b32a864472f45f068b609fbd57394"
   },
   {
    "path": "servers.json",

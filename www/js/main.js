@@ -18,6 +18,7 @@ import { loadGtaSound } from './gtasound.js';
 import { afterCrash, lowerGraphics } from './crash.js';
 import { explain, kindOf } from './errors.js';
 import { isWinter, isNewYear } from './winter.js';
+import { syncAppIcon } from './appicon.js';
 import { isLite, watchLite } from './lite.js';
 
 const settings = loadSettings();
@@ -49,7 +50,7 @@ applyCutout();
 
 // зимой вместо искр падает снег, к Новому году — другой фон и гирлянда
 function dressLauncher() {
-  const h = document.documentElement.classList; h.toggle('winter', isWinter()); h.toggle('ny', isNewYear()); if (!isNewYear() || document.querySelector('.vx-garland')) return;
+  const h = document.documentElement.classList; h.toggle('winter', isWinter()); h.toggle('ny', isNewYear()); syncAppIcon(settings); if (!isNewYear() || document.querySelector('.vx-garland')) return;
   const n = 26, y = (x) => 5 + 13 * Math.abs(Math.sin(x * Math.PI * 5)), hue = ['#ff4757', '#ffc53d', '#3ddc84', '#4aa8ff', '#ff7ad9'];
   let wire = 'M0 5'; for (let i = 1; i <= 100; i++) wire += `L${i * 10} ${y(i / 100).toFixed(1)}`;
   const html = `<svg viewBox="0 0 1000 24" preserveAspectRatio="none"><path d="${wire}"/></svg>${Array.from({ length: n }, (_, i) => { const x = (i + 0.5) / n; return `<i style="left:${(x * 100).toFixed(1)}%;top:${y(x).toFixed(1)}px;--c:${hue[i % 5]};animation-delay:${-(i % 5) * 0.45}s"></i>`; }).join('')}`;

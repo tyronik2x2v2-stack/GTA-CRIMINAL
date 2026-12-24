@@ -10,8 +10,31 @@
 <meta name="theme-color" content="#0b0f17">
 <title>Vexorium</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="mask-icon" href="icons/icon-192.png">
+<script>
+// новогодняя иконка приложения (15 декабря — 14 января) — ставится до загрузки игры, чтобы браузер
+// и «на экран Домой» на iPhone сразу взяли нужную; дальше иконкой управляет js/appicon.js
+(function () {
+  try {
+    var n = new Date(), m = n.getMonth(), d = n.getDate(), s = JSON.parse(localStorage.getItem('crp_settings') || '{}');
+    var ny = (m === 11 && d >= 15) || (m === 0 && d < 15);
+    if (s.winter === false) ny = false;
+    var p = ny ? 'icons/ny/icon-192.png' : 'icons/plain/icon-192.png', q = ny ? 'icons/ny/icon-512.png' : 'icons/plain/icon-512.png';
+    document.querySelector('link[rel="icon"][sizes="192x192"]').href = p;
+    document.querySelector('link[rel="icon"][sizes="512x512"]').href = q;
+    document.querySelector('link[rel="apple-touch-icon"]').href = p;
+    document.querySelector('link[rel="mask-icon"]').href = p;
+    if (ny) {
+      var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest-ny.webmanifest';
+      document.querySelector('link[rel="manifest"]').replaceWith(l);
+      document.documentElement.classList.add('ny-icon');
+    }
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/map.css">
 <link rel="stylesheet" href="css/hud.css">
@@ -344,6 +367,7 @@ window.addEventListener('error', function (e) { window.__bootErr((e.message || '
 window.addEventListener('unhandledrejection', function (e) { window.__bootErr(String(e.reason && e.reason.message || e.reason)); });
 </script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script src="js/appicon.js" type="module"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
