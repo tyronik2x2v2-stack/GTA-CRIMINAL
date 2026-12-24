@@ -22,7 +22,7 @@ export const filesNeed = async () => (await info()).need || 0;
 export const filesOpen = async () => (await info()).open !== false;
 export const enterKey = (k) => new Promise((done) => { window.vxKeyDone = done; toShell('key', { k: k.toLowerCase().replace(/[^0-9a-f]/g, '') }); });
 
-const RENDER = 'https://vexorium.onrender.com/';
+const RENDER = 'https://vexorium-eu.onrender.com/';
 const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/';
 const RELEASE = 'https://github.com/tyronik2x2v2-stack/Vexorium/releases/latest/download/';
 export const UPDATE_CHECK = 'version.json';
