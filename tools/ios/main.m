@@ -752,7 +752,7 @@ static NSString *gRoot; // читается только из главного �
   if (![MapFiles installed]) {
     for (NSUInteger i = 0; i < packs.count; i++) if (![MapFiles hasPart:i + 1]) size += [packs[i][@"size"] doubleValue];
   }
-  NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxVerify=1;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
+  NSString *js = [NSString stringWithFormat:@"window.vxPatch=%ld;window.vxVerify=1;window.vxMic=1;window.vxMapSize=%.0f;%@", (long)kPatchShell, size, extra ?: @""];
   WKUserContentController *c = self.web.configuration.userContentController;
   [c removeAllUserScripts];
   [c addUserScript:[[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
@@ -1013,6 +1013,10 @@ static NSString *gRoot; // читается только из главного �
 - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
 // alert/confirm/prompt из JS
+// голосовой чат: разрешение у игрока спрашивает сама iOS, второй вопрос от страницы не нужен. Камеру игра не использует.
+- (void)webView:(WKWebView *)w requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)origin initiatedByFrame:(WKFrameInfo *)f type:(WKMediaCaptureType)type decisionHandler:(void (^)(WKPermissionDecision))done API_AVAILABLE(ios(15.0)) {
+  done(type == WKMediaCaptureTypeMicrophone && [origin.protocol isEqualToString:@"app"] ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
+}
 - (void)webView:(WKWebView *)w runJavaScriptAlertPanelWithMessage:(NSString *)msg initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(void))done {
   UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:msg preferredStyle:UIAlertControllerStyleAlert];
   [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { done(); }]];

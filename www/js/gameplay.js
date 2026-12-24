@@ -51,7 +51,7 @@ export class Gameplay {
     G.factions = new Factions(this);
     G.street = new Street(this);
     on('punch', () => G.crime.punch());
-    on('anim', () => this.animMenu()); initQuick(on); on('city', () => { if (input.enabled) G.biz.openNear(); });
+    on('anim', () => this.animMenu()); initQuick(on); G.voice.init(); on('city', () => { if (input.enabled) G.biz.openNear(); });
     if (!this.p.introShown) {
       this.p.introShown = true;
       // новичка встречает пошаговое обучение (tutorial.js) — окно приветствия только для тех, кто его уже прошёл
@@ -113,7 +113,7 @@ export class Gameplay {
     G.crime.update(dt);
     G.police.update(dt);
     G.factions.update(dt);
-    G.street.update(dt); tickTrial(dt); G.biz.update(dt);
+    G.street.update(dt); tickTrial(dt); G.biz.update(dt); G.voice.update(dt);
     if (this.dead) return;
     // маркеры
     const t = performance.now() / 1000;
@@ -1116,6 +1116,7 @@ export class Gameplay {
       quitjob: () => this.quitJob(),
       donate: () => G.don?.open(), don: () => G.don?.open(),
       market: () => G.market.open(), rynok: () => G.market.open(), fam: (a) => { if (a) G.net?.isServer ? G.net.chat('fam', a) : G.fam.open(); else G.fam.open(); }, family: () => G.fam.open(),
+      vmute: (a) => G.voice.command(a),
       biz: () => G.biz.open('biz'), ach: () => G.biz.open('ach'), top: () => G.biz.open('top'),
       gps: () => G.phone?.open('gps'),
       home: () => this.goHome(),

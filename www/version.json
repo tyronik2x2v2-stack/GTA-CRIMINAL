@@ -1,23 +1,23 @@
 {
- "version": "4.15.0",
+ "version": "4.16.0",
  "date": "2026-12-24",
  "notes": [
-  "Рынок игроков: продавайте и покупайте машины с номерами и тюнингом, еду, аптечки и инструменты. Телефон → Рынок или /market",
-  "Деньги за проданное приходят на счёт, даже если вас нет в игре",
-  "Семьи: название, тег над головой, ранги, общий счёт, склад вещей и гараж на 12 машин. Телефон → Семья или /fam",
-  "Чат семьи: /fam текст",
-  "Общую машину берёт любой из семьи, забрать себе может тот, кто её поставил, глава или заместитель"
+  "Голосовой чат: держите кнопку с микрофоном (на ПК Tab) и говорите — слышат те, кто рядом. Чем дальше человек, тем тише",
+  "Одно нажатие на кнопку — разговор без рук",
+  "В настройках: громкость голосов, шёпот, обычный голос или крик, полное отключение",
+  "Нажмите на имя говорящего, чтобы его не слышать. Вернуть: /vmute и ID",
+  "Android обновит саму программу и один раз спросит доступ к микрофону. На iPhone слышно сразу, а чтобы говорить, установите свежий Vexorium.ipa"
  ],
  "shell": 1,
  "shells": {
   "pc": 3,
-  "android": 3
+  "android": 4
  },
  "files": [
   {
    "path": "index.html",
-   "size": 37169,
-   "hash": "6885f0a7d28a20935c4bef4338e43d389e06c64e7f8a7d9b1e17aeb9b0e287b3"
+   "size": 37540,
+   "hash": "9d1e51b39ff5f4d6eae4de51af59b21525a2cc4702544497e4a37a748c9a57c5"
   },
   {
    "path": "account-email.html",
@@ -591,8 +591,8 @@
   },
   {
    "path": "css/hud.css",
-   "size": 12732,
-   "hash": "d943eabb882660f8c9bf54d68de7dbc1301baa4c02dd2adfeece60e157a7e051"
+   "size": 13866,
+   "hash": "e76cda82d3d79536791a12e9ed721abe0c68ad82cfdb4df26b354063f371a312"
   },
   {
    "path": "css/map.css",
@@ -650,6 +650,11 @@
    "hash": "f4f1c52c6a8dbbe98b7a9ac0e6af7e49ed59690b2e1eaa562ebf6aac30f4d3b2"
   },
   {
+   "path": "js/adpcm.js",
+   "size": 3580,
+   "hash": "e639f2aeb07e2697ba22c8ee6bb1208f5a6466a3b1a7509bb5d0a33def0b33d7"
+  },
+  {
    "path": "js/ai.js",
    "size": 25754,
    "hash": "f4e6b02ca97b9b8d00c937f6ec6298636b7547113b3f36dacc8f71ec58a1f014"
@@ -661,8 +666,8 @@
   },
   {
    "path": "js/audio.js",
-   "size": 35951,
-   "hash": "10d379a0ec395c2f3e1b6747a24c9d9c4f6142074290027d7ade129f0bbdc0cb"
+   "size": 36022,
+   "hash": "16ed6329e3bcd77339d963564aac92b117ed86c6f84eeb8224c7701b80270185"
   },
   {
    "path": "js/breakables.js",
@@ -776,13 +781,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 25642,
-   "hash": "562c5da6506fa0963eff3cbf6f96b1be2ab516af07e642d751f4c64387988206"
+   "size": 25693,
+   "hash": "2a9c58e3f8c5877816b931b511900a254fcc666b8fbc3ea3b073f5c38f58dbde"
   },
   {
    "path": "js/gameplay.js",
-   "size": 69259,
-   "hash": "738553f9516eaf28a250c53cc4c67c585185b665dbe334f617fda456b1aaa764"
+   "size": 69335,
+   "hash": "af0ed72913816f59d065f0d086d7b76c969147c0597bd170693aff197f027b96"
   },
   {
    "path": "js/garage.js",
@@ -901,8 +906,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 25509,
-   "hash": "116bd28054e2a45e5a4fb0f7655c1f1664c77b6478fa14cf92aadc1cf12cbca9"
+   "size": 25690,
+   "hash": "c2e1248e18b78cfa9d0f2c861b780a84161d5454ee261b208d1c2a60fbeb0c00"
   },
   {
    "path": "js/notifications.js",
@@ -926,8 +931,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13595,
-   "hash": "fb0d2eaa48bc7418f635c63929ce11821a7d1c719b3534fa47b38d08d7caebd9"
+   "size": 13830,
+   "hash": "69eabdf95e6956c051be2954ca469659488b33f0dd905d363150bed3f9e7affb"
   },
   {
    "path": "js/player.js",
@@ -971,8 +976,8 @@
   },
   {
    "path": "js/settings.js",
-   "size": 9572,
-   "hash": "4f643d9417c694b275cae8ce86f7473d6795b4e93082660e5de885fbfaf42507"
+   "size": 9907,
+   "hash": "7b42455267f277a082097a3d0bb3241367f4b93e9536e97a15c6e7bfc6a662cf"
   },
   {
    "path": "js/showroom.js",
@@ -982,12 +987,12 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "6f6e7799c6b57d219e5fbde10e0306f2d8c885d5c92d61385e8d6b95bb430ec7"
+   "hash": "39a7ab6a8ab5525677de3094b424ee4d88ad924e3728bec1a81ba8f4a640b600"
   },
   {
    "path": "js/storage.js",
-   "size": 5774,
-   "hash": "5475037ddbf98e4b9ee067234456157a2ff011413013b27d0cc802c43cf05bba"
+   "size": 5822,
+   "hash": "3b635fb05dd572a508b7988d43ceded966dbb581a0d4ee12f07a46d74be4b40c"
   },
   {
    "path": "js/store.js",
@@ -1033,6 +1038,11 @@
    "path": "js/vehicledamage.js",
    "size": 30598,
    "hash": "76d153e796e17dddea32c39b95210b761c32e7455c925e17fc7740df3b20fe32"
+  },
+  {
+   "path": "js/voice.js",
+   "size": 13664,
+   "hash": "c66c31ddfec1830895bf348636a802f7f84915c8a638b68d6b014b30ae05dd34"
   },
   {
    "path": "js/weapons.js",

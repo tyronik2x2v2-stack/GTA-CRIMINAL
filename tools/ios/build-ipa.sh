@@ -60,6 +60,7 @@ app, ver, urls, sums = sys.argv[1:]
 info, exe = plistlib.load(open(app + '/Info.plist', 'rb')), open(app + '/Vexorium', 'rb').read()
 parts = info.get('VXMapParts', [])
 assert info['CFBundleShortVersionString'] == ver, 'версия в Info.plist: ' + info['CFBundleShortVersionString']
+assert info.get('NSMicrophoneUsageDescription') and b'window.vxMic=1' in exe, 'нет доступа к микрофону для голосового чата'
 assert len(parts) == (len(json.load(open(urls))) if urls else 0), 'частей карты в Info.plist: %d' % len(parts)
 for f in ['www/version.json'] + (['map.sum'] if sums else []):
     assert hashlib.sha256(open(app + '/' + f, 'rb').read()).hexdigest().encode() in exe, 'сумма не вшита: ' + f

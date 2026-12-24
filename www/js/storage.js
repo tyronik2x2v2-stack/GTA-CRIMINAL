@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   shadows: false,
   showFps: false,
   volume: 0.7,
+  voice: true, voiceVolume: 1, voiceRange: '1',
   sensitivity: 1.0,
   joystickSize: 1.0,
   steering: 'arrows', // руль на экране: arrows — две кнопки, joystick — джойстик

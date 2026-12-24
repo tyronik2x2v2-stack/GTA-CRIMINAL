@@ -32,7 +32,7 @@ import org.json.JSONObject;
 // update/<версия>/ — изменившиеся файлы игры, они важнее встроенных в APK; не дошло до меню 3 раза — возврат к встроенной версии.
 // files/gtasa, files/gta — пакеты карты и ресурсов GTA SA из assets/private.json (совместимость с private.enc сохранена).
 class VxCore {
-  static final int SHELL = 3; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
+  static final int SHELL = 4; // растёт, когда обновлению нужна новая оболочка (см. SHELLS в tools/build-version.mjs)
   static final String PATCH_URL = "https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/";
   static final String SECURE = "https://";
   static final int STALL = 45000;
