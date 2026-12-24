@@ -15,6 +15,7 @@ const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'd
 
 const fpq = new THREE.Quaternion(), fpv = new THREE.Vector3();
 
+const UP_MAX = -0.8; // насколько можно поднять взгляд
 export class Player extends Ped {
   constructor(profile) {
     super(profile.skin, { kind: 'player' });
@@ -82,7 +83,7 @@ export class Player extends Ped {
         const gone = this.anim !== 'enterCar' && this.anim !== 'exitCar';
         if (gone || (a.push && a.act.step === 'walk')) { a.act.finish(false); a.cancelled = true; }
         else a.time = a.act.update(dt) ? 1 : 0;
-        if (a.time > 0) { this.camYaw -= cdx * sens; this.camPitch = clamp(this.camPitch + cdy * sens, -0.2, 1.2); }
+        if (a.time > 0) { this.camYaw -= cdx * sens; this.camPitch = clamp(this.camPitch + cdy * sens, UP_MAX, 1.2); }
         if (a.act && !a.act.ok && a.time <= 0) a.cancelled = true;
         if (a.cancelled) {
           a.time = 0;
@@ -126,7 +127,7 @@ export class Player extends Ped {
     if (cdx || cdy) this.lastCamInput = 0;
     this.lastCamInput += dt;
     this.camYaw -= cdx * sens;
-    this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : -0.2, this.fp ? 1.1 : 1.2);
+    this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : UP_MAX, this.fp ? 1.1 : 1.2);
     if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
     const mv = readMove();
@@ -353,9 +354,9 @@ export class Player extends Ped {
     const ty2 = ty + this.aimK * 0.05 + this.kick * 0.12 + (Math.random() - 0.5) * sh;
     const dist2 = dist * (1 - this.aimK * 0.38);
     this.camTarget.set(tx2, ty2, tz2);
-    const cx = tx2 + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist2;
-    const cz = tz2 + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist2;
-    let cy = ty2 + Math.sin(this.camPitch) * dist2;
+    const pit = Math.max(-0.2, this.camPitch), cx = tx2 + Math.sin(this.camYaw) * Math.cos(pit) * dist2; // ниже камера не опускается, дальше она поднимает взгляд в небо
+    const cz = tz2 + Math.cos(this.camYaw) * Math.cos(pit) * dist2;
+    let cy = ty2 + Math.sin(pit) * dist2;
     // простая проверка: камера не должна заходить в здания
     let k = 1;
     const sa = !G.interior && G.world.gta;
@@ -374,6 +375,6 @@ export class Player extends Ped {
     if (sa && this.camPos.distanceToSquared(want) > 1600) this.camPos.copy(want);
     this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 12)));
     G.camera.position.copy(this.camPos);
-    G.camera.lookAt(this.camTarget);
+    G.camera.lookAt(this.camTarget); if (pit !== this.camPitch) G.camera.rotateX(pit - this.camPitch);
   }
 }

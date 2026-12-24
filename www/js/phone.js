@@ -6,8 +6,10 @@ import { sfx } from './audio.js';
 import { CAR_MODELS } from './models.js';
 import { chat } from './chat.js';
 import { isLaw, FACTIONS } from './factions.js';
+import { isNewYear } from './winter.js';
 
 const APPS = [
+  ['ny', '🎄', 'Новый год', '#c92a2a', () => isNewYear()],
   ['stats', '👤', 'Профиль', '#5c7cfa'],
   ['gps', '📍', 'GPS', '#20c997'],
   ['map', '🗺', 'Карта', '#40c057'],
@@ -111,6 +113,7 @@ export class Phone {
       case 'biz': case 'ach': this.close(); G.biz.open(id); break;
       case 'market': this.close(); G.market.open(); break;
       case 'fam': this.close(); G.fam.open(); break;
+      case 'ny': this.close(); G.holiday.open(); break;
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {

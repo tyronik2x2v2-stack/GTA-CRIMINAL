@@ -337,6 +337,7 @@ body.in-duel #btn-weapon{display:none}
   fire() {
     if (G.duel?.active) { G.duel.fire(); return; }
     const k = this.cur;
+    if (!k && G.holiday?.snowball()) return; // зимой без оружия — снежок
     if (!k) { notify('Нет оружия в руках. Выбор оружия — кнопка с пистолетом (C)', 'err'); return; }
     if (WEAPONS[k].type === 'melee') { G.crime?.punch(); return; }
     this.shoot();

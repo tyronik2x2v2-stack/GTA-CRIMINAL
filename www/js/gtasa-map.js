@@ -7,6 +7,7 @@ import { ZONE_NAMES } from './gtasa-names.js';
 import { GameError, httpError, kindOf } from './errors.js';
 import { compactDevice } from './textures.js';
 import { Breakables } from './breakables.js';
+import { SNOW, snowU, setSnow, roadMask } from './winter.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -116,7 +117,7 @@ class Textures {
 
 const VS = `
 attribute float aL; attribute vec2 aU; attribute vec2 aC;
-uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP; varying float vO;
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
@@ -124,7 +125,7 @@ vec3 u565(float v){ float r=floor(v/2048.); v-=r*2048.; float g=floor(v/32.); re
 void main(){
   float a=floor(aL/4096.);
   vT=vec4((aU-32768.)/1024., aL-a*4096., a/15.);
-  vC=mix(u565(aC.x),u565(aC.y),uNight);
+  vec3 day=u565(aC.x); vC=mix(day,u565(aC.y),uNight); vO=smoothstep(.03,.2,dot(day,vec3(.33))); // vO — под открытым небом: под мостами и навесами запечённый свет тёмный
   vec4 mvPosition=modelViewMatrix*vec4(position,1.);
   vP=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
   gl_Position=projectionMatrix*mvPosition;
@@ -139,7 +140,7 @@ export const UNPOST = `vec3 unPost(vec3 c){
   c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
 }`;
 const FS = `
-uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost,uFade; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost,uFade; varying vec3 vC; varying vec4 vT; varying vec3 vP; varying float vO;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
@@ -148,6 +149,7 @@ uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPos
 #include <shadowmask_pars_fragment>
 // обратное к sRGB + ACES из OutputPass: цвет карты уже экранный, постобработка не должна менять его второй раз
 ${UNPOST}
+${SNOW}
 void main(){
   vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
   #if KIND==1
@@ -162,7 +164,11 @@ void main(){
   vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));
   vec3 L=vC*uTint+uAmb+uSun*max(0.,dot(N,uDir));
   L*=mix(.55,1.,getShadowMask()); // тени людей и машин
-  gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
+  vec4 sn=snowOf(t.rgb,N,vP+cameraPosition,length(vP),vO);
+  #if KIND==2
+    al*=1.-sn.a*.7; // тени и пятна, нарисованные на земле, под снегом почти не видны
+  #endif
+  gl_FragColor=vec4(mix(t.rgb*min(L,vec3(1.15)),sn.rgb*min(mix(L,vec3(dot(L,vec3(.34))),.55),vec3(1.04)),sn.a),al);
   #include <fog_fragment>
   if(uPost>0.) gl_FragColor.rgb=unPost(gl_FragColor.rgb);
 }`;
@@ -176,14 +182,14 @@ export class GtaMap {
     if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
     const [p, breaks] = await Promise.all([fetch(base + 'paths.bin'), Breakables.load(m.report)]); if (!p.ok) throw httpError(p.status, 'paths.bin');
     const paths = new Paths(await p.arrayBuffer()), map = new GtaMap(renderer, scene, quality, base, m); // текстуры карты создаются последними
-    map.paths = paths; map.breaks = breaks; breaks?.attach(map); return map;
+    map.paths = paths; roadMask(paths); map.breaks = breaks; breaks?.attach(map); return map;
   }
 
   constructor(renderer, scene, quality, base, m) {
     this.gl = renderer.getContext(); this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
     const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
     this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
-    this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, ...snowU };
     this.mats = {};
     this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
     this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
@@ -275,7 +281,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   update(dt, x, y, z) {
     this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z); this.breaks?.update(dt, x, z);
     if (this.t < 0.15) return; this.t = 0;
-    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside;
+    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside; setSnow(inside);
     const night = this.hour >= 20 || this.hour < 6;
     const show = (c, on, near) => { if (c.st !== 2) return; for (const M of c.meshes) { const g = M.userData, v = on && (!g.t || (g.t === 2) === night) && (near || g.far > 0); M.visible = v; if (v) M.geometry.setDrawRange(0, near ? g.all : g.far); } };
     const want = (c, d, R, pr) => { c.d = d; if (d < R) { c.drop = false; if (!c.st && !(c.retry > now)) q.push([pr + d, c]); } else if (d > R + 90 && c.st) this.unload(c); };

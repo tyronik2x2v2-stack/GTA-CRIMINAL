@@ -4,6 +4,7 @@ import { $, toast } from './ui.js';
 import { sfx, setVolume } from './audio.js';
 import { input } from './input.js';
 import { openLayoutEditor } from './layout.js';
+import { season } from './winter.js';
 
 const FIELDS = [
   ['g', 'Графика'],
@@ -11,6 +12,7 @@ const FIELDS = [
   ['drawDistance', 'Дальность прорисовки', 'range', [120, 500, 10], (v) => v + ' м'],
   ['streamDistance', 'Дальность загрузки чанков карты', 'range', [384, 1536, 128], (v) => v + ' м'],
   ['shadows', 'Тени', 'switch'],
+  ...(season().winter ? [['winter', 'Зима: снег и украшения', 'switch']] : []),
   ['showFps', 'Показывать FPS', 'switch'],
   ['g', 'Звук'],
   ['volume', 'Громкость', 'range', [0, 1, 0.05], (v) => Math.round(v * 100) + '%'],

@@ -21,6 +21,8 @@ import { updateGtaSound, muteWorld } from './gtasound.js';
 import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
+import { newYear } from './newyear.js';
+import { holiday } from './holiday.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { donate } from './donate.js';
 import { city } from './city.js';
@@ -217,7 +219,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
-  on('fire', () => G.weapons.fire());
+  on('fire', () => G.weapons.fire()); on('snow', () => G.holiday.snowball());
   on('reload', () => G.weapons.reload());
   on('interact', () => G.interact.openNearest());
   on('inventory', () => gp.inventory());
@@ -346,7 +348,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
-    updateWeather(dt); updateGtaSound(dt);
+    updateWeather(dt); newYear.update(dt); holiday.update(dt); updateGtaSound(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
