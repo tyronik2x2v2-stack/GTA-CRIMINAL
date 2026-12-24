@@ -11,6 +11,7 @@ import { isNewYear } from './winter.js';
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
   ['fun', '🏁', 'Гонки и трюки', '#e03131', () => !!G.world?.gta],
+  ['pals', '🤝', 'Друзья', '#1098ad', () => !!G.pals?.s],
   ['ny', '🎄', 'Новый год', '#c92a2a', () => isNewYear()],
   ['stats', '👤', 'Профиль', '#5c7cfa'],
   ['gps', '📍', 'GPS', '#20c997'],
@@ -116,6 +117,7 @@ export class Phone {
       case 'market': this.close(); G.market.open(); break;
       case 'fam': this.close(); G.fam.open(); break;
       case 'nb': this.close(); G.nb.open(); break;
+      case 'pals': this.close(); G.pals.open(); break;
       case 'fun': this.close(); G.fun.open(); break;
       case 'ny': this.close(); G.holiday.open(); break;
       case 'bank': {
