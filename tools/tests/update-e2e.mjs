@@ -196,8 +196,8 @@ try {
       }
       console.log('  нажато в системных окнах:', tapped.join(', ') || 'ничего');
       steps.push('окна системы при замене программы: ' + (tapped.join(', ') || 'не появлялись'));
-      await sleep(5000);
-      const back = adb('shell', 'dumpsys activity activities | grep ResumedActivity').includes(PKG);
+      // система открывает игру не мгновенно: ждём, а не смотрим один раз (без открытых окон grep ничего не находит и сам завершается ошибкой)
+      let back = false; for (let i = 0; i < 20 && !back; i++) { await sleep(1000); back = adb('shell', 'dumpsys', 'activity', 'activities').split('\n').some((l) => /ResumedActivity/.test(l) && l.includes(PKG)); }
       steps.push('после замены программы игра открылась сама: ' + (back ? 'да' : 'нет'));
       shell.start();
     } else await until("S.ver === '8.2.0'", 120000); // прежнее окно закроется, когда новая программа скачана и распакована

@@ -1,5 +1,5 @@
 // Общее состояние игры, которое используют все модули.
-export const VERSION = '4.27.6';
+export const VERSION = '4.27.7';
 
 export const G = {
   scene: null,
