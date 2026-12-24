@@ -249,7 +249,7 @@ async function buildServers() {
   // Сначала локальный список с того же хоста, что и игра; GitHub — только резерв.
   let remoteServers = await loadServerList('servers.json?t=' + Date.now());
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
-    remoteServers = await loadServerList('https://vexorium.onrender.com/servers.json?t=' + Date.now());
+    remoteServers = await loadServerList('https://vexorium-eu.onrender.com/servers.json?t=' + Date.now());
   }
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
     remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/servers.json?t=' + Date.now());

@@ -32,7 +32,7 @@ const item = (id, dir) => ({ id, dir, file: path.join(out, 'packs', id + '.bin')
 const list = (...packs) => { w(path.join(out, 'l.json'), JSON.stringify({ packs })); run('node', ['tools/private/packs.mjs', 'list', key, path.join(out, 'l.json')]); };
 const version = (v) => run('node', ['tools/build-version.mjs', v, 'проверка']);
 
-edit('www/js/updater.js', ["const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/'", `const RAW = '${HOST}'`], ["'https://vexorium.onrender.com/'", `'${HOST}нет/'`]);
+edit('www/js/updater.js', ["const RAW = 'https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/'", `const RAW = '${HOST}'`], ["'https://vexorium-eu.onrender.com/'", `'${HOST}нет/'`]);
 w(path.join(src, 'www/servers.json'), '[]');
 edit('tools/pc/patch.go', ['https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/', HOST]);
 edit('tools/pc/packs.go', ['https: "https://"', 'https: "http://"']);
