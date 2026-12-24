@@ -5,6 +5,7 @@ import { sfx, setVolume } from './audio.js';
 import { input } from './input.js';
 import { openLayoutEditor } from './layout.js';
 import { season } from './winter.js';
+import { syncAppIcon } from './appicon.js';
 
 const FIELDS = [
   ['g', 'Графика'],
@@ -151,7 +152,7 @@ export function openSettings(settings, onChange, opts = {}) {
   btns.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
   const reset = document.createElement('button');
   reset.className = 'btn'; reset.textContent = 'Сбросить настройки';
-  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
+  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); syncAppIcon(settings); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
   btns.appendChild(reset);
   if (opts.allowWipe) {
     const wipe = document.createElement('button');
@@ -164,6 +165,7 @@ export function openSettings(settings, onChange, opts = {}) {
 
   function commit(key) {
     saveSettings(settings);
+    if (key === 'winter') syncAppIcon(settings);
     if (needRestart.includes(key) && opts.inGame) toast('Качество графики применится полностью после перезахода');
     onChange?.();
   }
