@@ -198,11 +198,14 @@ export function gtaAnimate(h, dt, t, speed, state) {
     case 'walk': case '':
       layer(h, 'top', null);
       if (h.sky && DATA.clips[h.sky]) { layer(h, 'base', h.sky, { fade: 0.25 }); break; }
-      if (h.air) {
-        const up = (h.verticalSpeed ?? 0) > 2.5;
-        layer(h, 'base', up ? 'jump_launch' : 'jump_glide', { fade: 0.08, once: up });
-      } else if (h.landing > 0 && !moving) layer(h, 'base', 'jump_land', { fade: 0.06, once: true });
-      else move();
+      switch (h.jump) { // шаг прыжка ведёт jump.js
+        case 'up': layer(h, 'base', 'jump_launch', { fade: 0.06, once: true, at: h.jumpT }); break;
+        case 'fly': layer(h, 'base', 'jump_glide', { fade: 0.1, once: true }); break;
+        case 'fall': layer(h, 'base', 'fall_fall', { fade: 0.3 }); break;
+        case 'land': layer(h, 'base', 'jump_land', { fade: 0.06, once: true, at: h.jumpT }); break;
+        case 'hard': layer(h, 'base', 'fall_land', { fade: 0.05, once: true, at: h.jumpT }); break;
+        default: move();
+      }
       break;
     default: layer(h, 'top', null); move(); res = { done: false, armed: false };
   }

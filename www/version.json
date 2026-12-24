@@ -1,11 +1,11 @@
 {
- "version": "4.18.0",
+ "version": "4.19.0",
  "date": "2026-12-24",
  "notes": [
-  "Новый инвентарь: ячейки, вес и перетаскивание пальцем или мышью",
-  "Багажник своей машины и шкаф в доме для вещей и оружия",
-  "Вещи можно передать игроку рядом, выбросить и подобрать с земли",
-  "Рюкзак добавляет 15 кг"
+  "Прыжок как в GTA San Andreas: персонаж приседает, толкается и летит вперёд, даже если стоял на месте",
+  "С разбега прыжок длиннее — около 7 метров, приземление видно и на бегу",
+  "При падении с высоты персонаж машет руками и тяжело приземляется",
+  "Другие игроки теперь видят ваш прыжок"
  ],
  "shell": 1,
  "shells": {
@@ -725,8 +725,8 @@
   },
   {
    "path": "js/crime.js",
-   "size": 14373,
-   "hash": "b932eaf7cebd5ecfcf538b326f1f93afb2b6c447ad758f4e78fcb1b8015074ef"
+   "size": 14384,
+   "hash": "9a3e9c5face1dad40741810f34e3b257964ec1dd887f1265a6593e1ca3933205"
   },
   {
    "path": "js/daily.js",
@@ -770,8 +770,8 @@
   },
   {
    "path": "js/fight.js",
-   "size": 6935,
-   "hash": "b8eafe790c47f68f0b2b4cc44080fff45058e5d2b9415821ac5ead0766ca86c7"
+   "size": 7122,
+   "hash": "5534dff741a3f552ca695c60312d7340bb83ee3addbeea67e078a4c0ec24ac43"
   },
   {
    "path": "js/fleet.js",
@@ -800,8 +800,8 @@
   },
   {
    "path": "js/gtaanim.js",
-   "size": 14487,
-   "hash": "033f3d1bed685c7c8e9df4524b3c3c5f9fd1f7c49aacc227a5a1f2862bf76e88"
+   "size": 14770,
+   "hash": "54e1459dde4d343c51d6fc258306813ba87c4757fb37bd5ebaefa7e930975128"
   },
   {
    "path": "js/gtafiles.js",
@@ -835,8 +835,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 23234,
-   "hash": "8e373845ef9a9b52e2f13abda13b11c5ed09ea7129df4ca10b7faf8dadd68359"
+   "size": 23526,
+   "hash": "0b372ae65bd9d1956fad4ab1e81705a2b2b76db4728bbd5ee8fd6f21e3f0ab5d"
   },
   {
    "path": "js/gtasky.js",
@@ -889,6 +889,11 @@
    "hash": "f7fb1cfa7bcca0b18b544299fbb55342b9f4b7a3e565ddc9ce77d504a2ecfe4f"
   },
   {
+   "path": "js/jump.js",
+   "size": 3878,
+   "hash": "6a082f877df6d8898be14ff9cf82120055606526685d3580e76a8c4aef75cfb3"
+  },
+  {
    "path": "js/kg.js",
    "size": 2010,
    "hash": "2c7ec75bec24a3abbf73effa662317b2ceb4092af04376116ed14cacf6aee54c"
@@ -925,8 +930,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 29277,
-   "hash": "613566e23517c2b73a6e57faeeb77db80df2d43e7b4a212350b994dc87cae748"
+   "size": 29338,
+   "hash": "ffaed0c951bba48da0e474533245c8531b31a1e2efaae4fc1b003483680c593f"
   },
   {
    "path": "js/newyear-places.js",
@@ -965,8 +970,8 @@
   },
   {
    "path": "js/player.js",
-   "size": 20162,
-   "hash": "51b34b0eee1af000bc57c8b6242afb6a9f145522512a2a8dcd7254e6d167552f"
+   "size": 21274,
+   "hash": "72f98c7effc7cb35b93cf86a09d770ac02a84e01e3c4d1d411b8660b9dda538a"
   },
   {
    "path": "js/podium.js",
@@ -1021,7 +1026,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "408614ba7ab525800b9641643188768b4aa5c4d80b3628df3405f6f25137b779"
+   "hash": "5591c6609768b3bb8d2b3639f931f869b7a252829a04c61441399d9b5d19689b"
   },
   {
    "path": "js/storage.js",

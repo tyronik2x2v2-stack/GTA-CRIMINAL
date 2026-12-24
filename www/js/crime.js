@@ -95,7 +95,7 @@ export class Crime {
   punch() {
     const pl = G.player, gp = G.gp;
     if (G.duel?.active) { G.duel.fire(); return; }
-    if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || pl.busy > 0 || pl.carry || pl.swim || pl.jumpY > 0) return;
+    if (pl.vehicle || gp.dead || gp.arrested || pl.anim === 'cuffed' || pl.busy > 0 || pl.carry || pl.swim || pl.jumpY > 0 || pl.jump) return;
     const s = pl.sw;
     if (s?.react) return;
     // нажали во время удара — следующий удар серии начнётся на кадре продолжения

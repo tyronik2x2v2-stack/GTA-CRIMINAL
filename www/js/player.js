@@ -8,6 +8,7 @@ import { flies } from './crafts.js';
 import { engineSound, sfx } from './audio.js';
 import { updateFall } from './parachute.js';
 import { locked, stopFight } from './fight.js';
+import { startJump, endJump, stepJump, landJump, poseOf, DOWN } from './jump.js';
 import { setDoor, seatOf } from './cardoors.js';
 
 // позы, которые прерываются движением
@@ -75,7 +76,7 @@ export class Player extends Ped {
     // Во время посадки/выхода блокируем управление и проигрываем переходную позу.
     if (this.vehicleAction) {
       const a = this.vehicleAction;
-      this.cur = 0;
+      this.cur = 0; if (this.jump) endJump(this);
       if (a.act) {
         // анимация GTA: длительность зависит от пути до двери. Кнопкой движения подход можно отменить
         const mv = readMove();
@@ -132,6 +133,7 @@ export class Player extends Ped {
 
     const mv = readMove();
     if (this.vehicle) {
+      if (this.jump) endJump(this);
       if ((this.vehicleSeat || 0) > 0) this.updatePassenger(dt);
       else this.updateDriving(dt, mv);
     } else this.updateWalking(dt, mv);
@@ -141,6 +143,7 @@ export class Player extends Ped {
   updateWalking(dt, mv) {
     if (this.chute && updateFall(this, dt)) return;
     if (this.busy > 0 || this.anim === 'cuffed') {
+      if (this.jump || this.jumpY) endJump(this);
       this.busy = Math.max(0, this.busy - dt);
       this.speed = 0; this.cur = 0;
       this.sync(dt);
@@ -178,13 +181,25 @@ export class Player extends Ped {
       if (!strafe) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
       this.mdx = dx; this.mdz = dz;
     }
-    // плавный разгон и торможение (инерция шага)
-    const currentSpeed = this.cur || 0;
-    const blend = 1 - Math.exp(-dt * (target > currentSpeed ? 7 : 10));
-    this.cur = currentSpeed + (target - currentSpeed) * blend;
-    if (this.cur < 0.05) this.cur = 0;
+    // прыжок (jump.js)
+    if (input.jump && !this.jump && this.jumpY <= 0.001 && (this.fall || 0) < 1 && !this.carry && !this.swim && !locked(this) && !G.gp?.dead) {
+      if (STILL_ANIMS.has(this.anim) || this.anim === 'tired') { this.anim = 'walk'; this.onStopEmote?.(); }
+      startJump(this, len > 0.1);
+    }
+    input.jump = false;
+    if (this.jump) {
+      const j = this.jump; stepJump(this, dt, len > 0.1, target);
+      if (!j.aim && j.st !== 'land') this.ry = angleLerp(this.ry, Math.atan2(j.x, j.z), 1 - Math.exp(-dt * 18));
+      if (j.st !== 'land') { this.mdx = j.x; this.mdz = j.z; }
+    } else {
+      // плавный разгон и торможение (инерция шага)
+      const currentSpeed = this.cur || 0;
+      const blend = 1 - Math.exp(-dt * (target > currentSpeed ? 7 : 10));
+      this.cur = currentSpeed + (target - currentSpeed) * blend;
+      if (this.cur < 0.05) this.cur = 0;
+      if (this.cur > 0 && this.mdx != null) this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
+    }
     if (this.cur > 0 && this.mdx != null) {
-      this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
       track('walk', this.cur * dt);
       if (this.cur > 4) track('run', this.cur * dt);
     }
@@ -196,24 +211,23 @@ export class Player extends Ped {
       this.h.moveS = this.cur * (this.mdx * cr - this.mdz * sr);
     }
     // шаги: по пройденному расстоянию (длина шага при беге больше)
-    if (target > 0.5 && this.jumpY <= 0.001) {
+    if (target > 0.5 && this.jumpY <= 0.001 && !this.jump) {
       this.stepD = (this.stepD || 0) + target * dt;
       const stride = target > 4 ? 2.1 : 1.15;
       if (this.stepD >= stride) { this.stepD -= stride; sfx.step(target > 4, this.groundKind()); }
     }
-    // прыжок
-    if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
-    input.jump = false;
-    this.vy -= 15 * dt;
+    // высота прыжка
+    this.vy -= DOWN * dt;
     const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
     if (this.swim && !this._swam && this.fallV > 4) sfx.splash?.(); this._swam = this.swim; this.fallV = this.fall || 0;
     if (this.swim) { this.jumpY = 0; this.cur = Math.min(this.cur, 2.2); }
+    if (this.swim && this.jump) endJump(this);
+    const hit = Math.max(wasAir ? -this.vy : 0, this.impact || 0); this.impact = 0;
+    if (!this.jump && hit > 10 && !this.swim) this.jump = { st: 'hard', t: 0, x: this.mdx || 0, z: this.mdz || 0, v: 0 }; // сорвался с высоты
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
-    this.h.air = this.jumpY > 0;
-    this.h.jumpHeight = this.jumpY;
-    this.h.verticalSpeed = this.vy;
-    this.h.landing = this.landT || 0;
+    if (landJump(this, this.jumpY > 0 || this.fall, hit)) sfx.step(true, this.groundKind());
+    this.h.jump = poseOf(this); this.h.jumpT = this.jump?.t ?? 0;
     // столкновение с машинами
     if (!G.interior) for (const v of G.vehicles) {
       if (Math.hypot(this.x - v.x, this.z - v.z) > v.spec.len + 1) continue;

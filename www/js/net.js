@@ -13,6 +13,7 @@ import { RelaySocket } from './relay.js';
 import { onTerrNet } from './territory.js';
 import { parseTune, tuneStr } from './tunes.js';
 import { netPose, setNetPose, hurtBy } from './fight.js';
+import { stepNetJump } from './jump.js';
 import './holiday.js';
 import { Resume } from './resume.js';
 
@@ -473,7 +474,7 @@ export class Net {
         c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
         c.sync(dt);
       }
-      r.sync(dt);
+      r.sync(dt); stepNetJump(r, dt);
       if (r.map && r.map !== (G.world.gta ? 'sa' : 'v')) { r.group.visible = false; if (r.car) r.car.group.visible = false; } else if (r.car) r.car.group.visible = true;
     }
     if (!this.connected) return;
