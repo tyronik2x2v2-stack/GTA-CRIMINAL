@@ -72,3 +72,4 @@
 /* Новичок: карточка следующего шага под картой */
 #nb-card { position: absolute; left: 0; top: calc(100% + 43px); width: calc(100% + 16px); padding: 5px 9px 6px; border: 0; border-left: 3px solid #ffc53d; border-radius: 4px 9px 9px 4px; background: linear-gradient(90deg, rgba(14,11,18,.88), rgba(14,11,18,.55)); color: #fff; text-align: left; font: 700 11.5px/1.2 system-ui, sans-serif; cursor: pointer; pointer-events: auto; animation: zlIn .5s ease-out; }
 #nb-card.hidden, .staged #nb-card { display: none; } #nb-card small { display: block; font-size: 9px; letter-spacing: .3px; color: #ffc53d; text-transform: uppercase; } #nb-card b { display: block; margin: 1px 0; } #nb-card span { font-size: 10px; color: #b9c0cc; }
+#nb-card.gift { border-left-color: #6df08a; animation: nbGift 1.6s ease-in-out infinite; } #nb-card.gift small { color: #6df08a; } @keyframes nbGift { 50% { background: linear-gradient(90deg, rgba(24,74,40,.92), rgba(24,74,40,.55)); } }
