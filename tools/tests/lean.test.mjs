@@ -49,3 +49,11 @@ test('краска кузова: все сочетания готовы зара
   await warmShaders(R, S, null, null, 50, g); assert.equal(seen, 1); assert.equal(S.children.length, 0);
   R.compileAsync = () => { throw new Error('видео'); }; const w = console.warn; console.warn = () => {}; await warmShaders(R, S, null, null, 50, g); console.warn = w; assert.equal(S.children.length, 0, 'и после сбоя');
 });
+
+test('картинки оружия, одежды и машин снимаются без остановки игры', () => {
+  const src = (f) => fs.readFileSync(new URL('js/' + f, root), 'utf8');
+  assert.match(src('gunpics.js'), /getContext\('2d', \{ willReadFrequently: true \}\)/, 'холст в обычной памяти: иначе PNG ждёт всю очередь видеокарты');
+  assert.doesNotMatch(src('showroom.js'), /\bgrab\(/, 'только grabSoon'); assert.doesNotMatch(src('inventory.js'), /\bgunPic\(/);
+  // мгновенный снимок остаётся лишь запасным путём: вызывается, только когда картинка уже готова
+  for (const f of ['store.js', 'hud.js']) for (const l of src(f).split('\n')) if (/\bgunPic\(/.test(l)) assert.match(l, /gunPicReady\(/, f + ': ' + l.trim().slice(0, 90));
+});

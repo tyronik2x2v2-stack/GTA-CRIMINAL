@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { farCars } from './carfar.js';
 import { Pace, setPlain, tooSlow } from './lite.js';
 import { Sharpness, carSamples, leanScene, warmShaders } from './lean.js';
+import { gunPicSoon } from './gunpics.js';
 import { GtaWorld } from './gtasa-world.js';
 import { useZones } from './zones.js';
 import { Player } from './player.js';
@@ -303,7 +304,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.sharp = (on) => resize(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur);
   applySettings();
   onLoad?.('Подготовка изображения...', 0.93);
-  await tick(); updateSky(); G.warmed = carSamples(Object.values(A.cars).map((c) => c?.scene)); G.warm = await warmShaders(renderer, scene, camera, composer?.renderTarget1, 8000, G.warmed);
+  await tick(); updateSky(); gunPicSoon('pistol'); /* шейдер картинок оружия — тоже заранее */ G.warmed = carSamples(Object.values(A.cars).map((c) => c?.scene)); G.warm = await warmShaders(renderer, scene, camera, composer?.renderTarget1, 8000, G.warmed);
 
   // ---------- Приветствие ----------
   chat.sys(`Добро пожаловать на ${G.serverName}, ${profile.name}!`);

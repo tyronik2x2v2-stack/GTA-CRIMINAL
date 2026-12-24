@@ -6,7 +6,7 @@ import { isNewYear } from './winter.js';
 import { SKINS } from './models.js';
 import { SLOT } from './accessories.js';
 import { picture } from './showroom.js';
-import { gunPic } from './gunpics.js';
+import { gunPicSoon, gunPicReady, gunPic } from './gunpics.js';
 import { notify, confirmBox } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
@@ -14,7 +14,11 @@ import { sfx } from './audio.js';
 export const I = { bag: 'M5 8h14l1 12H4zM8.5 8a3.5 3.5 0 0 1 7 0', gun: 'M3 8h17v4h-7l-1 3H9l-1 5H4l1.5-8H3zM13 12v2', wear: 'M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-7 2-8 0z', food: ITEMS.burger.d, tool: ITEMS.repair.d, more: 'M4.5 12h1.5M11.3 12h1.5M18 12h1.5', shot: 'M2 9h20v3H12l-1 2H8l-3 5H2l2-7H2z', auto: 'M2 9h15l1-2h2v2h2v2h-9l-1 6h-3l1-6H8l-4 5H2z', knife: 'M20 4 9 15M20 4c1 6-4 11-9 12M9 15l-2-2M7 15l3 3M8 16l-4 4', acc: 'M3 10h18M5 10v9h14v-9M4 10l8-6 8 6M9 13v3M15 13v3', pay: 'M4 12h14M13 6l6 6-6 6' };
 export const card = (cls, im, name, price) => el('vs-card ' + cls, `${im}<span>${esc(name)}</span><p>${price}</p>`, 'button');
 export const ic = (d, c) => `<i class="im it" style="color:${c}">${svg(d)}</i>`;
-export const gunIm = (k) => { const u = gunPic(k); return u ? `<i class="im" style="background-image:url(${u})"></i>` : ic(I.gun, '#c9ccd6'); };
+// пока картинка оружия снимается, на её месте значок; готовая встаёт сама везде, где это оружие показано
+export function gunIm(k) {
+  const none = ic(I.gun, '#c9ccd6'), im = (u) => `<i class="im" style="background-image:url(${u})"></i>`; if (gunPicReady(k)) return gunPic(k) ? im(gunPic(k)) : none;
+  gunPicSoon(k).then((u) => { for (const q of document.querySelectorAll(`[data-gun="${k}"]`)) if (u) q.outerHTML = im(u); else q.removeAttribute('data-gun'); }); return none.replace('<i ', `<i data-gun="${k}" `);
+}
 export const refresh = (w) => { const m = w.root?.querySelectorAll('.vs-money'); if (m?.length === 2) { m[0].firstChild.data = fmtMoney(G.profile.cash); m[1].firstChild.data = fmtMoney(G.profile.bank); } };
 export const btn = (text, fn, cls = '', off = false) => { const b = el('vs-buy ' + cls, text, 'button'); b.disabled = off; b.onclick = () => { sfx.click(); fn(); }; return b; };
 // карточка на широкой странице: картинка, пояснение, кнопка
