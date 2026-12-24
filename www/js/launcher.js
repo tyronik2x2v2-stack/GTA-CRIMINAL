@@ -51,10 +51,16 @@ async function verify(token, full) {
 const settled = async () => selfShell() && await hasMap();
 const DEEP = 'vx_check_full';
 export const askDeepCheck = () => { try { localStorage.setItem(DEEP, '1'); } catch { /* проверит кнопка */ } };
-export async function runChecks(full = false) {
-  if (updating) return;
-  try { full ||= !!localStorage.getItem(DEEP); } catch { /* обычная проверка */ }
-  const token = ++run;
+let deep = null; // полная сверка начата и не закончена: меню, открытое ещё раз, ждёт её же; прерванная сменой аккаунта начнётся заново
+export function runChecks(full = false) {
+  if (updating) return Promise.resolve();
+  if (deep?.at === run) return deep.done;
+  try { full ||= !!deep || !!localStorage.getItem(DEEP); } catch { /* обычная проверка */ }
+  const at = ++run, done = check(at, full);
+  deep = full ? { at, done } : null;
+  return done;
+}
+async function check(token, full) {
   busy = true; checked = false; failed = ''; blocked = ''; badMap = 0; needMap = needPatch = false;
   pill.upd = 'wait'; pill.files = '';
   step('проверка обновлений');
@@ -71,9 +77,11 @@ export async function runChecks(full = false) {
   else { pageSize = await gtaNeed().catch(() => 0); mapSize = (window.vxMapSize || 0) + pageSize; needMap = mapSize > 0; }
   const r = !full && await settled() ? null : await verify(token, full);
   if (token !== run) return;
+  deep = null;
   if (full) { if (r?.map) askDeepCheck(); else try { localStorage.removeItem(DEEP); } catch { /* ничего */ } } // после восстановления сверяем ещё раз
   if (r?.game) blocked = 'Файлы изменены, переустановите игру';
-  if (r?.map) { needMap = true; badMap = r.map; if (selfShell()) mapSize = await filesNeed(); }
+  if (r && selfShell()) { mapSize = await filesNeed(); if (token !== run) return; needMap = mapSize > 0; } // сверка снимает отметки с испорченных частей
+  if (r?.map) { needMap = true; badMap = r.map; }
   pill.files = blocked ? 'bad' : needMap ? 'warn' : 'ok';
   busy = false; checked = true;
   step('меню');

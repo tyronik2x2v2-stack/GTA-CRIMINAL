@@ -761,6 +761,7 @@ async function boot() {
   syncGender();
   // серверы найдены: возвращаемся в аккаунт (после обновления или «Запомнить меня»)
   await listed;
+  if (session && $('menu').classList.contains('active')) return; // игрок уже вошёл сам
   if (session) {
     const i = servers.findIndex((s) => s.id === session.server);
     if (i >= 0) { selected = i; userPicked = true; closePreview(); openMenu(); return; }

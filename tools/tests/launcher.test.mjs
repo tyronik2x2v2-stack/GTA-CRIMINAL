@@ -17,7 +17,7 @@ const T = globalThis.T = {
   toShell(a, x) { if (a === 'step') return; T.posts.push(a + (x?.full ? ':full' : '')); if (a === 'verify') setTimeout(() => globalThis.vxVerifyDone({ game: 0, map: T.bad })); },
 };
 const body = src('launcher.js').replace(/^import \{(.+)\} from .+$/gm, (_, l) => `const {${l.replace(/ as /g, ': ')}} = globalThis.T;`);
-const { runChecks, canPlay, askDeepCheck } = await import('data:text/javascript,' + encodeURIComponent(body));
+const { runChecks, resetChecks, canPlay, askDeepCheck } = await import('data:text/javascript,' + encodeURIComponent(body));
 const go = async (full) => { T.posts.length = 0; await runChecks(full); return T.posts.join(); };
 
 test('файлы на месте: вход в меню не читает их заново, полная сверка — по кнопке', async () => {
@@ -33,6 +33,15 @@ test('карты нет на диске или она не открылась: �
   askDeepCheck(); T.bad = 3; assert.equal(await go(), 'verify:full'); assert.ok(!canPlay());
   T.bad = 0; assert.equal(await go(), 'verify:full', 'после восстановления сверяем ещё раз'); assert.ok(canPlay());
   assert.equal(await go(), '');
+});
+
+test('меню открылось ещё раз посреди полной сверки: сверка не теряется', async () => {
+  T.posts.length = 0; T.bad = 1; const first = runChecks(true); await runChecks(); await first;
+  assert.equal(T.posts.join(), 'verify:full'); assert.ok(!canPlay(), 'испорченный файл найден');
+  T.bad = 0; await go(); T.posts.length = 0;
+  const cut = runChecks(true); resetChecks(); T.need = 9; await runChecks(); await cut; // сменили аккаунт: первая сверка сняла отметку, вторая её видит
+  assert.ok(T.posts.every((x) => x === 'verify:full')); assert.ok(!canPlay()); T.need = 0;
+  T.bad = 0; await go(); assert.ok(canPlay()); assert.equal(await go(), '');
 });
 
 const up = src('updater.js'), at = up.indexOf('export async function firstAnswer');

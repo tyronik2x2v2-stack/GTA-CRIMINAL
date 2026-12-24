@@ -914,8 +914,8 @@
   },
   {
    "path": "js/launcher.js",
-   "size": 10036,
-   "hash": "4809e06b0e7f6b7b6f5f46725b1e1a4fda184e6804bc40c4a681339c0b538f48"
+   "size": 10602,
+   "hash": "84d3253bc3c116db2e7202ec701c819e6100dcf82f127f04033b8271d48b1140"
   },
   {
    "path": "js/layout.js",
@@ -924,8 +924,8 @@
   },
   {
    "path": "js/main.js",
-   "size": 45000,
-   "hash": "56ef2111dd5a53bd5e302186a4b97ad06b92908365fd8fcdf46493e60b93ff13"
+   "size": 45104,
+   "hash": "088ff9acba34ff4a59a16c4ab0d30c62bf62e7d0469f03ce3e754bcfd4dc75b6"
   },
   {
    "path": "js/map.js",
