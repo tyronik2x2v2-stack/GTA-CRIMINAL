@@ -16,6 +16,7 @@ pl = {
     'UISupportedInterfaceOrientations': land, 'UISupportedInterfaceOrientations~ipad': land,
     'CFBundleIcons': {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60'], 'CFBundleIconName': 'AppIcon'}},
     'CFBundleIcons~ipad': {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76', 'AppIcon83.5x83.5'], 'CFBundleIconName': 'AppIcon'}},
+    'NSMicrophoneUsageDescription': 'Микрофон нужен для голосового чата: вас слышат игроки, которые стоят рядом.',
     'NSAppTransportSecurity': {'NSAllowsArbitraryLoads': True}, 'ITSAppUsesNonExemptEncryption': False,
 }
 if os.environ.get('MAPURLS'):  # общедоступный список пакетов карты; байты карты скачиваются отдельно

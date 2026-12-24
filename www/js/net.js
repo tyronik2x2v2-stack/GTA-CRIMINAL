@@ -55,7 +55,7 @@ export class Net {
       let socket;
       try {
         socket = new WebSocket(this.url);
-        this.ws = socket;
+        this.ws = socket; socket.binaryType = 'arraybuffer';
       } catch {
         finish({ ok: false, error: 'Не удалось подключиться к серверу' });
         return;
@@ -76,6 +76,7 @@ export class Net {
       };
       socket.onmessage = (event) => {
         if (!isCurrent()) return;
+        if (typeof event.data !== 'string') { if (accepted) G.voice?.onFrame(event.data); return; } // голос
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.t === 'authfail') {
@@ -197,7 +198,7 @@ export class Net {
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); }
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); }
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];

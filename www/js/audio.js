@@ -48,6 +48,8 @@ export function initAudio() {
   if (wantMusic) menuMusic(true);
 }
 
+export const audioCtx = () => { if (!ctx) initAudio(); return ctx; };
+
 export function setVolume(v) {
   volume = v;
   if (master) master.gain.value = v;

@@ -17,6 +17,7 @@ import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
 import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush, showLook } from './donate.js'; // донат и личный транспорт
+import { voiceFrame } from './voice.js'; // голос рядом
 import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
 import { initFamily, famMsg, famLeave, famRenamed, famCar, famSay, tagOf } from './family.js'; // семьи
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
@@ -404,7 +405,8 @@ wss.on('connection', (ws, req) => {
   let p = null;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   let authTries = 0;
-  ws.on('message', async (raw) => {
+  ws.on('message', async (raw, bin) => {
+    if (bin) { if (p) try { voiceFrame(p, raw, players); } catch (e) { console.error('voice', e); } return; }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!p) {
@@ -488,7 +490,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), news, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), news, vox: 1, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -534,6 +536,7 @@ function handle(p, m) {
       }
       break;
     case 'save': acceptSave(p, m.p); break;
+    case 'vox': p.voxOff = !m.on; break; // голосовой чат выключен в настройках
     case 'chat': {
       const now = Date.now();
       if (now - p.lastChat < 600) return;

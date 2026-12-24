@@ -26,6 +26,7 @@ import { donate } from './donate.js';
 import { city } from './city.js';
 import './market.js';
 import './family.js';
+import { voice } from './voice.js';
 import { startTutorial, updateTutorial } from './tutorial.js';
 import { initPause, togglePause, pauseEscape } from './pause.js';
 import { applyLayout } from './layout.js';
@@ -262,7 +263,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     scene.fog.far = s.drawDistance;
     if (G.world.gta) { G.world.apply(s); scene.fog.far = G.world.fogFar; } else G.world.drawDistance = s.drawDistance;
     scene.fog.near = scene.fog.far * 0.25; G.fogBase = scene.fog.far;
-    setVolume(s.volume);
+    setVolume(s.volume); voice.apply();
     $('fps').classList.toggle('hidden', !s.showFps);
     document.documentElement.style.setProperty('--joy', s.joystickSize);
     document.documentElement.style.setProperty('--btn-op', s.buttonsOpacity);

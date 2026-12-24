@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 // SHELL — общая: увеличивать вместе с patchShell (tools/pc/patch.go), SHELL (tools/android/java/VxCore.java) и kPatchShell (tools/ios/main.m).
 // SHELLS — отдельно для ПК и Android: они заменят себя сами сборкой из последнего релиза, iPhone это не затронет.
 const SHELL = 1;
-const SHELLS = { pc: 3, android: 3 };
+const SHELLS = { pc: 3, android: 4 };
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'www');
 const skip = new Set(['version.json', 'sw.js']);
