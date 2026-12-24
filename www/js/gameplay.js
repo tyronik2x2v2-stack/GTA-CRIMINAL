@@ -5,6 +5,7 @@ import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
 import { shop, bank } from './store.js';
+import { addJobPlaces, isExtra, extraMenu, updateExtra, extraAct, endExtra, EXTRA_NAME } from './jobs2.js';
 import { bag } from './inventory.js';
 import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
@@ -96,6 +97,7 @@ export class Gameplay {
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
       garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'), porter: () => this.jobMenu('porter'), pizza: () => this.jobMenu('pizza'),
+      thief: () => this.jobMenu('thief'), truck: () => this.jobMenu('truck'), guard: () => this.jobMenu('guard'),
       gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
@@ -107,9 +109,10 @@ export class Gameplay {
       garbage: 'Работа', bus: 'Работа', gardener: 'Работа', porter: 'Работа', pizza: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
-      fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка',
+      fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка', thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация',
     };
     this.H = H; this.labels = labels;
+    addJobPlaces(w); // угон, автобаза и инкассация: места устройства ставятся рядом с тем, что уже есть на карте
     for (const poi of w.pois) this.addPoiPoint(poi);
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
@@ -253,7 +256,7 @@ export class Gameplay {
 
   addMoney(v, reason = '') {
     this.p.cash += v; moneyWhy(reason);
-    if (v > 0 && /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
+    if (v > 0 && /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
     if (v > 0) { sfx.money(); track('earn', v); }
   }
 
@@ -825,6 +828,7 @@ export class Gameplay {
 
   // ---------- Работы ----------
   jobMenu(type) {
+    if (isExtra(type)) return extraMenu(this, type);
     const names = { loader: 'Грузчик', miner: 'Шахтёр', taxi: 'Таксист', courier: 'Доставщик', garbage: 'Мусорщик', bus: 'Водитель маршрутки', gardener: 'Садовник', porter: 'Носильщик', pizza: 'Развозчик пиццы' };
     const desc = {
       loader: 'Переносите ящики со склада в фургон.\nОплата: $90–120 за ящик.',
@@ -873,6 +877,7 @@ export class Gameplay {
   quitJob() {
     if (!G.job) { notify('Вы нигде не работаете', 'err'); return; }
     const j = G.job;
+    if (j.extra) endExtra(this);
     if (j.vehicle) {
       if (G.player.vehicle === j.vehicle) this.exitVehicle(true);
       j.vehicle.dispose();
@@ -951,6 +956,7 @@ export class Gameplay {
 
   updateJob(dt, best) {
     const j = G.job, pl = G.player;
+    if (j.extra) { updateExtra(this, dt); return; }
     const t = j.target;
     const d = t ? Math.hypot(t.x - pl.x, t.z - pl.z) : 1e9;
     switch (j.type) {
@@ -1016,6 +1022,7 @@ export class Gameplay {
 
   jobAct() {
     const j = G.job, pl = G.player;
+    if (j.extra) return extraAct(this);
     if (j.type === 'porter') {
       if (j.step === 0) { pl.busy = 0.6; pl.caseColor = pick(['#7a3b22', '#23395d', '#2f4f3a', '#8c1c2b', '#3a3a40']); pl.setCarry('case'); if (j.client) j.client.anim = 'walk'; j.step = 1; sfx.click(); }
       else { pl.setCarry(null); const pay = randi(70, 95); j.earned += pay; j.count++; this.addMoney(pay, 'за чемодан'); j.step = 0; }
