@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
 import { Traffic } from './traffic.js';
+import { TaxiService } from './taxi.js';
 import { farCars } from './carfar.js';
 import { Pace, setPlain, tooSlow } from './lite.js';
 import { Sharpness, carSamples, leanScene, warmShaders } from './lean.js';
@@ -138,6 +139,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   useZones(G.world ? 'sa' : 'v');
   if (!G.world) await loadCity((k) => onLoad?.('Загрузка города...', 0.3 + k * 0.2), renderer);
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
+  new TaxiService(); // такси на своей машине: шашка на крыше и заказы в телефоне
   G.world.traffic = new Traffic(); G.traffic = G.world.traffic; G.traffic.init(); // светофоры и штрафы за проезд на красный
   G.world.spawnParked(Vehicle);
   if (G.world.gta) await loadSky();

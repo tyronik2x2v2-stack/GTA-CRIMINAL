@@ -707,6 +707,46 @@ function handle(p, m) {
     case 'ev':
       if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
       break;
+    case 'taxi': taxiMsg(p, m); break; // заказы такси: пассажир зовёт, водители на смене видят заказ в телефоне
+  }
+}
+
+// ---------- Такси: заказы игроков ----------
+// Пассажир вызывает такси из телефона, заказ видят все, кто сейчас на смене такси (клиент сам решает, показывать ли).
+// Заказ живёт три минуты; принявший его водитель получает пассажира, остальным заказ убирают.
+const taxiOrders = new Map();
+function taxiMsg(p, m) {
+  const now = Date.now();
+  for (const [k, o] of taxiOrders) if (now - o.at > 180000) taxiOrders.delete(k);
+  const c = m.c, num = (v, lo, hi) => int(v, lo, hi, lo);
+  if (c === 'call') {
+    if (taxiOrders.has(p.id)) return;
+    const o = { id: p.id, name: p.name, x: num(m.x, -20000, 20000), z: num(m.z, -20000, 20000), tx: num(m.tx, -20000, 20000), tz: num(m.tz, -20000, 20000), tname: clip(m.tname, 40) || 'Точка', sum: num(m.sum, 0, 20000), at: now };
+    taxiOrders.set(p.id, o);
+    broadcast({ t: 'taxi', e: 'order', o }, p.id);
+  } else if (c === 'take') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by) return;
+    o.by = p.id;
+    const pas = players.get(o.id);
+    if (pas) send(pas, { t: 'taxi', e: 'taken', id: p.id, name: p.name });
+    broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id);
+  } else if (c === 'near') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by !== p.id) return;
+    const pas = players.get(o.id);
+    if (pas) send(pas, { t: 'taxi', e: 'near', id: p.id });
+  } else if (c === 'done') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by !== p.id) return;
+    taxiOrders.delete(o.id);
+    broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id);
+  } else if (c === 'cancel') {
+    // отменить может пассажир (свой заказ) или водитель (взятый им заказ)
+    const own = taxiOrders.get(p.id);
+    if (own) { taxiOrders.delete(p.id); broadcast({ t: 'taxi', e: 'gone', id: p.id }); return; }
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (o && o.by === p.id) { o.by = null; taxiOrders.delete(o.id); const pas = players.get(o.id); if (pas) send(pas, { t: 'taxi', e: 'cancel', id: p.id }); broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id); }
   }
 }
 

@@ -172,6 +172,7 @@ export class Gameplay {
     }
     if (G.job) this.updateJob(dt, best);
     else this.setAction(best);
+    G.taxi?.update(dt);
     // голод
     this.hungerT += dt;
     if (this.hungerT > 25) { this.hungerT = 0; p.hunger = Math.max(0, p.hunger - 1); if (p.hunger === 20) notify('Вы проголодались. Купите еду в магазине 24/7', 'err'); }

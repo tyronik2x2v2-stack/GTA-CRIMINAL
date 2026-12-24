@@ -8,6 +8,7 @@ import { chat } from './chat.js';
 import { isLaw, FACTIONS } from './factions.js';
 import { isNewYear } from './winter.js';
 import { fineCount, fineSum, markAtm } from './fines.js';
+import { SIGN_PRICE, fare } from './taxi.js';
 
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
@@ -20,6 +21,7 @@ const APPS = [
   ['bank', '💳', 'Банк', '#2f9e44'],
   ['cars', '🚗', 'Транспорт', '#1c7ed6'],
   ['job', '💼', 'Работа', '#f08c00'],
+  ['taxi', '🚕', 'Такси', '#fcc419'],
   ['house', '🏠', 'Дом', '#e8590c'],
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
   ['donate', '💎', 'Донат', '#e67700'],
@@ -184,6 +186,39 @@ export class Phone {
           ? this.rows([['Должность', G.job.name], ['Заработано', fmtMoney(G.job.earned)], ['Выполнено', G.job.count], ['🚫 Уволиться', '', 'quit']])
           : this.rows([['Вы безработный', ''], ['📍 Центр занятости (мэрия)', '', 'list']]));
         this.bind(s, { quit: () => { gp.quitJob(); this.close(); }, list: () => { this.close(); gp.jobsList(); } });
+        break;
+      }
+      case 'taxi': {
+        const t = G.taxi, v = t.ownCar(), sign = !!v?.taxiSign, online = G.online || G.mp;
+        const rows = [];
+        if (!sign) rows.push(['Шашка такси на свою машину', fmtMoney(SIGN_PRICE), 'sign']);
+        else rows.push(['Шашка такси', 'на машине ✅']);
+        rows.push(['Смена', t.on ? 'вы на линии ✅' : 'не на линии']);
+        if (sign) rows.push([t.on ? '🔴 Закончить смену' : '🟢 Выйти на смену', '', 'duty']);
+        if (t.on) {
+          rows.push(['Заработано за смену', fmtMoney(t.earned)], ['Поездок', t.done]);
+          const list = t.list;
+          if (!list.length) rows.push(['Заказов пока нет — ждём вызовы', '']);
+          for (const o of list) {
+            const d = Math.hypot(o.from.x - G.player.x, o.from.z - G.player.z);
+            rows.push([`${o.bot ? '🧍' : '👤'} ${o.who}: ${o.from.name} → ${o.to.name} · ${Math.round(d)} м`, fmtMoney(o.sum), 'take:' + o.id]);
+          }
+          if (t.order) rows.push(['▶️ Текущий заказ', t.order.who, 'cur'], ['✖ Отменить заказ', '', 'cancel']);
+        }
+        rows.push(['— Пассажирам —', '']);
+        if (t.call) rows.push(['Ваше такси', t.call.by ? `${t.call.by} · ${t.call.state}` : 'ищем водителя…', 'cancelcall'], ['Отменить вызов', '', 'cancelcall2']);
+        else rows.push(['🚕 Вызвать такси к себе', online ? 'заказ уйдёт водителям' : 'только в сетевой игре', 'call']);
+        const s = this.page('Такси', this.rows(rows));
+        this.bind(s, {
+          sign: () => { const e = t.putSign(); if (e) notify(e, 'err'); else notify('Шашка такси поставлена', 'ok'); this.app('taxi'); },
+          duty: () => { t.duty(!t.on); this.app('taxi'); },
+          cur: () => { this.close(); if (t.order) G.waypoint = { x: t.order.from.x, z: t.order.from.z }; },
+          cancel: () => { t.cancelOrder('Заказ отменён'); this.app('taxi'); },
+          call: () => { if (t.callTaxi()) this.app('taxi'); },
+          cancelcall: () => { t.cancelCall(); this.app('taxi'); },
+          cancelcall2: () => { t.cancelCall(); this.app('taxi'); },
+        });
+        s.querySelectorAll('[data-act^="take:"]').forEach((el) => (el.onclick = () => { sfx.click(); t.take(el.dataset.act.slice(5)); this.app('taxi'); }));
         break;
       }
       case 'house': {
