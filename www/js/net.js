@@ -458,6 +458,7 @@ export class Net {
       case 'duel': G.duel?.onNet(m); break;
       case 'gun': G.weapons?.onNet(m); break;
       case 'terr': onTerrNet(m); break; // территории банд
+      case 'taxi': G.taxi?.onNet(m); break; // заказы такси от других игроков
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 80) { const v = r.car || r.vehicle; sfx.horn(v?.spec ? v : null, { x: r.x, y: r.y ?? G.player.y, z: r.z }); } }
         break;
@@ -572,6 +573,7 @@ export class Net {
   chat(k, text, ok) { this.send({ t: 'chat', k, text, ok }); }
   pay(id, sum) { this.send({ t: 'pay', id, sum }); }
   event(e) { this.send({ t: 'ev', e }); }
+  taxi(c, o = {}) { this.send({ t: 'taxi', c, ...o }); }
   close() {
     this.reconnectDisabled = true;
     this.reconnecting = false;
