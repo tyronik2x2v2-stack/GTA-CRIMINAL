@@ -994,3 +994,13 @@ html.lite #pause { background: radial-gradient(ellipse at 30% 40%, rgba(70,10,16
 html.lite #upd { background: rgba(4,5,9,0.86); }
 html.lite .vx-photo { animation: none; transform: scale(1.06); }
 html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }
+
+/* телефон 3.2: поиск, снег, новогодняя тема */
+.ph-search { margin: 2px 0 8px; }
+.ph-search input { width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.25); color: #fff; font-size: 12.5px; outline: none; }
+.ph-search input::placeholder { color: #889; }
+.ph-none { text-align: center; color: #889; font-size: 12px; padding: 12px; }
+.phone-screen.ny { background: radial-gradient(circle at 30% 0%, rgba(60,180,120,0.30), transparent 55%), radial-gradient(circle at 90% 100%, rgba(200,40,40,0.30), transparent 60%), #0d1410; }
+.ph-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.ph-snow i { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.9); animation-name: phSnow; animation-timing-function: linear; animation-iteration-count: infinite; }
+@keyframes phSnow { to { transform: translateY(470px) translateX(16px); opacity: 0.15; } }

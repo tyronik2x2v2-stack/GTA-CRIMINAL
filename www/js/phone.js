@@ -60,6 +60,7 @@ export class Phone {
   close() {
     this.isOpen = false;
     input.enabled = true;
+    this.snow(false);
     $('phone').classList.add('hidden');
   }
 
@@ -67,14 +68,47 @@ export class Phone {
     const s = $('phone-screen');
     const p = G.profile, t = Math.floor(G.time || 0);
     const hh = String(Math.floor(t / 60)).padStart(2, '0'), mm = String(t % 60).padStart(2, '0');
-    s.innerHTML = `<div class="ph-widget"><div class="ph-clock">${hh}:${mm}</div><div class="ph-sub">${p.name}</div>`
+    const ny = isNewYear();
+    const apps = APPS.filter((a) => !a[4] || a[4]());
+    s.innerHTML = `<div class="ph-widget"><div class="ph-clock">${hh}:${mm}</div><div class="ph-sub">${p.name} ${ny ? '🎄' : '·'} ${'★'.repeat(p.level)}</div>`
       + `<div class="ph-money"><span>💵 ${fmtMoney(p.cash)}</span><span>💳 ${fmtMoney(p.bank)}</span></div></div>`
-      + `<div class="apps">${APPS.filter((a) => !a[4] || a[4]()).map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
-    s.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
+      + `<div class="ph-search"><input id="ph-search" placeholder="Поиск приложения" autocomplete="off"></div>`
+      + `<div class="apps" id="ph-apps">${apps.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
+    this.snow(ny);
+    const paint = (q) => {
+      q = (q || '').trim().toLowerCase();
+      const list = q ? apps.filter(([, , name]) => name.toLowerCase().includes(q)) : apps;
+      const box = $('ph-apps');
+      box.innerHTML = list.length ? list.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('') : '<div class="ph-none">Ничего не найдено</div>';
+      box.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
+    };
+    const inp = $('ph-search');
+    inp.oninput = () => paint(inp.value);
+    paint('');
+  }
+
+  // новогодний снег на экране телефона (только в сезон)
+  snow(on) {
+    const body = document.querySelector('.phone-body');
+    if (!body) return;
+    const old = body.querySelector('.ph-snow');
+    if (old) old.remove();
+    if (!on) return;
+    const d = document.createElement('div');
+    d.className = 'ph-snow';
+    for (let i = 0; i < 16; i++) {
+      const f = document.createElement('i');
+      f.style.left = (i * 6.2 + Math.random() * 4) + '%';
+      f.style.animationDelay = (Math.random() * 6) + 's';
+      f.style.animationDuration = (5 + Math.random() * 4) + 's';
+      d.appendChild(f);
+    }
+    body.appendChild(d);
   }
 
   page(title, html) {
     const s = $('phone-screen');
+    this.snow(false);
     s.innerHTML = `<div class="ph-title"><button class="ph-back">‹</button><span>${title}</span></div><div class="ph-page">${html}</div>`;
     s.scrollTop = 0;
     s.querySelector('.ph-back').onclick = () => { sfx.click(); this.home(); };
