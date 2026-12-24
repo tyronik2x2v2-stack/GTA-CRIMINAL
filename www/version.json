@@ -1,12 +1,11 @@
 {
- "version": "4.11.0",
+ "version": "4.12.0",
  "date": "2026-12-24",
  "notes": [
-  "Донат: магазин VX с монетами, VIP Silver, Gold и Platinum, эксклюзивные машины, одежда и вещи (корона, крылья, очки)",
-  "VX PASS на 30 уровней с бесплатным рядом",
-  "смена ника, места в гараже, промокоды",
-  "покупки и личные машины теперь хранит сервер",
-  "машины можно продавать"
+  "Новый автосалон: машина крутится на подиуме, выбор цвета, характеристики и тест-драйв на 90 секунд",
+  "мастерские TransFender в трёх городах: краска, матовый и перламутр, двигатель, тормоза, шины, посадка, тонировка, неон, диски",
+  "у каждой машины свой номер, можно заказать красивый",
+  "тюнинг видят все игроки"
  ],
  "shell": 1,
  "shells": {
@@ -601,8 +600,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 15001,
-   "hash": "abd5b818f9b1ede582e651e874fd665e53de271acfd18c3d7d62c95248743374"
+   "size": 19569,
+   "hash": "bdcd25cff640883737a9cfacf0d65c824d25932aa7c6793dff2da314bc639b35"
   },
   {
    "path": "css/style.css",
@@ -656,8 +655,8 @@
   },
   {
    "path": "js/assets.js",
-   "size": 30243,
-   "hash": "9d137a65b0d29bbba00fa2d1d3d7c726616eff097bb3788fb314f42c9f52644d"
+   "size": 30739,
+   "hash": "99276b666d50821df259ebce8ff81435b434b272ac360be57ea7058374d7b027"
   },
   {
    "path": "js/audio.js",
@@ -671,8 +670,8 @@
   },
   {
    "path": "js/carbody.js",
-   "size": 29727,
-   "hash": "67019ea0c5cc623ea15c4421027badfffe2b201da2e73eba94dfba2d95da3a40"
+   "size": 29768,
+   "hash": "362e4c46a0d3a1cf968a3815d1f38c040bd7f5156b5741ee5ca5953197dc1891"
   },
   {
    "path": "js/cardoors.js",
@@ -688,6 +687,11 @@
    "path": "js/carparts.js",
    "size": 3865,
    "hash": "9c3ac7d883b41f415066cd6d47d8bd1ae7c3bed07ddd259a40f30646c6f4a54d"
+  },
+  {
+   "path": "js/cartune.js",
+   "size": 2772,
+   "hash": "cbf7add8d6c95c408907cc206bb41144c50743cfcfded14e5bb8bb653a5a5e80"
   },
   {
    "path": "js/chat.js",
@@ -721,8 +725,8 @@
   },
   {
    "path": "js/donate.js",
-   "size": 21308,
-   "hash": "a71e9ecf5e02480396e18684b31fb4d6b029e447cf7f7e291379ef193f8f52c8"
+   "size": 20005,
+   "hash": "1ae2b2278ef32599121ddf012c9cc14b866d7bc79790d9a643c1285be667ead7"
   },
   {
    "path": "js/duel.js",
@@ -731,8 +735,8 @@
   },
   {
    "path": "js/entities.js",
-   "size": 33867,
-   "hash": "1130430401d54711752a8e293125c8ec6cf3347f489fdc06c9621ba48a01872f"
+   "size": 34391,
+   "hash": "80edf88188ccbe542b7590f9ebf1ef17568d814b50c937c7e2a6408e7486d907"
   },
   {
    "path": "js/errors.js",
@@ -766,8 +770,13 @@
   },
   {
    "path": "js/gameplay.js",
-   "size": 75600,
-   "hash": "3014eea64a949a2c5badb756324b22bc880a4d0b5401b82db5a707adf25a6b2f"
+   "size": 72514,
+   "hash": "aa818961c02cbbfd2a25e066099ae225966e414493ba4306f5abd70a2e11b1cd"
+  },
+  {
+   "path": "js/garage.js",
+   "size": 18329,
+   "hash": "132f031d81022c0c61f0b5c96e7f07ee58bbc5e822a1647c8a279cfebc61f9d5"
   },
   {
    "path": "js/gtaanim.js",
@@ -801,8 +810,8 @@
   },
   {
    "path": "js/gtasa-places.js",
-   "size": 19861,
-   "hash": "2f64eb8dd196a7e957e79aa0569559f587831d1953db5c1f5ab1e2bd9cc9304f"
+   "size": 20230,
+   "hash": "13b33464746f0d846a3a08be2f8d0b93483a6fd0e955351afe67c308257f28e3"
   },
   {
    "path": "js/gtasa-world.js",
@@ -861,8 +870,8 @@
   },
   {
    "path": "js/map.js",
-   "size": 42825,
-   "hash": "3406fd3ae22a7ebcec63df19d275eb81c36c48e3420831c98f34e75e33301467"
+   "size": 42835,
+   "hash": "e489d940801e25a8de4faba52361a6414b85daa3a04a21395a151ef38c17de40"
   },
   {
    "path": "js/models.js",
@@ -871,8 +880,8 @@
   },
   {
    "path": "js/net.js",
-   "size": 24875,
-   "hash": "77a681ef2759183f33682010ba893940f8efe2068cc2a893795e5393ad89f378"
+   "size": 25146,
+   "hash": "bd1a48655f73c5c172dcc3b8aca8bf7fe78c36ea274d45bd2f3c310045eb6127"
   },
   {
    "path": "js/notifications.js",
@@ -896,13 +905,18 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13019,
-   "hash": "cdc9258dac8471a9db9028a00e79358eb4c4a393ced1d3506df9006f993d91de"
+   "size": 13234,
+   "hash": "90f09ff06eda69295818574ae9cb8c483bcb9f1da185398aacc42a6cda0c4f5e"
   },
   {
    "path": "js/player.js",
    "size": 19887,
    "hash": "4d452c6c79bcfc25aa30115340b6e0934444222a69adcb1cc85fd4201b675c8f"
+  },
+  {
+   "path": "js/podium.js",
+   "size": 3179,
+   "hash": "31dca262b8ff3b77506e40f753a4d9945c7416e303dd2b83cdb1534bfc28f79f"
   },
   {
    "path": "js/police.js",
@@ -941,13 +955,13 @@
   },
   {
    "path": "js/showroom.js",
-   "size": 10207,
-   "hash": "e73a2e66d77d5140b822142bf1eb45ee4c270b4b28dc79e829d7f86fc17d7fdf"
+   "size": 10348,
+   "hash": "b331766474ac68484652b6b15eeea219fd886cddd12fe56dc3b37dfa47954518"
   },
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "ad9dc18b225651fd1507ea7b2207a3b5646913c8c95ec4e54c07c32991d4de2c"
+   "hash": "4e99ac7060c09e872c31230a65dbbcce7fc232bf15012d3d916d14c24db55822"
   },
   {
    "path": "js/storage.js",
@@ -970,6 +984,11 @@
    "hash": "6d3a8c18eead73e402fc7213a019073a5ef631ea63e144fd0343744eec2f265e"
   },
   {
+   "path": "js/tunes.js",
+   "size": 4959,
+   "hash": "c5876e40f244ba242a8fc701ef65b4c1df91db9d6ec93cf967ce9c47f083854a"
+  },
+  {
    "path": "js/tutorial.js",
    "size": 8565,
    "hash": "3114195a3d4a8bcfb4cd2875d4390cec6e7666d9c7ef768012a86b36c09e631f"
@@ -986,8 +1005,8 @@
   },
   {
    "path": "js/vehicledamage.js",
-   "size": 30525,
-   "hash": "ae7e0f569ff058ef94c0e92e445f8e444fdc34ecd58bc2e9999989c07034aa3e"
+   "size": 30598,
+   "hash": "76d153e796e17dddea32c39b95210b761c32e7455c925e17fc7740df3b20fe32"
   },
   {
    "path": "js/weapons.js",
