@@ -28,9 +28,9 @@ class Newbie extends Wide {
   // уже выполнено: права и машина могли появиться раньше, чем до них дошла очередь
   ready(s) { const p = G.profile, v = G.player.vehicle; return s.k === 'ride' ? !!v && !G.player.vehicleSeat : s.k === 'licence' ? !!p.licenses?.car : s.k === 'car' ? (p.cars || []).length > 0 : s.k === 'hall' ? !!p.benefitTaken : false; }
   // дела, которые заметны только в момент события: заказ на работе и еда
-  did(what) { const s = this.step; if (s && s.k === what && !tutorialActive()) this.done(s); }
+  did(what) { const s = this.step; if (s && s.k === what && !tutorialActive()) this.want = what; }
   done(s) {
-    if (this.busy > 0) return; this.busy = 4;
+    const now = performance.now(); if (now < this.busy) return; this.busy = now + 4000;
     if (this.srv) { if (!G.net?.connected) return; G.gp.save(); G.net.send({ t: 'nb', a: 'step', k: s.k }); return; }
     const p = G.profile; p.nb = this.q + 1; this.onNet({ a: 'step', q: p.nb, money: s.prize.money, inv: s.prize.inv, exp: s.prize.exp, text: prizeText({ ...s.prize, vc: 0 }) });
   }
@@ -38,16 +38,16 @@ class Newbie extends Wide {
   onNet(m) {
     if (m.a === 'state') { this.q = m.q; this.key = ''; return; }
     if (m.a === 'step') {
-      const was = STEPS[m.q - 1], last = m.q >= STEPS.length; this.q = m.q; this.busy = 2; this.key = ''; this.wait = 0; this.gain(m); sfx.levelup();
+      const was = STEPS[m.q - 1], last = m.q >= STEPS.length; this.q = m.q; this.busy = performance.now() + 2000; this.want = ''; this.key = ''; this.wait = 0; this.gain(m); sfx.levelup();
       banner(last ? 'Первый день пройден!' : `${was.name}: готово`, m.text, 'lvl'); chat.sys(`[Первый день] «${was.name}» — готово. Награда: ${m.text}`);
       if (last) chat.sys('[Первый день] Все шаги пройдены. Дальше — задания дня, работа, дом и семья. Удачи в городе!'); else { chat.info(`[Первый день] Дальше: ${this.step.name}. ${this.step.hint}`); this.fresh = true; }
     }
     this.draw();
   }
   update(dt) {
-    if (this.busy > 0) this.busy -= dt; if ((this.wait -= dt) > 0) return; this.wait = 0.5; const s = this.step, hide = !s || tutorialActive() || G.gp?.dead || !!G.duel?.active; let c = $('nb-card');
+    if ((this.wait -= dt) > 0) return; this.wait = 0.5; const s = this.step, hide = !s || tutorialActive() || G.gp?.dead || !!G.duel?.active; let c = $('nb-card');
     if (hide) { c?.classList.add('hidden'); return; }
-    if (this.ready(s)) { this.done(s); return; }
+    if (this.want === s.k || this.ready(s)) this.done(s);
     if (!c) { c = el('hidden', '<small></small><b></b><span></span>', 'button'); c.id = 'nb-card'; c.onclick = (e) => { e.stopPropagation(); sfx.click(); this.open(); }; $('minimap-wrap').append(c); }
     if (this.fresh !== false && !G.job?.target) { this.fresh = false; this.mark(); }
     const t = this.poi(s), d = t ? Math.hypot(t.x - G.player.x, t.z - G.player.z) : 0, text = s.k === 'job' && G.job ? 'идёт работа' : t && !G.interior ? far(d) : '', key = [this.q, text].join(); c.classList.remove('hidden'); if (key === this.key) return; this.key = key;

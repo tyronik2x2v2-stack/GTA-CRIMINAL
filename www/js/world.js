@@ -1132,6 +1132,7 @@ export class World {
     this.spawn = { x: cx, z: cz + 18.5 };
     this.poi('rent', 'Аренда скутеров', cx + 22, cz + 14, '#ffd43b', '🛵');
     this.poi('porter', 'Работа: Носильщик', cx + 14, cz + 14, '#ffd43b', '🧳');
+    this.poi('pizza', 'Работа: Развозчик пиццы', cx + 6, cz + 14, '#ff6b3d', '🍕');
     this.porter = { pick: [-20, -12, -6, 6, 12, 20].map((d) => ({ x: cx + d, z: cz + 19 })), drop: { x: cx - 22, z: cz + 17 } };
   }
 
