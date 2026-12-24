@@ -305,7 +305,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   if (G.online) chat.info(`Вы подключены к серверу. Ваш ID: ${G.playerId}. Игроков онлайн: ${G.remotes.size + 1}`);
   else chat.info('Оффлайн режим: в городе живут боты-жители. Для игры с друзьями запустите свой сервер (см. README).');
   chat.info('Помощь — /help. Меню (выход, настройки, задания дня) — красная кнопка ☰ справа вверху.');
-  if (profile.level === 1 && !profile.benefitTaken) {
+  if (!G.nb.srv) G.nb.set(null);
+  if (profile.level === 1 && !profile.benefitTaken && !G.nb.step) {
     chat.sys('[Подсказка] Зайдите в мэрию (жёлтый маркер, иконка «М») и получите пособие новичка.');
     const ch = w.pois.find((x) => x.type === 'cityhall');
     G.waypoint = { x: ch.x, z: ch.z };
@@ -348,7 +349,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
-    updateWeather(dt); newYear.update(dt); holiday.update(dt); G.bag.update(dt); updateGtaSound(dt);
+    updateWeather(dt); newYear.update(dt); holiday.update(dt); G.nb.update(dt); G.bag.update(dt); updateGtaSound(dt);
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте

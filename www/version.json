@@ -1,11 +1,12 @@
 {
- "version": "4.19.0",
+ "version": "4.20.0",
  "date": "2026-12-24",
  "notes": [
-  "Прыжок как в GTA San Andreas: персонаж приседает, толкается и летит вперёд, даже если стоял на месте",
-  "С разбега прыжок длиннее — около 7 метров, приземление видно и на бегу",
-  "При падении с высоты персонаж машет руками и тяжело приземляется",
-  "Другие игроки теперь видят ваш прыжок"
+  "Новичкам: «Первый день» — шесть шагов с меткой на карте: скутер, первая зарплата, еда, пособие, права, свой транспорт",
+  "За каждый шаг награда сразу: деньги, опыт, предметы, а в конце — 50 VC",
+  "Карточка следующего шага под мини-картой, все шаги — телефон → Новичку",
+  "Обучение больше не заставляет идти пешком в мэрию",
+  "Исправлено: пособие новичка в мэрии можно было взять повторно"
  ],
  "shell": 1,
  "shells": {
@@ -595,13 +596,13 @@
   },
   {
    "path": "css/map.css",
-   "size": 6626,
-   "hash": "fd57a15e3286c6eaed7686e8140a32947aa473ae4d96c2cd7a0af59ea2a834ac"
+   "size": 7390,
+   "hash": "4b0643ad141d52cbebd75df3dc38c79e0af60bb44fefab914d845587315cd9cb"
   },
   {
    "path": "css/shop.css",
-   "size": 39436,
-   "hash": "12db84ce28c24a9b3387111c6fefd59d95e6d316e2208008a70da81091964b2e"
+   "size": 39574,
+   "hash": "5a2b0d18c3cd610f9cec8436e2b369897b4f8d1e9b2b5bc9c61c9f003e2ffddb"
   },
   {
    "path": "css/style.css",
@@ -730,8 +731,8 @@
   },
   {
    "path": "js/daily.js",
-   "size": 5159,
-   "hash": "0957c3a8e7bdeb4907489388fcba3aa0c5984d6f1daaada982bbfa18fa6ae848"
+   "size": 5249,
+   "hash": "fd5ef0fc58e100528d7fcd362f10f65fa06b8baa3f79935a1c72e772391695d1"
   },
   {
    "path": "js/district.js",
@@ -774,6 +775,11 @@
    "hash": "5534dff741a3f552ca695c60312d7340bb83ee3addbeea67e078a4c0ec24ac43"
   },
   {
+   "path": "js/firststeps.js",
+   "size": 2033,
+   "hash": "fe4f9c47a021cbc68589eb1de80a5e07852fe54f77f366591b5eb7cd1d874221"
+  },
+  {
    "path": "js/fleet.js",
    "size": 60054,
    "hash": "eceba163fbccfc1fb5273c6d5e24c50f58b33915345e90f22664a0a36566776a"
@@ -785,13 +791,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 25871,
-   "hash": "1e68200b98331a8d1b71b151f341426f0d7e0ab73dae90487c65b8b9c3227206"
+   "size": 25935,
+   "hash": "80787a1d096ca3bd5981836e154c432edfdce5d3441cee594edddbe58887f009"
   },
   {
    "path": "js/gameplay.js",
-   "size": 70039,
-   "hash": "8ae2770f62bea777ee9aa942e2f332a1eaea06d765cad673c60839650e24584a"
+   "size": 70101,
+   "hash": "8e1a71e2d3637339837eabc2a860b6bf32bb8d22f4c0bfb8073d0803f706f773"
   },
   {
    "path": "js/garage.js",
@@ -930,8 +936,13 @@
   },
   {
    "path": "js/net.js",
-   "size": 29338,
-   "hash": "ffaed0c951bba48da0e474533245c8531b31a1e2efaae4fc1b003483680c593f"
+   "size": 29434,
+   "hash": "4fc7c9e05156834b4b10cb326140e82d0fd0ef94276fedcd6ce8dfeae348a528"
+  },
+  {
+   "path": "js/newbie.js",
+   "size": 6817,
+   "hash": "ab27d36303682a8ad7c7a2ff2647af6f9af6006b12d70cd9d8f66c7e43286669"
   },
   {
    "path": "js/newyear-places.js",
@@ -965,8 +976,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13996,
-   "hash": "dd9e4e9eb649cb46d15df0d6b4535ee4da4ed1f4218e0dd0ab79a21a56ecbec1"
+   "size": 14114,
+   "hash": "f2a07f15210f61a7a59a423a540f6ad04a5599d78eda94dd175806673e55d542"
   },
   {
    "path": "js/player.js",
@@ -1026,7 +1037,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "5591c6609768b3bb8d2b3639f931f869b7a252829a04c61441399d9b5d19689b"
+   "hash": "eb035461b9ee51520a6a211815c21bb899259f4386723fd94ce4202cf689120d"
   },
   {
    "path": "js/storage.js",
@@ -1060,8 +1071,8 @@
   },
   {
    "path": "js/tutorial.js",
-   "size": 8565,
-   "hash": "3114195a3d4a8bcfb4cd2875d4390cec6e7666d9c7ef768012a86b36c09e631f"
+   "size": 8307,
+   "hash": "7a5ae6bdce57e20a486696f17097a73cde497d150538c4559180b5c8e2e562fc"
   },
   {
    "path": "js/ui.js",

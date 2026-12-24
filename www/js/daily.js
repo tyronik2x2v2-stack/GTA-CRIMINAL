@@ -36,6 +36,7 @@ function state() {
 }
 
 export function track(id, amount = 1) {
+  if (id === 'eat') G.nb?.did('food'); else if (id === 'earn' && G.job) G.nb?.did('job');
   const st = state();
   if (!st) return;
   for (const t of st.tasks) {

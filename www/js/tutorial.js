@@ -16,7 +16,7 @@ const STEPS = [
   { t: 'Транспорт', d: 'Подойдите к своему транспорту и нажмите кнопку с машиной — сядете за руль. Дальше кнопка с мотором заводит двигатель, большие педали справа — газ и тормоз (он же задний ход), стрелки слева — руль (на ПК — W A S D). Скутер можно арендовать без прав, для машины нужны права из автошколы.', glow: ['#btn-enter'], btn: 'Далее' },
   { t: 'Как заработать', d: 'Первые деньги: /beg — просить милостыню, /search у мусорок — бутылки (сдать в 24/7). В мэрии — пособие новичка и центр занятости: грузчик, шахтёр, мусорщик и садовник с 1 уровня; таксист, доставщик и водитель маршрутки со 2-го. Арена — дуэли 1 на 1 (/duel). Оружие: склад организации или оружейный магазин (нужна лицензия с 3 уровня).', btn: 'Далее' },
   { t: 'RP и помощь', d: 'Это RP-сервер: отыгрывайте роль. В чате: /me действие, /do описание, /try попытка, /todo фраза*действие, /w шёпот, /n НонРП. Быстрое меню — кнопка с кругом из точек (на ПК — B): документы, анимации, инвентарь, транспорт. Документы — /pass и /lic, вся помощь — /help. Вопрос админам — /report. Красная кнопка ☰ — меню: настройки, задания дня, выход.', glow: ['[data-act=chat]', '[data-act=menu]'], btn: 'Далее' },
-  { t: 'Первая цель', d: 'Дойдите до мэрии — жёлтая метка «М» на мини-карте — и получите пособие новичка.', check: (s) => s.cityhall },
+  { t: 'Первая цель', d: 'Слева под картой появится карточка «Первый день»: шесть простых шагов, за каждый — награда. Метка на карте покажет, куда идти.', btn: 'Начать' },
 ];
 const REWARD = 500;
 
@@ -28,7 +28,7 @@ export function tutorialActive() { return !!st; }
 export function startTutorial(gp, force = false) {
   const p = G.profile;
   if (st || (!force && p.tut)) return;
-  st = { i: -1, gp, walk: 0, yaw: 0, runT: 0, jumped: false, cityhall: false, acts: {}, lastYaw: G.player.camYaw };
+  st = { i: -1, gp, walk: 0, yaw: 0, runT: 0, jumped: false, acts: {}, lastYaw: G.player.camYaw };
   let el = $('tut');
   if (!el) {
     el = document.createElement('div');
@@ -64,10 +64,6 @@ function next() {
   nb.disabled = !s.btn;
   el.classList.remove('done');
   glow(s.glow);
-  if (s.t === 'Первая цель') {
-    const ch = G.world.pois.find((x) => x.type === 'cityhall');
-    if (ch) G.waypoint = { x: ch.x, z: ch.z };
-  }
   st.wait = 0;
   if (st.i > 0) sfx.checkpoint?.();
 }
@@ -99,8 +95,6 @@ export function updateTutorial(dt) {
   st.lastYaw = pl.camYaw;
   if (pl.speed > 4) st.runT += dt;
   if (pl.jumpY > 0.3) st.jumped = true;
-  const ch = G.world.pois.find((x) => x.type === 'cityhall');
-  if (G.profile.benefitTaken || (ch && Math.hypot(pl.x - ch.x, pl.z - ch.z) < 7)) st.cityhall = true;
   if (s.check && !st.wait && s.check(st)) {
     // шаг выполнен: короткая пауза с галочкой и дальше
     st.wait = 1;
