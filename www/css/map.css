@@ -46,7 +46,7 @@
 .bm-btn.close { background: var(--vx, #ff3045); border-color: transparent; }
 #bm-clear { font-size: 12px; }
 #bigmap .bm-legend { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 58px; bottom: 10px; width: 186px; overflow-y: auto; pointer-events: auto;
-  background: rgba(12,15,21,0.86); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  background: rgba(12,15,21,0.86); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 12px; }
 #bigmap .bm-legend.collapsed { display: none; }
 .bm-legend-toggle { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 10px; display: none; font-size: 12px !important; }
 .lg-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: #8d96a3; margin: 4px 0 5px; }

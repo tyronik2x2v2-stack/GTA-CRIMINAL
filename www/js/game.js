@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
 import { farCars } from './carfar.js';
+import { Pace, setPlain, tooSlow } from './lite.js';
 import { Sharpness, leanScene, warmShaders } from './lean.js';
 import { GtaWorld } from './gtasa-world.js';
 import { useZones } from './zones.js';
@@ -251,6 +252,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     dyn.reset(prMax, clamp(430 / Math.max(1, window.innerHeight), 0.4, 0.55)); // на большом экране слабому ПК можно спуститься ниже
     prCur = prMax;
     const pr = prCur;
+    setPlain(s.graphics !== 'high'); // размытие под кнопками — только на высокой графике и быстром устройстве
     // свечение (bloom) — на высоком качестве
     if (s.graphics === 'high' && !composer) {
       composer = new EffectComposer(renderer);
@@ -290,8 +292,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   window.addEventListener('resize', () => resize(G.stage ? Math.min(window.devicePixelRatio || 1, 2) : prCur));
   let prMax = 1, prCur = 1; const dyn = new Sharpness();
   // динамическое разрешение: при низком FPS снижаем, при высоком — возвращаем
+  const pace = new Pace(4000, 4);
   G.dynRes = (ms) => {
     if (G.stage) return;
+    if (pace.tick(ms)) tooSlow();
     const next = dyn.frame(ms); if (!next) return;
     prCur = next; composer?.setPixelRatio(Math.min(prCur, 1.5)); resize();
   };
