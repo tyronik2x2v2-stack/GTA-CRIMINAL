@@ -1,11 +1,12 @@
 {
- "version": "4.14.0",
+ "version": "4.15.0",
  "date": "2026-12-24",
  "notes": [
-  "Новый инвентарь: персонаж крупным планом, предметы, оружие, одежда и вещи картинками",
-  "новые окна магазина 24/7, Ammu-Nation, склада оружия, банка и банкомата в одном стиле",
-  "у оружия видны урон, дальность и скорострельность",
-  "перевод денег: игрока выбирают из списка, ID вводить не нужно"
+  "Рынок игроков: продавайте и покупайте машины с номерами и тюнингом, еду, аптечки и инструменты. Телефон → Рынок или /market",
+  "Деньги за проданное приходят на счёт, даже если вас нет в игре",
+  "Семьи: название, тег над головой, ранги, общий счёт, склад вещей и гараж на 12 машин. Телефон → Семья или /fam",
+  "Чат семьи: /fam текст",
+  "Общую машину берёт любой из семьи, забрать себе может тот, кто её поставил, глава или заместитель"
  ],
  "shell": 1,
  "shells": {
@@ -600,8 +601,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 30159,
-   "hash": "20294e5609c6a9d4020af7121ed0b9732ea7854ca294481b9bdddf11b30335ca"
+   "size": 31991,
+   "hash": "d302c07b5c5fbd395b396d09dd1089a6dc4c380413fc48ba5059ec181df817a9"
   },
   {
    "path": "css/style.css",
@@ -730,8 +731,8 @@
   },
   {
    "path": "js/donate.js",
-   "size": 19486,
-   "hash": "ee64fd5e46ef695b9c4e3e7073aa466a11c46782cf5924e3fa940e5fee6f5c72"
+   "size": 19501,
+   "hash": "7a00d4f750b979ddbbdb812b75cac4420899cadb6a2294ebb949b12ae6f20b6e"
   },
   {
    "path": "js/duel.js",
@@ -754,6 +755,11 @@
    "hash": "70ac54022edeace9a1a29b009e940cccd8e817e80ad5520822b814a747c546d7"
   },
   {
+   "path": "js/family.js",
+   "size": 12467,
+   "hash": "4a0a550f7e85b46afceb36f15f64e74509facf4cc3c597da25ca3d39b5351f22"
+  },
+  {
    "path": "js/fight.js",
    "size": 6772,
    "hash": "b1b89ced879f54c19feb4b25619a16a97efdd0e523a2aea9668df44080b8f804"
@@ -770,18 +776,18 @@
   },
   {
    "path": "js/game.js",
-   "size": 25598,
-   "hash": "d53d1b6fb83b4a3a704656745f063baa654ff026dbcfef0259371f02d21852bb"
+   "size": 25642,
+   "hash": "562c5da6506fa0963eff3cbf6f96b1be2ab516af07e642d751f4c64387988206"
   },
   {
    "path": "js/gameplay.js",
-   "size": 68852,
-   "hash": "dbf1ef6b28f3619eb7abf7ef037e72d60321d457cc436bbdbb9f405a0b0a56ab"
+   "size": 69259,
+   "hash": "738553f9516eaf28a250c53cc4c67c585185b665dbe334f617fda456b1aaa764"
   },
   {
    "path": "js/garage.js",
-   "size": 18139,
-   "hash": "7db4def7f6e9828ce8eb67a8a2917b6ff332be17d0aeed1b6474d19c4780e73a"
+   "size": 18299,
+   "hash": "57d92bd8ae7e1aa398f5e2b0c1dbc956ca1533ddc97f81a8c93c45ec537c590d"
   },
   {
    "path": "js/gtaanim.js",
@@ -884,14 +890,19 @@
    "hash": "e489d940801e25a8de4faba52361a6414b85daa3a04a21395a151ef38c17de40"
   },
   {
+   "path": "js/market.js",
+   "size": 9115,
+   "hash": "bcbe8d4cc91762e1aedc77be4c62e2dcf23f8b2edf66b233dae012f355701b79"
+  },
+  {
    "path": "js/models.js",
    "size": 20753,
    "hash": "e324fbb708200c5c021d747ff6a0869e8f36aee2b83526b593656f7b7d766588"
   },
   {
    "path": "js/net.js",
-   "size": 25261,
-   "hash": "c881d1083e601d1a845ca7a1c9aa6ae5d179127644b43bfaf1d332cabc788357"
+   "size": 25509,
+   "hash": "116bd28054e2a45e5a4fb0f7655c1f1664c77b6478fa14cf92aadc1cf12cbca9"
   },
   {
    "path": "js/notifications.js",
@@ -915,8 +926,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 13392,
-   "hash": "b01babb2ce96ebd7c0fbc32f17d72973509f70d66998bd4375ea87abc3baae1a"
+   "size": 13595,
+   "hash": "fb0d2eaa48bc7418f635c63929ce11821a7d1c719b3534fa47b38d08d7caebd9"
   },
   {
    "path": "js/player.js",
@@ -971,7 +982,7 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "e086dc341dafa4d850c128800d222d96590140984e930e27531ba58de7b3ad74"
+   "hash": "6f6e7799c6b57d219e5fbde10e0306f2d8c885d5c92d61385e8d6b95bb430ec7"
   },
   {
    "path": "js/storage.js",
@@ -980,8 +991,8 @@
   },
   {
    "path": "js/store.js",
-   "size": 15535,
-   "hash": "1f980ccf97e87d984637f2ba8ab2d339f3d9a83291d73861d2681db2fbe02f6c"
+   "size": 16031,
+   "hash": "cbaf5624935510677435369aa061f223bf265ed1c7f2959fd6cf3e41e5ec809f"
   },
   {
    "path": "js/street.js",

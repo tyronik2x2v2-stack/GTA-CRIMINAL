@@ -505,8 +505,9 @@ export class Gameplay {
     return best;
   }
 
+  // номер в гараже или сама запись: общая машина семьи (rec.fam)
   spawnOwnedCar(index = 0) {
-    const rec = this.p.cars?.[index];
+    const rec = typeof index === 'object' ? index : this.p.cars?.[index];
     if (!rec) { notify('У вас нет личного транспорта', 'err'); return; }
     const spec = CAR_MODELS[rec.model];
     if (!spec) { notify('Не удалось вызвать транспорт: модель не найдена. Обратитесь в поддержку.', 'err'); return; }
@@ -536,6 +537,7 @@ export class Gameplay {
 
     if (this.ownedVeh) {
       this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
+      if (this.ownedVeh.rec.id !== rec.id) G.fam?.park(this.ownedVeh);
       this.ownedVeh.dispose();
     }
     v.rec = rec;
@@ -1113,6 +1115,7 @@ export class Gameplay {
       repair: () => this.useItem('repair'),
       quitjob: () => this.quitJob(),
       donate: () => G.don?.open(), don: () => G.don?.open(),
+      market: () => G.market.open(), rynok: () => G.market.open(), fam: (a) => { if (a) G.net?.isServer ? G.net.chat('fam', a) : G.fam.open(); else G.fam.open(); }, family: () => G.fam.open(),
       biz: () => G.biz.open('biz'), ach: () => G.biz.open('ach'), top: () => G.biz.open('top'),
       gps: () => G.phone?.open('gps'),
       home: () => this.goHome(),

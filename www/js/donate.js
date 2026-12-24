@@ -43,7 +43,7 @@ class Donate extends Podium {
     if (m.ok) { sfx.levelup(); notify(m.ok, 'ok', 4200); if (m.id) this.fresh = m.id; }
     this.draw();
   }
-  cars(list) { const p = G.profile, v = G.gp?.ownedVeh; p.cars = list; if (v) { const r = list.find((c) => c.id === v.rec?.id); if (r) v.rec = r; else { if (G.player.vehicle === v) G.gp.exitVehicle(true); v.dispose(); G.gp.ownedVeh = null; } } }
+  cars(list) { const p = G.profile, v = G.gp?.ownedVeh; p.cars = list; if (v && !v.rec?.fam) { const r = list.find((c) => c.id === v.rec?.id); if (r) v.rec = r; else { if (G.player.vehicle === v) G.gp.exitVehicle(true); v.dispose(); G.gp.ownedVeh = null; } } }
   onCars(m) {
     if (m.tuned) { moneyWhy('тюнинг'); G.profile.cash += m.cash || 0; G.profile.bank += m.bank || 0; this.cars(m.list); sfx.money(); tuning.done(m.list.find((c) => c.id === m.tuned)); return; }
     if (m.err) { notify(m.err, 'err', 4500); return; } const p = G.profile; if (m.sold) moneyWhy('продажа машины'); else moneyWhy('автосалон'); p.cash += m.cash || 0; p.bank += m.bank || 0; this.cars(m.list); sfx.money();

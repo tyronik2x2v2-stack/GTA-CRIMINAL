@@ -16,7 +16,9 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
-import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush } from './donate.js'; // донат и личный транспорт
+import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush, showLook } from './donate.js'; // донат и личный транспорт
+import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
+import { initFamily, famMsg, famLeave, famRenamed, famCar, famSay, tagOf } from './family.js'; // семьи
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -140,7 +142,7 @@ function acceptSave(p, incoming) {
   if (!incoming || typeof incoming !== 'object') return;
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
-  for (const k of ['inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  for (const k of [Date.now() - (p.invAt || 0) < 1500 ? '' : 'inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
   for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
@@ -428,7 +430,7 @@ wss.on('connection', (ws, req) => {
     players.delete(p.id);
     freeIds.push(p.id);
     freeIds.sort((a, b) => a - b);
-    p.acc.lastSeen = Date.now();
+    p.acc.lastSeen = Date.now(); famLeave(p);
     db.putAccount(key(p.name), p.acc);
     broadcast({ t: 'leave', id: p.id });
     console.log(`- ${p.name} [${p.id}] (${players.size})`);
@@ -480,13 +482,13 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(own) && (acc.admin || 0) < ADMINS.get(own)) acc.admin = ADMINS.get(own);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name;
+  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const news = marketJoin(acc);
   if (!skinAllowed(acc, pr.skin)) pr.skin = 0;
   const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), news, profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -537,10 +539,11 @@ function handle(p, m) {
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip'].includes(m.k) ? m.k : 'say';
+      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip', 'fam'].includes(m.k) ? m.k : 'say';
       const text = clip(m.text, 120);
       if (!text) return;
       if (k === 'dep' && !DEP.includes(p.f)) return;
+      if (k === 'fam') { if (!famSay(p, text)) sys(p, 'Вы не состоите в семье: телефон → Семья', '#ffd43b'); return; }
       if (k === 'vip') { if (!vipSay(p, text)) sys(p, 'VIP-чат доступен владельцам VIP: /donate', '#ffd43b'); return; }
       const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
       for (const [i, q] of players) {
@@ -651,7 +654,7 @@ function handle(p, m) {
       break;
     }
     // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
-    case 'don': case 'cars': case 'city': { const b = wallet(p); (m.t === 'don' ? donMsg : m.t === 'cars' ? carMsg : cityMsg)(p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
+    case 'don': case 'cars': case 'city': case 'market': case 'fam': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -943,7 +946,9 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
-await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed, sale: saleNear });
+await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); }, sale: saleNear, tagOf, famCar });
+await initMarket({ db, players, send, key });
+await initFamily({ db, players, send, key, look: showLook });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 

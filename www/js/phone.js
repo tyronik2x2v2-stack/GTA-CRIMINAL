@@ -18,6 +18,8 @@ const APPS = [
   ['inv', '🎒', 'Инвентарь', '#9c36b5'],
   ['donate', '💎', 'Донат', '#e67700'],
   ['biz', '🏪', 'Бизнес', '#0ca678'],
+  ['market', '🛒', 'Рынок', '#d9480f'],
+  ['fam', '👪', 'Семья', '#7048e8'],
   ['ach', '🏆', 'Достижения', '#f59f00'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
   ['org', '🏛', 'Фракция', '#5f3dc4'],
@@ -107,6 +109,8 @@ export class Phone {
       case 'map': this.close(); openBigMap(); break;
       case 'donate': this.close(); G.don?.open(); break;
       case 'biz': case 'ach': this.close(); G.biz.open(id); break;
+      case 'market': this.close(); G.market.open(); break;
+      case 'fam': this.close(); G.fam.open(); break;
       case 'bank': {
         const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {

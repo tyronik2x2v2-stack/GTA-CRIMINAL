@@ -6,7 +6,7 @@ import { notify, msgBox, confirmBox } from './ui.js';
 import { FACTIONS } from './factions.js';
 
 const VIP_TAG = ['', '★VIP', '★GOLD VIP', '★PLATINUM'];
-const tagSub = (r) => [VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
+const tagSub = (r) => [r.fm ? `[${r.fm[0]}]` : '', VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
@@ -197,7 +197,7 @@ export class Net {
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) G.biz?.set(this.welcome.city);
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); }
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];
@@ -273,7 +273,7 @@ export class Net {
     const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id });
     ped.x = ped.tx = p.x || 0; ped.z = ped.tz = p.z || 0; ped.tr = 0;
     ped.f = p.f || ''; ped.wanted = ped.w = p.w || 0;
-    ped.vip = p.vip || 0; ped.setThings(p.on);
+    ped.vip = p.vip || 0; ped.fm = p.fm; ped.setThings(p.on);
     this.retag(ped);
     G.remotes.set(p.id, ped);
   }
@@ -400,7 +400,9 @@ export class Net {
       case 'don': G.don?.onNet(m); break;
       case 'city': G.biz?.onNet(m); break;
       case 'cars': G.don?.onCars(m); break;
-      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0)) { r.vip = m.vip || 0; this.retag(r); } } break; }
+      case 'market': G.market?.onNet(m); break;
+      case 'fam': G.fam?.onNet(m); break;
+      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
       case 'nick': { G.biz?.renamed(m.old, m.name); const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;

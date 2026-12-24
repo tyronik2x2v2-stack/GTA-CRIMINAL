@@ -80,7 +80,7 @@ class Tuning extends Podium {
   // машина стоит в мастерской: своя, вызванная из гаража
   open() {
     const gp = G.gp, v = gp.ownedVeh, P = G.player; if (!v || Math.hypot(v.x - P.x, v.z - P.z) > 22) { notify(gp.p.cars.length ? 'Приезжайте на своей машине: телефон → Транспорт' : 'Сначала купите машину в автосалоне', 'err', 4000); return; }
-    if (P.vehicle && P.vehicle !== v) { notify('Мы переделываем только личный транспорт', 'err'); return; } if (craft(v.spec) || v.spec.kind === 'bike') { notify('Мастерская работает только с машинами', 'err'); return; }
+    if (v.rec?.fam) { notify('Общую машину семьи не переделать: сначала заберите её себе', 'err', 4000); return; } if (P.vehicle && P.vehicle !== v) { notify('Мы переделываем только личный транспорт', 'err'); return; } if (craft(v.spec) || v.spec.kind === 'bike') { notify('Мастерская работает только с машинами', 'err'); return; }
     if (Math.abs(v.speed) > 1) { notify('Остановитесь', 'err'); return; } this.v = v; this.rec = v.rec; this.spec = v.spec; this.was = { tn: cleanTune(this.rec.tn), color: this.rec.color || v.color, pl: this.rec.pl || v.pl }; this.want = { tn: { ...this.was.tn }, color: this.was.color, pl: this.was.pl }; this.fin = this.was.color?.[7] || '';
     this.price = this.rec.vc ? 0 : this.spec.price || 0; this.frame('tuning', 'ТЮНИНГ<i>LAB</i>', Object.entries(T).map(([k, [n, d]]) => [k, n, d]), cashLine()); this.go(this.tab || 'paint');
   }
