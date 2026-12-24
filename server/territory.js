@@ -87,7 +87,7 @@ function tick() {
     ctx.broadcast({ t: 'sys', text, color: win ? '#51cf66' : '#ff8787' });
     // награда участникам-победителям на территории (через allowance — античит учитывает)
     const winner = win ? w.att : w.def;
-    if (winner) for (const q of ctx.players.values()) if (q.f === winner && (q.mp || 'v') === zn.map && Z.inZone(zn, q.x, q.z)) { q.allowance = (q.allowance || 0) + 1500; ctx.send(q, { t: 'terr', a: 'reward', sum: 1500, zone: w.zone }); }
+    if (winner) for (const q of ctx.players.values()) if (q.f === winner && (q.mp || 'v') === zn.map && Z.inZone(zn, q.x, q.z)) { if (win) q.acc.profile.turfs = (Number(q.acc.profile.turfs) || 0) + 1; q.allowance = (q.allowance || 0) + 1500; ctx.send(q, { t: 'terr', a: 'reward', sum: 1500, zone: w.zone }); }
   }
 }
 

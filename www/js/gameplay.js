@@ -18,7 +18,7 @@ import { STANDS } from './fleet.js';
 import { startFall } from './parachute.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { randomRpName, civilSkins } from './ai.js';
-import { on } from './input.js';
+import { on, input } from './input.js';
 import { Crime } from './crime.js';
 import { Police } from './police.js';
 import { Factions, FACTIONS } from './factions.js';
@@ -60,7 +60,7 @@ export class Gameplay {
     G.factions = new Factions(this);
     G.street = new Street(this);
     on('punch', () => G.crime.punch());
-    on('anim', () => this.animMenu()); initQuick(on);
+    on('anim', () => this.animMenu()); initQuick(on); on('city', () => { if (input.enabled) G.biz.openNear(); });
     if (!this.p.introShown) {
       this.p.introShown = true;
       // новичка встречает пошаговое обучение (tutorial.js) — окно приветствия только для тех, кто его уже прошёл
@@ -122,7 +122,7 @@ export class Gameplay {
     G.crime.update(dt);
     G.police.update(dt);
     G.factions.update(dt);
-    G.street.update(dt); tickTrial(dt);
+    G.street.update(dt); tickTrial(dt); G.biz.update(dt);
     if (this.dead) return;
     // маркеры
     const t = performance.now() / 1000;
@@ -239,6 +239,7 @@ export class Gameplay {
 
   addMoney(v, reason = '') {
     this.p.cash += v; moneyWhy(reason);
+    if (v > 0 && /^за (участок|ящик|мешок|руду|остановку|поездку|доставку)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
     if (v > 0) { sfx.money(); track('earn', v); }
   }
 
@@ -573,7 +574,7 @@ export class Gameplay {
     if (need <= 0) { notify('Бак полон', 'info'); return; }
     const cost = this.off(need * 3);
     confirmBox('АЗС', `Заправить ${need} л за ${fmtMoney(cost)}?\nЦена: $3 за литр`, 'Заправить', 'Отмена').then((ok) => {
-      if (!ok || !this.spend(cost)) return;
+      if (!ok || !this.spend(cost)) return; G.biz.sale(cost);
       v.fuel = v.spec.tank;
       sfx.money();
       chat.me(this.p.name, 'вставил пистолет в бак и заправил транспорт');
@@ -687,7 +688,7 @@ export class Gameplay {
       if (r.index === keys.length + 1) { G.street.sellBottles(); return; }
       if (r.index === keys.length + 2) { G.crime.rob(); return; }
       const k = keys[r.index];
-      if (!this.spend(this.off(ITEMS[k].price))) return;
+      const cost = this.off(ITEMS[k].price); if (!this.spend(cost)) return; G.biz.sale(cost);
       p.inv[k] = (p.inv[k] || 0) + 1;
       sfx.money();
       notify(`Куплено: ${ITEMS[k].name}. Инвентарь: 🎒`, 'ok');
@@ -1182,6 +1183,7 @@ export class Gameplay {
       repair: () => this.useItem('repair'),
       quitjob: () => this.quitJob(),
       donate: () => G.don?.open(), don: () => G.don?.open(),
+      biz: () => G.biz.open('biz'), ach: () => G.biz.open('ach'), top: () => G.biz.open('top'),
       gps: () => G.phone?.open('gps'),
       home: () => this.goHome(),
       sit: () => this.emote('sit'),
