@@ -724,7 +724,7 @@ async function boot() {
   $('about-modal').onclick = (e) => { if (e.target === $('about-modal')) $('about-modal').classList.add('hidden'); };
   $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
   $('news-backdrop').onclick = () => toggleNews(false);
-  $('btn-check-upd').onclick = (e) => { e.preventDefault(); sfx.click(); runChecks(true); };
+  $('btn-check-upd').onclick = (e) => { e.preventDefault(); sfx.click(); runChecks(); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
@@ -761,6 +761,7 @@ async function boot() {
   syncGender();
   // серверы найдены: возвращаемся в аккаунт (после обновления или «Запомнить меня»)
   await listed;
+  if (session && $('menu').classList.contains('active')) return; // игрок уже вошёл сам
   if (session) {
     const i = servers.findIndex((s) => s.id === session.server);
     if (i >= 0) { selected = i; userPicked = true; closePreview(); openMenu(); return; }
