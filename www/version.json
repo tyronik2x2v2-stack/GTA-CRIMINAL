@@ -1,9 +1,16 @@
 {
- "version": "4.28.1",
+ "version": "4.29.0",
  "date": "2026-12-24",
  "notes": [
-  "Новогодняя иконка приложения: шапка Деда Мороза, снег, ёлка, гирлянда и надпись «С НОВЫМ ГОДОМ»",
-  "меняется сама с 15 декабря по 14 января и выключается вместе с зимним оформлением"
+  "Светофоры работают по-настоящему: честный цикл зелёный — жёлтый — красный на каждом перекрёстке, столбы на карте GTA SA переключаются",
+  "проезд на красный фиксирует камера и выписывает штраф, сумма растёт от скорости, новичкам до 2 уровня — предупреждение",
+  "штраф можно оплатить в банкомате картой или наличными, с чеком",
+  "банкоматы: аппарат стоит у каждой точки на карте, их стало втрое больше — у магазинов 24/7, заправок, вокзалов, полиции, больниц и автосалонов, плюс на тротуаре в городах",
+  "в банкомате видны все штрафы поимённо, можно оплатить один или все",
+  "машины трафика останавливаются перед красным, выстраиваются в очередь и трогаются на зелёный",
+  "исправлено: у светофора на карте GTA SA игра падала — столб не строился и останавливал кадр",
+  "исправлено: окно штрафов в банкомате не открывалось",
+  "ничего не удалено"
  ],
  "shell": 1,
  "shells": {
@@ -598,8 +605,8 @@
   },
   {
    "path": "css/shop.css",
-   "size": 39617,
-   "hash": "b3845ba1fa99f88fe315c3db79c7a46e91ae2eac3791c17ddb3359a3f699b951"
+   "size": 54797,
+   "hash": "c18cd203cf6a99983f860596511cf42548c466043fea0e20ed6a133ab8e8bd1b"
   },
   {
    "path": "css/style.css",
@@ -693,8 +700,13 @@
   },
   {
    "path": "js/ai.js",
-   "size": 25760,
-   "hash": "c193e0d12871c96cb7af80728b25d1de809867b3ca2a70eb389f7f477355dff9"
+   "size": 44679,
+   "hash": "ed56024283126499c0065c350a2b16a0d0a34a3881c9430f82961c39fdae9e9c"
+  },
+  {
+   "path": "js/angles.js",
+   "size": 744,
+   "hash": "0b4e0abd06c537263391ad54830625c88333ad2197b3aeed7e2f7a0e8afc6f5a"
   },
   {
    "path": "js/appicon.js",
@@ -708,8 +720,8 @@
   },
   {
    "path": "js/audio.js",
-   "size": 36222,
-   "hash": "68cf7264f80160db6678b50174f13d64eb06c158bacb6e2c2ce9735f58387651"
+   "size": 36635,
+   "hash": "db97bd03d6e73646d3f342490e623f8db0a57e47d9bd28ab0991d404d51b5ebe"
   },
   {
    "path": "js/breakables.js",
@@ -748,13 +760,18 @@
   },
   {
    "path": "js/chat.js",
-   "size": 17641,
-   "hash": "9c312066aa152f4760b8718870316edb5823ec35246cc7820d75b3c7e4ee5c4b"
+   "size": 18320,
+   "hash": "9288120659b31aff6435b582f11193ff9f1d8a8475d77119fb14b84f8bd42519"
   },
   {
    "path": "js/city.js",
    "size": 14081,
    "hash": "87ae158a25d875ffc0e7732df5a79d2102fbe89303177df7d481d51067df24b3"
+  },
+  {
+   "path": "js/citygrid.js",
+   "size": 930,
+   "hash": "6958d22e4a5e5e483bf49a53feee62b25f3e015d557716a78638a0b869b8b57b"
   },
   {
    "path": "js/crafts.js",
@@ -768,8 +785,8 @@
   },
   {
    "path": "js/crime.js",
-   "size": 14468,
-   "hash": "6ed49090b50b146790a621de471d5b588a0b12d2dc8fe88a7ce5a53f8caa8514"
+   "size": 14638,
+   "hash": "b586cd30c2c281624a0720ca0ba4c11a23d5e7a833f6841d1e5e425d130d1a31"
   },
   {
    "path": "js/daily.js",
@@ -793,8 +810,8 @@
   },
   {
    "path": "js/entities.js",
-   "size": 34499,
-   "hash": "44cd7cadfabff013379f62389a2048146aa4dcb0e5cca49030ae42f7e98b4525"
+   "size": 35307,
+   "hash": "c3123002584df212bc685f10efc85a5556ddc74013f492913a34c42504589142"
   },
   {
    "path": "js/errors.js",
@@ -820,6 +837,11 @@
    "path": "js/fight.js",
    "size": 7122,
    "hash": "5534dff741a3f552ca695c60312d7340bb83ee3addbeea67e078a4c0ec24ac43"
+  },
+  {
+   "path": "js/fines.js",
+   "size": 5690,
+   "hash": "7c8988475195eacf0c94fce834de2d99623656c93c495d738e325049bc0d31ad"
   },
   {
    "path": "js/firststeps.js",
@@ -848,13 +870,13 @@
   },
   {
    "path": "js/game.js",
-   "size": 27239,
-   "hash": "99548ed3175a11b27dfb25569f664ad48adee7b889fbbd2138e99565d7dcb61c"
+   "size": 27463,
+   "hash": "2fbcccd95b08746eeca6645780f1e4061fbb76d6abee9f30ec905650fde04cc2"
   },
   {
    "path": "js/gameplay.js",
-   "size": 76729,
-   "hash": "748ad32944272419272a7457b3f25f1bdb1365d64daeab65cc3dd606e8d52bea"
+   "size": 78691,
+   "hash": "2a9d06c2a8aebd186126221ce8136660f114d14ab6dbd563ff059740bb206d58"
   },
   {
    "path": "js/garage.js",
@@ -898,8 +920,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 24216,
-   "hash": "3afa454e60f52c89dfcfa766f3a22bed1ad974f4cffb6a88f938e3c86fea1362"
+   "size": 24587,
+   "hash": "afc66d55343e338370a508fb06bb5305684658fbeff208408563ee32dd39ecf2"
   },
   {
    "path": "js/gtasky.js",
@@ -933,8 +955,8 @@
   },
   {
    "path": "js/interact.js",
-   "size": 25135,
-   "hash": "d77599c023c3ed1e046ddf0c3d39e7c57c9f292c7149e1674478405caea65c6f"
+   "size": 25214,
+   "hash": "52da54e2767f1f6c2431176496119ad70ce0610fbbcdcef97759b3ff75f621e9"
   },
   {
    "path": "js/interiors.js",
@@ -1048,8 +1070,8 @@
   },
   {
    "path": "js/phone.js",
-   "size": 16150,
-   "hash": "3df83629ccb4536befcad260ce26b6955976d08b4c0cd728f5b430a051908be0"
+   "size": 16169,
+   "hash": "6bf93d58cd37d467ce4fc9db3a3d60818a3b0d5fda021739ec6e2230318eaa33"
   },
   {
    "path": "js/ping.js",
@@ -1073,13 +1095,18 @@
   },
   {
    "path": "js/police.js",
-   "size": 19638,
-   "hash": "6fe881e0a6b8eb54e1c7161413f635b5403ade423bdf07dbf98a959a83116df7"
+   "size": 20571,
+   "hash": "24671a4d7c78014d1b5a3068b90ccd62b5cfb2d738545752e2f7f1ed6846d28c"
   },
   {
    "path": "js/population.js",
    "size": 14024,
    "hash": "b6eb0f3573425e8160efa1cf7c5a3d8177bd6aa7257592b35381eec6d6cf1cf1"
+  },
+  {
+   "path": "js/props.js",
+   "size": 17765,
+   "hash": "f8d3f9ac238cb49d7c6cadc3057fbabab844bef4ec2490513286c205ae4a7ca5"
   },
   {
    "path": "js/quick.js",
@@ -1108,8 +1135,8 @@
   },
   {
    "path": "js/rp.js",
-   "size": 17396,
-   "hash": "c27e3fb2e92acb581ae7e3d698a5119007a3039d275623cc4cc2e8db2d1074c2"
+   "size": 18658,
+   "hash": "d7e96068edee074dcf07f0e0ed501993a389f8ac8c8669011282e33f6d063545"
   },
   {
    "path": "js/settings.js",
@@ -1124,17 +1151,17 @@
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "11d9fc607c9c5e118918a44454c8fb7d02efd9add2db5cc07d035285b42aebc4"
+   "hash": "be774dd91892a62157073746e9ef3e62fdfb966d01dccd28ad95b70339c47bc0"
   },
   {
    "path": "js/storage.js",
-   "size": 5948,
-   "hash": "33b21814e64f7bbeb1c8356ed4ff5492507c84c99fc45b5497f491795ad636dd"
+   "size": 6589,
+   "hash": "e1e56cb52cb6925f2f6abc02acc0b23cad5bcbb62f396354d6dcb5ac2b2b121c"
   },
   {
    "path": "js/store.js",
-   "size": 12076,
-   "hash": "c4f8f4fe59b28aa90c81dbe933e10ef9fa8a3dcba78fb6f675f4167627818927"
+   "size": 37647,
+   "hash": "8143c02f7d948c7f666327a723d62edab4645a371119b80e68b8c9a2580a7933"
   },
   {
    "path": "js/street.js",
@@ -1155,6 +1182,11 @@
    "path": "js/texworker.js",
    "size": 691,
    "hash": "7f2c6761bc6769c8aced825bfa0cea38e92d5b460bf5661adf5af274a8f2b80b"
+  },
+  {
+   "path": "js/traffic.js",
+   "size": 24634,
+   "hash": "cac77afce618f10700c13500ad02ca435c4d72f8427385130eebe627d7d6b249"
   },
   {
    "path": "js/tunes.js",
@@ -1203,8 +1235,8 @@
   },
   {
    "path": "js/world.js",
-   "size": 88525,
-   "hash": "70f7a87f8367225f9f895cf68b75ef6508c4dffc00847ad21341b2b5133228f4"
+   "size": 92290,
+   "hash": "e9ed5e17b1e45956ed55d42e3128539a458cabe9933cdb48828ea37d1a6aa77d"
   },
   {
    "path": "js/zones.js",

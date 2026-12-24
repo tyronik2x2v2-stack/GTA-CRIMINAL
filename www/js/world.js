@@ -3,6 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import * as TX from './textures.js';
 import { mat, makeCar, CAR_COLORS } from './models.js';
 import { A, propParts } from './assets.js';
+import { lampMaterials, lightModel } from './props.js';
 import { mergeVertices } from '../lib/addons/utils/BufferGeometryUtils.js';
 
 function smoothIco(r, d) {
@@ -12,15 +13,11 @@ function smoothIco(r, d) {
   return mergeVertices(g);
 }
 import { G, rand, randi, pick } from './state.js';
+import { N, LOT, ROAD, CELL, HALF, SIDEWALK_H, roadLine } from './citygrid.js';
+import { Traffic, phaseOf } from './traffic.js';
 
-export const N = 16;          // кварталов по стороне
-export const LOT = 64;        // размер квартала
-export const ROAD = 14;       // ширина дороги
-export const CELL = LOT + ROAD;
-export const HALF = (N * CELL) / 2;
-export const SIDEWALK_H = 0.2;
-export const roadLine = (i) => -HALF + i * CELL;
-export const blockCenter = (i) => -HALF + i * CELL + CELL / 2;
+// Размеры встроенного города — в citygrid.js (здесь ради тех, кто брал их отсюда)
+export { N, LOT, ROAD, CELL, HALF, SIDEWALK_H, roadLine, blockCenter } from './citygrid.js';
 
 // The western and northern routes share coordinates with the map and physics.
 const coast = z => -HALF - 21 - 4 * Math.sin(z / 53) - 2 * Math.cos(z / 24);
@@ -342,6 +339,7 @@ export class World {
     this.buildLandmark();
     this.flushBuckets();
     this.buildProps();
+    this.sidewalkAtms();
     this.buildMinimap();
   }
 
@@ -611,6 +609,7 @@ export class World {
         for (const px of [-14, -7, 7, 14]) this.prop('planter', cx + px, SIDEWALK_H, cz + 18, 0, 1, 0.7);
         for (const px of [-20, 20]) this.prop('palm', cx + px, SIDEWALK_H, cz + 22, rand(0, 6), 1, 0.4);
         this.poi('cityhall', 'Мэрия', cx, cz + 10, '#ffd24d', 'М');
+        this.atm(cx + 24, front - 1, 0);
         break;
       }
       case 'bank': {
@@ -618,7 +617,8 @@ export class World {
         this.building(cx, cz - 6, 38, 28, 22, 'f2');
         this.sign('БАНК', cx, SIDEWALK_H + 18, cz + 8.1, 0, 12, 3, '#1a7a3a');
         this.poi('bank', 'Банк', cx, cz + 11, '#3ddc84', '$');
-        this.atm(cx + 22, front - 1);
+        this.atm(cx + 22, front - 1, 0); this.atm(cx - 22, front - 1, 0);
+        this.atm(cx + 22, front - 1, Math.PI / 2);
         for (const px of [-12, 12]) this.prop('planter', cx + px, SIDEWALK_H, cz + 14, 0, 1, 0.7);
         break;
       }
@@ -628,6 +628,8 @@ export class World {
         this.building(cx + 22, cz - 20, 12, 14, 20, 'f3');
         this.sign('24/7 МАГАЗИН', cx, SIDEWALK_H + 4.6, cz + 2.1, 0, 14, 2.5, '#c0392b');
         this.poi('shop', 'Магазин 24/7', cx, cz + 6, '#ff6b6b', '🛒');
+        this.atm(cx - 9, front - 1, 0);
+        this.atm(cx + 12, front - 1, 0);
         break;
       }
       case 'gas': {
@@ -647,6 +649,7 @@ export class World {
         }
         for (let i = 0; i < 3; i++) this.prop('barrier', cx - 2 + i * 8, SIDEWALK_H, cz + 22, 0, 1);
         this.poi('gas', 'Заправка', cx + 6, cz + 14, '#ffa94d', '⛽');
+        this.atm(cx + 20, front - 1, 0);
         break;
       }
       case 'dealer': {
@@ -712,6 +715,7 @@ export class World {
         this.props.add(pc.group);
         this.addCollider(cx - 14.5, cz + 13, cx - 9.5, cz + 15, 'prop');
         this.poi('police', 'Полиция', cx, cz + 6, '#4c6ef5', '★');
+        this.atm(cx + 26, front - 1, 0);
         // КПЗ во дворе: камера с решёткой
         this.jailCell(cx + 25, cz - 15);
         for (const k of [0, 1]) {
@@ -776,6 +780,7 @@ export class World {
           this.addCollider(cx - 19 + i * 6, cz - 0.3, cx - 17 + i * 6, cz + 4.3, 'prop');
         }
         this.poi('taxi', 'Работа: Таксист', cx, cz + 12, '#ffd43b', '🚕');
+        this.atm(cx + 26, front - 1, 0);
         this.taxiSpawn = { x: cx + 10, z: cz + 20, ry: Math.PI / 2 };
         break;
       }
@@ -1226,11 +1231,37 @@ export class World {
     });
   }
 
-  atm(x, z) {
-    const a = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.8), new THREE.MeshStandardMaterial({ color: '#1a7a3a', emissive: '#0a3a1a' }));
-    a.position.set(x, SIDEWALK_H + 1, z); this.props.add(a);
-    this.addCollider(x - 0.5, z - 0.4, x + 0.5, z + 0.4, 'prop');
-    this.poi('atm', 'Банкомат', x, z + 1.4, '#3ddc84', '$');
+  // ry — куда смотрит экран (в город: к дороге). Точка действия — перед аппаратом
+  atm(x, z, ry = 0) {
+    this.prop('atm', x, SIDEWALK_H, z, ry, 1);
+    const wx = Math.abs(Math.cos(ry)) * 0.42 + Math.abs(Math.sin(ry)) * 0.32, wz = Math.abs(Math.sin(ry)) * 0.42 + Math.abs(Math.cos(ry)) * 0.32;
+    this.addCollider(x - wx, z - wz, x + wx, z + wz, 'prop');
+    this.poi('atm', 'Банкомат', x + Math.sin(ry) * 1.15, z + Math.cos(ry) * 1.15, '#3ddc84', '$');
+  }
+
+  // Банкоматы на тротуарах: стоят у бордюра и смотрят на проезжую часть. Не в каждом квартале — по правилу, которое
+  // зависит от номера квартала, поэтому после перезахода они там же. Ставятся после застройки, чтобы не попасть внутрь
+  // дома и не перегородить вход к метке
+  sidewalkAtms() {
+    let n = 0;
+    for (let bx = 0; bx < N && this.atmAtms < 8; bx++)
+      for (let bz = 0; bz < N && this.atmAtms < 8; bz++) {
+        const d = this.district(bx, bz);
+        if (d !== 'downtown' && d !== 'midrise') continue;
+        const cx = blockCenter(bx), cz = blockCenter(bz), o = LOT / 2 - 0.8, side = (bx * 3 + bz) % 4, a = ((bx * 11 + bz * 7) % 25) - 12;
+        const [x, z, ry] = [[cx + a, cz + o, Math.PI], [cx + a, cz - o, 0], [cx + o, cz + a, -Math.PI / 2], [cx - o, cz + a, Math.PI / 2]][side];
+        if (this.pois.some((q) => Math.hypot(q.x - x, q.z - z) < 9 || Math.hypot(q.x - x - Math.sin(ry) * 1.15, q.z - z - Math.cos(ry) * 1.15) < 3)) continue;
+        if (this.inSolid(x, z, 0.7) || this.inSolid(x + Math.sin(ry) * 1.15, z + Math.cos(ry) * 1.15, 0.7)) continue;
+        this.atmAtms = (this.atmAtms || 0) + 1; n++;
+        this.atm(x, z, ry);
+      }
+    return n;
+  }
+
+  // Точка (с запасом r) внутри дома или уличного объекта
+  inSolid(x, z, r = 0.5) {
+    const cs = this.grid.get(Math.floor(x / 24) + ',' + Math.floor(z / 24)) || this.colliders;
+    return cs.some((c) => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
   }
 
   crates(x, z, n) {
@@ -1258,13 +1289,14 @@ export class World {
     this.tlights = [[], []];
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
       const X = roadLine(i), Z = roadLine(j);
-      // базовая конфигурация: поток +X, столб в углу (-c,+c), консоль в -Z
+      if (Math.abs(X) > HALF || Math.abs(Z) > HALF) continue;
+      // базовая конфигурация: поток +X, столб в углу (-c,+c), консоль в -Z. k — четверть оборота вокруг центра перекрёстка.
+      // У каждого столба свои материалы фонарей и свой перекрёсток: сигнал каждой оси считает traffic.js
       for (let k = 0; k < 4; k++) {
-        const th = (k * Math.PI) / 2;
-        const ox = -c * Math.cos(th) + c * Math.sin(th), oz = c * Math.cos(th) + c * Math.sin(th);
+        const th = (k * Math.PI) / 2, ox = -c * Math.cos(th) + c * Math.sin(th), oz = c * Math.cos(th) + c * Math.sin(th);
         const x = X + ox, z = Z + oz;
         if (Math.abs(x) > HALF || Math.abs(z) > HALF) continue;
-        this.tlights[k % 2].push([x, SIDEWALK_H, z, th, 1]);
+        this.tlights[k % 2].push({ x, y: SIDEWALK_H, z, th, i, j, axis: k % 2, lamp: null, state: '' });
         this.addCollider(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'prop');
       }
     }
@@ -1438,14 +1470,28 @@ export class World {
     };
     this.lampMats = new Set();
     for (const [name, list] of Object.entries(this.propInst)) make(name, list);
-    // светофоры: две группы с противоположными фазами
-    this.tlMats = [{}, {}];
-    this.tlights.forEach((list, gi) => make('trafficlight', list, (mt) => {
-      const n = mt.name;
-      if (!/^TL_/.test(n)) return null;
-      if (!this.tlMats[gi][n]) { this.tlMats[gi][n] = mt.clone(); this.tlMats[gi][n].emissive.set(n === 'TL_Red' ? '#ff2010' : n === 'TL_Yellow' ? '#ffb000' : '#20ff60'); }
-      return this.tlMats[gi][n];
-    }));
+    // светофоры: столбы из props.glb у каждого перекрёстка, но фонари у каждого свои — оси и перекрёстки не зависят друг от друга.
+    // Если модели нет (не загрузилась), столб собирается из коробок (props.js), как на карте GTA SA
+    this.tlPoles = [];
+    const src = propParts('trafficlight');
+    for (const list of this.tlights) for (const t of list) {
+      const g = new THREE.Group();
+      t.lamp = lampMaterials();
+      if (src.length) {
+        for (const part of src) {
+          let mt = part.material;
+          if (/^TL_/.test(mt.name)) {
+            const key = mt.name.slice(3).toLowerCase();
+            mt = t.lamp[key] ? t.lamp[key] : mt;
+          }
+          const me = new THREE.Mesh(part.geometry, mt); me.matrixAutoUpdate = false; me.matrix.copy(part.matrix);
+          g.add(me);
+        }
+      } else g.add(lightModel([t.lamp.red, t.lamp.yellow, t.lamp.green], { arm: 2.2 }));
+      g.position.set(t.x, t.y, t.z); g.rotation.y = t.th;
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = this.quality !== 'low'; o.receiveShadow = true; } return false; });
+      this.props.add(g); t.group = g; this.tlPoles.push(t);
+    }
     this.trashBins = (this.propInst.trashbin || []).concat(this.propInst.dumpster || []).map(([x, , z]) => ({ x, z }));
     this.propInst = {};
     // огонь в бочках
@@ -1466,19 +1512,19 @@ export class World {
 
   // Вызывается каждый кадр: фазы светофоров и свет фонарей рядом с игроком
   update(dt, px, pz) {
-    this.tlT = (this.tlT || 0) + dt;
     if (this.clock && G.time != null) this.clock.draw(G.time);
-    const cyc = this.tlT % 24;
-    // фаза A: зелёный 0-10, жёлтый 10-12, красный 12-24; B наоборот
-    const st = (t) => (t < 10 ? 'TL_Green' : t < 12 ? 'TL_Yellow' : 'TL_Red');
-    const phase = [st(cyc), st((cyc + 12) % 24)];
-    const phaseKey = phase.join('|');
-    // Материалы светофоров меняются только при смене сигнала, а не каждый кадр.
-    if (this.tlPhase !== phaseKey) {
-      this.tlPhase = phaseKey;
-      this.tlMats.forEach((mats, gi) => {
-        for (const [n, mt] of Object.entries(mats)) mt.emissiveIntensity = n === phase[gi] ? 3 : 0.05;
-      });
+    // Сигнал каждого столба даёт traffic.js (по перекрёстку и оси; без него — простой общий цикл).
+    // Материалы меняются только при смене сигнала. Дальние столбы не рисуются.
+    this.tlT = G.traffic?.t ?? (this.tlT || 0) + dt;
+    // без traffic.js столбы светят по тому же циклу (phaseOf), только по одному на весь город: ось X начинает первой
+    const plain = (axis) => phaseOf({ o: 0 }, axis, this.tlT);
+    const far = (this.drawDistance || 200) + 30, sig = this.tlSignal;
+    for (const t of this.tlPoles || []) {
+      const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
+      if (t.group) t.group.visible = d2 < far * far;
+      if (d2 > (far + 20) ** 2) continue;
+      const s = (sig ? sig(t.axis, t.i, t.j) : plain(t.axis)) || 'red';
+      if (t.state !== s) { t.state = s; t.lamp.set(s); }
     }
     this.fireFxT = (this.fireFxT || 0) - dt;
     if (this.fireFxT <= 0) {

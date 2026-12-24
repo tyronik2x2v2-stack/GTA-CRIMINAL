@@ -136,6 +136,7 @@ function newProfile(name, d) {
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
     jobStats: {}, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
+    fines: [], paidFines: [], fineTotal: 0, fineN: 0, treasury: 0, treasuryN: 0, bankLog: [],
   };
 }
 
@@ -147,6 +148,30 @@ function counters(p, np, inc) {
   const was = num(np.playedMin); np.playedMin = Math.min(Math.max(was, num(inc.playedMin)), was + min * 1.05);
   const done = num(np.jobStats?.done); p.jobRoom = Math.min(40, (p.jobRoom ?? 5) + min * 8); const add = Math.min(Math.max(0, Math.floor(num(inc.jobStats?.done)) - done), Math.floor(p.jobRoom)); p.jobRoom -= add; np.jobStats = { done: done + add };
 }
+// Штрафы и выписка по счёту: список приходит от клиента, поэтому каждая запись проверяется и урезается до нужных полей
+const fineKind = (k) => (k === 'light' || k === 'court' ? k : 'police');
+function finesIn(np, inc, old) {
+  const fine = (f) => f && typeof f === 'object' && int(f.sum, 0, 10000, 0) >= 50;
+  const open = Array.isArray(inc.fines) ? inc.fines.slice(-25).filter(fine).map((f) => ({
+    id: int(f.id, 0, 2e9, 0), sum: int(f.sum, 50, 10000), reason: clip(f.reason, 80) || 'Нарушение ПДД', by: clip(f.by, 40) || 'Полиция',
+    kind: fineKind(f.kind), officer: int(f.officer, 0, 1e9, 0), at: int(f.at, 0, 4e12, 0),
+  })) : null;
+  if (open) np.fines = open;
+  else if (!Array.isArray(old.fines)) np.fines = [];
+  const paid = Array.isArray(inc.paidFines) ? inc.paidFines.slice(-20).filter((f) => f && typeof f === 'object' && int(f.sum, 0, 10000, 0) > 0).map((f) => ({
+    sum: int(f.sum, 1, 10000), reason: clip(f.reason, 80), by: clip(f.by, 40), at: int(f.at, 0, 4e12, 0),
+  })) : null;
+  if (paid) np.paidFines = paid;
+  else if (!Array.isArray(old.paidFines)) np.paidFines = [];
+  // казна и счётчики только растут, и не быстрее чем может быть штрафов (25 новых штрафов по 10 000 за одно сохранение — с запасом)
+  for (const k of ['fineTotal', 'fineN', 'treasury', 'treasuryN']) {
+    const was = int(old[k], 0, 1e9, 0), v = int(inc[k], 0, 1e9, was);
+    np[k] = v < was ? was : Math.min(v, was + (k.endsWith('N') ? 60 : 250000));
+  }
+  if (Array.isArray(inc.bankLog)) np.bankLog = inc.bankLog.slice(-30).filter((e) => e && typeof e === 'object').map((e) => ({ text: clip(e.text ?? e.t, 80), sum: int(e.sum, -1e9, 1e9, 0), at: int(e.at, 0, 4e12, 0) }));
+  else if (!Array.isArray(old.bankLog)) np.bankLog = [];
+}
+
 // Проверка сохранения от клиента: деньги и уровень не могут вырасти больше, чем позволяет игра.
 function acceptSave(p, incoming) {
   const acc = p.acc, old = acc.profile;
@@ -183,6 +208,7 @@ function acceptSave(p, incoming) {
   np.weapons = Date.now() - (p.gunAt || 0) < 1500 ? old.weapons || {} : cleanWeapons(incoming.weapons, np.faction);
   np.wsel = np.weapons[wkey(incoming.wsel)] ? wkey(incoming.wsel) : '';
   np.house = old.house; // дом — только через сервер
+  finesIn(np, incoming, old);
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
   const now = Date.now();
   const before = num(old.cash) + num(old.bank);
@@ -584,12 +610,17 @@ function handle(p, m) {
       if (['fine', 'frisk', 'takegun'].includes(a) && (!LAW.includes(p.f) || d > 10)) return;
       if (['pass', 'lic', 'heal', 'cuff', 'givegun'].includes(a) && d > 10) return;
       if (a === 'fine') {
+        // штраф остаётся за нарушителем, пока не оплачен (сейчас или в банкомате) и подтверждён тому, кто его выписал
         n = int(m.n, 50, 10000);
-        to.fine = { by: p.id, sum: n, until: now + 120000 };
+        const list = (to.finesOut || []).filter((f) => f.by === p.id);
+        if (list.length >= 5) list.shift();
+        list.push({ by: p.id, sum: n });
+        to.finesOut = (to.finesOut || []).filter((f) => f.by !== p.id).concat(list);
       } else if (a === 'finepaid') {
-        // подтверждение оплаты только на выписанный этому игроку штраф
-        if (!p.fine || p.fine.by !== to.id || p.fine.until < now) return;
-        n = Math.min(p.fine.sum, int(m.n, 0, 10000)); p.fine = null;
+        // подтверждение оплаты только на штраф, который этот игрок действительно выписал
+        const list = p.finesOut || [], k = list.findIndex((f) => f.by === to.id);
+        if (k < 0) return;
+        n = Math.min(list[k].sum, int(m.n, 0, 10000)); list.splice(k, 1);
       } else if (a === 'frisk') {
         to.friskBy = { id: p.id, until: now + 20000 };
       } else if (a === 'friskres') {

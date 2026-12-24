@@ -5,6 +5,7 @@ import { SKINS, skinBy } from './models.js';
 import { N, LOT, roadLine, blockCenter } from './world.js';
 import { randomRpName } from './ai.js';
 import { $, notify, confirmBox } from './ui.js';
+import { addFine, treasury } from './fines.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
@@ -321,6 +322,7 @@ export class Police {
     const gp = G.gp, pl = G.player;
     if (gp.arrested || gp.dead || this.jailT > 0) return;
     const W = Math.max(1, G.crime?.wanted || 1);
+    this.lastReason = (G.crime?.lastCrime || '').toString().slice(0, 60);
     gp.arrested = true;
     if (pl.vehicle) gp.exitVehicle(true);
     pl.setCarry(null);
@@ -338,11 +340,20 @@ export class Police {
     setTimeout(() => {
       $('busted').classList.add('hidden');
       const p = G.profile;
-      const fromCash = Math.min(p.cash, fine);
-      p.cash -= fromCash;
-      p.bank = Math.max(0, p.bank - (fine - fromCash));
       G.crime?.clear(true);
-      chat.addLine(`[Суд] ${p.name} приговорён к ${time} сек. в КПЗ и штрафу ${fmtMoney(fine)}${surrender ? ' (явка с повинной — срок сокращён)' : ''}`, '#ffa94d');
+      if (p.cash + p.bank >= fine) {
+        const fromCash = Math.min(p.cash, fine);
+        p.cash -= fromCash;
+        p.bank -= fine - fromCash;
+        p.paidFines ||= []; p.paidFines.push({ sum: fine, reason: 'Штраф суда', by: 'Суд', at: Date.now() });
+        if (p.paidFines.length > 20) p.paidFines.splice(0, p.paidFines.length - 20);
+        p.fineTotal = (p.fineTotal || 0) + fine; p.fineN = (p.fineN || 0) + 1;
+        treasury(fine);
+        chat.addLine(`[Суд] ${p.name} приговорён к ${time} сек. в КПЗ и штрафу ${fmtMoney(fine)} — списан сразу${surrender ? ' (явка с повинной — срок сокращён)' : ''}`, '#ffa94d');
+      } else {
+        addFine({ sum: fine, reason: 'Штраф суда' + (this.lastReason ? ': ' + this.lastReason : ''), by: 'Суд', kind: 'court' });
+        chat.addLine(`[Суд] ${p.name} приговорён к ${time} сек. в КПЗ и штрафу ${fmtMoney(fine)} — оплатить в банкомате или в банке${surrender ? ' (явка с повинной — срок сокращён)' : ''}`, '#ffa94d');
+      }
       gp.arrested = false;
       this.toJail(time);
     }, 3500);

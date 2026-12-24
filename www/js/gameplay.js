@@ -11,7 +11,8 @@ import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { special, flies } from './crafts.js';
 import { fleetHas } from './assets.js';
-import { dialog, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
+import { dialog, dialogOpen, msgBox, confirmBox, notify, expNeed, $ } from './ui.js';
+import { autoPayFines, fineSum, fineCount, markAtm, sayDebt, owedHint } from './fines.js';
 import { moneyWhy, banner } from './hud.js';
 import { initQuick } from './quick.js';
 import { chat } from './chat.js';
@@ -62,6 +63,31 @@ export class Gameplay {
 
   get p() { return G.profile; }
 
+  // Точка действия на карте: по ней игроку предлагается действие («Банкомат», «Банк», «Магазин»…). Мир добавляет новые точки уже
+  // после начала игры (так появляются банкоматы, которые он ставит, когда вокруг загрузилась земля) — для них этот же вызов
+  addPoiPoint(poi) {
+    const w = G.world;
+    if (!this.H?.[poi.type] || this.points.some((q) => q.poi === poi)) return null;
+    const pt = { x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'race' ? 9 : poi.type === 'tuning' ? 5 : 2.2, label: this.labels[poi.type], fn: this.H[poi.type], car: ['gas', 'tuning', 'race'].includes(poi.type), type: poi.type, poi };
+    if (poi.type !== 'gas') {
+      const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
+      const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
+      m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
+      m.userData.poi = true; pt.marker = m; this.markers.push(m);
+    }
+    this.points.push(pt);
+    return pt;
+  }
+
+  // точка переехала (аппарат банкомата нашёл своё место на земле) — действие предлагается там, где он теперь стоит
+  syncPoint(poi) {
+    for (const q of this.points) {
+      if (q.poi !== poi) continue;
+      q.x = poi.x; q.z = poi.z; q.y = poi.y;
+      if (q.marker) q.marker.position.set(poi.x, G.world.groundY(poi.x, poi.z) + 0.6, poi.z);
+    }
+  }
+
   setup() {
     const w = G.world;
     const H = {
@@ -83,16 +109,8 @@ export class Gameplay {
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
       fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка',
     };
-    for (const poi of w.pois) {
-      if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'race' ? 9 : poi.type === 'tuning' ? 5 : 2.2, label: labels[poi.type], fn: H[poi.type], car: ['gas', 'tuning', 'race'].includes(poi.type), type: poi.type, poi });
-      if (poi.type !== 'gas') {
-        const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-        const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
-        m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
-        m.userData.poi = true; this.markers.push(m);
-      }
-    }
+    this.H = H; this.labels = labels;
+    for (const poi of w.pois) this.addPoiPoint(poi);
     // дома: часть уже куплена ботами
     for (const h of w.houses) {
       if (!G.online && !G.mp && Math.random() < 0.45) this.houseOwners[h.id] = randomRpName();
@@ -160,6 +178,8 @@ export class Gameplay {
     p.playedMin += dt / 60;
     track('time', dt / 60);
     if (this.payT >= 300) { this.payT = 0; this.payday(); }
+    // о неоплаченных штрафах напоминаем один раз вскоре после входа
+    if (!this.debtTold && (this.debtT = (this.debtT || 0) + dt) > 20) { this.debtTold = true; if (!dialogOpen()) owedHint(); }
     if (this.arrested) this.setAction(null);
     // смерть
     if (p.health <= 0) this.die();
@@ -266,6 +286,9 @@ export class Gameplay {
     if (fsal) chat.info(`Зарплата (${FACTIONS[p.faction].name}, ${G.factions.rankName()}): ${fmtMoney(fsal)}`);
     if (vip) chat.info(`Надбавка VIP: ${fmtMoney(vip)}`);
     chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
+    const auto = autoPayFines();
+    if (auto) chat.info(`Штрафы списаны с карты: ${fmtMoney(auto)}.`);
+    else if (fineSum()) sayDebt('[Банк]');
     chat.sys('___________________________________');
     this.gainExp(0);
     banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal + vip)} · опыт +1`, 'pay');
@@ -625,6 +648,12 @@ export class Gameplay {
 
   bank(atm) { bank.open(atm); }
   bankPay() { bank.open(false, 'pay'); }
+
+  // Штрафы: есть долг — сразу вкладка «Штрафы» в банке, нет — метка на ближайший банкомат
+  fines() {
+    if (fineCount()) { bank.open(false, 'fine'); return; }
+    markAtm('Неоплаченных штрафов нет. Ближайший банкомат: ');
+  }
 
   pay(id, sum, fromBank = false) {
     const p = this.p;

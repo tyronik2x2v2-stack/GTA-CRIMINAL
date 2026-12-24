@@ -2,6 +2,7 @@
 // передача оружия, /time с анимацией. Онлайн всё идёт через сервер (act / chat с проверками).
 import { G, clamp, pick, randi, fmtMoney } from './state.js';
 import { dialog, msgBox, confirmBox, notify } from './ui.js';
+import { addFine, payFines, markAtm } from './fines.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
 import { FACTIONS, isLaw } from './factions.js';
@@ -113,13 +114,17 @@ export class RP {
     if (Date.now() < (this.fineCd || 0)) { notify('Подождите перед следующим штрафом', 'err'); return; }
     this.fineCd = Date.now() + 8000;
     this.me(`выписал штраф ${t.name} на ${fmtMoney(sum)}. Причина: ${reason}`);
-    if (t.kind === 'remote') { G.net?.act(t.id, 'fine', sum, reason); return; }
-    // бот платит или спорит
+    G.gp.save();
+    if (t.kind === 'remote') { G.net?.act(t.id, 'fine', sum, reason); notify(`${t.name} может оплатить сейчас или в банкомате`, 'info', 3000); return; }
+    // бот платит или оставляет штраф себе в список (оплатит позже — премия придёт тогда)
     setTimeout(() => {
       if (Math.random() < 0.8) {
         chat.say(t.name, t.id, pick(['Ладно, оплачу', 'Эх... держите', 'Понял, больше не буду']), t);
         this.finePaid(t.name, sum);
-      } else chat.say(t.name, t.id, pick(['Не буду я ничего платить!', 'Это беспредел!']), t);
+      } else {
+        chat.say(t.name, t.id, pick(['Заплачу в банкомате позже', 'Придётся к банкомату сходить...']), t);
+        notify(`${t.name} оплатит штраф в банкомате`, 'info', 2500);
+      }
     }, 1500);
   }
   finePaid(name, sum) {
@@ -217,18 +222,25 @@ export class RP {
       case 'fine': {
         if (!isLaw(m.f)) return true;
         const sum = clamp(Number(m.n) || 0, 0, 10000);
-        chat.addLine(`[Штраф] Офицер ${m.name} выписал вам штраф ${fmtMoney(sum)}. Причина: ${m.text || '—'}`, '#ffa94d');
-        confirmBox('Штраф', `Офицер ${m.name} выписал вам штраф ${fmtMoney(sum)}.\nПричина: ${m.text || '—'}\n\nОплатить сейчас? Отказ — розыск 1★.`, 'Оплатить', 'Отказаться').then((ok) => {
-          if (ok && p.cash + p.bank >= sum) {
-            const c = Math.min(p.cash, sum); p.cash -= c; p.bank -= sum - c;
-            sfx.money?.();
-            chat.me(p.name, `оплатил штраф ${fmtMoney(sum)}`);
-            G.net?.act(m.from, 'finepaid', sum);
-            this.gp.save();
-          } else {
-            if (ok) notify('Недостаточно денег — штраф не оплачен', 'err');
-            G.crime?.commit('Неуплата штрафа', 1);
-          }
+        const reason = String(m.text || 'Нарушение ПДД').slice(0, 80);
+        if (sum < 50) return true;
+        const f = addFine({ sum, reason, by: m.name, kind: 'police', officer: m.from });
+        chat.addLine(`[Штраф] Офицер ${m.name} выписал вам штраф ${fmtMoney(sum)}. Причина: ${reason}`, '#ffa94d');
+        this.gp.save();
+        const line = { label: 'Оплатить сейчас', right: `💳 ${fmtMoney(p.bank)} · 💵 ${fmtMoney(p.cash)}` }, atm = { label: 'Оплатить в банкомате', right: 'метка на карте' };
+        dialog({
+          title: 'Штраф', text: `Офицер ${m.name} выписал вам штраф ${fmtMoney(sum)}.\nПричина: ${reason}`, items: [line, atm], ok: 'Выбрать', cancel: 'Позже',
+        }).then((r) => {
+          if (!r.ok) { notify(`Штраф ${fmtMoney(sum)} ждёт оплаты — в банкомате или в банке`, 'info', 3500); return; }
+          if (r.index === 1) { markAtm('Оплата штрафа — '); return; }
+          const from = p.cash >= sum ? 'cash' : p.bank >= sum ? 'bank' : p.cash + p.bank >= sum ? 'both' : null;
+          if (!from) { notify('Недостаточно денег. Оплатить можно позже в банкомате', 'err', 3500); return; }
+          let res;
+          if (from === 'both') { const c = p.cash; p.cash = sum; res = payFines([f], 'cash'); p.cash = res.ok ? c - res.sum : c; } else res = payFines([f], from);
+          if (!res.ok) { notify(res.err, 'err'); return; }
+          chat.me(p.name, `оплатил штраф ${fmtMoney(sum)}`);
+          notify(`Штраф оплачен: ${fmtMoney(sum)}`, 'ok');
+          this.gp.save();
         });
         return true;
       }
