@@ -42,6 +42,8 @@ for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
 done
 rm -rf android/app/src/main/res/mipmap-anydpi-v26
 (cd android && ANDROID_SDK_ROOT=$ANDROID_HOME ./gradlew assembleDebug --no-daemon -q)
+# голосовой чат без этого разрешения молчит: проверяем манифест, который попал в apk
+grep -rlq android.permission.RECORD_AUDIO android/app/build/intermediates/*merged_manifest*/ || { echo 'В apk нет разрешения на микрофон'; exit 1; }
 mkdir -p "$ROOT/download"
 cp android/app/build/outputs/apk/debug/app-debug.apk "$ROOT/download/Vexorium.apk"
 echo "OK: $ROOT/download/Vexorium.apk"
