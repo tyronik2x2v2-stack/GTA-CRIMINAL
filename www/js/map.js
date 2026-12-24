@@ -331,6 +331,12 @@ function arrow(g, x, y, ang, s, fill = '#ffffff') {
   g.restore();
 }
 
+function gift(g, x, y, s, tree) {
+  g.lineWidth = Math.max(1, s * 0.25); g.strokeStyle = '#fff'; g.fillStyle = tree ? '#1f9d55' : '#e03131';
+  if (tree) { g.beginPath(); g.moveTo(x, y - s * 1.7); g.lineTo(x + s * 1.2, y + s); g.lineTo(x - s * 1.2, y + s); g.closePath(); g.fill(); g.stroke(); return; }
+  g.fillRect(x - s, y - s, s * 2, s * 2); g.strokeRect(x - s, y - s, s * 2, s * 2); g.fillStyle = '#ffd43b'; g.fillRect(x - s * 0.25, y - s, s * 0.5, s * 2); g.fillRect(x - s, y - s * 0.25, s * 2, s * 0.5);
+}
+
 function pin(g, x, y, s, color) {
   g.save(); g.translate(x, y);
   g.beginPath(); g.moveTo(0, 0);
@@ -422,6 +428,7 @@ export function drawMinimap() {
     const h = w.houses[G.profile.house], [sx, sy] = toScreen(h.x, h.z);
     if (inside(sx, sy, 6)) badge(g, sx, sy, br, '#51cf66', '⌂');
   }
+  for (const q of G.holiday?.marks() || []) { const [sx, sy] = toScreen(q[0], q[1]); if (inside(sx, sy, 4)) gift(g, sx, sy, 4.6 * dpr, q[2]); } // новогодние подарки и ёлки
   // игроки по сети: свои по банде/фракции — цветом фракции
   const myF = G.profile?.faction;
   for (const r of G.remotes.values()) {

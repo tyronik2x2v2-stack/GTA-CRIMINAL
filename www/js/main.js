@@ -16,6 +16,7 @@ import { offerNotificationPermission } from './notifications.js';
 import { loadGtaSound } from './gtasound.js';
 import { afterCrash, lowerGraphics } from './crash.js';
 import { explain, kindOf } from './errors.js';
+import { isWinter, isNewYear } from './winter.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -43,11 +44,21 @@ function applyCutout() {
 window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
 applyCutout();
 
+// зимой вместо искр падает снег, к Новому году — другой фон и гирлянда
+function dressLauncher() {
+  const h = document.documentElement.classList; h.toggle('winter', isWinter()); h.toggle('ny', isNewYear()); if (!isNewYear() || document.querySelector('.vx-garland')) return;
+  const n = 26, y = (x) => 5 + 13 * Math.abs(Math.sin(x * Math.PI * 5)), hue = ['#ff4757', '#ffc53d', '#3ddc84', '#4aa8ff', '#ff7ad9'];
+  let wire = 'M0 5'; for (let i = 1; i <= 100; i++) wire += `L${i * 10} ${y(i / 100).toFixed(1)}`;
+  const html = `<svg viewBox="0 0 1000 24" preserveAspectRatio="none"><path d="${wire}"/></svg>${Array.from({ length: n }, (_, i) => { const x = (i + 0.5) / n; return `<i style="left:${(x * 100).toFixed(1)}%;top:${y(x).toFixed(1)}px;--c:${hue[i % 5]};animation-delay:${-(i % 5) * 0.45}s"></i>`; }).join('')}`;
+  for (const id of ['boot', 'menu', 'auth']) { const e = document.createElement('div'); e.className = 'vx-garland'; e.innerHTML = html; $(id)?.querySelector('.vx-bg')?.after(e); }
+}
+dressLauncher();
+
 // летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
 function initEmbers() {
   document.querySelectorAll('.vx-embers').forEach((box) => {
     if (box.childElementCount) return;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (isWinter() ? 40 : 16); i++) {
       const e = document.createElement('i');
       const st = e.style;
       st.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');

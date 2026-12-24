@@ -111,7 +111,7 @@ export function carMsg(p, m) {
 
 // ---------- выдача ----------
 // деньги, вещи и лицензии лежат в профиле, который ведёт игра: пишем и туда, и сюда, чтобы следующее сохранение совпало
-function give(p, r) {
+export function give(p, r) {
   const acc = p.acc, pr = acc.profile, d = don(acc), out = {};
   if (r.vc) d.vc += r.vc;
   if (r.money) { pr.cash = (Number(pr.cash) || 0) + r.money; out.money = r.money; }

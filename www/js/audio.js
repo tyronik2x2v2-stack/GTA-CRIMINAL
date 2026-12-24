@@ -600,6 +600,9 @@ export function ambience(on, opts = {}) {
 }
 
 // ---------- музыка меню: записанный трек по кругу ----------
+// нота колокольчика: мелодия у новогодней ёлки
+export const bellNote = (freq, o) => { if (ctx) bell(freq, { d: 1.4, wet: 0.5, ratios: [1, 2, 3.01], ...o }); };
+
 export function menuMusic(on) {
   wantMusic = on;
   if (!ctx) return;

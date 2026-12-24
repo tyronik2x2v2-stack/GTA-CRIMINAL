@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   drawDistance: 200,
   streamDistance: 768,
   shadows: false,
+  winter: true,           // снег на карте и новогодние украшения (только в сезон)
   showFps: false,
   volume: 0.7,
   voice: true, voiceVolume: 1, voiceRange: '1',

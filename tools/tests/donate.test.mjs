@@ -18,7 +18,7 @@ const last = (p) => p.out.at(-1);
 test('цены машин на сервере совпадают с игрой', async () => assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../../server/cars.json', import.meta.url))), await carPrices()));
 test('каталог: у каждого товара есть цена или место в пропуске, номера не повторяются', () => {
   assert.equal(new Set(GOODS.map((g) => g.id)).size, GOODS.length); const inPass = new Set(REWARDS.flat().map((r) => r.acc || r.car || (r.skin && 's' + r.skin)).filter(Boolean));
-  for (const g of GOODS) assert.ok(g.vc > 0 || g.pass && inPass.has(g.id), g.id);
+  for (const g of GOODS) assert.ok(g.vc > 0 || g.ny || g.pass && inPass.has(g.id), g.id); // ny — награды новогоднего праздника
   const src = fs.readFileSync(new URL('../../www/js/models.js', import.meta.url), 'utf8'), n = src.slice(src.indexOf('export const SKINS'), src.indexOf('].map(([name, ped')).match(/^ {2}\['/gm).length;
   for (const g of GOODS.filter((x) => x.k === 'skin')) { assert.ok(g.s < n && g.s >= 46, 'скин ' + g.s); assert.ok(!skinAllowed({ don: { skins: [] } }, g.s)); }
 });

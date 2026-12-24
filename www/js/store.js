@@ -2,6 +2,7 @@
 import { G, fmtMoney } from './state.js';
 import { Podium, el, esc, svg, cashLine } from './podium.js';
 import { ITEMS, EXTRA_ITEMS, itemInfo } from './items.js';
+import { isNewYear } from './winter.js';
 import { SKINS } from './models.js';
 import { SLOT } from './accessories.js';
 import { picture } from './showroom.js';
@@ -47,16 +48,16 @@ class Bag extends Podium {
     if (!l.length) box.append(el('bz-note', { bag: 'Пусто. Еду, аптечки и инструменты продают в магазине 24/7.', gun: 'Оружия нет. Его продают в Ammu-Nation, лицензию выдают в полиции или мэрии.', wear: 'Другой одежды нет. Она есть в магазине 24/7.', acc: 'Крылья, короны и очки есть в донат-магазине и VX PASS.' }[this.tab], 'p'));
     info.innerHTML = cur ? `<h3>${esc(cur.name)}</h3><p>${esc(cur.d)}</p>` : `<h3>${esc(p.name)}</h3><p>${p.level} уровень</p>`; if (cur?.act) { const a = el('vs-acts'); a.append(btn(cur.act, cur.go, cur.on ? 'off' : '')); info.append(a); }
   }
-  use(k) { if (k === 'lockpick') this.close(); G.gp.useItem(k); this.draw(); }
+  use(k) { if (['lockpick', 'salut', 'sparkler'].includes(k)) this.close(); G.gp.useItem(k); this.draw(); }
 }
-const NAMES = { crown: 'Корона', halo: 'Нимб', horns: 'Рога', tophat: 'Цилиндр', santa: 'Шапка Деда Мороза', phones: 'Наушники', cap: 'Кепка', shades: 'Очки', pixel: 'Пиксельные очки', wings: 'Крылья', dwings: 'Тёмные крылья', pack: 'Рюкзак' };
+const NAMES = { crown: 'Корона', halo: 'Нимб', horns: 'Рога', tophat: 'Цилиндр', santa: 'Шапка Деда Мороза', phones: 'Наушники', cap: 'Кепка', shades: 'Очки', pixel: 'Пиксельные очки', wings: 'Крылья', dwings: 'Тёмные крылья', pack: 'Рюкзак', deer: 'Оленьи рога', sack: 'Мешок с подарками' };
 
 // ---------- магазин 24/7 ----------
 class Shop extends Wide {
-  open(tab = this.tab) { if (this.root) return; this.begin('store', '24<i>/7</i>', [['food', 'Еда', I.food], ['tool', 'Инструменты', I.tool], ['wear', 'Одежда', I.wear], ['more', 'Другое', I.more]], tab); }
+  open(tab = this.tab) { if (this.root) return; this.begin('store', '24<i>/7</i>', [['food', 'Еда', I.food], ['tool', 'Инструменты', I.tool], ...(isNewYear() ? [['fun', 'Праздник', ITEMS.salut.d]] : []), ['wear', 'Одежда', I.wear], ['more', 'Другое', I.more]], tab); }
   draw(top) {
     if (!this.root) return; const p = G.profile, gp = G.gp, s = this.sec('goods' + (this.tab === 'wear' ? ' wear' : ''), top);
-    if (this.tab === 'food' || this.tab === 'tool') for (const [k, t] of Object.entries(ITEMS).filter(([, x]) => x.kind === this.tab)) { const cost = gp.off(t.price); s.append(tile(ic(t.d, t.c), t.name, esc(t.desc), btn(`Купить · ${fmtMoney(cost)}`, () => { if (gp.buyItem(k)) this.draw(); }), p.inv[k] > 0 ? `У вас: ${p.inv[k]}` : '')); }
+    if (['food', 'tool', 'fun'].includes(this.tab)) for (const [k, t] of Object.entries(ITEMS).filter(([, x]) => x.kind === this.tab)) { const cost = gp.off(t.price); s.append(tile(ic(t.d, t.c), t.name, esc(t.desc), btn(`Купить · ${fmtMoney(cost)}`, () => { if (gp.buyItem(k)) this.draw(); }), p.inv[k] > 0 ? `У вас: ${p.inv[k]}` : '')); }
     else if (this.tab === 'wear') { for (const x of SKINS.filter((q) => !q.hidden && !q.start)) { const own = (p.wardrobe || []).includes(x.id), on = x.id === p.skin, t = tile('<i class="im"></i>', x.name, x.gender === 'f' ? 'Женская' : 'Мужская', btn(on ? 'Надето' : own ? 'Надеть' : `Купить · ${fmtMoney(gp.off(x.price ?? 500))}`, () => { gp.wear(x.id); this.draw(); }, own ? 'ok' : '', on)); s.append(t); this.lazy(t, () => picture({ skin: x.id })); } }
     else { const n = p.inv.bottle || 0; s.append(tile(ic(EXTRA_ITEMS.bottle.d, EXTRA_ITEMS.bottle.c), 'Сдать бутылки', 'Магазин платит $3 за каждую', btn(n ? `Сдать · ${fmtMoney(n * 3)}` : 'Бутылок нет', () => { G.street.sellBottles(); this.draw(); }, '', !n), n ? `У вас: ${n}` : ''), tile(ic(I.gun, '#ff6b6b'), 'Ограбить кассу', 'Приедет полиция, дадут звёзды розыска', btn('Ограбить', () => { this.close(); G.crime.rob(); }, 'off'))); }
     s.scrollTop = this.keep;

@@ -77,7 +77,7 @@ class Donate extends Podium {
   pic(g) { return picture(g.k === 'car' ? { car: g.m } : g.k === 'skin' ? { skin: g.s } : { acc: g.id }); }
   price(g) { return g.vc ? `${g.was ? `<s>${num(g.was)}</s>` : ''}${COIN}<b>${num(g.vc)}</b>` : '<em>VX PASS</em>'; }
   list(box) {
-    const goods = this.shop.goods.filter((g) => g.k === this.tab), cur = goods.find((g) => g.id === this.sel[this.tab]) || goods[0]; this.sel[this.tab] = cur.id; const keep = this.drawn === this.tab ? box.scrollTop : 0; box.className = 'k-' + this.tab; box.innerHTML = '';
+    const goods = this.shop.goods.filter((g) => g.k === this.tab && (!g.ny || this.owned(g))), cur = goods.find((g) => g.id === this.sel[this.tab]) || goods[0]; this.sel[this.tab] = cur.id; const keep = this.drawn === this.tab ? box.scrollTop : 0; box.className = 'k-' + this.tab; box.innerHTML = '';
     for (const g of goods) {
       const b = el('vs-card' + (g === cur ? ' on' : ''), `<i class="im"></i><span>${esc(g.name)}</span><p>${this.owned(g) ? `<em class="ok">${this.worn(g) ? 'Надето' : 'Куплено'}</em>` : this.price(g)}</p>${g.was && !this.owned(g) ? '<u>−30%</u>' : ''}`, 'button'); b.onclick = () => { sfx.click(); this.sel[this.tab] = g.id; box.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); b.classList.add('on'); this.info(this.root.querySelector('.vs-info')); }; box.append(b);
       this.pic(g).then((u) => { if (u) b.querySelector('.im').style.backgroundImage = `url(${u})`; });
