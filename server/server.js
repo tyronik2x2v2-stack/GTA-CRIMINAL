@@ -23,6 +23,7 @@ import { voiceFrame } from './voice.js'; // голос рядом
 import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
 import { initFamily, famMsg, famLeave, famRenamed, famCar, famSay, tagOf } from './family.js'; // семьи
 import { initStart, startMsg, startState } from './start.js'; // новичок: первый день
+import { initFun, funMsg, funState } from './fun.js'; // гонки, трюки, машины на заказ
 import { initHoliday, holidayMsg, holidayState } from './holiday.js'; // Новый год: подарки, салюты, снежки
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
 
@@ -497,7 +498,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), nb: startState(acc), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -664,7 +665,7 @@ function handle(p, m) {
       break;
     }
     // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
-    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': case 'nb': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg, nb: startMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
+    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': case 'nb': case 'fun': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg, nb: startMsg, fun: funMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -960,6 +961,7 @@ await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, take
 await initMarket({ db, players, send, key });
 await initFamily({ db, players, send, key, look: showLook });
 initStart({ db, players, send, key });
+await initFun({ db, send, broadcast, key });
 await initHoliday({ db, players, send, broadcast, key });
 initThings({ db, players, send, broadcast, key });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });

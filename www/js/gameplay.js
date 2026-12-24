@@ -73,7 +73,7 @@ export class Gameplay {
       gang_north: () => G.factions.gangMenu('gang_north'), gang_south: () => G.factions.gangMenu('gang_south'), camp: () => G.street.camp(),
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
-      fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(),
+      fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(), race: (poi) => G.fun.gate(poi),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Тюнинг', school: 'Автошкола',
@@ -81,14 +81,14 @@ export class Gameplay {
       garbage: 'Работа', bus: 'Работа', gardener: 'Работа', porter: 'Работа', pizza: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
-      fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль',
+      fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка',
     };
     for (const poi of w.pois) {
       if (!H[poi.type]) continue;
-      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'tuning' ? 5 : 2.2, label: labels[poi.type], fn: H[poi.type], car: ['gas', 'tuning'].includes(poi.type), type: poi.type, poi });
+      this.points.push({ x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'race' ? 9 : poi.type === 'tuning' ? 5 : 2.2, label: labels[poi.type], fn: H[poi.type], car: ['gas', 'tuning', 'race'].includes(poi.type), type: poi.type, poi });
       if (poi.type !== 'gas') {
         const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-        const m = makeMarker(col, poi.type === 'atm' ? 0.6 : 1);
+        const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
         m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
         this.markers.push(m);
       }
@@ -141,7 +141,7 @@ export class Gameplay {
     const inCar = !!pl.vehicle;
     const here = G.interior?.id;
     for (const pt of this.points) {
-      if (inCar && !pt.car) continue;
+      if (inCar && !pt.car || G.fun.race && pt.type === 'race') continue;
       if (pt.y != null && !here && Math.abs(pt.y - pl.y) > 3.5) continue; // другой этаж или мост над точкой
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
       const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
@@ -177,7 +177,7 @@ export class Gameplay {
 
   action() {
     if (this.dead) return;
-    if (this.near) { sfx.click(); this.near.fn(); }
+    if (this.near) { sfx.click(); this.near.fn(this.near.poi); }
   }
 
   // ---------- Казино ----------

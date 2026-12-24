@@ -34,7 +34,7 @@ export const POI_CATS = [
   { id: 'jobs', name: 'Работы', types: ['porter', 'pizza', 'loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'rent', 'school'] },
   { id: 'gangs', name: 'Банды', types: ['gang_north', 'gang_south', 'gang_east', 'mafia', 'camp'] },
   { id: 'shops', name: 'Магазины и услуги', types: ['shop', 'gas', 'bank', 'dealer', 'tuning', 'station', 'atm'] },
-  { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena'] },
+  { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena', 'race', 'stunt'] },
 ];
 const catOf = (t) => POI_CATS.find((c) => c.types.includes(t))?.id || 'shops';
 const SET_KEY = 'vx_map_opts';
@@ -236,7 +236,7 @@ export function computeRoute(sx, sz, tx, tz) {
 
 // кэш маршрута к текущей цели
 const route = { pts: null, tx: NaN, tz: NaN, px: NaN, pz: NaN, t: 0, len: 0 };
-export const gpsTarget = () => G.job?.target || G.waypoint || null;
+export const gpsTarget = () => G.job?.target || G.fun?.target || G.waypoint || null;
 function updateRoute() {
   const t = gpsTarget(), pl = G.player;
   if (!t || !pl) { route.pts = null; return null; }
