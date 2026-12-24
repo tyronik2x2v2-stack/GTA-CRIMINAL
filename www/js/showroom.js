@@ -6,7 +6,7 @@ import { loadFleet, loadChar, freeCharacter } from './assets.js';
 import { carKey } from './gtafiles.js';
 import { makeCar, makeHuman, animateHuman, missingModel, CAR_MODELS } from './models.js';
 import { wearThings, newThing, SLOT } from './accessories.js';
-import { grab } from './gunpics.js';
+import { grabSoon } from './gunpics.js';
 import { dressCar } from './cartune.js';
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -69,7 +69,7 @@ export class Stage {
 const pics = new Map(); let chain = Promise.resolve();
 export function picture(o) {
   const k = o.car ? `c:${o.car}:${o.color || ''}` : o.skin != null ? 's:' + o.skin : 'a:' + o.acc;
-  if (!pics.has(k)) { const p = chain.then(() => (pics.live === false ? null : shot(o))).catch((e) => { console.warn('[картинка]', k, e.message || e); return null; }); chain = p.then(() => new Promise((r) => setTimeout(r, 30))); pics.set(k, p); p.then((u) => { if (!u) pics.delete(k); }); }
+  if (!pics.has(k)) { const drawn = chain.then(() => (pics.live === false ? null : shot(o))), bad = (e) => { console.warn('[картинка]', k, e.message || e); return null; }, p = drawn.then((q) => q && q.url).catch(bad); /* следующую начинаем, когда эта нарисована: чтения с видеокарты не ждём */ chain = drawn.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 30))); pics.set(k, p); p.then((u) => { if (!u) pics.delete(k); }); }
   return pics.get(k);
 }
 export const picturesLive = (on) => { pics.live = on; };
@@ -79,5 +79,5 @@ async function shot(o) {
   if (o.car) { const mine = G.stage; mine?.cars.add(carKey(o.car)); await loadFleet(o.car); const m = makeCar(o.car, o.color || CAR_MODELS[o.car].colors?.[0]), s = CAR_MODELS[o.car]; scene.add(m.group); from(0.72, 0.2, s.len * 1.42 + s.h * 0.5, s.h * 0.46); }
   else if (o.skin != null) { const k = missingModel(o.skin); if (k) await loadChar(k); const h = makeHuman(o.skin); animateHuman(h, 0.016, 0, 0, 'idle'); scene.add(h.group); from(0.35, 0.04, 2.35, 1.42); done = () => freeCharacter(h); }
   else { const t = newThing(o.acc); if (SLOT[o.acc] === 'back') t.rotation.y = Math.PI; scene.add(t); const b = new THREE.Box3().setFromObject(t), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); t.position.sub(c); from(SLOT[o.acc] === 'face' ? 0.45 : 0.4, SLOT[o.acc] === 'back' ? 0.08 : 0.24, Math.max(s.x, s.y, s.z * 0.8) * 2.75, 0); }
-  try { return grab(G.renderer, scene, cam, W, H); } finally { done(); }
+  try { return { url: grabSoon(G.renderer, scene, cam, W, H) }; } finally { done(); }
 }

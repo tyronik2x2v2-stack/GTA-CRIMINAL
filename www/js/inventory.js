@@ -9,7 +9,7 @@ import { LIMIT, LAW_GUN, gunOf, whole, kgOf, weigh, carried, maxKg } from './kg.
 import { SKINS } from './models.js';
 import { SLOT } from './accessories.js';
 import { picture } from './showroom.js';
-import { gunPic } from './gunpics.js';
+import { gunPicSoon } from './gunpics.js';
 import { notify, dialog, $ } from './ui.js';
 import { chat } from './chat.js';
 import { sfx } from './audio.js';
@@ -110,7 +110,7 @@ class Bag extends Podium {
     const p = G.profile, e = this.eq, on = worn(); e.innerHTML = ''; e.classList.toggle('hidden', this.side !== 'me'); if (this.side !== 'me') return; const has = (slot) => on.find((x) => SLOT[x] === slot);
     for (const [name, d, tab, im] of [['Голова', D.head, 'acc', has('head')], ['Лицо', D.face, 'acc', has('face')], ['Спина', D.back, 'acc', has('back')], ['Одежда', I.wear, 'wear', { skin: p.skin }], ['В руках', I.gun, 'gun', p.wsel && 'gun:' + p.wsel]]) {
       const b = el('bg-q' + (im ? ' has' : ''), `<i class="im">${im ? '' : svg(d)}</i><small>${name}</small>`, 'button'); b.type = 'button'; b.onclick = () => { sfx.click(); if (typeof im === 'string' && !gunOf(im)) this.sel.acc = 'a' + im; this.go(tab); }; e.append(b); if (!im) continue; const q = b.querySelector('.im'), put = (u) => { if (u) q.style.backgroundImage = `url(${u})`; };
-      if (typeof im === 'string' && gunOf(im)) { const u = gunPic(gunOf(im)); if (u) put(u); else q.innerHTML = svg(d); } else picture(im.skin != null ? { skin: im.skin } : { acc: im }).then(put);
+      if (typeof im === 'string' && gunOf(im)) gunPicSoon(gunOf(im)).then((u) => { if (u) put(u); else q.innerHTML = svg(d); }); else picture(im.skin != null ? { skin: im.skin } : { acc: im }).then(put);
     }
   }
   // что можно сделать с выбранной вещью

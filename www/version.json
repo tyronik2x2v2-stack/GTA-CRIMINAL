@@ -1,9 +1,8 @@
 {
- "version": "4.27.7",
+ "version": "4.27.8",
  "date": "2026-12-24",
  "notes": [
-  "Меньше рывков в дороге: дома и их текстуры загружаются понемногу, а не все разом",
-  "Новые машины на улице больше не останавливают игру: краска всех видов готовится на экране загрузки"
+  "Магазин оружия, инвентарь, колесо оружия и гардероб открываются без остановки игры: картинки появляются сами по мере готовности"
  ],
  "shell": 1,
  "shells": {
@@ -808,8 +807,8 @@
   },
   {
    "path": "js/game.js",
-   "size": 27097,
-   "hash": "c81ee830a9fb7d268cb20d7da3a95348345e786d82eb03a825012a208f20a490"
+   "size": 27239,
+   "hash": "99548ed3175a11b27dfb25569f664ad48adee7b889fbbd2138e99565d7dcb61c"
   },
   {
    "path": "js/gameplay.js",
@@ -873,8 +872,8 @@
   },
   {
    "path": "js/gunpics.js",
-   "size": 4506,
-   "hash": "e3d507fadd06c9925599968945164fa7f14cfe1310ebf422b2ac35eaf64a3063"
+   "size": 5493,
+   "hash": "e43816e52b3c8d31bcabb164bc7e29da0baeb41d14cfa1fbd1cceec2c0c56d66"
   },
   {
    "path": "js/holiday.js",
@@ -903,8 +902,8 @@
   },
   {
    "path": "js/inventory.js",
-   "size": 26615,
-   "hash": "e916dbcba021a6d0bfaa8d9b17c377f83bcbc3f0c472a32bdc28caf38fa8c57c"
+   "size": 26626,
+   "hash": "72de4ec6cd3f3010f189e0909aca83fef80dfd5df38b64f5b345a6b2d4fbf060"
   },
   {
    "path": "js/items.js",
@@ -1078,13 +1077,13 @@
   },
   {
    "path": "js/showroom.js",
-   "size": 10348,
-   "hash": "b331766474ac68484652b6b15eeea219fd886cddd12fe56dc3b37dfa47954518"
+   "size": 10569,
+   "hash": "99510234c1680f73164d295f34d6acd12031e7b3ea1ccfc1ea8afe3aac95da5b"
   },
   {
    "path": "js/state.js",
    "size": 1411,
-   "hash": "6790520337d713079b2e6469ef94a0ec17d67e7af88bc882103e6eb03269495e"
+   "hash": "143cfc32849a472284b32c1af9c8f95fb27e23e0d5d844973ef85f50eaf72438"
   },
   {
    "path": "js/storage.js",
@@ -1093,8 +1092,8 @@
   },
   {
    "path": "js/store.js",
-   "size": 11597,
-   "hash": "65c6203e04df28d2e4f180711795b1f7f2e3b31592dcfccb8cf9d359e14d3a92"
+   "size": 12076,
+   "hash": "c4f8f4fe59b28aa90c81dbe933e10ef9fa8a3dcba78fb6f675f4167627818927"
   },
   {
    "path": "js/street.js",

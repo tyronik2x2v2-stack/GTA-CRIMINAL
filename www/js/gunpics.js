@@ -3,12 +3,13 @@ import * as THREE from '../lib/three.module.min.js';
 import { G } from './state.js';
 import { weaponModel } from './models.js';
 
-const pics = new Map(), soon = new Map(), S = 192;
-// снимок для HUD: чтение кадра не останавливает игру, картинка приходит чуть позже
+const pics = new Map(), soon = new Map(), S = 192; let queue = Promise.resolve();
+// чтение кадра не останавливает игру, картинка приходит чуть позже. Витрина магазина просит сразу шесть: начинаем их с паузой
+// в несколько кадров, но готовности прежней не ждём, иначе последняя пришла бы очень поздно
 export const gunPicReady = (k) => pics.has(k);
 export function gunPicSoon(k) {
   if (pics.has(k)) return Promise.resolve(pics.get(k));
-  if (!soon.has(k)) soon.set(k, (async () => { let url = null; try { url = await shoot(G.renderer, weaponModel(k), grabSoon); } catch (e) { console.warn('[картинка оружия]', k, e); return gunPic(k); } finally { soon.delete(k); } if (!pics.has(k)) pics.set(k, url); return pics.get(k); })());
+  if (!soon.has(k)) { const turn = queue; queue = turn.then(() => new Promise((r) => setTimeout(r, 70))); soon.set(k, turn.then(async () => { if (pics.has(k)) { soon.delete(k); return pics.get(k); } let url = null; try { url = await shoot(G.renderer, weaponModel(k), grabSoon); } catch (e) { console.warn('[картинка оружия]', k, e); return gunPic(k); } finally { soon.delete(k); } if (!pics.has(k)) pics.set(k, url); return pics.get(k); })); }
   return soon.get(k);
 }
 export function gunPic(k) {
@@ -40,14 +41,14 @@ function draw(r, scene, cam, W, H, read) {
 export function grab(r, scene, cam, W, H) {
   const buf = new Uint8Array(W * H * 4); draw(r, scene, cam, W, H, (rt) => { r.readRenderTargetPixels(rt, 0, 0, W, H, buf); rt.dispose(); }); return png(buf, W, H);
 }
-async function grabSoon(r, scene, cam, W, H) {
+export async function grabSoon(r, scene, cam, W, H) {
   const buf = new Uint8Array(W * H * 4); await draw(r, scene, cam, W, H, (rt) => {
     const gl = r.getContext(), job = r.readRenderTargetPixelsAsync(rt, 0, 0, W, H, buf); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); // иначе обычный снимок, сделанный в это время, не прочитается
     return job.finally(() => rt.dispose());
   }); return png(buf, W, H);
 }
 function png(buf, W, H) {
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), im = g.createImageData(W, H); let any = 0;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { willReadFrequently: true }), im = g.createImageData(W, H); let any = 0; // холст в обычной памяти: иначе кодирование ждёт всю очередь видеокарты
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4, al2 = buf[a + 3] / 255; if (!al2) continue; any++;
     for (let i = 0; i < 3; i++) { const v = Math.min(1, buf[a + i] / 255 / al2); im.data[b + i] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); }
@@ -57,4 +58,9 @@ function png(buf, W, H) {
 }
 // <img> с оружием; без оружия — кулак
 const FIST = '<svg class="ic gunpic"><use href="#i-fist"/></svg>';
-export function gunIcon(k) { const u = gunPic(k); if (!u) { const i = document.createElement('i'); i.innerHTML = FIST; return i; } const m = new Image(); m.src = u; m.className = 'gunpic'; m.alt = ''; return m; }
+export function gunIcon(k) {
+  const fist = () => { const i = document.createElement('i'); i.innerHTML = FIST; return i; }, pic = (u) => { const m = new Image(); m.src = u; m.className = 'gunpic'; m.alt = ''; return m; };
+  if (!k) return fist(); if (pics.has(k)) return pics.get(k) ? pic(pics.get(k)) : fist();
+  const m = new Image(); m.className = 'gunpic'; m.alt = ''; m.style.visibility = 'hidden'; // место занято, картинка появится на нём
+  gunPicSoon(k).then((u) => { if (u) { m.src = u; m.style.visibility = ''; } else m.replaceWith(fist()); }); return m;
+}
