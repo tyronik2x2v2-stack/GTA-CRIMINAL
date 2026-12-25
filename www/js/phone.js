@@ -10,6 +10,7 @@ import { isNewYear } from './winter.js';
 import { fineCount, fineSum, markAtm } from './fines.js';
 import { SIGN_PRICE, fare } from './taxi.js';
 import { appIcon } from './appicons.js';
+import { jobXpList } from './jobxp.js';
 
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
@@ -211,9 +212,15 @@ export class Phone {
         break;
       }
       case 'job': {
-        const s = this.page('Работа', G.job
+        const my = jobXpList(p).map((j) => [`${j.name} · разряд ${j.lvl}`, `опыт ${j.xp} · +${j.plus} %`]);
+        const pay = gp.paydayLeft();
+        const s = this.page('Работа', (G.job
           ? this.rows([['Должность', G.job.name], ['Заработано', fmtMoney(G.job.earned)], ['Выполнено', G.job.count], ['🚫 Уволиться', '', 'quit']])
-          : this.rows([['Вы безработный', ''], ['📍 Центр занятости (мэрия)', '', 'list']]));
+          : this.rows([['Вы безработный', ''], ['📍 Центр занятости (мэрия)', '', 'list']]))
+          + `<div class="ph-sub">Мои работы и разряды</div>`
+          + (my.length ? this.rows(my) : '<div class="ph-none">Вы ещё не работали</div>')
+          + `<div class="ph-sub">PayDay</div>`
+          + this.rows([['Наиграно всего', `${pay.played} мин`], ['Следующий PayDay', `через ${pay.min} мин`], ['Как это работает', `раз в ${pay.every} мин игры, если отыграно ${gp.PAY_NEED} мин`]]));
         this.bind(s, { quit: () => { gp.quitJob(); this.close(); }, list: () => { this.close(); gp.jobsList(); } });
         break;
       }
