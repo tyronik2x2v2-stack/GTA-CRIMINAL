@@ -10,7 +10,7 @@ export function season(now = new Date()) {
 }
 const S = season();
 // включено ли оформление: игрок может убрать его в настройках
-export const isWinter = () => S.winter && G.settings?.winter !== false;
+export const isWinter = () => (S.winter || G.ruWorld) && G.settings?.winter !== false; // на сервере «Русская зима» зима круглый год
 export const isNewYear = () => S.ny && G.settings?.winter !== false;
 
 export const snowU = { uSnow: { value: 0 }, uRoad: { value: null } };

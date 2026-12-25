@@ -123,6 +123,7 @@ export class Net {
           this.rejoin(message, extra.reconnect && G.profile);
           G.playerId = message.id;
           G.admin = message.admin || 0;
+          G.ruWorld = !!message.ru; // сервер «Русская зима»: своя карта и вечная зима
           G.leader = message.leader || null;
           finish({ ok: true, profile: message.profile, token: message.token });
           return;
