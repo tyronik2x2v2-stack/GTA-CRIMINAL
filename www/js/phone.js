@@ -41,6 +41,7 @@ const APPS = [
 ];
 
 // ближайший объект нужного типа (на большой карте их несколько)
+const spot = (q) => ({ x: Number.isFinite(q?.doorX) ? q.doorX : q?.x, z: Number.isFinite(q?.doorZ) ? q.doorZ : q?.z });
 const nearestPoi = (type) => G.world.pois.filter((q) => q.type === type).sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z))[0];
 
 export class Phone {
@@ -171,7 +172,7 @@ export class Phone {
           const s = this.page('GPS', `<div class="ph-tabs">${tabs}</div>` + body
             + this.rows([['🗺 Открыть большую карту', '', 'big'], ['❌ Убрать метку', '', 'clear']]));
           const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); }, big: () => { this.close(); openBigMap(); } };
-          list.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name + ' · ' + Math.round(dist(x)) + ' м', 'ok'); this.close(); }));
+          list.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: Number.isFinite(x.doorX) ? x.doorX : x.x, z: Number.isFinite(x.doorZ) ? x.doorZ : x.z }; notify('Метка GPS: ' + x.name + ' · ' + Math.round(dist(x)) + ' м', 'ok'); this.close(); }));
           this.bind(s, h);
           s.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { sfx.click(); tab = this.gpsTab = b.dataset.tab; draw(); }));
         };
@@ -202,10 +203,10 @@ export class Phone {
         const s = this.page('Транспорт', list.length ? this.rows(list) : '<div class="ph-row">Нет транспорта. Купите в автосалоне.</div>' + this.rows([['📍 Автосалон', '', 'dealer'], gp.freeRide() ? ['🛵 Скутер новичка', 'бесплатно', 'scoot'] : ['🛵 Аренда скутера', '', 'rent']]));
         const h = {
           garage: () => { this.close(); gp.carMenu(); },
-          tune: () => { const d = nearestPoi('tuning'); if (d) { G.waypoint = { x: d.x, z: d.z }; notify(`GPS: ${d.name}`, 'ok'); } this.close(); },
-          dealer: () => { const d = nearestPoi('dealer'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          tune: () => { const d = nearestPoi('tuning'); if (d) { G.waypoint = spot(d); notify(`GPS: ${d.name}`, 'ok'); } this.close(); },
+          dealer: () => { const d = nearestPoi('dealer'); G.waypoint = spot(d); this.close(); },
           scoot: () => { this.close(); if (G.player.vehicle || G.interior) notify('Сначала выйдите на улицу', 'err'); else gp.rent(); },
-          rent: () => { const d = nearestPoi('rent'); G.waypoint = { x: d.x, z: d.z }; this.close(); },
+          rent: () => { const d = nearestPoi('rent'); G.waypoint = spot(d); this.close(); },
         };
         p.cars.forEach((c, i) => (h['c' + i] = () => { gp.spawnOwnedCar(i); this.close(); }));
         this.bind(s, h);
@@ -270,7 +271,7 @@ export class Phone {
         if (!f) {
           const ORGS = [['police', '🚓'], ['fbi', '🕴'], ['army', '🎖'], ['gov', '🏛'], ['news', '📰'], ['fire', '🚒'], ['medic', '🚑'], ['mafia', '♠'], ['gang_north', '🟢'], ['gang_south', '🟣'], ['gang_east', '🟠']];
           const s = this.page('Организации штата', this.rows([['Вы не состоите в организации', ''], ...ORGS.map(([k, ic]) => [`${ic} ${FACTIONS[k].name} (${FACTIONS[k].minLevel} lvl${FACTIONS[k].license ? ' + права' : ''})`, '', k])]));
-          const go = (k) => () => { const x = nearestPoi(FACTIONS[k].poi); if (x) { G.waypoint = { x: x.x, z: x.z }; notify('Метка: ' + x.name, 'info'); } this.close(); };
+          const go = (k) => () => { const x = nearestPoi(FACTIONS[k].poi); if (x) { G.waypoint = spot(x); notify('Метка: ' + x.name, 'info'); } this.close(); };
           this.bind(s, Object.fromEntries(ORGS.map(([k]) => [k, go(k)])));
         } else {
           const s = this.page(f.name, this.rows([['Ранг', F.rankName()], ['Очки ранга', `${p.fexp}/${p.frank * 4}`], ['Зарплата / PayDay', fmtMoney(f.salary[p.frank - 1])], ['Форма', p.duty ? 'надета' : 'нет'], ['👕 Форма вкл/выкл', '', 'duty'], ['🚗 Служебный транспорт', '', 'car'], ...(f.mission ? [['📋 ' + f.mission, '', 'mis']] : []), ['🚪 Покинуть', '', 'leave']]));
@@ -291,7 +292,7 @@ export class Phone {
           },
           theft: () => reply('Заявление об угоне принято. Номер дела: ' + Math.floor(Math.random() * 90000 + 10000)),
           surr: () => { if (!w) { reply('Вы не числитесь в розыске. Хорошего дня!'); return; } reply('Ждите на месте с поднятыми руками, патруль уже едет.'); setTimeout(() => G.police.surrender(), 2000); },
-          go: () => { const x = nearestPoi('police'); G.waypoint = { x: x.x, z: x.z }; notify('Метка: Полиция', 'info'); this.close(); },
+          go: () => { const x = nearestPoi('police'); G.waypoint = spot(x); notify('Метка: Полиция', 'info'); this.close(); },
         });
         break;
       }
