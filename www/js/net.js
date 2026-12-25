@@ -24,7 +24,7 @@ import { LOST_TEXT, rememberLost } from './connlost.js';
 
 const QUIET = 6; // проверок по 2 секунды: сервер шлёт положения игроков 10 раз в секунду, 12 секунд тишины — связи нет
 // ответы, после которых изменение уже записано в профиле на сервере
-const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam', 'ny', 'inv', 'nb', 'fun', 'fr', 'mt'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
+const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam', 'ny', 'inv', 'nb', 'fun', 'fr', 'mt', 'bank'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
 const NEED = { cars: 1, buyhouse: 1, sellhouse: 1, terr: 1, cmd: 1, pay: 1, report: 1 }; // без связи не выполнить: об этом надо сказать
 
 export class Net {
@@ -257,7 +257,7 @@ export class Net {
   start() {
     this.watchConnection();
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.fun?.set(this.welcome.fun); G.pals?.set(this.welcome.fr); G.mentor?.set(this.welcome.mt); G.bag?.set(this.welcome.things); }
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.bankSrv = this.welcome.bk || null; G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.fun?.set(this.welcome.fun); G.pals?.set(this.welcome.fr); G.mentor?.set(this.welcome.mt); G.bag?.set(this.welcome.things); }
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];
@@ -496,6 +496,18 @@ export class Net {
         break;
       case 'don': G.don?.onNet(m); break;
       case 'city': G.biz?.onNet(m); break;
+      case 'bank': {
+        const s = G.bankSrv ||= {};
+        for (const k of ['dep', 'prin', 'left', 'debt', 'limit']) if (m[k] !== undefined) s[k] = m[k];
+        if (m.depInt) chat.info(`[Банк] Проценты по депозиту: +${fmtMoney(m.depInt)}. Депозит: ${fmtMoney(s.dep || 0)}${s.left ? ` · осталось ${s.left} PayDay` : ''}`);
+        if (m.crInt) chat.info(`[Банк] Проценты по кредиту: ${fmtMoney(m.crInt)} к долгу. Долг: ${fmtMoney(s.debt || 0)}`);
+        if (m.wantUp) G.crime?.commit('долг в банке', m.wanted || 1, { set: true });
+        if (m.err) notify(m.err, 'err');
+        else if (m.ok) { notify(m.ok, 'ok'); chat.info(`[Банк] ${m.ok}`); }
+        if (m.bank !== undefined && G.profile) { G.profile.bank = m.bank; if (m.cash !== undefined) G.profile.cash = m.cash; }
+        if (G.bank?.root) G.bank.repaint();
+        break;
+      }
       case 'cars': G.don?.onCars(m); break;
       case 'market': G.market?.onNet(m); break;
       case 'inv': G.bag?.onNet(m); break;

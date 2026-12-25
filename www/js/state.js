@@ -15,6 +15,7 @@ export const G = {
   interactables: [],  // точки взаимодействия
   time: 8 * 60,       // игровое время в минутах (0..1440)
   serverWorld: null,  // онлайн: {mins, w, at} — общее время и погода от сервера
+  bankSrv: null,  // онлайн: {dep, prin, left, debt, limit} — депозит и кредит в банке
   paused: false,
   online: false,
   serverName: 'Оффлайн',

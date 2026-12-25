@@ -29,6 +29,7 @@ import { initFriends, friendsMsg, friendsState } from './friends.js'; // при�
 import { initFun, funMsg, funState } from './fun.js'; // гонки, трюки, машины на заказ
 import { initHoliday, holidayMsg, holidayState } from './holiday.js'; // Новый год: подарки, салюты, снежки
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
+import { initBank, bankMsg, bankState, bankAccrue, bankRenamed, WANT_MAX } from './bank.js'; // банк: депозит и кредит
 import { worldAt } from './world.js'; // общее время и погода для всех игроков
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -214,6 +215,11 @@ function acceptSave(p, incoming) {
   np.wanted = int(incoming.wanted, 0, 5);
   np.jailT = Math.max(num(incoming.jailT), p.adminJail > Date.now() ? (p.adminJail - Date.now()) / 1000 : 0);
   counters(p, np, incoming);
+  const bi = bankAccrue(acc, np.playedMin); // депозит и кредит: проценты за PayDay-периоды
+  if (bi && (bi.depInt || bi.crInt || bi.wantUp)) {
+    if (bi.wantUp) { np.wanted = Math.min(WANT_MAX, (np.wanted || 0) + bi.wantUp); p.w = np.wanted; }
+    send(p, { t: 'bank', depInt: bi.depInt, crInt: bi.crInt, wantUp: bi.wantUp, dep: bi.dep, left: bi.left, debt: bi.debt, wanted: np.wanted });
+  }
   // уровень: не больше +1 за сохранение (админ может выставить через /setlevel)
   np.level = int(incoming.level, 1, 200, old.level);
   if (np.level > old.level + 1) { np.level = old.level + 1; flag(p, `уровень ${old.level}→${incoming.level}`); }
@@ -550,7 +556,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), bk: bankState(acc), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -771,7 +777,7 @@ function handle(p, m) {
       break;
     }
     // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
-    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': case 'nb': case 'fun': case 'fr': case 'mt': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg, nb: startMsg, fun: funMsg, fr: friendsMsg, mt: mentorsMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
+    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': case 'nb': case 'fun': case 'fr': case 'mt': case 'bank': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg, nb: startMsg, fun: funMsg, fr: friendsMsg, mt: mentorsMsg, bank: bankMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
@@ -1107,7 +1113,7 @@ setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 *
 // общий мир: время и погода одни для всех игроков — рассылаем раз в 2 секунды
 setInterval(() => { if (players.size) broadcast({ t: 'world', ...worldAt() }); }, 2000);
 
-await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); }, sale: saleNear, tagOf, famCar });
+await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); bankRenamed(a, b); }, sale: saleNear, tagOf, famCar });
 await initMarket({ db, players, send, key });
 await initFamily({ db, players, send, key, look: showLook });
 initStart({ db, players, send, key });
@@ -1117,6 +1123,7 @@ await initFun({ db, send, broadcast, key });
 await initHoliday({ db, players, send, broadcast, key });
 initThings({ db, players, send, broadcast, key });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
+await initBank({ db, players, send, key });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));

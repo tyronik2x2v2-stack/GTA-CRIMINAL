@@ -329,13 +329,15 @@ export class Gameplay {
     sfx.levelup();
     track('payday');
     chat.sys('__________Банковский чек__________');
-    const interest = Math.min(500, Math.floor(p.bank * 0.005));
+    const interest = Math.min(500 + p.level * 150, Math.floor(p.bank * 0.005)); // вклад: 0,5% за PayDay, потолок растёт с уровнем
     const benefit = p.level <= 3 ? 150 : 0;
     // выплата штата: платят всем, кто отыграл 15 минут, — растёт с уровнем
     const state = 200 + p.level * 100;
     // надбавка за работу: чем выше разряд на этой работе, тем больше платят в PayDay
     const salary = G.job ? 100 + jobLevel(jobXpOf(p, G.job.type)) * 100 : 0;
-    const fsal = G.factions?.salary() || 0, vip = Math.round((state + benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
+    const fsal = G.factions?.salary() || 0;
+    let vip = Math.round((state + benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
+    if ((G.bankSrv?.debt || 0) > 0) { if (vip) chat.info('[Банк] Надбавка VIP не работает, пока есть долг в банке'); vip = 0; }
     p.bank += state + interest + benefit + salary + fsal + vip;
     p.exp += 1;
     chat.info(`Выплата штата: ${fmtMoney(state)} (уровень ${p.level}) | Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
@@ -730,6 +732,7 @@ export class Gameplay {
   }
 
   bank(atm) { bank.open(atm); }
+  bankDep() { bank.open(false, 'dep'); } // вкладка депозита из телефона
   bankPay() { bank.open(false, 'pay'); }
 
   // Штрафы: есть долг — сразу вкладка «Штрафы» в банке, нет — метка на ближайший банкомат
