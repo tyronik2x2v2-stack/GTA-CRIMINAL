@@ -658,6 +658,21 @@ export class Gameplay {
   }
 
   // ---------- Места ----------
+  // лицензия на оказание услуг другим игрокам
+  buyLicense(key, price, name, text) {
+    const p = this.p;
+    if (p.licenses?.[key]) { notify(`Лицензия «${name}» у вас уже есть`, 'info'); return; }
+    confirmBox(name, `${text}\n\nСтоимость: ${fmtMoney(price)}`, 'Купить', 'Отмена').then((ok) => {
+      if (!ok || !this.spend(price)) return;
+      p.licenses ||= {};
+      p.licenses[key] = true;
+      sfx.money();
+      chat.info(`Получена лицензия: ${name}. Список ваших услуг — команда /услуга`);
+      G.net?.send({ t: 'save', p });
+      this.addJobXp?.(1);
+    });
+  }
+
   cityHall() {
     const p = this.p;
     dialog({
@@ -668,6 +683,8 @@ export class Gameplay {
         { label: 'Сменить имя', right: G.don?.has ? 'донат' : '$5.000' },
         { label: 'Информация о городе' },
         { label: 'Лицензия на оружие', right: p.licenses?.gun ? 'есть' : '$3.000' },
+        { label: 'Лицензия адвоката — снижать штрафы другим', right: p.licenses?.law ? 'есть' : '$2.500' },
+        { label: 'Лицензия автомеханика — чинить машины другим', right: p.licenses?.mech ? 'есть' : '$3.000' },
       ],
     }).then((r) => {
       if (!r.ok) return;
@@ -687,6 +704,8 @@ export class Gameplay {
         });
       }
       if (r.index === 4) G.weapons?.licenseMenu();
+      if (r.index === 5) this.buyLicense('law', 2500, 'Адвокат', 'Вы сможете предлагать другим игрокам защиту в суде: /defend [id] [цена]. Штрафы ваших клиентов станут вдвое меньше.');
+      if (r.index === 6) this.buyLicense('mech', 3000, 'Автомеханик', 'Вы сможете чинить машины других игроков за деньги: /repair [id] [цена].');
       if (r.index === 3) msgBox('Город', 'Добро пожаловать в штат Vexorium!\n\n• Начните с работы носильщика на вокзале, грузчика на складе или шахтёра.\n• Получите права в автошколе, чтобы работать таксистом и доставщиком.\n• Каждые 5 минут — PayDay: опыт и проценты по вкладу.\n• Следите за сытостью — покупайте еду в магазине 24/7.\n• Отыгрывайте роль: используйте /me, /do, /try.');
     });
   }

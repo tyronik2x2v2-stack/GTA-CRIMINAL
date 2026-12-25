@@ -474,6 +474,9 @@ export class Net {
         }
         break;
       }
+      case 'svcask': G.svc?.asked(m); break;
+      case 'svcdone': G.svc?.done(m); break;
+      case 'svcno': G.svc?.refused(m); break;
       case 'paid':
         G.profile.cash += m.sum;
         sfx.money();

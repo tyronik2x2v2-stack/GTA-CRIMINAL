@@ -673,6 +673,50 @@ function handle(p, m) {
       break;
     }
     case 'gun': gunMsg(p, m); break;
+    // ===== Услуги между игроками: механик чинит машину, медик лечит, адвокат снижает штраф =====
+    case 'svc': {
+      const now = Date.now();
+      if (now - (p.svcAt || 0) < 2500) return;
+      p.svcAt = now;
+      const to = players.get(num(m.to));
+      const k = ['repair', 'treat', 'defend'].includes(m.k) ? m.k : null;
+      const sum = int(m.sum, 0, 20000);
+      if (!to || to === p || !k || sum < 50) return;
+      if (Math.hypot(to.x - p.x, to.z - p.z) > 14) { sys(p, 'Подойдите к игроку ближе (12 м)', '#ffd43b'); return; }
+      const lic = p.acc.profile?.licenses || {};
+      if (k === 'treat' && p.f !== 'medic') { sys(p, 'Лечить других могут только медики: устройтесь в больницу', '#ff6b6b'); return; }
+      if (k === 'repair' && !lic.mech) { sys(p, 'Нужна лицензия автомеханика — её продают в тюнинге', '#ff6b6b'); return; }
+      if (k === 'defend' && !lic.law) { sys(p, 'Нужна лицензия адвоката — её продают в мэрии', '#ff6b6b'); return; }
+      if (to.svc && now - to.svc.at < 45000) { sys(p, `${to.name} уже думает над другим предложением`, '#ffd43b'); return; }
+      to.svc = { from: p.id, k, sum, at: now };
+      send(to, { t: 'svcask', from: p.id, name: p.name, k, sum });
+      sys(p, `Предложение отправлено: ${to.name}. Ждём ответа…`, '#8ce99a');
+      break;
+    }
+    case 'svca': {
+      const o = p.svc;
+      const to = players.get(num(m.to));
+      if (!o || !to || to.id !== o.from || o.k !== m.k) return;
+      p.svc = null;
+      if (Date.now() - o.at > 60000) { sys(p, 'Предложение устарело', '#ffd43b'); break; }
+      if (!m.ok) { send(to, { t: 'svcno', name: p.name }); break; }
+      const sum = o.sum;
+      const have = num(p.acc.profile.cash) + (p.allowance || 0);
+      if (have < sum) { sys(p, `Не хватает наличных: нужно $${sum}`, '#ff6b6b'); send(to, { t: 'svcno', name: p.name }); break; }
+      p.allowance = (p.allowance || 0) - sum;   // заплатил
+      to.allowance = (to.allowance || 0) + sum; // получил
+      p.moneyAt = to.moneyAt = Date.now();
+      if (o.k === 'treat') p.hp = 100;
+      if (o.k === 'defend') {
+        // штрафы уменьшаются вдвое по-настоящему — в аккаунте, а не только на экране
+        const f = p.acc.profile.fines;
+        if (Array.isArray(f)) for (const x of f) if (num(x.sum) > 0) { x.was = x.was || x.sum; x.sum = Math.max(50, Math.round(x.sum / 2)); }
+      }
+      send(to, { t: 'svcdone', role: 'seller', k: o.k, sum, name: p.name });
+      send(p, { t: 'svcdone', role: 'buyer', k: o.k, sum, name: to.name });
+      console.log(`[услуга] ${to.name} → ${p.name}: ${o.k} $${sum}`);
+      break;
+    }
     case 'pay': {
       const to = players.get(num(m.id));
       const sum = Math.floor(num(m.sum));

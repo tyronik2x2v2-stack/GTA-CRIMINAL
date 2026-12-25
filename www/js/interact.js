@@ -282,6 +282,7 @@ export class Interact {
     if (F && !isNpc && (p.frank || 1) >= 5) fac.push(['📨', 'Пригласить во фракцию', () => (G.online ? this.run(`/invite ${id}`) : (this.close(), notify('Приглашение работает на сервере', 'info')))]);
     const other = isNpc ? [] : [
       ...(t.kind === 'remote' && G.bag.has ? [] : [['🔫', 'Передать оружие', () => this.run(`/givegun ${id}`)]]),
+      ['🤝', 'Оказать услугу', () => this.close() || G.svc?.menu()],
       ['⚔️', 'Вызвать на дуэль', () => this.run(`/duel ${id}`)],
       ['🎲', 'Бросить кубик', () => this.run('/dice')],
       ['🫂', 'Обнять', () => this.rp(`обнял ${t.name}`)],
