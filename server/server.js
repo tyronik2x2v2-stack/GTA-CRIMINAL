@@ -91,6 +91,9 @@ const WPN = {
 };
 const LAW = ['police', 'fbi'];
 const DEP = ['police', 'fbi', 'army', 'gov', 'medic', 'fire'];
+
+// дальность, на которую слышно сообщение (метры); 0 — слышно всем
+const HEAR = { say: 22, me: 22, do: 22, try: 22, roll: 22, shout: 65, w: 5, todo: 28 };
 const wkey = (v) => (typeof v === 'string' && Object.hasOwn(WPN, v) ? v : '');
 // оружие из сохранения: только известные виды, патроны 0..999, шокер и дубинка — только у силовиков
 function cleanWeapons(w, faction) {
@@ -598,18 +601,21 @@ function handle(p, m) {
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip', 'fam'].includes(m.k) ? m.k : 'say';
+      const k = ['say', 'shout', 'me', 'do', 'try', 'roll', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip', 'fam'].includes(m.k) ? m.k : 'say';
       const text = clip(m.text, 120);
       if (!text) return;
       if (k === 'dep' && !DEP.includes(p.f)) return;
       if (k === 'fam') { if (!famSay(p, text)) sys(p, 'Вы не состоите в семье: телефон → Семья', '#ffd43b'); return; }
       if (k === 'vip') { if (!vipSay(p, text)) sys(p, 'VIP-чат доступен владельцам VIP: /donate', '#ffd43b'); return; }
       const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
+      // Слышимость как на RP-серверах: обычную речь и отыгрыш слышат только те, кто рядом, крик — через
+      // квартал, шёпот — почти вплотную. НонРП, объявления и каналы организаций идут всем, кому положено.
+      const far = HEAR[k] || 0;
       for (const [i, q] of players) {
         if (i === p.id || q.ws.readyState !== 1) continue;
         if (k === 'fac' && !(p.f && q.f === p.f)) continue;
         if (k === 'dep' && !DEP.includes(q.f)) continue;
-        if (k === 'w' && Math.hypot(q.x - p.x, q.z - p.z) > 6) continue; // шёпот слышат только рядом
+        if (far && Math.hypot(q.x - p.x, q.z - p.z) > far) continue;
         q.ws.send(msg);
       }
       break;
