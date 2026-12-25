@@ -9,6 +9,7 @@ import { isLaw, FACTIONS } from './factions.js';
 import { isNewYear } from './winter.js';
 import { fineCount, fineSum, markAtm } from './fines.js';
 import { SIGN_PRICE, fare } from './taxi.js';
+import { appIcon } from './appicons.js';
 
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
@@ -76,13 +77,13 @@ export class Phone {
     s.innerHTML = `<div class="ph-widget"><div class="ph-clock">${hh}:${mm}</div><div class="ph-sub">${p.name} ${ny ? '🎄' : '·'} ${'★'.repeat(p.level)}</div>`
       + `<div class="ph-money"><span>💵 ${fmtMoney(p.cash)}</span><span>💳 ${fmtMoney(p.bank)}</span></div></div>`
       + `<div class="ph-search"><input id="ph-search" placeholder="Поиск приложения" autocomplete="off"></div>`
-      + `<div class="apps" id="ph-apps">${apps.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('')}</div>`;
+      + `<div class="apps" id="ph-apps">${apps.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${appIcon(id, ic)}</i>${name}</button>`).join('')}</div>`;
     this.snow(ny);
     const paint = (q) => {
       q = (q || '').trim().toLowerCase();
       const list = q ? apps.filter(([, , name]) => name.toLowerCase().includes(q)) : apps;
       const box = $('ph-apps');
-      box.innerHTML = list.length ? list.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${ic}</i>${name}</button>`).join('') : '<div class="ph-none">Ничего не найдено</div>';
+      box.innerHTML = list.length ? list.map(([id, ic, name, col]) => `<button class="app" data-app="${id}"><i style="background:${col}">${appIcon(id, ic)}</i>${name}</button>`).join('') : '<div class="ph-none">Ничего не найдено</div>';
       box.querySelectorAll('.app').forEach((b) => (b.onclick = () => { sfx.click(); this.app(b.dataset.app); }));
     };
     const inp = $('ph-search');
@@ -140,12 +141,40 @@ export class Phone {
         break;
       }
       case 'gps': {
-        const pois = G.world.pois.filter((x) => x.type !== 'atm');
-        if (G.world.gta) pois.sort((a, b) => Math.hypot(a.x - G.player.x, a.z - G.player.z) - Math.hypot(b.x - G.player.x, b.z - G.player.z));
-        const s = this.page('GPS', this.rows(pois.map((x, i) => [`${x.icon} ${x.name}`, Math.round(Math.hypot(x.x - G.player.x, x.z - G.player.z)) + ' м', 'p' + i])) + this.rows([['❌ Убрать метку', '', 'clear']]));
-        const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); } };
-        pois.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name, 'info'); this.close(); }));
-        this.bind(s, h);
+        const CATS = [
+          ['near', '📍', 'Ближайшие'],
+          ['main', '⭐', 'Важные места'],
+          ['job', '💼', 'Работы'],
+          ['car', '🚗', 'Транспорт'],
+          ['fun', '🎲', 'Отдых'],
+          ['org', '🏛', 'Организации'],
+        ];
+        const OF = {
+          main: ['cityhall', 'bank', 'hospital', 'police', 'gov', 'jail', 'station', 'spawn'],
+          job: ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'porter', 'pizza', 'thief', 'truck', 'guard', 'rent'],
+          car: ['dealer', 'tuning', 'gas', 'school', 'park'],
+          fun: ['casino', 'arena', 'race', 'gunshop'],
+          org: ['gang_north', 'gang_south', 'gang_east', 'mafia', 'fbi', 'army', 'news', 'fire', 'camp'],
+        };
+        const pl = G.player, all = G.world.pois.filter((x) => x.type !== 'atm' && Number.isFinite(x.x));
+        const dist = (x) => Math.hypot(x.x - pl.x, x.z - pl.z);
+        let tab = this.gpsTab || 'near';
+        const draw = () => {
+          let list = tab === 'near' ? [...all].sort((a, b) => dist(a) - dist(b)).slice(0, 10)
+            : all.filter((x) => OF[tab]?.includes(x.type)).sort((a, b) => dist(a) - dist(b));
+          if (!G.world.gta) list = list.slice(0, 24);
+          const tabs = CATS.map(([k, ic, name]) => `<button class="ph-tab${k === tab ? ' on' : ''}" data-tab="${k}"><i>${ic}</i>${name}</button>`).join('');
+          const body = list.length
+            ? this.rows(list.map((x, i) => [`${x.icon || '📍'} ${x.name}`, Math.round(dist(x)) + ' м', 'p' + i]))
+            : '<div class="ph-none">Здесь пока ничего нет</div>';
+          const s = this.page('GPS', `<div class="ph-tabs">${tabs}</div>` + body
+            + this.rows([['🗺 Открыть большую карту', '', 'big'], ['❌ Убрать метку', '', 'clear']]));
+          const h = { clear: () => { G.waypoint = null; notify('Метка удалена', 'info'); }, big: () => { this.close(); openBigMap(); } };
+          list.forEach((x, i) => (h['p' + i] = () => { G.waypoint = { x: x.x, z: x.z }; notify('Метка GPS: ' + x.name + ' · ' + Math.round(dist(x)) + ' м', 'ok'); this.close(); }));
+          this.bind(s, h);
+          s.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { sfx.click(); tab = this.gpsTab = b.dataset.tab; draw(); }));
+        };
+        draw();
         break;
       }
       case 'map': this.close(); openBigMap(); break;

@@ -1004,3 +1004,13 @@ html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }
 .ph-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .ph-snow i { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.9); animation-name: phSnow; animation-timing-function: linear; animation-iteration-count: infinite; }
 @keyframes phSnow { to { transform: translateY(470px) translateX(16px); opacity: 0.15; } }
+
+/* вкладки в приложениях телефона (GPS: важные места, работы, транспорт)
+*/
+.ph-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.ph-tab { flex: 1 1 auto; min-width: 30%; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 6px; border: 0; border-radius: 11px; background: rgba(255,255,255,0.07); color: #cfd2dc; font-size: 11px; font-weight: 600; cursor: pointer; }
+.ph-tab i { font-style: normal; font-size: 13px; }
+.ph-tab.on { background: linear-gradient(160deg, #ff5a6a, #d62a45); color: #fff; box-shadow: 0 4px 10px rgba(214,42,69,0.35); }
+.ph-tab:active { transform: scale(0.97); }
+.app i svg { width: 26px; height: 26px; display: block; }
+.app i span { font-size: 22px; }
