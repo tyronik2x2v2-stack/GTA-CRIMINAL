@@ -6,6 +6,7 @@ import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
 import { shop, bank } from './store.js';
 import { addJobPlaces, isExtra, extraMenu, updateExtra, extraAct, endExtra, EXTRA_NAME } from './jobs2.js';
+import { openDocs, docData, packDoc } from './docs.js';
 // у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
 const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1 };
 import { bag } from './inventory.js';
@@ -1252,12 +1253,12 @@ export class Gameplay {
 
   passport(arg) {
     const pl = G.player;
-    if (!arg) { msgBox('Паспорт', this.passportText()); return; }
+    if (!arg) { openDocs('pass'); return; } // документы теперь картинкой, а не текстом
     const id = Number(arg);
     const t = [...G.remotes.values(), ...G.ai.bots].find((x) => x.id === id);
     if (!t || Math.hypot(t.x - pl.x, t.z - pl.z) > 5) { notify('Игрок не рядом', 'err'); return; }
     chat.me(this.p.name, `показал паспорт ${t.name}`);
-    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
+    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, packDoc(docData(this.p)));
     else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
   }
 }
