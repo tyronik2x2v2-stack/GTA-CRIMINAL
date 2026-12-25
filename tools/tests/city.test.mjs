@@ -20,8 +20,8 @@ test('покупка: нужны деньги, надо быть рядом, з�
   let n = 0; for (const x of B.filter((y) => y.t === 'gas')) { at(q, x); biz(q, 'buy', x); if (last(q).ok) n++; } assert.equal(n, BIZ_MAX, 'не больше двух на игрока');
 });
 test('доход идёт, пока есть товар, и забирается один раз', () => {
-  const b = of('shop'), p = [...players.values()][0], s = settle(b); s.at -= 10 * HOUR; s.cash = 0; s.stock = 4; settle(b); assert.equal(Math.round(s.cash), TYPES.shop.hour * 4, 'только четыре часа товара'); assert.equal(s.stock, 0); const was = p.acc.profile.bank;
-  biz(p, 'take', b); assert.equal(p.acc.profile.bank - was, TYPES.shop.hour * 4); biz(p, 'take', b); assert.ok(last(p).err);
+  const b = of('shop'), p = [...players.values()][0], s = settle(b); s.at -= 10 * HOUR; s.cash = 0; s.stock = 4; settle(b); assert.equal(Math.round(s.cash), Math.round(TYPES.shop.hour * 4 - 10 * 120000 * 0.0006), 'четыре часа товара минус налог за 10 часов'); assert.equal(s.stock, 0); const was = p.acc.profile.bank;
+  biz(p, 'take', b); assert.equal(p.acc.profile.bank - was, Math.round(TYPES.shop.hour * 4 - 10 * 120000 * 0.0006)); biz(p, 'take', b); assert.ok(last(p).err);
   p.acc.profile.bank = 100000; biz(p, 'stock', b); const fill = 100000 - total(p) + 0; assert.ok(fill > 0); assert.ok(Math.abs(settle(b).stock - LEVELS[0].stock) < 0.01); assert.ok(fill < LEVELS[0].stock * TYPES.shop.hour, 'товар дешевле дохода');
   p.acc.profile.bank = 0; p.acc.profile.cash = 0; biz(p, 'up', b); assert.ok(last(p).err); p.acc.profile.cash = 1e6; for (let i = 0; i < 5; i++) biz(p, 'up', b); assert.equal(settle(b).lv, 3); assert.ok(last(p).err);
 });
