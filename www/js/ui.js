@@ -15,13 +15,52 @@ export function toast(text, ms = 2200) {
   t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// Короткие сообщения игры — «Дверь закрыта», «Бак полон», «Оплата пришла».
+// Раньше это были большие чёрные плашки прямо посреди экрана: на телефоне они закрывали пол-экрана,
+// из-за них не было видно ни машину, ни дорогу. Теперь это компактные карточки внизу по центру, над
+// полоской задания, как в GTA: значок, одна короткая строка и тонкая полоска, по которой видно,
+// сколько сообщению осталось жить. Три штуки занимают около трёх процентов экрана вместо четверти.
+const NIC = { ok: '✔', err: '✕', info: 'i' };
+// Куда их класть: низ экрана по центру, стопкой вверх — как в GTA. Сверху на телефоне уже занято
+// радаром, чатом и карточкой игрока, а внизу свободно. Полоску задания, спидометр и название района
+// сообщения не закрывают: место считается по ним каждый раз.
+function placeNotices(box) {
+  let top = innerHeight;                       // выше этого места сообщения не поднимаются
+  for (const id of ['job-bar', 'speedo', 'area-title', 'toast']) {
+    const el = $(id);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 2 && r.height > 2 && r.top > innerHeight * 0.4) top = Math.min(top, r.top);
+  }
+  let floor = 6;                               // а ниже чата не опускаются — чат читают
+  const chat = $('chat-lines');
+  if (chat) { const r = chat.getBoundingClientRect(); if (r.height > 2) floor = Math.max(floor, r.bottom + 4); }
+  box.style.bottom = Math.max(8, Math.min(innerHeight * 0.42, innerHeight - top + 10)) + 'px';
+  // на маленьком экране между чатом и спидометром бывает всего пара строк — тогда старые сообщения
+  // просто уходят, зато новые всегда видно и они ничего не закрывают
+  for (let i = 0; i < 3 && box.children.length > 1; i++) {
+    const r = box.getBoundingClientRect();
+    if (r.top >= floor) break;
+    box.firstChild.remove();
+  }
+}
+
 export function notify(text, type = '', ms = 3500) {
+  const box = $('notices');
+  if (!box) return;
   const n = document.createElement('div');
-  n.className = 'notice ' + type;
-  n.textContent = text;
-  $('notices').appendChild(n);
-  while ($('notices').children.length > 3) $('notices').firstChild.remove();
-  setTimeout(() => n.remove(), ms);
+  n.className = 'notice ' + (type || 'plain');
+  const i = document.createElement('i');
+  i.className = 'ni'; i.textContent = NIC[type] || '•';
+  const t = document.createElement('span');
+  t.className = 'nt'; t.textContent = text;
+  const bar = document.createElement('u');
+  bar.className = 'np'; bar.style.animationDuration = Math.max(600, ms) + 'ms';
+  n.append(i, t, bar);
+  box.appendChild(n);
+  while (box.children.length > 3) box.firstChild.remove();
+  placeNotices(box);
+  setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 220); }, ms);
   if (type === 'err') sfx.error();
 }
 
