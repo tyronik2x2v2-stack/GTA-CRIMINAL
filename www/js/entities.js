@@ -202,7 +202,7 @@ export class Ped {
     let dr = this.ry - (this.prevRy ?? this.ry);
     dr = Math.atan2(Math.sin(dr), Math.cos(dr));
     this.prevRy = this.ry;
-    const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
+    const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.005, -0.07, 0.07) : 0; // пешеход чуть наклоняется, а не заваливается
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
     if (this.inCar) { this.inCar = false; thingsInCar(this.h, false); this.group.rotation.set(0, this.ry, 0); }
     this.group.rotation.z = this.lean;
@@ -552,7 +552,7 @@ export class Vehicle {
     if (rig) { // кузов наклоняет подвеска, мотоцикл в повороте наклоняет седок
       if (rig.solo) this.m.body.rotation.z += (clamp(-this.speed * (this.yawRate || 0) / 20, -0.8, 0.8) - this.m.body.rotation.z) * Math.min(1, dt * 8);
       else this.m.body.rotation.set(0, 0, 0);
-    } else if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
+    } else if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 22, -1, 1) * 0.17; // крен небольшой, как в GTA SA
     else {
       const st = this.tiltStatic, su = this.suspension;
       this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0) + su.p, 0, this.tilt.r + (st ? st.r : 0) + su.r);
