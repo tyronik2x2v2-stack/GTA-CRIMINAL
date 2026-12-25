@@ -40,7 +40,7 @@ export class GtaWorld {
     for (const [k, [s, z]] of Object.entries(size)) if (ZONE_NAMES[k] && !seen.has(k)) { seen.add(k); this.districtLabels.push([ZONE_NAMES[k], (z.b[0] + z.b[2]) / 2, (z.b[1] + z.b[3]) / 2, s]); }
     this.districtLabels.sort((a, b) => b[3] - a[3]);
     this.props = new THREE.Group(); scene.add(this.props);
-    this.buildArena(); this.buildJail(); this.buildRocks();
+    this.buildArena(); this.buildJail(); this.buildRocks(); this.buildTreasures();
     this.atms = new Atms(this); this.atms.build();
     // светофоры и штрафы за проезд на красный (traffic.js) — ставятся поверх карты
     this.apply(settings);
@@ -261,6 +261,17 @@ export class GtaWorld {
     const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.15, d + 0.3), new THREE.MeshStandardMaterial({ color: '#4a4e55', roughness: 0.9 })); roof.position.set(x, y + h, z); this.props.add(roof);
     for (const s of [-1, 1]) { this.col.extra.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z + s * d / 2 - 0.15, maxZ: z + s * d / 2 + 0.15, y0: y - 1, y1: y + h }, { minX: x + s * w / 2 - 0.15, maxX: x + s * w / 2 + 0.15, minZ: z - d / 2, maxZ: z + d / 2, y0: y - 1, y1: y + h }); }
   }
+  buildTreasures() { // холмики кладов: видны всем, а копать можно только с лицензией (логика — в gameplay.js)
+    const M = new THREE.MeshStandardMaterial({ color: '#6e4f30', roughness: 1 });
+    this.treasures = (PLACES.treasures || []).map((p) => {
+      const g = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 20), M); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05;
+      const mound = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 12), M); mound.position.y = 0.18;
+      g.add(disc, mound); g.position.set(p.x, this.groundY(p.x, p.z), p.z); this.props.add(g);
+      return { x: p.x, z: p.z };
+    });
+  }
+
   buildRocks() {
     const M = [new THREE.MeshStandardMaterial({ color: '#7d6f5f', roughness: 0.95, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#a8853a', roughness: 0.45, metalness: 0.6, flatShading: true })];
     this.minerRocks = PLACES.rocks.map((p, i) => { const g = new THREE.IcosahedronGeometry(1.5, 1), a = g.attributes.position; for (let k = 0; k < a.count; k++) { const s = 1 + 0.22 * Math.sin(a.getX(k) * 5 + i) * Math.cos(a.getY(k) * 4 + a.getZ(k) * 3); a.setXYZ(k, a.getX(k) * s, a.getY(k) * s * 0.8, a.getZ(k) * s); } g.computeVertexNormals(); const m = new THREE.Mesh(g, M[i % 2]); m.position.set(p.x, p.y + 0.6, p.z); m.castShadow = true; this.props.add(m); this.col.extra.push({ minX: p.x - 1.2, maxX: p.x + 1.2, minZ: p.z - 1.2, maxZ: p.z + 1.2, y0: p.y - 1, y1: p.y + 1.6 }); const t = i / PLACES.rocks.length * 6.283; return this.note({ x: p.x - Math.cos(t) * 2.4, y: p.y, z: p.z + Math.sin(t) * 2.4, mesh: m }); });

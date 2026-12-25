@@ -13,6 +13,7 @@ import { openDocs, docData, packDoc } from './docs.js';
 // у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
 const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1 };
 import { bag } from './inventory.js';
+import { TREASURE_CD, quizOf, rewardOf, normAns } from './treasures.js'; // клады: викторина и награды
 import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
@@ -137,6 +138,7 @@ export class Gameplay {
       m.visible = false;
       h.marker = m;
       this.points.push({ x: h.x, z: h.z, y: h.y, r: 1.8, label: 'Дом №' + h.id, fn: () => this.house(h), house: h });
+    for (const [i, t] of (G.world.treasures || []).entries()) this.points.push({ x: t.x, z: t.z, r: 2.8, label: 'Копать', fn: () => this.digTreasure(i) }); // холмики кладов
     }
     this.jobMarker = makeMarker('#ff3b3b', 1.4);
     this.jobMarker.visible = false;
@@ -186,7 +188,15 @@ export class Gameplay {
       const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
       if (d2 < pt.r * pt.r && d2 < bd2) { bd2 = d2; best = pt; }
     }
-    if (G.job) this.updateJob(dt, best);
+    if (this.dig && !G.job) { // копаем клад: анимация и прогресс; отошли далеко — копание срывается
+      const d = this.dig, t = G.world.treasures?.[d.i];
+      if (t && Math.hypot(t.x - pl.x, t.z - pl.z) > 4) { this.dig = null; pl.anim = 'walk'; $('job-bar').classList.add('hidden'); notify('Вы отошли от холмика — клад не выкопан', 'err'); }
+      else {
+        d.t -= dt; pl.anim = 'mine'; this.jobText('Копаем клад...', 1 - Math.max(0, d.t) / 3);
+        if (Math.random() < dt * 3) sfx.swing?.();
+        if (d.t <= 0) { this.dig = null; pl.anim = 'walk'; $('job-bar').classList.add('hidden'); this.openTreasure(d.i); }
+      }
+    } else if (G.job) this.updateJob(dt, best);
     else this.setAction(best);
     G.taxi?.update(dt);
     // голод
@@ -221,6 +231,34 @@ export class Gameplay {
     if (this.dead) return;
     if (this.near) { sfx.click(); this.near.fn(this.near.poi); }
   }
+  // ---------- Клады (как в Arizona: холмик, копание, иногда вопрос викторины) ----------
+  digTreasure(i) {
+    const p = this.p, pl = G.player;
+    if (pl.vehicle || this.dig || G.job) return;
+    if (!p.licenses?.treasure) { notify('Нужна лицензия на клады — $4 000 в мэрии', 'err'); return; }
+    if (Date.now() - ((p.treasures || {})[i] || 0) < TREASURE_CD) { notify('Здесь недавно копали. Место пустое, приходите через несколько часов', 'info'); return; }
+    this.dig = { i, t: 3 };
+    sfx.swing?.();
+  }
+
+  openTreasure(i) {
+    const p = this.p, q = quizOf(i);
+    const done = () => {
+      const sum = rewardOf(i);
+      p.treasures = { ...(p.treasures || {}), [i]: Date.now() };
+      this.addMoney(sum, 'за клад');
+      if (i % 7 === 3) { p.inv.lockpick = (p.inv.lockpick || 0) + 1; chat.info('[Клад] В ящике, кроме денег, ещё и отмычка'); }
+      sfx.money(); this.save();
+      notify(`Вы откопали клад: ${fmtMoney(sum)}`, 'ok');
+    };
+    if (!q) return done();
+    dialog({ title: 'Тайник', text: `${q[0]}\n\nОтветьте правильно — под холмиком что-то закопано.`, input: { placeholder: 'Ваш ответ' } }).then((r) => {
+      if (!r.ok) return;
+      if (q[1].includes(normAns(r.value))) done();
+      else { notify('Неверно. Холмик остался закрыт', 'err'); chat.info(`[Клад] Правильный ответ: ${q[1][0]}`); }
+    });
+  }
+
 
   // ---------- Казино ----------
   casino() {
@@ -696,6 +734,7 @@ export class Gameplay {
         { label: 'Лицензия на оружие', right: p.licenses?.gun ? 'есть' : '$3.000' },
         { label: 'Лицензия адвоката — снижать штрафы другим', right: p.licenses?.law ? 'есть' : '$2.500' },
         { label: 'Лицензия автомеханика — чинить машины другим', right: p.licenses?.mech ? 'есть' : '$3.000' },
+        { label: 'Лицензия на клады — откапывать тайники', right: p.licenses?.treasure ? 'есть' : '$4.000' },
       ],
     }).then((r) => {
       if (!r.ok) return;
@@ -717,6 +756,7 @@ export class Gameplay {
       if (r.index === 4) G.weapons?.licenseMenu();
       if (r.index === 5) this.buyLicense('law', 2500, 'Адвокат', 'Вы сможете предлагать другим игрокам защиту в суде: /defend [id] [цена]. Штрафы ваших клиентов станут вдвое меньше.');
       if (r.index === 6) this.buyLicense('mech', 3000, 'Автомеханик', 'Вы сможете чинить машины других игроков за деньги: /repair [id] [цена].');
+      if (r.index === 7) this.buyLicense('treasure', 4000, 'Клады', 'Вы сможете откапывать клады: по всему штату разбросаны холмики земли. Подойдите и копайте. Часть тайников откроется только после правильного ответа на вопрос.');
       if (r.index === 3) msgBox('Город', 'Добро пожаловать в штат Vexorium!\n\n• Начните с работы носильщика на вокзале, грузчика на складе или шахтёра.\n• Получите права в автошколе, чтобы работать таксистом и доставщиком.\n• Каждые 5 минут — PayDay: опыт и проценты по вкладу.\n• Следите за сытостью — покупайте еду в магазине 24/7.\n• Отыгрывайте роль: используйте /me, /do, /try.');
     });
   }
