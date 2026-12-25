@@ -25,7 +25,7 @@ test('клиент: на русском зимнем сервере пропус
 test('инфраструктура: второй сервис vexorium-ru и запись в списке серверов', () => {
   assert.ok(yaml.includes('name: vexorium-ru'), 'сервис в blueprint');
   assert.ok(yaml.includes('value: ru'), 'VX_WORLD=ru у второго сервиса');
-  assert.ok(yaml.includes('vexorium_ru') && yaml.includes('с нуля'), 'второй сервер — отдельная свежая база, не общая с основным');
+  assert.ok(yaml.includes('VX_NS') && yaml.includes('та же строка Neon'), 'второй сервер — VX_NS в той же базе, всё с нуля, без Neon');
   const ru = serversJson.find((s) => s.url.includes('vexorium-ru'));
   assert.ok(ru && ru.name.includes('Русская зима'), 'второй сервер в списке у игроков');
 });
