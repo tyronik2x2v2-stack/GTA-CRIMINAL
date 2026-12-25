@@ -1,4 +1,5 @@
 // RP-механики: места взаимодействия, работы, экономика, транспорт, дома, PayDay.
+import { Fuel } from './fuel.js';
 import * as THREE from '../lib/three.module.min.js';
 import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
@@ -765,7 +766,7 @@ export class Gameplay {
     p.inv[k]--;
   }
 
-  gasStation() { this.fill(); }
+  gasStation(poi) { if (G.fuel) G.fuel.menu(poi); else this.fill(); }
 
   // Автосалон: разделы как в San Andreas; у катеров и авиации свои
   dealer() { dealer.open(); }

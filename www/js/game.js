@@ -1,4 +1,5 @@
 // Запуск игрового мира и главный цикл.
+import { Fuel } from './fuel.js';
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
@@ -191,6 +192,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.rp = new RP(gp, net);
   new Territory(gp); // территории банд (G.territory)
   new Interiors(gp); // входы в здания (G.interiors)
+  G.fuel = new Fuel(gp); // заправка по-настоящему: колонки, пистолет, ожидание (fuel.js)
   window.G = G; // для отладки из консоли
   if (net?.isServer) net.start();
 
@@ -373,6 +375,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
       skyUpdateT %= 0.16;
     }
     G.interiors.frame(dt);
+    G.fuel?.update(dt);
     updateHud();
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
