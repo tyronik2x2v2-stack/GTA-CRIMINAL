@@ -70,10 +70,22 @@ function newPlate(acc) { let pl; do pl = randomPlate(); while (Object.hasOwn(pla
 const freePlate = (pl) => { if (pl && Object.hasOwn(plates, pl)) { delete plates[pl]; platesDirty = true; } };
 // тюнинг машины, на которой едет игрок: берётся из гаража, а не из сообщения игры
 export function lookCar(p, id, model) { const c = Number.isInteger(id) && (id > 1e6 ? ctx.famCar?.(p, id - 1e6, model) : p.acc.profile.cars?.find((x) => x.id === id && x.model === model)); return c ? { tn: tuneStr(c.tn) || undefined, pl: c.pl } : null; }
+// состояние обслуживания: масло, колодки, шины, аккумулятор и пробег — отдельно от кузова,
+// сервер проверяет каждое число и не даёт выйти за пределы новой детали
+function cleanSvc(s) {
+  if (!s || typeof s !== 'object') return null;
+  const n = (v, d) => (Number.isFinite(+v) ? Math.max(0, Math.min(100, Math.round(+v))) : d);
+  const out = { oil: n(s.oil, 100), pads: n(s.pads, 100), tyres: n(s.tyres, 100), batt: n(s.batt, 100), km: Number.isFinite(+s.km) ? Math.max(0, Math.min(2e6, Math.round(+s.km))) : 0 };
+  return out.oil >= 100 && out.pads >= 100 && out.tyres >= 100 && out.batt >= 100 && out.km === 0 ? null : out;
+}
 export function mergeCars(acc, incoming) {
   const cars = acc.profile.cars || []; if (!Array.isArray(incoming)) return cars;
   const fuel = new Map(incoming.slice(0, 80).filter((c) => c && Number.isInteger(c.id)).map((c) => [c.id, c.fuel]));
-  for (const c of cars) { const f = Number(fuel.get(c.id)); if (fuel.get(c.id) != null && Number.isFinite(f)) c.fuel = Math.max(0, Math.min(400, Math.round(f * 10) / 10)); }
+  const svc = new Map(incoming.slice(0, 80).filter((c) => c && Number.isInteger(c.id)).map((c) => [c.id, c.svc]));
+  for (const c of cars) {
+    const f = Number(fuel.get(c.id)); if (fuel.get(c.id) != null && Number.isFinite(f)) c.fuel = Math.max(0, Math.min(400, Math.round(f * 10) / 10));
+    const sv = cleanSvc(svc.get(c.id)); if (svc.has(c.id)) c.svc = sv || undefined;
+  }
   return cars;
 }
 const addCar = (acc, model, color, more = {}) => { const c = { id: (acc.carSeq = (acc.carSeq || 0) + 1), model, color, fuel: null, pl: newPlate(acc), ...more }; acc.profile.cars.push(c); return c; };

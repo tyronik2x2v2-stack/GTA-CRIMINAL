@@ -10,6 +10,7 @@ import { updateFall } from './parachute.js';
 import { locked, stopFight } from './fight.js';
 import { startJump, endJump, stepJump, landJump, poseOf, DOWN } from './jump.js';
 import { setDoor, seatOf } from './cardoors.js';
+import { serviceTick } from './service.js';
 
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
@@ -295,6 +296,7 @@ export class Player extends Ped {
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed, v);
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
+    serviceTick(v, dt); // масло, колодки, шины и аккумулятор снашиваются, пока мы едем
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
       // камера плавно уходит за машину и ВСЕГДА держится за её кормой, как в GTA San Andreas.
       // Раньше на заднем ходе она перескакивала вперёд машины, и каждый раз, когда сдаёшь назад

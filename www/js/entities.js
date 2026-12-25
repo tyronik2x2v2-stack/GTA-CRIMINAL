@@ -10,6 +10,7 @@ import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { CarBody, rides } from './carbody.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
 import { roadGrip, roadWet } from './roadgrip.js';
+import { svcPerf } from './service.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 import { dressCar } from './cartune.js';
@@ -330,15 +331,19 @@ export class Vehicle {
 
   // Физика по вводу: throttle -1..1, steer -1..1, brake bool
   drive(dt, throttle, steerIn, brake, handbrake = false, fly = null) {
+    this.brakeK = brake ? 1 : 0; this.skidK = handbrake ? 1 : 0; // колодки и шины снашиваются быстрее
     if (special(this)) { driveSpecial(this, dt, throttle, steerIn, brake, fly); return; }
     if (rides(this)) { (this.rig ??= new CarBody(this)).drive(dt, throttle, steerIn, brake, handbrake); return; }
     const oldSpeed = this.speed;
     this.handbrake = !!handbrake;
     const sp = this.spec;
     const pf = this.dmg.perf();
-    const max = sp.maxSpeed * pf.top;
+    // Обслуживание машины: старое масло не даёт тянуть, стёртые колодки удлиняют тормозной путь,
+    // лысые шины хуже держат дорогу. У чужих и служебных машин обслуживания нет — они всегда целы.
+    const sv = svcPerf(this);
+    const max = sp.maxSpeed * pf.top * sv.top;
     // Повреждённые/спущенные шины уменьшают сцепление в повороте.
-    this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
+    this.tireGrip = clamp((1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55) * sv.grip, 0.3, 1);
     // Погода и дорога: 1 — сухой асфальт, меньше — дождь, снег, гололёд. На скорости по лужам
     // колёса почти перестают держать (аквапланирование), поэтому сцепление падает ещё сильнее.
     let grip = roadGrip();
@@ -348,13 +353,13 @@ export class Vehicle {
     if (!this.engine || this.fuel <= 0 || this.hp <= 0) throttle = 0;
     if (brake) {
       // На мокрой и обледеневшей дороге тормоза берут слабее — тормозной путь длиннее.
-      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt * (0.35 + 0.65 * grip));
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt * (0.35 + 0.65 * grip) * sv.brake);
     } else if (handbrake) {
       // Ручник блокирует заднюю ось, не останавливая машину мгновенно.
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt);
     } else if (throttle > 0) {
       if (this.speed < 0) this.speed += 25 * dt * throttle;
-      else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7) * (0.78 + 0.22 * grip); // на скользкой дороге колёса буксуют
+      else this.speed += sp.accel * pf.acc * sv.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7) * (0.78 + 0.22 * grip); // на скользкой дороге колёса буксуют
     } else if (throttle < 0) {
       if (this.speed > 0) this.speed += 25 * dt * throttle;
       else this.speed += sp.accel * 0.6 * dt * throttle;
