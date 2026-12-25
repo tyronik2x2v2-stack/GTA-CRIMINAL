@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DATA_DIR = process.env.DATA_DIR || join(fileURLToPath(new URL('.', import.meta.url)), 'data');
+// Пространство миров: второй сервер (VX_NS=ru2) пишется в ту же базу, но с префиксом —
+// аккаунты и KV изолированы, мир начинается с чистого листа. Основной сервер: VX_NS не задан.
+const NS = (process.env.VX_NS || '').trim();
+const px = (k) => (NS ? NS + ':' + k : k);
+const ownKey = (storeKey) => (NS ? storeKey.startsWith(NS + ':') : !storeKey.includes(':'));
 
 class FileStore {
   async init() {
@@ -27,11 +32,11 @@ class FileStore {
     await writeFile(tmp, JSON.stringify(this.data));
     await rename(tmp, this.file);
   }
-  async getAccount(key) { return this.data.accounts[key] || null; }
-  async putAccount(key, acc) { this.data.accounts[key] = acc; this.dirty = true; }
-  async allAccounts() { return Object.values(this.data.accounts); }
-  async getKV(k) { return this.data.kv[k] ?? null; }
-  async putKV(k, v) { this.data.kv[k] = v; this.dirty = true; }
+  async getAccount(key) { return this.data.accounts[px(key)] || null; }
+  async putAccount(key, acc) { this.data.accounts[px(key)] = acc; this.dirty = true; }
+  async allAccounts() { return Object.entries(this.data.accounts).filter(([k]) => ownKey(k)).map(([, v]) => v); }
+  async getKV(k) { return this.data.kv[px(k)] ?? null; }
+  async putKV(k, v) { this.data.kv[px(k)] = v; this.dirty = true; }
 }
 
 class PgStore {
@@ -58,22 +63,24 @@ class PgStore {
     }
   }
   async getAccount(key) {
-    if (this.cache.has('a:' + key)) return this.cache.get('a:' + key);
-    const r = await this.pool.query('SELECT data FROM crp_accounts WHERE name=$1', [key]);
+    const k = px(key);
+    if (this.cache.has('a:' + k)) return this.cache.get('a:' + k);
+    const r = await this.pool.query('SELECT data FROM crp_accounts WHERE name=$1', [k]);
     const v = r.rows[0]?.data || null;
-    if (v) this.cache.set('a:' + key, v);
+    if (v) this.cache.set('a:' + k, v);
     return v;
   }
-  async putAccount(key, acc) { this.cache.set('a:' + key, acc); this.pending.set('a:' + key, acc); }
-  async allAccounts() { return (await this.pool.query('SELECT data FROM crp_accounts')).rows.map((r) => r.data); }
+  async putAccount(key, acc) { this.cache.set('a:' + px(key), acc); this.pending.set('a:' + px(key), acc); }
+  async allAccounts() { return (await this.pool.query('SELECT name, data FROM crp_accounts')).rows.filter((r) => ownKey(r.name)).map((r) => r.data); }
   async getKV(k) {
-    if (this.cache.has('k:' + k)) return this.cache.get('k:' + k);
-    const r = await this.pool.query('SELECT v FROM crp_kv WHERE k=$1', [k]);
+    const kk = px(k);
+    if (this.cache.has('k:' + kk)) return this.cache.get('k:' + kk);
+    const r = await this.pool.query('SELECT v FROM crp_kv WHERE k=$1', [kk]);
     const v = r.rows[0]?.v ?? null;
-    this.cache.set('k:' + k, v);
+    this.cache.set('k:' + kk, v);
     return v;
   }
-  async putKV(k, v) { this.cache.set('k:' + k, v); this.pending.set('k:' + k, v); }
+  async putKV(k, v) { this.cache.set('k:' + px(k), v); this.pending.set('k:' + px(k), v); }
 }
 
 export async function openStore() {
