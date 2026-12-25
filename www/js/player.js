@@ -33,6 +33,9 @@ export class Player extends Ped {
     this.camPos = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.camInit = false;
+    this.camY = undefined;   // сглаженная высота камеры
+    this.camKS = 1;          // сглаженное прижатие камеры к машине у стены
+    this.camWall = 1; this.camWallT = 0;
   }
 
   dress() {
@@ -293,9 +296,14 @@ export class Player extends Ped {
     engineSound(v.engine && v.fuel > 0, v.speed, v);
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
-      // камера плавно уходит за машину
-      const at = v.camRy ?? v.ry, behind = v.speed >= 0 || v.tipped || v.air ? at + Math.PI : at;
-      this.camYaw = angleLerp(this.camYaw, behind, Math.min(1, dt * 2));
+      // камера плавно уходит за машину и ВСЕГДА держится за её кормой, как в GTA San Andreas.
+      // Раньше на заднем ходе она перескакивала вперёд машины, и каждый раз, когда сдаёшь назад
+      // (припарковаться, отъехать от стены, просто затормозить до нуля), камеру резко разворачивало —
+      // это и было «камера в машине иногда дёргается». Теперь направление одно и то же, а скорость
+      // поворота ограничена, так что камера поворачивается мягко, даже если машину занесло.
+      const at = v.camRy ?? v.ry;
+      const d = angleLerp(this.camYaw, at + Math.PI, Math.min(1, dt * 3)) - this.camYaw;
+      this.camYaw += clamp(d, -dt * 3.2, dt * 3.2);
     }
   }
 
@@ -383,14 +391,31 @@ export class Player extends Ped {
       const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
       if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
     }
+    // Стена, забор, столб или другая машина сзади. Раньше коэффициент менялся скачком: стоило
+    // проехать мимо забора, как камера прыгала к машине и обратно на 2–3 метра по несколько раз в
+    // секунду — в городе это и было сильное дёрганье. Теперь: упёрлись — прижимаемся быстро, но
+    // плавно, и держимся прижатыми ещё 0,3 с, чтобы между прутьями забора не дёргаться; когда
+    // препятствие кончилось, камера медленно отъезжает назад на своё место.
+    const raw = k;
+    if (raw < 0.99) { this.camWall = raw; this.camWallT = 0.3; }
+    else if ((this.camWallT = Math.max(0, (this.camWallT || 0) - dt)) > 0) k = Math.min(k, this.camWall ?? 1);
+    else this.camWall = 1;
+    const ks = Number.isFinite(this.camKS) ? this.camKS : 1;
+    this.camKS = ks + (k - ks) * (1 - Math.exp(-dt * (k < ks ? 18 : 2.5)));
+    k = Math.min(raw + 0.05, this.camKS); // сквозь стену камера всё равно не заходит
     const fx = tx2 + (cx - tx2) * k, fz = tz2 + (cz - tz2) * k;
     cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : sa ? -1e9 : 0.5);
     if (sa) { const f = G.world.col.floor(fx, fz, cy, 0.1); if (f != null) cy = Math.max(cy, f + 0.3); const wy = G.world.col.waterY(fx, fz); if (wy != null && cy < wy + 0.3 && ty2 > wy) cy = wy + 0.3; }
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
-    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
-    if (sa && this.camPos.distanceToSquared(want) > 1600) this.camPos.copy(want);
-    this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 26))); // камера держится за игроком плотно, без раскачки
+    // Высоту сглаживаем отдельно и мягче: под камерой бордюр, эстакада или лестница — и её
+    // подбрасывало вверх и вниз. Большие скачки (телепорт, падение с высоты) пропускаем сразу.
+    if (!Number.isFinite(this.camY) || Math.abs(want.y - this.camY) > 4) this.camY = want.y;
+    else this.camY += (want.y - this.camY) * (1 - Math.exp(-dt * 9));
+    want.y = this.camY;
+    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; this.camY = want.y; this.camKS = 1; this.camWall = 1; this.camWallT = 0; }
+    if (sa && this.camPos.distanceToSquared(want) > 1600) { this.camPos.copy(want); this.camY = want.y; }
+    this.camPos.lerp(want, 1 - Math.exp(-dt * 26)); // камера держится за игроком плотно, без раскачки
     G.camera.position.copy(this.camPos);
     G.camera.lookAt(this.camTarget); if (pit !== this.camPitch) G.camera.rotateX(pit - this.camPitch);
   }
