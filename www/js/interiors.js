@@ -1148,7 +1148,6 @@ DEFS.mafia = {
     b.pt(6, -3.4, 'Дон семьи', 'svc', 1.5);
     b.light(-2, -3, 1.0); b.light(4, 3, 0.9);
   },
-,,
   bar: {
     H: 3.2, name: 'Бар', bounds: [-9, -8, 9, 7], bg: '#120d0a',
     mats: () => ({ floor: TX.wood('#6b4a2f', '#4a2f1c'), floor2: TX.tiles('#3a2a20', '#241812'), wall: TX.plaster('#4a3826', '#2b1d12', '#1c130c'), wall2: TX.plaster('#5d4630', null, '#33241a') }),
