@@ -190,9 +190,10 @@ export class Phone {
       case 'ny': this.close(); G.holiday.open(); break;
       case 'bank': {
         const nf = fineCount();
-        const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['🧾 Штрафы', nf ? `${nf} · ${fmtMoney(fineSum())}` : 'нет', 'fines'], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
+        const s = this.page('Банк', this.rows([['Счёт', fmtMoney(p.bank)], ['Наличные', fmtMoney(p.cash)], ['🏦 Депозит и кредит', G.bankSrv?.debt ? 'долг ' + fmtMoney(G.bankSrv.debt) : G.bankSrv?.dep ? fmtMoney(G.bankSrv.dep) : 'в банке', 'dep'], ['🧾 Штрафы', nf ? `${nf} · ${fmtMoney(fineSum())}` : 'нет', 'fines'], ['📤 Перевод по ID', '', 'tr'], ['🏧 Ближайший банкомат', '', 'atm']]));
         this.bind(s, {
           tr: () => { this.close(); G.gp.bankPay(); },
+          dep: () => { this.close(); G.gp.bankDep(); },
           fines: () => { this.close(); if (nf) G.gp.bank(false); else markAtm('Неоплаченных штрафов нет. Ближайший банкомат: '); },
           atm: () => { markAtm(); this.close(); },
         });

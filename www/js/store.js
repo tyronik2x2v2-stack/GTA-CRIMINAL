@@ -78,7 +78,9 @@ class Bank extends Wide {
     this.log = (G.profile.bankLog || []).slice(-6).reverse();
     const owed = fineSum();
     if (this.atm) { this.term(); return; }
-    this.begin('bank', 'VX<i>БАНК</i>', [['acc', 'Счёт', I.acc], ['pay', 'Перевод', I.pay], ['fine', 'Штрафы' + (owed ? ' · ' + fineCount() : ''), I2.fine]], tab || 'acc');
+    const tabs = [['acc', 'Счёт', I.acc], ['pay', 'Перевод', I.pay], ['fine', 'Штрафы' + (owed ? ' · ' + fineCount() : ''), I2.fine]];
+    if (!this.atm) tabs.push(['dep', 'Депозит', I2.hist]); // депозит и кредит — только в банке, не в банкомате
+    this.begin('bank', 'VX<i>БАНК</i>', tabs, tab || 'acc');
   }
 
   // ---------- общее ----------
@@ -140,14 +142,15 @@ class Bank extends Wide {
         btn('Проверить получателя', () => this.verify(), 'off', !(this.to || Number(this.toId) > 0)),
         btn('Перевести', () => this.send(n), 'ok', !n || !(this.to || Number(this.toId) > 0)),
       ], this.check ? `<p class="bz-note vk-ok">${this.check}</p>` : '')); // check уже экранирован
-    } else this.finePage(s);
+    } else if (this.tab === 'dep') this.depPage(s, n);
+    else this.finePage(s);
     s.scrollTop = this.keep;
   }
 
   n() { return Math.floor(Number(this.sum.replace(/\D/g, '')) || 0); }
 
   cardBox(p) {
-    return el('vk-card', `<small>На счёте</small><b>${fmtMoney(p.bank)}</b><p>Вклад: за каждый PayDay +${fmtMoney(Math.min(500, Math.floor(p.bank * 0.005)))}. Деньги на счёте не пропадают, даже если вас ограбили</p>`)
+    return el('vk-card', `<small>На счёте</small><b>${fmtMoney(p.bank)}</b><p>Вклад: за каждый PayDay +${fmtMoney(Math.min(500 + p.level * 150, Math.floor(p.bank * 0.005)))}. Деньги на счёте не пропадают, даже если вас ограбили</p>`)
       .concat(el('vk-card cash', `<small>Наличные</small><b>${fmtMoney(p.cash)}</b><p>На руках носят не больше, чем готовы потерять. Оформление карты — ${fmtMoney(OWNBANK)}</p>`));
   }
 
@@ -210,6 +213,25 @@ class Bank extends Wide {
     this.sum = ''; this.to = null; this.toId = ''; this.check = null;
     if (this.atm) this.receipt = r;
     this.draw();
+  }
+
+  // ---------- депозит и кредит (только в здании банка, не в банкомате) ----------
+  bankAct(m) {
+    if (!G.online || !G.net) return notify('Депозит и кредит работают только в сетевой игре', 'err');
+    G.net.send({ t: 'bank', ...m });
+  }
+
+  depPage(s, n) {
+    const p = G.profile, b = G.bankSrv || {};
+    const dep = el('vk-card', `<small>Депозит · 0,4% за PayDay</small><b>${b.dep ? fmtMoney(b.dep) : 'не открыт'}</b><p>${G.online ? (b.dep ? (b.left > 0 ? `Вложено ${fmtMoney(b.prin)} · осталось ${b.left} PayDay · досрочное снятие вернёт только вложенное` : 'Срок вышел: проценты ваши') : 'Деньги лежат в банке 10 или 30 PayDay (PayDay — 30 минут игры) и растут быстрее обычного вклада') : 'Депозит и кредит доступны в сетевой игре'}</p>`);
+    const cred = el('vk-card cash', `<small>Кредит · 1% за PayDay</small><b>${b.debt ? 'Долг ' + fmtMoney(b.debt) : 'долга нет'}</b><p>Лимит ${fmtMoney(b.limit || 0)} растёт с уровнем · долг больше $150 000 — звезда розыска за каждый PayDay, а VIP-надбавка не работает</p>`);
+    s.append(dep, cred, this.sumBox(n, Math.max(p.bank, b.limit || 0), [
+      btn('Вложить на 10 PayDay', () => this.bankAct({ a: 'dep', sum: n, term: 10 }), 'ok', !!b.dep || n < 1000 || p.bank < n),
+      btn('Вложить на 30 PayDay', () => this.bankAct({ a: 'dep', sum: n, term: 30 }), 'ok', !!b.dep || n < 1000 || p.bank < n),
+      btn('Снять депозит', () => this.bankAct({ a: 'depOut' }), '', !b.dep),
+      btn('Взять кредит', () => this.bankAct({ a: 'loan', sum: n }), '', !!b.debt || n < 1000 || n > (b.limit || 0)),
+      btn('Погасить кредит', () => this.bankAct({ a: 'repay', sum: n }), 'off', !b.debt || !n || !p.bank),
+    ]));
   }
 
   finePage(s) {
@@ -404,3 +426,4 @@ class Bank extends Wide {
   }
 }
 export const shop = new Shop(), guns = new Guns(), bank = new Bank();
+G.bank = bank; // сеть перерисовывает окно банка после ответов сервера

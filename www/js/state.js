@@ -1,5 +1,5 @@
 // Общее состояние игры, которое используют все модули.
-export const VERSION = '4.57.0';
+export const VERSION = '4.58.0';
 
 export const G = {
   scene: null,
@@ -15,6 +15,7 @@ export const G = {
   interactables: [],  // точки взаимодействия
   time: 8 * 60,       // игровое время в минутах (0..1440)
   serverWorld: null,  // онлайн: {mins, w, at} — общее время и погода от сервера
+  bankSrv: null,  // онлайн: {dep, prin, left, debt, limit} — депозит и кредит в банке
   paused: false,
   online: false,
   serverName: 'Оффлайн',
