@@ -155,7 +155,11 @@ export class Atms {
     let n = 0;
     for (const q of [...W.pois]) {
       if (!NAME[q.type] || q.y == null || near(q.x, q.z, 28)) continue;
-      add(q.x + 4.5, q.y, q.z + 3, 'Банкомат · ' + (q.name?.includes('·') ? q.name : NAME[q.type])); n++;
+      // раньше аппарат ставился «на глаз» — в четырёх с половиной метрах от точки, и нередко попадал на проезжую часть.
+      // теперь место проверяется: земля есть, стены нет, дороги нет. Не нашлось — банкомата здесь не будет.
+      const s = this.drySpot(q.x, q.y, q.z);
+      if (!s) continue;
+      add(s.x, s.y, s.z, 'Банкомат · ' + (q.name?.includes('·') ? q.name : NAME[q.type])); n++;
     }
     // в городах — у дороги; от точки появления в Лос-Сантосе и в Сан-Фиерро — в шаговой доступности
     const towns = [[1743, 1858, 12.4], [2490, 1668, 12.3], [-1973, -118, 26.7], [2030, -1000, 9.8]];
@@ -172,16 +176,35 @@ export class Atms {
           // на обочине, в стороне от проезжей части
           let ux = (x - rd.x) / (rd.d || 1), uz = (z - rd.z) / (rd.d || 1);
           if (rd.d < 1) { ux = 0; uz = 0; }
-          const off = rd.half + 1.5, sx = rd.x + ux * off, sz = rd.z + uz * off;
-          if (near(sx, sz, 45) || P.road(sx, sz, y0, 40)?.d < (P.road(sx, sz, y0, 40)?.half || 0) + 0.6) continue;
+          const off = rd.half + 1.8, sx = rd.x + ux * off, sz = rd.z + uz * off;
+          if (near(sx, sz, 45) || P.road(sx, sz, y0, 40)?.d < (P.road(sx, sz, y0, 40)?.half || 0) + 1.2) continue;
           const y = W.resolveY?.(sx, sz, rd.y) ?? rd.y;
           if (y == null || Math.abs(y - rd.y) > 1.2) continue;
+          if (W.isOnRoad?.(sx, sz)) continue; // на проезжей части банкоматов не бывает
+          if (W.col?.collide(sx, sz, 0.7, y, 0.7, 1.8).hit) continue; // и в стене тоже
           add(sx, y, sz, 'Банкомат'); k++; town++;
         }
       }
     }
     this.added = (this.added || 0) + n + town;
     return made;
+  }
+
+  // место для банкомата рядом с точкой: земля есть, стены нет, проезжей части нет. → { x, y, z } или null
+  drySpot(x, y, z) {
+    const c = this.w.col, W = this.w, y0 = y ?? 0;
+    if (!c?.floor) return { x: x + 4.5, y: y0, z: z + 3 }; // родной город: тротуары широкие, ставим как раньше
+    for (let r = 2.5; r <= 9; r += 1.3) {
+      for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const f = c.floor(px, pz, y0 + 2.4);
+        if (f == null || Math.abs(f - y0) > 2.2) continue;
+        if (c.collide(px, pz, 0.75, f, 0.75, 1.9).hit) continue;
+        if (W.isOnRoad?.(px, pz)) continue; // не на дороге
+        return { x: px, y: f, z: pz };
+      }
+    }
+    return null;
   }
 
   // свободное место для человека в R метрах от точки: → { x, y, z }
@@ -200,7 +223,7 @@ export class Atms {
     if (!this.w.loaded(q.x, q.z)) return false;
     let best = null;
     // ищем ближайшее к точке место, где аппарат стоит на земле и не упирается в стену; лицом — туда, где свободно
-    for (let r = 0; r <= 2.6 && !best; r += 0.65) for (let k = 0; k < (r ? 8 : 1) && !best; k++) {
+    for (let r = 0; r <= 6 && !best; r += 0.75) for (let k = 0; k < (r ? 12 : 1) && !best; k++) {
       const ang = k * Math.PI / 4, x = q.x + Math.cos(ang) * r, z = q.z + Math.sin(ang) * r, f = c.floor(x, z, y0 + 2.2);
       if (f == null || Math.abs(f - y0) > 1.6 || c.collide(x, z, 0.62, f, 0.62, 1.7).hit) continue;
       if (this.w.isOnRoad?.(x, z)) continue; // на проезжей части банкоматов не бывает
@@ -213,7 +236,12 @@ export class Atms {
       }
     }
     a.tries++;
-    if (!best) return a.tries < 3 ? false : (a.done = true);
+    if (!best) {
+      if (a.tries < 6) return false; // ищем дольше: земля вокруг может ещё догружаться
+      // подходящего места так и не нашлось — убираем аппарат совсем, чтобы он не остался посреди дороги
+      this.drop(a);
+      return false;
+    }
     a.m.position.set(best.x, best.y - 0.02, best.z); a.m.rotation.y = best.face;
     // ящик коллизии поперёк лица аппарата
     const wx = Math.abs(Math.cos(best.face)) * 0.44 + Math.abs(Math.sin(best.face)) * 0.36, wz = Math.abs(Math.sin(best.face)) * 0.44 + Math.abs(Math.cos(best.face)) * 0.36;
@@ -224,6 +252,19 @@ export class Atms {
     a.placed = true; a.done = true;
     G.gp?.syncPoint?.(a.q); // точка действия переехала вместе с аппаратом — она теперь перед ним
     return true;
+  }
+
+  // убрать банкомат, для которого не нашлось места на земле: модель прячется, точка действия и метка удаляются
+  drop(a) {
+    a.done = true; a.placed = false;
+    if (a.m) { a.m.visible = false; this.w.props.remove(a.m); a.m = null; }
+    const gp = G.gp;
+    if (gp && a.q) {
+      const i = gp.points.indexOf(a.q); if (i >= 0) gp.points.splice(i, 1);
+      for (const m of [...(gp.markers || [])]) if (m.position && Math.hypot(m.position.x - a.q.x, m.position.z - a.q.z) < 2) { gp.markers.splice(gp.markers.indexOf(m), 1); m.parent?.remove(m); }
+    }
+    const j = this.list.indexOf(a); if (j >= 0) this.list.splice(j, 1);
+    const k = this.w.pois.indexOf(a.q); if (k >= 0) this.w.pois.splice(k, 1);
   }
 
   update(px, pz, dt) {
@@ -238,7 +279,8 @@ export class Atms {
     }
     if (this.t >= 0.5) {
       this.t = 0;
-      for (const a of this.list) {
+      for (const a of [...this.list]) { // копия списка: банкомат без места удаляется прямо в цикле
+        if (!a.m) continue;
         const d = Math.hypot(a.m.position.x - px, a.m.position.z - pz);
         if (d > ATM_R + 30) { a.m.visible = false; continue; }
         if (!a.done) this.place(a);
