@@ -35,6 +35,7 @@ import { worldAt } from './world.js'; // общее время и погода �
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
 const NAME = process.env.SERVER_NAME || 'Vexorium · Официальный сервер';
+const RU_WORLD = process.env.VX_WORLD === 'ru'; // второй сервер: своя карта и вечная зима (см. render.yaml)
 const APP_PUBLIC_URL = (process.env.APP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
 const EMAIL_READY = !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)
   && (/^https:\/\//i.test(APP_PUBLIC_URL) || /^http:\/\/localhost(?::\d+)?$/i.test(APP_PUBLIC_URL));
@@ -429,7 +430,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/status') {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'timing-allow-origin': '*', 'cache-control': 'no-store' }); // timing: лаунчер видит точное время ответа
-    res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
+    res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true, ru: RU_WORLD ? 1 : 0 }));
     return;
   }
   if (url.pathname.startsWith('/gtapack/')) { await sendPack(url.pathname.slice(9), req, res); return; }
@@ -559,7 +560,7 @@ async function auth(ws, m, ip, tries) {
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), bk: bankState(acc), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, ru: RU_WORLD ? 1 : 0, don: stateOf(acc), city: cityState(), bk: bankState(acc), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');

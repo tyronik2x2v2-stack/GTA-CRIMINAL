@@ -228,7 +228,7 @@ async function probe(url) {
     setTimeout(() => ctl.abort(), 2500);
     const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' });
     const j = await r.json();
-    return { ok: true, online: j.online, max: j.max, name: j.name };
+    return { ok: true, online: j.online, max: j.max, name: j.name, ru: j.ru ? 1 : 0 };
   } catch { return { ok: false }; }
 }
 
@@ -277,7 +277,7 @@ async function buildServers() {
     const r = await probe(s.url);
     s.pending = false;
     s.ok = r.ok;
-    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; measure(s, 4); }
+    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; s.ru = r.ru || 0; measure(s, 4); }
     else if (isAccountServer(s) && s.id !== 'host') wakeServer(s); // бесплатный сервер спит — будим и даём зайти
     prune();
     renderServers();
@@ -299,7 +299,7 @@ function wakeServer(s) {
   const retry = async () => {
     if (!servers.includes(s) || !s.waking) return;
     const r = await probe(s.url);
-    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); measure(s, 4); return; }
+    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; s.ru = r.ru || 0; renderServers(); measure(s, 4); return; }
     if (Date.now() - t0 < 120000) setTimeout(retry, 4000);
   };
   setTimeout(retry, 3000);
