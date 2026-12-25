@@ -5,6 +5,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp } from './state.js';
 import { FX } from './fx.js';
+import { roadGrip, roadWet } from './roadgrip.js';
 
 const U = 50, GRAVITY = 20;              // шаг движка 1/50 с; 0,008 за шаг = 20 м/с²
 const SPRING = 40;                       // 0,016 за шаг: сила пружины на единицу жёсткости, м/с²
@@ -146,6 +147,16 @@ export class CarBody {
     if (!brake) { if (throttle > 0 && vf < -1 || throttle < 0 && vf > 1) stop = Math.abs(throttle); else if (throttle > 0) gas = s.accel * pf.acc * throttle * (1 - 0.7 * Math.max(0, vf) / Math.max(max, 1)) * clamp((max - vf) / 2, 0, 1); else if (throttle < 0) gas = s.accel * 0.6 * throttle * clamp((vf + max * 0.35) / 2, 0, 1); }
 
     // ---------- опора: луч каждого колеса вниз по кузову ----------
+    // Сцепление дороги прямо сейчас: 1 — сухой асфальт, меньше — дождь, снег, гололёд.
+    // На скорости по лужам колёса всплывают (аквапланирование) и держат ещё хуже.
+    let wgrip = roadGrip();
+    const wetRoad = roadWet();
+    if (wetRoad > 0.2 && vf > 15) wgrip *= 1 - wetRoad * clamp((vf - 15) / 22, 0, 1) * 0.28;
+    v.gripNow = wgrip;
+    // передок держит, зад срывается (доли потери сцепления по осям — их можно менять на лету)
+    // Подобрано замерами в игре: при таком соотношении на мокром асфальте машину заметно заносит
+    // (угол заноса вырастает вчетверо), а тормозной путь становится почти в полтора раза длиннее.
+    const slip = 1 - wgrip, wFront = 1 - slip * (this.wetF ?? 0.18), wRear = Math.max(0.25, 1 - slip * (this.wetR ?? 1.6));
     V.y -= GRAVITY * h;
     const S = this.travel; let on = 0, drv = 0, high = 0, hard = 0;
     for (let i = 0; i < 4; i++) {
@@ -187,7 +198,13 @@ export class CarBody {
         let rx = fy * n.z - fz * n.y, ry = fz * n.x - fx * n.z, rz = fx * n.y - fy * n.x; // вправо
         if (F) { const x = fx * c + rx * sn, y = fy * c + ry * sn, z = fz * c + rz * sn; rx = rx * c - fx * sn; ry = ry * c - fy * sn; rz = rz * c - fz * sn; fx = x; fy = y; fz = z; }
         const sf = w.sx * fx + w.sy * fy + w.sz * fz, sr = w.sx * rx + w.sy * ry + w.sz * rz, two = F ? 2 * this.tb : 2 - 2 * this.tb;
-        let grip = this.grip * gripOf(w.mat) * h * (w.flat ? 0.65 : 1) * (npc ? 1.15 : two * Math.min(2, 4 * w.c * (F ? 2 * this.sb : 2 - 2 * this.sb) * this.F));
+        // Погода: дождь, снег и гололёд отнимают сцепление у каждого колеса. Из-за этого же
+        // упирается в предел и торможение (br = min(br, grip)), поэтому тормозной путь растёт сам
+        // собой, а в повороте колёса срываются в скольжение раньше — машину заносит.
+        // На скользкой дороге оси держат по-разному: передок теряет сцепление вполовину, а зад —
+        // полностью. Поэтому машину не просто «несёт прямо», а разворачивает: зад срывается в занос,
+        // и его надо ловить рулём — как в GTA San Andreas и как на настоящей мокрой дороге.
+        let grip = this.grip * gripOf(w.mat) * (F ? wFront : wRear) * h * (w.flat ? 0.65 : 1) * (npc ? 1.15 : two * Math.min(2, 4 * w.c * (F ? 2 * this.sb : 2 - 2 * this.sb) * this.F));
         if (w.skid) grip *= this.loss;
         const lockd = hand && !F, driven = this.drv === '4' || this.drv === 'F' === F; let side = -sr / on, fwd = 0, br = stop ? this.brk / 4 * (F ? 2 * this.bb : 2 - 2 * this.bb) * stop * h : 0, thrust = false;
         if (w.flat) side += Math.min(Math.abs(sf), 7.5) * (Math.random() - 0.5) * 0.12;

@@ -29,6 +29,7 @@ import { updateGtaSound, muteWorld } from './gtasound.js';
 import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
+import { roadWeather, updateRoad, roadNews } from './roadgrip.js';
 import { newYear } from './newyear.js';
 import { holiday } from './holiday.js';
 import { openDaily, dailyLogin } from './daily.js';
@@ -374,6 +375,11 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.weapons.update(dt);
     G.territory.update(dt);
     updateWeather(dt); newYear.update(dt); holiday.update(dt); G.nb.update(dt); G.fun.update(dt); G.bag.update(dt); updateGtaSound(dt);
+    // Дорога: сколько сейчас дождя и снега — и насколько скользкий асфальт. Если дорога только что
+    // стала скользкой или высохла, говорим об этом игроку один раз, а не каждый кадр.
+    roadWeather(weather.rain, weather.snow, weather.storm);
+    const roadKind = updateRoad(dt);
+    if (roadKind && pl.vehicle) { const n = roadNews(roadKind); if (n) notify(n[0], n[1], 5000); }
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
     G.traffic.update(dt);
     G.world.update(dt, pl.x, pl.z);
