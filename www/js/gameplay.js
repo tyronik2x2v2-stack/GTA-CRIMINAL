@@ -413,7 +413,9 @@ export class Gameplay {
       v.kind = 'stolen'; stolen = true;
     } else if (v.kind === 'stolen') stolen = true;
     else if (v.kind === 'job' && v.faction && v.faction !== this.p.faction) { notify('Это служебный транспорт', 'err'); return; }
-    if (!mine && !stolen) { notify('Это не ваш транспорт', 'err'); return; }
+    // служебный транспорт своей работы всегда свой: фура дальнобойщика, машина инкассатора, такси, маршрутка
+    const jobRide = v.kind === 'job' && (G.job?.vehicle === v || v.jobOf === this.p.name);
+    if (!mine && !stolen && !jobRide) { notify('Это не ваш транспорт', 'err'); return; }
     if (v.locked) { notify('Транспорт закрыт. Нажмите 🔒 рядом с машиной (/lock)', 'err'); return; }
     if (G.street?.begging) G.street.stopBeg(true);
     pl.anim = 'walk';
