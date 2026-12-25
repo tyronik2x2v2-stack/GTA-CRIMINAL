@@ -56,10 +56,21 @@ input:focus, select:focus { border-color: #ff9f1c; }
 .tb.pressed, .cb.pressed { transform: scale(0.92); background: rgba(255,159,28,0.5); }
 
 #fps { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 10px; color: #8f8; z-index: 5; pointer-events: none; }
-#notices { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 15; pointer-events: none; }
-.notice { padding: 8px 16px; border-radius: 10px; background: rgba(10,12,20,0.88); border-left: 4px solid #ff9f1c; font-size: 13px; font-weight: 600; animation: nIn 0.25s ease-out; max-width: 70vw; text-align: center; }
-.notice.ok { border-color: #51cf66; } .notice.err { border-color: #ff6b6b; } .notice.info { border-color: #4dabf7; }
-@keyframes nIn { from { opacity: 0; transform: translateY(-10px); } }
+#notices { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 15; pointer-events: none; width: max-content; max-width: 62vw; }
+/* Короткие сообщения игры: компактная карточка под верхней кромкой, а не плашка посреди экрана */
+.notice { display: flex; align-items: center; gap: 6px; position: relative; overflow: hidden; padding: 3px 10px 4px 4px; border-radius: 20px; background: rgba(12,14,20,0.74); border: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; font-weight: 600; line-height: 1.25; color: #eef1f7; max-width: 62vw; box-shadow: 0 3px 10px rgba(0,0,0,0.3); animation: nIn 0.22s ease-out; }
+.notice .ni { flex: 0 0 auto; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: rgba(255,255,255,0.18); }
+.notice .nt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+.notice .np { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: currentColor; opacity: 0.45; transform-origin: left center; animation: nBar linear forwards; }
+.notice.plain { color: #f1f3f5; }
+.notice.out { animation: nOut 0.22s ease-in forwards; }
+.notice.ok { color: #d3f9d8; border-color: rgba(81,207,102,0.5); } .notice.ok .ni { background: #2f9e44; }
+.notice.err { color: #ffe3e3; border-color: rgba(255,107,107,0.55); } .notice.err .ni { background: #e03131; }
+.notice.info { color: #e7f5ff; border-color: rgba(77,171,247,0.5); } .notice.info .ni { background: #1971c2; }
+@keyframes nIn { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+@keyframes nOut { to { opacity: 0; transform: translateY(6px) scale(0.96); } }
+@keyframes nBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (min-width: 900px) { .notice { font-size: 12.5px; padding: 4px 12px 5px 5px; } .notice .ni { width: 19px; height: 19px; font-size: 11px; } }
 
 #job-bar { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(10,12,20,0.8); padding: 8px 14px; border-radius: 10px; text-align: center; z-index: 5; font-size: 13px; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
@@ -215,7 +226,7 @@ input:focus, select:focus { border-color: #ff9f1c; }
 #joystick.active { background: radial-gradient(rgba(255,48,69,0.08), rgba(255,48,69,0.2)); border-color: rgba(255,48,69,0.6); }
 #joy-knob { background: radial-gradient(circle at 40% 35%, #fff, #c9c9d2); box-shadow: 0 3px 12px rgba(0,0,0,0.5); }
 .cl { text-shadow: 0 0 3px #000, 1px 1px 1px #000; font-weight: 600; padding: 0 6px; border-radius: 4px; background: linear-gradient(90deg, rgba(0,0,0,0.22), transparent 85%); }
-.notice { background: rgba(12,10,16,0.9); border-left-color: var(--vx); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+.notice { background: rgba(12,14,20,0.74); border-color: rgba(255,255,255,0.1); box-shadow: 0 3px 10px rgba(0,0,0,0.3); }
 #speedo { padding: 6px 18px 7px; border-radius: 16px; background: linear-gradient(160deg, rgba(14,12,18,0.82), rgba(14,12,18,0.55)); border-top: 2px solid var(--vx); min-width: 170px; }
 .sp-val { line-height: 1; }
 .sp-gauge { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); margin: 5px 0 4px; overflow: hidden; }

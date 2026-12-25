@@ -15,13 +15,58 @@ export function toast(text, ms = 2200) {
   t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// Короткие сообщения игры — «Дверь закрыта», «Бак полон», «Оплата пришла».
+// Раньше это были большие чёрные плашки прямо посреди экрана: на телефоне они закрывали пол-экрана,
+// из-за них не было видно ни машину, ни дорогу. Теперь это компактные карточки внизу по центру, над
+// полоской задания, как в GTA: значок, одна короткая строка и тонкая полоска, по которой видно,
+// сколько сообщению осталось жить. Три штуки занимают около трёх процентов экрана вместо четверти.
+const NIC = { ok: '✔', err: '✕', info: 'i' };
+// Куда их класть: низ экрана по центру, стопкой вверх — как в GTA. Сверху на телефоне уже занято
+// радаром, чатом и карточкой игрока, а внизу свободно. Полоску задания, спидометр и название района
+// сообщения не закрывают: место считается по ним каждый раз.
+function placeNotices(box) {
+  // высота окна есть не всегда (проверки запускают код без браузера) — тогда просто ничего не двигаем
+  const H = Number.isFinite(globalThis.innerHeight) ? globalThis.innerHeight : 0;
+  const boxR = box.getBoundingClientRect && box.getBoundingClientRect();
+  if (!H || !boxR || !Number.isFinite(boxR.top)) return;
+  const rect = (el) => {
+    const r = el && el.getBoundingClientRect && el.getBoundingClientRect();
+    return r && Number.isFinite(r.top) && Number.isFinite(r.height) && Number.isFinite(r.width) ? r : null;
+  };
+  let top = H;                                // выше этого места сообщения не поднимаются
+  for (const id of ['job-bar', 'speedo', 'area-title', 'toast']) {
+    const r = rect($(id));
+    if (r && r.width > 2 && r.height > 2 && r.top > H * 0.4) top = Math.min(top, r.top);
+  }
+  let floor = 6;                              // а ниже чата не опускаются — чат читают
+  const cr = rect($('chat-lines'));
+  if (cr && cr.height > 2) floor = Math.max(floor, cr.bottom + 4);
+  box.style.bottom = Math.max(8, Math.min(H * 0.42, H - top + 10)) + 'px';
+  // на маленьком экране между чатом и спидометром бывает всего пара строк — тогда старые сообщения
+  // просто уходят, зато новые всегда видно и они ничего не закрывают
+  for (let i = 0; i < 3 && box.children.length > 1; i++) {
+    const r = box.getBoundingClientRect();
+    if (!Number.isFinite(r.top) || r.top >= floor) break;
+    box.firstChild.remove();
+  }
+}
+
 export function notify(text, type = '', ms = 3500) {
+  const box = $('notices');
+  if (!box) return;
   const n = document.createElement('div');
-  n.className = 'notice ' + type;
-  n.textContent = text;
-  $('notices').appendChild(n);
-  while ($('notices').children.length > 3) $('notices').firstChild.remove();
-  setTimeout(() => n.remove(), ms);
+  n.className = 'notice ' + (type || 'plain');
+  const i = document.createElement('i');
+  i.className = 'ni'; i.textContent = NIC[type] || '•';
+  const t = document.createElement('span');
+  t.className = 'nt'; t.textContent = text;
+  const bar = document.createElement('u');
+  bar.className = 'np'; bar.style.animationDuration = Math.max(600, ms) + 'ms';
+  n.append(i, t, bar);
+  box.appendChild(n);
+  while (box.children.length > 3) box.firstChild.remove();
+  placeNotices(box);
+  setTimeout(() => { n.classList.add('out'); setTimeout(() => n.remove(), 220); }, ms);
   if (type === 'err') sfx.error();
 }
 
