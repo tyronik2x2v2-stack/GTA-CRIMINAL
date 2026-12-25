@@ -11,6 +11,7 @@ import { fineCount, fineSum, markAtm } from './fines.js';
 import { SIGN_PRICE, fare } from './taxi.js';
 import { appIcon } from './appicons.js';
 import { jobXpList } from './jobxp.js';
+import { admp } from './adminpanel.js';
 
 const APPS = [
   ['nb', '⭐', 'Новичку', '#f08c00', () => !!G.nb?.has()],
@@ -33,6 +34,7 @@ const APPS = [
   ['ach', '🏆', 'Достижения', '#f59f00'],
   ['police102', '🚓', 'Полиция 102', '#364fc7'],
   ['org', '🏛', 'Фракция', '#5f3dc4'],
+  ['admin', '🛡️', 'Админ', '#fa5252', () => (G.admin || 0) > 0],
   ['wanted', '⭐', 'Розыск', '#c92a2a', () => isLaw(G.profile.faction)],
   ['anim', '🎭', 'Анимации', '#d6336c'],
   ['help', '❓', 'Помощь', '#868e96'],
@@ -266,6 +268,7 @@ export class Phone {
       }
       case 'inv': this.close(); gp.inventory(); break;
       case 'anim': this.close(); gp.animMenu(); break;
+      case 'admin': this.close(); admp.open(); break;
       case 'wanted': this.close(); G.factions.wantedList(); break;
       case 'org': {
         const F = G.factions, f = F.f;

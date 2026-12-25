@@ -610,6 +610,7 @@ export class Net {
     const p = G.profile, pl = G.player, gp = G.gp;
     switch (m.a) {
       case 'tp': if (pl.vehicle) gp.exitVehicle(true); pl.x = Number(m.x) || 0; pl.z = Number(m.z) || 0; if (Number.isFinite(m.y) && m.y > -200) pl.hintY = m.y; pl._sx = null; break;
+      case 'toroad': { const s = gp.roadSpotNear(pl.x, pl.z); if (s) { if (pl.vehicle) gp.exitVehicle(true); pl.x = s.x; pl.z = s.z; if (Number.isFinite(s.y)) pl.hintY = s.y; pl._sx = null; notify(m.by && m.by !== p.name ? `Администратор ${m.by} поставил вас на дорогу` : 'Вы на дороге', 'info'); } else notify('Не нашлось дороги рядом', 'err'); break; }
       case 'hp': p.health = Number(m.hp); break;
       case 'money': gp.addMoney(Number(m.sum) || 0, 'от администрации'); gp.save(); break;
       case 'money_set': p.cash = Number(m.cash) || 0; p.bank = Number(m.bank) || 0; chat.err('Сервер отклонил изменение денег'); break;

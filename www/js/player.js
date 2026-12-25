@@ -136,6 +136,7 @@ export class Player extends Ped {
     if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
     const mv = readMove();
+    if (G.specPed && G.specPed.group?.parent) { mv.mx = 0; mv.my = 0; } // слежка админа: персонаж стоит на месте
     if (this.vehicle) {
       if (this.jump) endJump(this);
       if ((this.vehicleSeat || 0) > 0) this.updatePassenger(dt);
@@ -354,14 +355,17 @@ export class Player extends Ped {
   updateCamera(dt) {
     const inCar = !!this.vehicle;
     this.kick = Math.max(0, (this.kick || 0) - dt * 4);
-    if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
+    if (this.fp && !G.specPed) { this.updateFirstPerson(dt, inCar); return; } // при слежке камера всегда сторонняя
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
     // как в GTA San Andreas: камера в машине держится близко за кормой (настройка «далеко» её не уносит) и почти не отъезжает от скорости
-    const dist = inCar ? clamp(this.camDist, 3.2, 4.6) + Math.min(2.2, this.vehicle.spec.len * 0.28) : this.camDist;
-    const tx = this.x, tz = this.z;
+    let dist = inCar ? clamp(this.camDist, 3.2, 4.6) + Math.min(2.2, this.vehicle.spec.len * 0.28) : this.camDist;
+    let tx = this.x, tz = this.z;
+    const sp = G.specPed && G.specPed.group?.parent ? G.specPed : null; // кого-то следим: камера держится за ним
+    if (sp) { tx = sp.x; tz = sp.z; dist = Math.max(dist, 6.5); }
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;
-    const ty = (inCar ? (this.vehicle.gy ?? this.vehicle.y) + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
+    let ty = (inCar ? (this.vehicle.gy ?? this.vehicle.y) + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
+    if (sp) ty = sp.vehicle ? (sp.vehicle.gy ?? sp.vehicle.y) + sp.vehicle.spec.h + 0.4 : (Number.isFinite(sp.y) ? sp.y + 1.6 : ty);
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
     // угол обзора почти не меняется: раньше он расширялся на беге и на скорости, и от этого укачивало
     const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 18) / 30, 0, 1) : 0;
