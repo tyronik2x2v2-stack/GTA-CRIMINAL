@@ -31,10 +31,40 @@ function status(text) {
 }
 
 const BOT_NAMES = ['Артём', 'Мария', 'Никита', 'Ольга', 'Денис', 'Алина', 'Сергей', 'Ксения', 'Павел', 'Ирина', 'Тимур', 'Дарья', 'Егор', 'Полина'];
+// Пассажир должен стоять там, где машина сможет подъехать и остановиться. Места на карте и дома часто лежат
+// внутри здания или за забором, поэтому каждая точка ищется на свободном месте у дороги; если такого места нет —
+// оно вообще не предлагается в заказе.
+const roadNear = (x, z) => {
+  const w = G.world;
+  if (typeof w?.isOnRoad !== 'function') return true; // в родном городе дороги рядом всегда
+  if (w.isOnRoad(x, z)) return true;
+  for (let r = 2; r <= 15; r += 3) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (w.isOnRoad(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; }
+  return false;
+};
+function kerb(x, z) {
+  const w = G.world, col = w?.col;
+  const free = (px, pz) => {
+    const y = w?.groundY ? w.groundY(px, pz) : 0;
+    if (!Number.isFinite(y)) return null;
+    if (col?.collide && col.collide(px, pz, 1.2, y, 1.2, 2.2).hit) return null; // машине тут не встать
+    return y;
+  };
+  let y = free(x, z);
+  if (y != null && roadNear(x, z)) return { x, y, z };
+  for (let r = 3; r <= 30; r += 3) {
+    for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      y = free(px, pz);
+      if (y != null && roadNear(px, pz)) return { x: px, y, z: pz };
+    }
+  }
+  return null;
+}
 const PLACES = () => {
   const w = G.world, out = [];
-  for (const q of w?.pois || []) if (['shop', 'gas', 'bank', 'hospital', 'police', 'station', 'casino', 'cityhall', 'dealer', 'park', 'arena', 'tuning'].includes(q.type) && Number.isFinite(q.x)) out.push({ x: q.x, z: q.z, y: q.y, name: q.name || 'Точка' });
-  for (const h of w?.houses || []) if (Number.isFinite(h.x)) out.push({ x: h.x, z: h.z, y: h.y, name: 'Дом №' + h.id });
+  const add = (q, name) => { if (!Number.isFinite(q?.x)) return; const k = kerb(q.x, q.z); if (k) out.push({ x: k.x, z: k.z, y: k.y, name }); };
+  for (const q of w?.pois || []) if (['shop', 'gas', 'bank', 'hospital', 'police', 'station', 'casino', 'cityhall', 'dealer', 'park', 'arena', 'tuning'].includes(q.type)) add(q, q.name || 'Место');
+  for (const h of w?.houses || []) add(h, 'Дом №' + h.id);
   return out;
 };
 
@@ -218,6 +248,8 @@ export class TaxiService {
       if (!this.ride) this.ride = {};
       if (this.ride.ped) this.ride.ped.dispose?.();
       const ped = new Ped(pick(civilSkins()), { kind: 'npc' });
+      const kf = kerb(o.from.x, o.from.z);
+      if (kf) { o.from.x = kf.x; o.from.z = kf.z; o.from.y = kf.y; }
       ped.x = o.from.x; ped.z = o.from.z; ped.y = o.from.y ?? ped.y; ped.anim = 'wave'; ped.sync?.(0);
       this.ride.ped = ped;
     } else if (!this.ride) this.ride = {};
@@ -257,6 +289,8 @@ export class TaxiService {
         this.ride.phase = 'drive';
         this.ride.dist = 0;
         this.ride.hp0 = v.hp;
+        const k = kerb(o.to.x, o.to.z) || o.to;
+        o.to = { ...o.to, x: k.x, z: k.z, y: k.y ?? o.to.y };
         G.waypoint = { x: o.to.x, z: o.to.z };
         notify(`Везите пассажира: ${o.to.name}`, 'info');
         sfx.door?.();
@@ -269,7 +303,7 @@ export class TaxiService {
     this.ride.dist = (this.ride.dist || 0) + Math.abs(v.speed) * dt;
     const d = Math.hypot(o.to.x - pl.x, o.to.z - pl.z);
     status(`пассажир в салоне · до места ${Math.round(d)} м · ${fmtMoney(fare(this.ride.dist))}`);
-    if (d < 10 && Math.abs(v.speed) < 2) this.finish();
+    if (d < 13 && Math.abs(v.speed) < 2) this.finish();
   }
 
   finish() {
