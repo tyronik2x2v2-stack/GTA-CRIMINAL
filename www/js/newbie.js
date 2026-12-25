@@ -1,5 +1,6 @@
 // Новичок: карточка «Первый день» на экране, метка следующего шага, окно со всеми шагами и подарки за время в игре.
 // Шаги и награды — firststeps.js, порядок хранит сервер (server/start.js); без сети — сохранение игрока.
+import { Gameplay } from './gameplay.js';
 import { G } from './state.js';
 import { el, esc } from './podium.js';
 import { Wide, tile, btn, ic } from './store.js';
@@ -42,7 +43,7 @@ class Newbie extends Wide {
   has() { return this.q != null; }
   get step() { return this.q == null ? null : STEPS[this.q] || null; }
   poi(s) { const pl = G.player, l = G.world.pois.filter((x) => x.type === s.poi && !x.int), D = (x) => Math.hypot(x.x - pl.x, x.z - pl.z); return l.sort((a, b) => D(a) - D(b))[0] || null; }
-  mark(say) { const s = this.step, t = s && this.poi(s); if (!t) return; G.waypoint = { x: t.x, z: t.z }; if (say) notify(`GPS: ${t.name || s.name}`, 'ok'); }
+  mark(say) { const s = this.step, t = s && this.poi(s); if (!t) return; const d = Gameplay.poiSpot(t); G.waypoint = { x: d.x, z: d.z }; if (say) notify(`GPS: ${t.name || s.name}${Number.isFinite(t.doorX) ? ' · вход отмечен большим маркером' : ''}`, 'ok'); }
   // уже выполнено: права и машина могли появиться раньше, чем до них дошла очередь
   ready(s) { const p = G.profile, v = G.player.vehicle; return s.k === 'ride' ? !!v && !G.player.vehicleSeat : s.k === 'licence' ? !!p.licenses?.car : s.k === 'car' ? (p.cars || []).some((c) => !c.until) : s.k === 'hall' ? !!p.benefitTaken : false; }
   // дела, которые заметны только в момент события: заказ на работе и еда

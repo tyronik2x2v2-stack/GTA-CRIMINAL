@@ -71,6 +71,11 @@ export class Gameplay {
 
   get p() { return G.profile; }
 
+  // Куда вести игрока к зданию: к двери, а не в центр дома (центр дома часто стоит внутри стены)
+  static poiSpot(poi) {
+    return { x: Number.isFinite(poi.doorX) ? poi.doorX : poi.x, z: Number.isFinite(poi.doorZ) ? poi.doorZ : poi.z };
+  }
+
   // Точка действия на карте: по ней игроку предлагается действие («Банкомат», «Банк», «Магазин»…). Мир добавляет новые точки уже
   // после начала игры (так появляются банкоматы, которые он ставит, когда вокруг загрузилась земля) — для них этот же вызов
   addPoiPoint(poi) {
@@ -85,6 +90,7 @@ export class Gameplay {
       m.userData.poi = true; pt.marker = m; this.markers.push(m);
     }
     this.points.push(pt);
+    G.interiors?.hookPoint?.(pt); // точка пришла после старта игры — вход в здание цепляем сразу
     return pt;
   }
 
