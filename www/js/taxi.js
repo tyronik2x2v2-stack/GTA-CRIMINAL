@@ -41,7 +41,16 @@ const roadNear = (x, z) => {
   for (let r = 2; r <= 15; r += 3) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (w.isOnRoad(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; }
   return false;
 };
+const KERB_CACHE = new Map();
 function kerb(x, z) {
+  const key = Math.round(x / 4) + ':' + Math.round(z / 4);
+  if (KERB_CACHE.has(key)) return KERB_CACHE.get(key);
+  const r0 = kerbFind(x, z);
+  if (KERB_CACHE.size > 400) KERB_CACHE.clear();
+  KERB_CACHE.set(key, r0);
+  return r0;
+}
+function kerbFind(x, z) {
   const w = G.world, col = w?.col;
   const free = (px, pz) => {
     const y = w?.groundY ? w.groundY(px, pz) : 0;
@@ -51,8 +60,8 @@ function kerb(x, z) {
   };
   let y = free(x, z);
   if (y != null && roadNear(x, z)) return { x, y, z };
-  for (let r = 3; r <= 30; r += 3) {
-    for (let k = 0; k < 12; k++) {
+  for (let r = 3; r <= 18; r += 3) {
+    for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       y = free(px, pz);
       if (y != null && roadNear(px, pz)) return { x: px, y, z: pz };
@@ -60,11 +69,18 @@ function kerb(x, z) {
   }
   return null;
 }
+// ВАЖНО: сам список мест считается дёшево и запоминается. Проверку «у дороги и не в стене» делает kerb(), и она
+// тяжёлая, поэтому раньше список из пятисот мест проверялся целиком на КАЖДЫЙ заказ — игра замирала на секунду.
+// Теперь проверяются только два выбранных места: откуда и куда.
+let RAW_CACHE = null, RAW_AT = 0;
 const PLACES = () => {
+  const now = Date.now();
+  if (RAW_CACHE && now - RAW_AT < 60000) return RAW_CACHE;
   const w = G.world, out = [];
-  const add = (q, name) => { if (!Number.isFinite(q?.x)) return; const k = kerb(q.x, q.z); if (k) out.push({ x: k.x, z: k.z, y: k.y, name }); };
+  const add = (q, name) => { if (Number.isFinite(q?.x)) out.push({ x: q.x, z: q.z, y: q.y, name }); };
   for (const q of w?.pois || []) if (['shop', 'gas', 'bank', 'hospital', 'police', 'station', 'casino', 'cityhall', 'dealer', 'park', 'arena', 'tuning'].includes(q.type)) add(q, q.name || 'Место');
   for (const h of w?.houses || []) add(h, 'Дом №' + h.id);
+  RAW_CACHE = out; RAW_AT = now;
   return out;
 };
 
@@ -145,9 +161,19 @@ export class TaxiService {
     // пассажир садится недалеко от водителя, а едет в другую часть карты
     const near = all.filter((q) => { const d = Math.hypot(q.x - pl.x, q.z - pl.z); return d > 40 && d < 900; });
     const far = all.filter((q) => { const d = Math.hypot(q.x - pl.x, q.z - pl.z); return d > 1200; });
-    const from = pick(near.length ? near : all), to = pick((far.length ? far : all.filter((q) => q !== from)));
-    const way = Math.hypot(to.x - from.x, to.z - from.z);
-    return { id: 'b' + this.seq++, bot: true, who: pick(BOT_NAMES), from, to, way, sum: fare(way), at: Date.now() };
+    // выбираем места, а проверяем только их — по одной паре за раз, пока не найдём обе точки у дороги
+    const pickFrom = near.length ? near : all, pickTo = far.length ? far : all;
+    for (let i = 0; i < 14; i++) {
+      const f0 = pick(pickFrom), t0 = pick(pickTo.filter((q) => q !== f0).length ? pickTo.filter((q) => q !== f0) : pickTo);
+      if (!f0 || !t0 || f0 === t0) continue;
+      const kf = kerb(f0.x, f0.z); if (!kf) continue;
+      const kt = kerb(t0.x, t0.z); if (!kt) continue;
+      const from = { x: kf.x, z: kf.z, y: kf.y, name: f0.name };
+      const to = { x: kt.x, z: kt.z, y: kt.y, name: t0.name };
+      const way = Math.hypot(to.x - from.x, to.z - from.z);
+      return { id: 'b' + this.seq++, bot: true, who: pick(BOT_NAMES), from, to, way, sum: fare(way), at: Date.now() };
+    }
+    return null;
   }
 
   get list() {
@@ -163,7 +189,9 @@ export class TaxiService {
     if (this.call) { notify('Вы уже вызвали такси', 'info'); return false; }
     const all = PLACES(), here = { x: pl.x, z: pl.z, y: pl.y, name: 'Где я стою' };
     const far = all.filter((q) => Math.hypot(q.x - pl.x, q.z - pl.z) > 700);
-    const to = G.waypoint ? { x: G.waypoint.x, z: G.waypoint.z, name: 'Моя метка' } : pick(far.length ? far : all);
+    let to = G.waypoint ? { x: G.waypoint.x, z: G.waypoint.z, name: 'Моя метка' } : pick(far.length ? far : all);
+    if (!to) return null;
+    const kt = kerb(to.x, to.z); if (kt) to = { ...to, x: kt.x, z: kt.z, y: kt.y };
     const way = Math.hypot(to.x - here.x, to.z - here.z);
     const o = { x: Math.round(here.x), z: Math.round(here.z), tx: Math.round(to.x), tz: Math.round(to.z), tname: String(to.name || 'Точка').slice(0, 40), sum: fare(way) };
     this.call = { ...o, at: Date.now(), toName: to.name };
@@ -311,7 +339,7 @@ export class TaxiService {
     const way = Math.max(this.ride.dist || 0, o.way * 0.6);
     const hurt = Math.max(0, (this.ride.hp0 ?? v.hp) - v.hp);
     const tip = hurt < 40 && Math.random() < 0.5 ? randi(50, 250) : 0;
-    const sum = Math.max(300, Math.round(fare(way) + tip));
+    let sum = Math.max(300, Math.round(fare(way) + tip));
     this.earned += sum; this.done++;
     sum = taxiPay(sum);
     if (o.bot) { G.gp?.addMoney?.(sum, 'за поездку на такси'); chat.say(o.who, '-', pick(['Спасибо большое!', 'Вот, держите. Хорошего дня!', 'Быстро доехали, спасибо!']), G.player); }
