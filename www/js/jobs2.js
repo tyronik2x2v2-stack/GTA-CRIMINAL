@@ -5,6 +5,7 @@
 import { G, rand, randi, pick, fmtMoney } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { CAR_MODELS } from './models.js';
+import { fleetHas, loadFleet } from './assets.js';
 import { civilSkins } from './ai.js';
 import { chat } from './chat.js';
 import { notify, confirmBox } from './ui.js';
@@ -66,12 +67,28 @@ const nearPoi = (type, x, z, not) => {
 };
 // модель есть в игре: на карте GTA SA берутся модели парка GTA, во встроенном городе — свои
 const known = (list) => list.filter((m) => CAR_MODELS[m]);
+// мало того что модель есть в списке — её файл должен быть загружен, иначе машина выйдет невидимой
+const hasAsset = (m) => !!CAR_MODELS[m] && fleetHas(m);
 const BASE_CARS = ['sedan', 'sport', 'muscle', 'suv', 'hatch', 'lux'];
-const carModels = () => { const l = G.world.gta ? known(['sentinel', 'bu llalo'.replace(' ', ''), 'previon', 'stallion', 'elegy', 'uranus', 'primo', 'tampa', 'mesa']) : []; return l.length ? l : known(BASE_CARS); };
-const truckModel = () => (G.world.gta ? pick(known(['mule', 'linerun', 'flatbed', 'yankee']).concat('van').filter((m) => CAR_MODELS[m])) : 'van');
-const guardModel = () => (G.world.gta ? pick(known(['burrito', 'boxville', 'pony', 'rumpo']).concat('van').filter((m) => CAR_MODELS[m])) : 'van');
+const carModels = () => { const l = G.world.gta ? known(['sentinel', 'bu llalo'.replace(' ', ''), 'previon', 'stallion', 'elegy', 'uranus', 'primo', 'tampa', 'mesa']).filter(hasAsset) : []; const b = known(BASE_CARS).filter(hasAsset); return l.length ? l : b.length ? b : ['sedan']; };
+// Фура для дальнобойщика. Раньше здесь стоял фургон, и игрок всю дорогу ездил на «буханке» вместо грузовика.
+// Теперь: на карте GTA SA — настоящие грузовики парка (самые длинные идут первыми), во встроенном городе — свой
+// ГАЗ-66 «Шишига». Фургон остаётся самым последним запасным вариантом, если грузовика в игре нет вовсе.
+const TRUCKS_SA = ['linerun', 'flatbed', 'yankee', 'dft30', 'mule'];
+const GUARD_SA = ['burrito', 'boxville', 'pony', 'rumpo'];
+const truckModel = () => {
+  if (G.world.gta) { const l = TRUCKS_SA.filter(hasAsset); if (l.length) return l[0]; }
+  if (hasAsset('gaz66')) return 'gaz66';
+  const l = known(['gaz66', 'pickup', 'van']).filter(hasAsset);
+  return l.length ? l[0] : 'van';
+};
+const guardModel = () => {
+  if (G.world.gta) { const l = GUARD_SA.filter(hasAsset); if (l.length) return l[0]; }
+  const l = known(['gaz66', 'van']).filter(hasAsset);
+  return l.length ? l[0] : 'van';
+};
 
-function startExtra(gp, type) {
+async function startExtra(gp, type) {
   const w = G.world, pl = G.player;
   G.job = { type, name: EXTRA_NAME[type], step: 0, earned: 0, count: 0, target: null, extra: true };
   chat.sys(`Вы начали работу: ${EXTRA_NAME[type]}. Закончить: /quitjob или в месте устройства.`);
@@ -80,12 +97,20 @@ function startExtra(gp, type) {
   const base = nearestPoi(type, pl.x, pl.z) || { x: pl.x, z: pl.z, y: pl.y };
   const s = gp.roadSpotNear(base.x, base.z) || { x: base.x + 4, z: base.z + 4, y: base.y };
   const model = type === 'truck' ? truckModel() : guardModel();
+  G.job.model = model;
+  gp.jobText(type === 'truck' ? 'Готовим фуру…' : 'Готовим машину…');
+  gp.setJobTarget(s.x, s.z);
+  // модель грузовика могла ещё не подгрузиться — без этого машина вышла бы невидимой
+  try { await loadFleet(model); } catch { /* не загрузилась — машина будет простой, но видимой */ }
+  if (!G.job || G.job.type !== type) return; // игрок успел уволиться, пока грузилась модель
   const v = new Vehicle(model, type === 'truck' ? '#3f3e45' : '#1f253b', s.x, s.z, Math.random() * 6.28, { kind: 'job', locked: false, y: s.y });
   G.job.vehicle = v;
   G.job.base = { x: base.x, z: base.z };
   G.job.step = -1;
   G.job.target = { x: s.x, z: s.z };
-  gp.jobText(type === 'truck' ? 'Сядьте в грузовик (метка на карте)' : 'Сядьте в инкассаторскую машину (метка на карте)');
+  const vname = CAR_MODELS[model]?.name || 'машина';
+  gp.jobText(type === 'truck' ? `Сядьте в фуру: ${vname} (метка на карте)` : `Сядьте в инкассаторскую машину: ${vname} (метка на карте)`);
+  chat.info(`[Работа] Вас ждёт ${vname}. Она отмечена на карте жёлтой меткой.`);
   gp.setJobTarget(s.x, s.z);
 }
 
