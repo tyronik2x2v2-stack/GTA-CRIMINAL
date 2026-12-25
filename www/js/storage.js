@@ -68,6 +68,7 @@ export function newProfile(name, gender, skin, age) {
     treasury: 0, treasuryN: 0, bankLog: [],              // казна штата и выписка по счёту
     pos: null,
     jobStats: {},
+    jobXp: {}, payAt: 0, payNext: 0, payN: 0,  // опыт работы по каждой работе и отметки PayDay (по общему времени игры)
     created: Date.now(), bumStart: true,
     weapons: {}, wsel: '',  // оружие: { pistol: патронов } и что в руках
   };

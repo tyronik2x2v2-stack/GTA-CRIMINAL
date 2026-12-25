@@ -1,5 +1,6 @@
 // «Полное RP»: шёпот, /todo, /n, рация департаментов, штрафы, лицензии, обыск и изъятие оружия,
 // передача оружия, /time с анимацией. Онлайн всё идёт через сервер (act / chat с проверками).
+import { openDocs, docData, packDoc } from './docs.js';
 import { G, clamp, pick, randi, fmtMoney } from './state.js';
 import { dialog, msgBox, confirmBox, notify } from './ui.js';
 import { addFine, payFines, markAtm } from './fines.js';
@@ -94,11 +95,11 @@ export class RP {
     return `Владелец: ${this.name.replace('_', ' ')}\nВодительские права (кат. B): ${L.car ? 'есть' : 'нет'}\nЛицензия на оружие: ${L.gun ? 'есть' : 'нет'}${svc}`;
   }
   lic(arg) {
-    if (!arg) { msgBox('Лицензии', this.licText() + '\n\nПоказать игроку: /lic [id]'); return; }
+    if (!arg) { openDocs('lic'); return; } // права и лицензия теперь картинкой
     const t = this.target(arg, 6);
     if (!t || this.dist(t) > 6) { notify('Игрок не рядом', 'err'); return; }
     this.me(`показал лицензии ${t.name}`);
-    if (t.kind === 'remote') G.net?.act(t.id, 'lic', 0, this.licText());
+    if (t.kind === 'remote') G.net?.act(t.id, 'lic', 0, packDoc(docData()));
     else setTimeout(() => chat.say(t.name, t.id, pick(['Всё в порядке', 'Понял, спасибо']), t), 1000);
   }
 

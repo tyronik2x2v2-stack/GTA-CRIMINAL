@@ -988,7 +988,7 @@ body.in-duel #controls #btn-punch, body.in-duel #controls #btn-enter, body.in-du
 }
 
 /* Лёгкий вид (lite.js): всё на месте, но без размытия под кнопками и без движения фото в лаунчере */
-html.lite .hud-card, html.lite .tb, html.lite .cb, html.lite #pause, html.lite #upd { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.lite .hud-card, html.lite .tb, html.lite .cb, html.lite #pause, html.lite #upd, html.lite .docs-wrap { backdrop-filter: none; -webkit-backdrop-filter: none; }
 html.lite .hud-card { background: linear-gradient(160deg, rgba(14,12,18,0.76), rgba(14,12,18,0.52)); }
 html.lite #pause { background: radial-gradient(ellipse at 30% 40%, rgba(70,10,16,0.78), rgba(4,4,8,0.9)); }
 html.lite #upd { background: rgba(4,5,9,0.86); }
@@ -1004,3 +1004,25 @@ html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }
 .ph-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .ph-snow i { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.9); animation-name: phSnow; animation-timing-function: linear; animation-iteration-count: infinite; }
 @keyframes phSnow { to { transform: translateY(470px) translateX(16px); opacity: 0.15; } }
+
+/* вкладки в приложениях телефона (GPS: важные места, работы, транспорт)
+*/
+.ph-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.ph-tab { flex: 1 1 auto; min-width: 30%; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 6px; border: 0; border-radius: 11px; background: rgba(255,255,255,0.07); color: #cfd2dc; font-size: 11px; font-weight: 600; cursor: pointer; }
+.ph-tab i { font-style: normal; font-size: 13px; }
+.ph-tab.on { background: linear-gradient(160deg, #ff5a6a, #d62a45); color: #fff; box-shadow: 0 4px 10px rgba(214,42,69,0.35); }
+.ph-tab:active { transform: scale(0.97); }
+.app i svg { width: 26px; height: 26px; display: block; }
+.app i span { font-size: 22px; }
+
+/* документы игрока картинками (docs.js) */
+.docs-wrap { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(6,8,12,0.72); backdrop-filter: blur(3px); }
+.docs-case { width: min(760px, 94vw); background: #14161d; border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+.docs-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; font-weight: 800; font-size: 15px; background: linear-gradient(90deg, #1f4e79, #16324f); color: #fff; }
+.docs-x { width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(255,255,255,0.14); color: #fff; font-size: 15px; cursor: pointer; }
+.docs-tabs { display: flex; gap: 6px; padding: 10px 14px 0; }
+.docs-tab { padding: 8px 14px; border: 0; border-radius: 10px; background: rgba(255,255,255,0.07); color: #cfd2dc; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.docs-tab.on { background: linear-gradient(160deg, #ff5a6a, #d62a45); color: #fff; }
+.docs-pic { padding: 12px 14px; }
+.docs-pic img { width: 100%; display: block; border-radius: 10px; box-shadow: 0 10px 26px rgba(0,0,0,0.5); }
+.docs-foot { padding: 0 16px 14px; font-size: 12px; color: #9aa0ae; }

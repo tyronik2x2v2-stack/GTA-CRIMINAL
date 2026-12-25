@@ -6,6 +6,11 @@ import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
 import { shop, bank } from './store.js';
 import { addJobPlaces, isExtra, extraMenu, updateExtra, extraAct, endExtra, EXTRA_NAME } from './jobs2.js';
+import { addJobXp, jobBonus, jobXpText, jobXpList, jobLevel, jobXpOf, JOB_NAME } from './jobxp.js';
+const JOB_PAY = /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/;
+import { openDocs, docData, packDoc } from './docs.js';
+// у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
+const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1 };
 import { bag } from './inventory.js';
 import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
@@ -39,6 +44,8 @@ export class Gameplay {
     this.hungerT = 0;
     this.starveT = 0;
     this.payT = 0;
+    this.PAY_EVERY = 30; // PayDay раз в 30 минут ОБЩЕГО времени игры
+    this.PAY_NEED = 15;  // но выплату нужно отыграть: минимум 15 минут игры
     this.saveT = 0;
     this.ownedVeh = null;
     this.rentVeh = null;
@@ -72,7 +79,8 @@ export class Gameplay {
     const pt = { x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'race' ? 9 : poi.type === 'tuning' ? 5 : 2.2, label: this.labels[poi.type], fn: this.H[poi.type], car: ['gas', 'tuning', 'race'].includes(poi.type), type: poi.type, poi };
     if (poi.type !== 'gas') {
       const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-      const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
+      const door = TYPE_DOOR[poi.type];
+      const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : door ? 1.5 : 1); // у входа в здание метка крупнее — её видно с улицы
       m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
       m.userData.poi = true; pt.marker = m; this.markers.push(m);
     }
@@ -165,7 +173,7 @@ export class Gameplay {
     const inCar = !!pl.vehicle;
     const here = G.interior?.id;
     for (const pt of this.points) {
-      if (inCar && !pt.car || G.fun.race && pt.type === 'race') continue;
+      if (inCar && !pt.car && !pt.door || G.fun.race && pt.type === 'race') continue; // в машине дверь тоже предлагается: из машины выходят и входят
       if (pt.y != null && !here && Math.abs(pt.y - pl.y) > 3.5) continue; // другой этаж или мост над точкой
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
       const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
@@ -182,7 +190,7 @@ export class Gameplay {
     this.payT += dt;
     p.playedMin += dt / 60;
     track('time', dt / 60);
-    if (this.payT >= 300) { this.payT = 0; this.payday(); }
+    this.paydayTick();
     // о неоплаченных штрафах напоминаем один раз вскоре после входа
     if (!this.debtTold && (this.debtT = (this.debtT || 0) + dt) > 20) { this.debtTold = true; if (!dialogOpen()) owedHint(); }
     if (this.arrested) this.setAction(null);
@@ -256,8 +264,40 @@ export class Gameplay {
     G.saveProfile?.();
   }
 
+  // PayDay идёт по общему наигранному времени (оно хранится в профиле и не сбрасывается при входе),
+  // а не по времени с начала работы. Выплата — раз в 30 минут, и только если игрок отыграл 15 минут.
+  paydayTick() {
+    const p = this.p, min = p.playedMin || 0;
+    if (p.payNext == null) p.payNext = (Math.floor(min / this.PAY_EVERY) + 1) * this.PAY_EVERY;
+    if (min < p.payNext) return;
+    if (min - (p.payAt || 0) < this.PAY_NEED) return; // не отыграл 15 минут — ждём, деньги не сгорают
+    p.payAt = min; p.payN = (p.payN | 0) + 1; p.payNext = min + this.PAY_EVERY;
+    this.payday();
+  }
+
+  // сколько минут осталось до следующего PayDay
+  paydayLeft() {
+    const p = this.p, min = p.playedMin || 0;
+    const next = p.payNext == null ? (Math.floor(min / this.PAY_EVERY) + 1) * this.PAY_EVERY : p.payNext;
+    const wait = Math.max(0, next - min), need = Math.max(0, this.PAY_NEED - (min - (p.payAt || 0)));
+    return { min: Math.ceil(Math.max(wait, need)), need: Math.ceil(need), every: this.PAY_EVERY, played: Math.floor(min) };
+  }
+
   addMoney(v, reason = '') {
+    // надбавка за разряд работы: +3 % за каждый разряд выше первого
+    if (v > 0 && G.job && JOB_PAY.test(reason)) {
+      const b = jobBonus(this.p, G.job.type);
+      if (b > 1) { const add = Math.round(v * (b - 1)); v += add; reason += ` · разряд +${Math.round((b - 1) * 100)} %`; }
+    }
     this.p.cash += v; moneyWhy(reason);
+    if (v > 0 && G.job && JOB_PAY.test(reason)) {
+      const up = addJobXp(G.job.type, v);
+      if (up) {
+        const nm = JOB_NAME[G.job.type] || G.job.type;
+        notify(`Новый разряд: ${nm} ${up} · оплата выросла`, 'ok'); sfx.levelup?.();
+        chat.info(`[Работа] ${nm}: разряд ${up}. Надбавка к оплате +${Math.round((jobBonus(this.p, G.job.type) - 1) * 100)} %`);
+      }
+    }
     if (v > 0 && /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
     if (v > 0) { sfx.money(); track('earn', v); }
   }
@@ -283,11 +323,14 @@ export class Gameplay {
     chat.sys('__________Банковский чек__________');
     const interest = Math.min(500, Math.floor(p.bank * 0.005));
     const benefit = p.level <= 3 ? 150 : 0;
-    const salary = G.job ? 100 : 0;
-    const fsal = G.factions?.salary() || 0, vip = Math.round((benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
-    p.bank += interest + benefit + salary + fsal + vip;
+    // выплата штата: платят всем, кто отыграл 15 минут, — растёт с уровнем
+    const state = 200 + p.level * 100;
+    // надбавка за работу: чем выше разряд на этой работе, тем больше платят в PayDay
+    const salary = G.job ? 100 + jobLevel(jobXpOf(p, G.job.type)) * 100 : 0;
+    const fsal = G.factions?.salary() || 0, vip = Math.round((state + benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
+    p.bank += state + interest + benefit + salary + fsal + vip;
     p.exp += 1;
-    chat.info(`Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
+    chat.info(`Выплата штата: ${fmtMoney(state)} (уровень ${p.level}) | Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
     if (fsal) chat.info(`Зарплата (${FACTIONS[p.faction].name}, ${G.factions.rankName()}): ${fmtMoney(fsal)}`);
     if (vip) chat.info(`Надбавка VIP: ${fmtMoney(vip)}`);
     chat.info(`Баланс в банке: ${fmtMoney(p.bank)} | Опыт: ${p.exp}/${expNeed(p.level)}`);
@@ -296,7 +339,7 @@ export class Gameplay {
     else if (fineSum()) sayDebt('[Банк]');
     chat.sys('___________________________________');
     this.gainExp(0);
-    banner('PAYDAY', `На счёт: ${fmtMoney(interest + benefit + salary + fsal + vip)} · опыт +1`, 'pay');
+    banner('PAYDAY', `На счёт: ${fmtMoney(state + interest + benefit + salary + fsal + vip)} · опыт +1 · следующий через ${this.PAY_EVERY} мин игры`, 'pay');
   }
 
   // ---------- Смерть / здоровье ----------
@@ -844,11 +887,11 @@ export class Gameplay {
       gardener: G.world.gta ? 'Ухаживайте за газонами вилл Вайнвуда: стрижка и полив.\nОплата: $140–180 за участок.' : 'Ухаживайте за газонами вилл в Вексор-Хиллз: стрижка и полив.\nОплата: $140–180 за участок.',
     };
     if (G.job && G.job.type === type) {
-      confirmBox(names[type], `Вы работаете: ${names[type]}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => ok && this.quitJob());
+      confirmBox(names[type], `Вы работаете: ${names[type]}.\nЗаработано за смену: ${fmtMoney(G.job.earned)}\n${jobXpText(this.p, type)}\nЗакончить рабочий день?`, 'Уволиться', 'Продолжить').then((ok) => ok && this.quitJob());
       return;
     }
     if (G.job) { notify('Сначала закончите текущую работу (/quitjob)', 'err'); return; }
-    confirmBox(names[type], desc[type], 'Начать работу', 'Отмена').then((ok) => {
+    confirmBox(names[type], desc[type] + '\n\n' + jobXpText(this.p, type), 'Начать работу', 'Отмена').then((ok) => {
       if (!ok) return;
       if ((type === 'taxi' || type === 'courier' || type === 'bus')) {
         if (!this.p.licenses.car) { notify('Нужны водительские права', 'err'); return; }
@@ -1249,12 +1292,12 @@ export class Gameplay {
 
   passport(arg) {
     const pl = G.player;
-    if (!arg) { msgBox('Паспорт', this.passportText()); return; }
+    if (!arg) { openDocs('pass'); return; } // документы теперь картинкой, а не текстом
     const id = Number(arg);
     const t = [...G.remotes.values(), ...G.ai.bots].find((x) => x.id === id);
     if (!t || Math.hypot(t.x - pl.x, t.z - pl.z) > 5) { notify('Игрок не рядом', 'err'); return; }
     chat.me(this.p.name, `показал паспорт ${t.name}`);
-    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, this.passportText());
+    if (t.kind === 'remote') G.net?.act(id, 'pass', 0, packDoc(docData(this.p)));
     else setTimeout(() => chat.say(t.name, t.id, pick(['Понял, спасибо', 'Всё в порядке', 'Ага, вижу']), t), 1200);
   }
 }

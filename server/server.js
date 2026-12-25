@@ -135,7 +135,7 @@ function newProfile(name, d) {
     licenses: { car: false }, cars: [], house: null,
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
-    jobStats: {}, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
+    jobStats: {}, jobXp: {}, payAt: 0, payNext: 0, payN: 0, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
     fines: [], paidFines: [], fineTotal: 0, fineN: 0, treasury: 0, treasuryN: 0, bankLog: [],
   };
 }
@@ -147,6 +147,25 @@ function counters(p, np, inc) {
   const now = Date.now(), min = Math.max(0, now - (p.cntAt || p.joined)) / 60000; p.cntAt = now;
   const was = num(np.playedMin); np.playedMin = Math.min(Math.max(was, num(inc.playedMin)), was + min * 1.05);
   const done = num(np.jobStats?.done); p.jobRoom = Math.min(40, (p.jobRoom ?? 5) + min * 8); const add = Math.min(Math.max(0, Math.floor(num(inc.jobStats?.done)) - done), Math.floor(p.jobRoom)); p.jobRoom -= add; np.jobStats = { done: done + add };
+  // опыт работы по каждой работе и отметки PayDay: клиент присылает, но расти они могут не быстрее настоящей игры
+  np.jobXp = jobXpIn(inc.jobXp, np.jobXp, p, min);
+  np.payAt = Math.max(num(np.payAt), Math.min(num(inc.payAt), np.playedMin));
+  np.payNext = Math.max(0, Math.min(num(inc.payNext, np.payNext || 0), np.playedMin + 30));
+  np.payN = Math.max(num(np.payN), Math.min(int(inc.payN, 0, 1e6, 0), num(np.payN) + 1));
+}
+// опыт работы: список работ с очками, рост ограничен (не больше 400 очков за минуту игры)
+const JOB_KEYS = ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'porter', 'pizza', 'thief', 'truck', 'guard', 'ownTaxi'];
+function jobXpIn(inc, old, p, min) {
+  const out = {}, src = inc && typeof inc === 'object' ? inc : {};
+  let room = Math.floor(min * 400) + 60;
+  for (const k of JOB_KEYS) {
+    const was = num(old?.[k]?.xp), wasDone = num(old?.[k]?.done);
+    const want = Math.max(0, Math.floor(num(src[k]?.xp)) - was);
+    const add = Math.min(want, room); room -= add;
+    const xp = was + add;
+    if (xp > 0) out[k] = { xp: Math.min(xp, 1e6), done: Math.max(wasDone, Math.min(int(src[k]?.done, 0, 1e6, 0), wasDone + add + 1)) };
+  }
+  return out;
 }
 // Штрафы и выписка по счёту: список приходит от клиента, поэтому каждая запись проверяется и урезается до нужных полей
 const fineKind = (k) => (k === 'light' || k === 'court' ? k : 'police');

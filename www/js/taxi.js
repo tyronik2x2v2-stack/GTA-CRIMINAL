@@ -1,6 +1,7 @@
 // Такси на своей машине, как в Arizona RP: игрок ставит на свою машину шашку такси и принимает заказы в телефоне.
 // Заказы двух видов: от ботов (живут по всей карте, в разных городах и районах) и от других игроков — заказ игрока
 // уходит на сервер и его видят все таксисты на смене. Работать можно только на своей машине и только с шашкой на крыше.
+import { addJobXp, jobBonus } from './jobxp.js';
 import * as THREE from '../lib/three.module.min.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { Ped } from './entities.js';
@@ -8,6 +9,15 @@ import { civilSkins } from './ai.js';
 import { chat } from './chat.js';
 import { notify } from './ui.js';
 import { sfx } from './audio.js';
+
+export // опыт работы «Такси на своей машине»: разряд поднимает оплату ровно так же, как на обычных работах
+function taxiPay(sum) {
+  const b = jobBonus(G.profile, 'ownTaxi');
+  const v = b > 1 ? Math.round(sum * b) : sum;
+  const up = addJobXp('ownTaxi', v);
+  if (up) { notify(`Новый разряд: Такси на своей машине ${up} · оплата выросла`, 'ok'); chat.info(`[Работа] Такси на своей машине: разряд ${up}`); }
+  return v;
+}
 
 export const SIGN_PRICE = 2000; // шашка такси: покупается один раз, дальше ставится на любую свою машину бесплатно
 // строка состояния внизу экрана (та же, что у работ, но своя: такси — не работа по найму)
@@ -269,6 +279,7 @@ export class TaxiService {
     const tip = hurt < 40 && Math.random() < 0.5 ? randi(50, 250) : 0;
     const sum = Math.max(300, Math.round(fare(way) + tip));
     this.earned += sum; this.done++;
+    sum = taxiPay(sum);
     if (o.bot) { G.gp?.addMoney?.(sum, 'за поездку на такси'); chat.say(o.who, '-', pick(['Спасибо большое!', 'Вот, держите. Хорошего дня!', 'Быстро доехали, спасибо!']), G.player); }
     else { G.gp?.addMoney?.(sum, 'за поездку на такси'); G.net?.taxi?.('done', { id: o.pid, sum }); chat.sys(`[Такси] Пассажир ${o.who} вышел. Оплата ${fmtMoney(sum)}.`); }
     chat.info(`[Такси] Поездка окончена: ${Math.round(way)} м, ${fmtMoney(sum)}${tip ? ` · чаевые ${fmtMoney(tip)}` : ''}. Всего за смену: ${fmtMoney(this.earned)}.`);

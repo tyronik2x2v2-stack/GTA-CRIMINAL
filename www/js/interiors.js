@@ -1176,8 +1176,9 @@ export class Interiors {
       const inst = { id: pt.type + cnt[pt.type], key, x: pt.x, z: pt.z, name: pt.poi?.name || DEFS[key].name, svc: pt.fn, label: pt.label, pts: null };
       this.insts.push(inst);
       pt.label = 'Войти: ' + (pt.label || inst.name);
-      pt.fn = () => this.enter(inst);
+      pt.fn = () => this.enterDoor(inst);
       pt.door = inst;
+      this.doorStep(pt, inst);
     }
     // затемнение при входе/выходе
     const f = document.createElement('div');
@@ -1192,6 +1193,39 @@ export class Interiors {
     this.bg = new THREE.Color('#0b0c10');
   }
 
+  // Вход в здание должен стоять там, где игрок может встать. Точка здания на карте часто лежит внутри дома (это его середина),
+  // поэтому вокруг неё ищется свободное место на земле — там и ставится вход, и туда переезжает метка. Радиус входа большой,
+  // чтобы действие предлагалось с улицы, а не только в двух шагах от двери.
+  doorSpot(x, z, y) {
+    const c = G.world?.col;
+    if (!c?.floor) return null;
+    const y0 = Number.isFinite(y) ? y : (G.world.groundY?.(x, z) ?? 0);
+    for (let r = 1.5; r <= 16; r += 1.5) {
+      for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const f = c.floor(px, pz, y0 + 2.5);
+        if (f == null || Math.abs(f - y0) > 3) continue;
+        if (c.collide(px, pz, 0.45, f, 0.62, 1.7).hit) continue;
+        return { x: px, y: f, z: pz };
+      }
+    }
+    return null;
+  }
+
+  // перенести точку входа и её метку на свободное место у стены
+  doorStep(pt, inst) {
+    const s = this.doorSpot(pt.x, pt.z, pt.y);
+    if (s) {
+      pt.x = s.x; pt.z = s.z; pt.y = s.y;
+      inst.x = s.x; inst.z = s.z; inst.y = s.y;
+      if (pt.poi) { pt.poi.doorX = s.x; pt.poi.doorZ = s.z; }
+      // метка входа переезжает туда же — на свободное место у самой двери
+      if (pt.marker) pt.marker.position.set(s.x, (G.world.groundY?.(s.x, s.z) ?? s.y) + 0.6, s.z);
+    }
+    pt.r = Math.max(pt.r || 2.2, 4.2); // действие предлагается с улицы, а не в двух шагах от двери
+    pt.doorStep = true;
+  }
+
   hookHouse(pt) {
     const h = pt.house;
     const svc = pt.fn;
@@ -1199,8 +1233,16 @@ export class Interiors {
     this.insts.push(inst);
     const own = () => G.profile.house === h.id;
     Object.defineProperty(pt, 'label', { get: () => (own() ? 'Войти домой' : 'Дом №' + h.id), set() {}, configurable: true });
-    pt.fn = () => (own() ? this.enter(inst) : svc());
+    pt.fn = () => (own() ? this.enterDoor(inst) : svc());
     pt.door = inst;
+    this.doorStep(pt, inst);
+  }
+
+  // вход с улицы: если игрок за рулём — сначала выходит из машины, потом входит в здание
+  enterDoor(inst) {
+    if (this.busy) return;
+    if (G.player.vehicle) this.gp.exitVehicle(true);
+    this.enter(inst);
   }
 
   fade(on) {
