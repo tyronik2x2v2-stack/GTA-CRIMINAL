@@ -639,7 +639,7 @@ export function makeMarker(color = '#ffcc00', size = 1) {
   G.scene.add(m);
   return m;
 }
-const POI_ICON = { bank: '🏦', atm: '🏧', shop: '🛒', gas: '⛽', dealer: '🚗', tuning: '🔧', school: '🎓', hospital: '🏥', police: '🚓', rent: '🔑', casino: '🎰', race: '🏁', bar: '🍺', food: '🍔', clothes: '👕', gym: '🏋️', service: '🔧', market: '🏪', rental: '🚗', loader: '📦', miner: '⛏️', taxi: '🚕', courier: '🚚', garbage: '🗑️', bus: '🚌', gardener: '🌿', porter: '🧳', pizza: '🍕', thief: '🥷', truck: '🚛', guard: '🛡️', cityhall: '🏛️', station: '🚉', park: '🌳' };
+const POI_ICON = { bank: '🏦', atm: '🏧', shop: '🛒', gas: '⛽', dealer: '🚗', tuning: '🔧', school: '🎓', hospital: '🏥', police: '🚓', rent: '🔑', casino: '🎰', race: '🏁', bar: '🍺', food: '🍔', clothes: '👕', gym: '🏋️', service: '🔧', market: '🏪', warehouse: '🏭', rental: '🚗', loader: '📦', miner: '⛏️', taxi: '🚕', courier: '🚚', garbage: '🗑️', bus: '🚌', gardener: '🌿', porter: '🧳', pizza: '🍕', thief: '🥷', truck: '🚛', guard: '🛡️', cityhall: '🏛️', station: '🚉', park: '🌳' };
 const iconTex = new Map();
 function poiIconTex(type, color) {
   const k = type + '|' + color;
