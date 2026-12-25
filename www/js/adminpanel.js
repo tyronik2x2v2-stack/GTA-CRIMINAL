@@ -16,15 +16,17 @@ class AdminPanel {
       label: r.name,
       right: r.self ? 'вы' : `${r.id} · ${Math.round(Math.hypot(r.ped.x - pl.x, r.ped.z - pl.z))} м`,
     }));
-    if (G.specPed) items.unshift({ label: '👁 Выйти из слежки', right: 'стоп' });
+    const head = [];
+    if (G.specPed) head.push({ label: '👁 Выйти из слежки', right: 'стоп', run: () => this.unspec() });
+    if (G.admin >= 5) head.push({ label: '💰 Выдать общий PayDay всем', right: '/payday', run: () => { G.net?.cmd('payday', []); notify('Общий PayDay выдан всем игрокам онлайн', 'ok'); } });
     dialog({
       title: `Админ-панель · онлайн ${rows.length}`,
       text: 'Выберите игрока. Команды также работают в чате (/ahelp).',
-      items,
+      items: [...head, ...items],
     }).then((res) => {
       if (!res.ok) return;
-      if (G.specPed && res.index === 0) return this.unspec();
-      this.actions(rows[G.specPed ? res.index - 1 : res.index]);
+      if (res.index < head.length) return head[res.index].run();
+      this.actions(rows[res.index - head.length]);
     });
   }
 

@@ -32,5 +32,8 @@ export function weatherAt(now = Date.now()) {
   return name;
 }
 
-// Одним пакетом для рассылки игрокам: { mins — время в минутах 0..1440, w — погода }
-export const worldAt = (now = Date.now()) => ({ mins: worldMinutes(now), w: weatherAt(now) });
+// Выходные по Москве: PayDay ×2 с пятницы 00:00 МСК до понедельника 00:00 МСК (пт, сб, вс)
+export const weekendX2 = (now = Date.now()) => { const d = new Date(now + 3 * 3600e3).getUTCDay(); return d === 5 || d === 6 || d === 0; };
+
+// Одним пакетом для рассылки игрокам: { mins — время в минутах 0..1440, w — погода, x2 — двойной PayDay }
+export const worldAt = (now = Date.now()) => ({ mins: worldMinutes(now), w: weatherAt(now), x2: weekendX2(now) ? 1 : 0 });
