@@ -1,6 +1,9 @@
 // Банк: срочный депозит и кредит — как в Arizona, проценты капают за каждый PayDay (30 минут игры).
 // Сервер считает периоды по playedMin из сохранений (а он не растёт быстрее реальной игры), клиент счета не трогает.
-let ctx = null, S = null, dirty = false;
+let ctx = null, dirty = false;
+import { stProxy } from './db.js';
+const _fb = {};
+const S = stProxy(() => ctx?.st?.('bank') || _fb); // счета текущего мира
 const int = (v, lo, hi, d = lo) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.floor(Number(v)))) : d);
 export const PAY_MIN = 30, DEP_RATE = 0.004, DEP_CAP = 2500, CR_RATE = 0.01, WANT_OVER = 150000, WANT_MAX = 5, PERIODS_CAP = 96;
 export const loanLimit = (level) => 20000 + Math.max(1, int(level, 1, 200, 1)) * 10000; // лимит кредита растёт с уровнем
@@ -71,4 +74,4 @@ export function bankMsg(p, m) {
   }
 }
 
-export async function initBank(c) { ctx = c; S = (await c.db.getKV('bank')) || {}; setInterval(flush, 15000); }
+export async function initBank(c) { ctx = c; Object.assign(S, (await c.db.getKV('bank')) || {}); setInterval(flush, 15000); }

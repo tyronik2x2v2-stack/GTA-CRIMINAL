@@ -25,30 +25,5 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
-  - type: web
-    name: vexorium-ru
-    runtime: node
-    region: frankfurt
-    plan: free
-    branch: main
-    autoDeploy: true
-    buildCommand: cd server && npm install
-    startCommand: node server/server.js
-    healthCheckPath: /status
-    envVars:
-      - key: DATABASE_URL
-        sync: false # та же строка Neon, что у основного сервера (скопировать из его Environment): миры разделяет VX_NS
-      - key: ADMIN_NAMES
-        value: Stanislav_Belkin
-      - key: SERVER_NAME
-        value: Vexorium · Русская зима
-      - key: VX_WORLD
-        value: ru # своя карта и вечная зима
-      - key: VX_NS
-        value: ru2 # отдельное пространство в той же базе: аккаунты и мир с нуля
-      - key: APP_PUBLIC_URL
-        value: https://vexorium-ru.onrender.com
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
+# Второй мир «Русская зима» работает ВНУТРИ этого же сервера: wss://<хост>/wsru —
+# своё пространство в той же базе (префикс ru2:), всё с чистого листа. Отдельный сервис не нужен.

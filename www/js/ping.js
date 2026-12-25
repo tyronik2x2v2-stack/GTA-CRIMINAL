@@ -1,11 +1,13 @@
 // Пинг — время одного обмена с сервером по уже открытому соединению.
 // Самый первый запрос ещё ищет адрес, соединяется и договаривается о шифровании: это несколько обменов подряд, поэтому за пинг его принимать нельзя.
 let seq = 0;
-export const httpOf = (url) => url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '');
+export const httpOf = (url) => url.replace(/^ws/, 'http').replace(/\/wsru\/?$/, '').replace(/\/ws\/?$/, '');
+// адрес /status именно этого мира: /wsru — «Русская зима» на том же хосте
+export const statusOf = (url) => httpOf(url) + (/\/wsru\/?(?:\?|$)/.test(url) ? '/statusru' : '/status');
 export async function pingOnce(http, wait = 4000) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), wait), t0 = performance.now();
   try {
-    const u = `${http}/status?p=${++seq}`, r = await fetch(u, { signal: ctl.signal, cache: 'no-store' }), t = performance.now() - t0;
+    const u = `${http}?p=${++seq}`, r = await fetch(u, { signal: ctl.signal, cache: 'no-store' }), t = performance.now() - t0;
     await r.text(); if (!r.ok) throw new Error('status ' + r.status); // тело дочитать обязательно: иначе следующий запрос откроет новое соединение
     // браузер знает время самой сети: пока телефон занят загрузкой, код замечает ответ позже, чем он пришёл
     const e = performance.getEntriesByName(r.url || u).at(-1); return e?.requestStart > 0 && e.responseStart > e.requestStart ? e.responseStart - e.requestStart : t;

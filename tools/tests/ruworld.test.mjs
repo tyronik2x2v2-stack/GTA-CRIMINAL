@@ -11,9 +11,11 @@ const net = read('../../www/js/net.js');
 const yaml = read('../../render.yaml');
 const serversJson = JSON.parse(read('../../www/servers.json'));
 
-test('сервер: режим ru включается env и отдаётся в status/welcome', () => {
-  assert.ok(server.includes("process.env.VX_WORLD === 'ru'"), 'флаг сервера');
-  assert.ok(server.includes('ru: RU_WORLD ? 1 : 0'), 'флаг в ответах сервера');
+test('сервер: мир RU — по пути /wsru (и форсом VX_WORLD=ru), флаг в status/welcome', () => {
+  assert.ok(server.includes("process.env.VX_WORLD === 'ru'"), 'совместимый env-флаг');
+  assert.ok(server.includes('/statusru'), 'статус мира RU на том же хосте');
+  assert.ok(server.includes("W.id === 'ru'"), 'welcome несёт флаг мира');
+  assert.ok(server.includes("ns: 'ru2'"), 'стор мира RU с префиксом ru2');
   assert.ok(net.includes('G.ruWorld = !!message.ru'), 'клиент запоминает флаг из welcome');
 });
 
@@ -22,10 +24,11 @@ test('клиент: на русском зимнем сервере пропус
   assert.ok(winter.includes('(S.winter || G.ruWorld)'), 'зима круглый год');
 });
 
-test('инфраструктура: второй сервис vexorium-ru и запись в списке серверов', () => {
-  assert.ok(yaml.includes('name: vexorium-ru'), 'сервис в blueprint');
-  assert.ok(yaml.includes('value: ru'), 'VX_WORLD=ru у второго сервиса');
-  assert.ok(yaml.includes('VX_NS') && yaml.includes('та же строка Neon'), 'второй сервер — VX_NS в той же базе, всё с нуля, без Neon');
-  const ru = serversJson.find((s) => s.url.includes('vexorium-ru'));
+test('инфраструктура: мир RU внутри основного сервиса, путь /wsru в списке серверов', () => {
+  assert.ok(!yaml.includes('name: vexorium-ru'), 'отдельного сервиса больше нет — мир живёт в основном');
+  assert.ok(yaml.includes('/wsru'), 'подсказка про второй мир в blueprint');
+  const ru = serversJson.find((s) => s.url.endsWith('/wsru'));
   assert.ok(ru && ru.name.includes('Русская зима'), 'второй сервер в списке у игроков');
+  const main = serversJson.find((s) => s.url.endsWith('/ws'));
+  assert.equal(new URL(ru.url).host, new URL(main.url).host, 'оба мира — на одном хосте');
 });

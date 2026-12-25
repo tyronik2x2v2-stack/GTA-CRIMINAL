@@ -5,7 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { cleanTune, tuneBill, tuneStr, randomPlate, PLATE_RE } from './tunes.js';
 import { DAY, VIP, VIP_DAYS, HOUR_VC, SLOTS, SLOTS_MAX, GOODS, PASS, REWARDS } from './goods.js';
 
-let ctx = null, PRICE = {}, promos = {}, plates = {};
+let ctx = null, PRICE = {};
+import { stProxy } from './db.js';
+const _fbP = {}, _fbPl = {};
+const promos = stProxy(() => ctx?.st?.('promos') || _fbP), plates = stProxy(() => ctx?.st?.('plates') || _fbPl); // текущего мира
 const BY_ID = new Map(GOODS.map((g) => [g.id, g])), SKIN = new Map(GOODS.filter((g) => g.k === 'skin').map((g) => [g.s, g])), CAR = new Map(GOODS.filter((g) => g.k === 'car').map((g) => [g.m, g]));
 const int = (v, lo, hi, d = lo) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.floor(Number(v)))) : d);
 const CODE = /^[A-ZА-ЯЁ0-9_-]{3,20}$/, codeOf = (v) => String(v || '').trim().toUpperCase().slice(0, 24);
@@ -14,8 +17,8 @@ const URL_PAY = /^https:\/\//i.test(process.env.DONATE_URL || '') ? process.env.
 export async function initDonate(c) {
   ctx = c; // { db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe, reserved, houses }
   PRICE = JSON.parse(await readFile(new URL('./cars.json', import.meta.url), 'utf8'));
-  promos = (await c.db.getKV('promos')) || { VEXORIUM: { vc: 100, money: 5000, left: 1e6, until: 0, used: 0, by: 'старт' } };
-  plates = (await c.db.getKV('plates')) || {}; // номер → чей
+  Object.assign(promos, (await c.db.getKV('promos')) || { VEXORIUM: { vc: 100, money: 5000, left: 1e6, until: 0, used: 0, by: 'старт' } });
+  Object.assign(plates, (await c.db.getKV('plates')) || {}); // номер → чей
   setInterval(minute, 60000).unref();
   setInterval(savePlates, 20000).unref();
 }
