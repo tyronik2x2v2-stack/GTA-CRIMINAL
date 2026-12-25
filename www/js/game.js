@@ -18,6 +18,7 @@ import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
 import { rememberLost, takeBackPos } from './connlost.js';
+import { Services } from './services.js';
 import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
@@ -196,6 +197,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.ai = new AI(G.online ? { traffic: 0, peds: 0, bots: 0 } : COUNTS[settings.graphics] || COUNTS.medium);
   const gp = new Gameplay();
   G.gp = gp;
+  new Services(gp); // услуги между игроками: механик, медик, адвокат (G.svc)
   G.duel = new Duel(gp, net);
   G.weapons = new Weapons(gp, net);
   G.interact = new Interact(gp);
@@ -257,7 +259,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape') G.interact?.close();
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
+  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), ...G.svc.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
 
   function applySettings() {
     const s = G.settings;
