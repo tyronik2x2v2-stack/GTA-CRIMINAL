@@ -1068,3 +1068,81 @@ html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }
 .cl-dots i:nth-child(3) { animation-delay: 0.32s; }
 @keyframes clDot { 0%, 80%, 100% { opacity: 0.28; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.15); } }
 @media (max-height: 420px) { .cl-card { padding: 14px 14px 12px; } .cl-card h2 { font-size: 17px; } .cl-card p { font-size: 13px; margin-bottom: 8px; } }
+
+/* =====================================================================
+   Единый вид меню: главное меню, вход, пауза, настройки, телефон, диалоги.
+   Тёмные карточки, один фирменный акцент (красный в игре, коралловый в лаунчере),
+   мягкие тени и скругления. Только внешний вид — поведения не касается.
+   ===================================================================== */
+:root {
+  --acc: #ff3045;
+  --acc2: #ff8a4d;
+  --panel: linear-gradient(160deg, rgba(27, 23, 33, 0.97), rgba(13, 12, 19, 0.97));
+  --line2: rgba(255, 255, 255, 0.11);
+  --sh-card: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+#menu, #auth { --acc: var(--vx); }
+
+/* кнопки и поля — везде одинаково */
+.btn { border-radius: 12px; }
+.btn.primary { background: linear-gradient(180deg, var(--acc2), var(--acc)); color: #fff; border: 0; box-shadow: 0 8px 22px rgba(255, 48, 69, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.btn.primary:active { filter: brightness(1.08); }
+input:focus, select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(255, 48, 69, 0.16); }
+.bar-fill { background: linear-gradient(90deg, var(--vx2), var(--vx)); }
+
+/* диалоги */
+.dialog { background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); }
+.dlg-title { background: linear-gradient(90deg, var(--acc), var(--acc2)); padding: 13px 18px; font-size: 15px; letter-spacing: 0.2px; }
+.dlg-item { border-radius: 10px; }
+.dlg-item.sel { background: rgba(255, 48, 69, 0.3); box-shadow: inset 0 0 0 1px rgba(255, 48, 69, 0.35); }
+
+/* настройки */
+.modal-box { background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
+.modal-head { border-bottom: 1px solid var(--line2); background: rgba(255, 255, 255, 0.03); padding: 12px 16px; }
+.set-group { color: #ff8a96; }
+.set-row input[type=range] { accent-color: var(--acc); }
+.switch.on { background: var(--acc); }
+
+/* пауза */
+.pbtn { background: linear-gradient(160deg, rgba(29, 25, 36, 0.94), rgba(14, 13, 21, 0.94)); border: 1px solid var(--line2); border-radius: 14px; box-shadow: var(--sh-card); }
+.pbtn.primary { background: linear-gradient(180deg, var(--acc2), var(--acc)); border-radius: 14px; box-shadow: 0 10px 28px rgba(255, 48, 69, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.pause-stats div { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line2); border-radius: 12px; padding: 7px 10px; }
+
+/* телефон: тот же акцент вместо фиолетового свечения */
+.phone-screen { background: radial-gradient(circle at 20% 0%, rgba(255, 48, 69, 0.32), transparent 55%), radial-gradient(circle at 100% 100%, rgba(255, 122, 77, 0.16), transparent 60%), #0d0e14; }
+.ph-title { border-bottom: 1px solid var(--line2); }
+.ph-row { border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.06); }
+
+/* главное меню */
+#menu .menu-acc, #menu .news-card { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--sh-card); }
+#menu .srv { background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: var(--sh-card); }
+#menu .srv.sel { border-color: rgba(255, 110, 95, 0.85); background: linear-gradient(100deg, rgba(255, 90, 77, 0.25), rgba(18, 13, 22, 0.95) 62%); box-shadow: 0 10px 30px rgba(255, 48, 69, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+#menu .play-btn { background: linear-gradient(180deg, var(--acc2), var(--acc) 55%, var(--vx2)); border-radius: 16px; box-shadow: 0 14px 36px rgba(255, 48, 69, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+#menu .icon-btn, #menu .online-badge { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--sh-card); }
+#menu .ck { background: var(--panel); border: 1px solid var(--line2); border-radius: 999px; box-shadow: var(--sh-card); }
+
+/* вход / регистрация */
+#auth .auth-panel { background: var(--panel); border: 1px solid var(--line2); border-top: 2px solid var(--acc); border-radius: 18px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
+#auth .auth-stage { border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45); }
+#auth .tab.active { background: linear-gradient(180deg, var(--acc2), var(--acc)); box-shadow: 0 6px 18px rgba(255, 48, 69, 0.3), inset 0 1px rgba(255, 255, 255, 0.25); }
+#auth .inp { border-radius: 12px; }
+#auth .btn.primary.big { background: linear-gradient(180deg, var(--acc2), var(--acc)); border-radius: 12px; box-shadow: 0 10px 26px rgba(255, 48, 69, 0.3), inset 0 1px rgba(255, 255, 255, 0.3); }
+
+/* низкие экраны (телефон горизонтально): всё влезает, кнопка «Играть» не уезжает под подвал */
+@media (max-height: 500px) {
+  #menu .menu-body { top: calc(var(--st) + 54px); bottom: calc(var(--sb) + 32px); }
+  #menu .menu-side { min-height: 0; }
+  #menu .news-card { flex: 1 1 0; min-height: 0; }
+  #menu .news-list li { font-size: 11.5px; }
+  #menu .play-btn { height: 54px; min-height: 54px; }
+  #menu .pl-t > span { font-size: 21px; }
+  #menu .srv { padding: 7px 10px; }
+  #menu .srv-ico { width: 34px; height: 34px; border-radius: 10px; font-size: 13px; }
+  #menu .srv-tags { display: none; }
+  #menu .srv-name { font-size: 13.5px; }
+  #menu .menu-acc { padding: 6px 10px; border-radius: 13px; }
+  #menu .menu-acc .av { width: 32px; height: 32px; }
+  #menu .ck { padding: 4px 9px; font-size: 10.5px; }
+  #menu .sec-title { min-height: 22px; margin-bottom: 4px; }
+  #menu .menu-footer { bottom: calc(var(--sb) + 6px); font-size: 11px; }
+}
