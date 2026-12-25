@@ -25,7 +25,7 @@ export function addJobXp(type, sum) {
   const p = G.profile;
   if (!type || !(sum > 0)) return 0;
   const r = rec(p, type), before = jobLevel(r.xp);
-  r.xp += Math.max(1, Math.round(sum / 100));
+  r.xp += Math.min(6, Math.max(1, Math.round(sum / 250))); // за одну работу — не больше 6 очков, чтобы не прыгать через разряд
   r.done++;
   const now = jobLevel(r.xp);
   if (now > before) {

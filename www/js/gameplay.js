@@ -291,12 +291,13 @@ export class Gameplay {
 
   addMoney(v, reason = '') {
     // надбавка за разряд работы: +3 % за каждый разряд выше первого
-    if (v > 0 && G.job && JOB_PAY.test(reason)) {
+    const jobPay = v > 0 && G.job && JOB_PAY.test(reason) && !/на такси/.test(reason); // такси на своей машине — не работа по найму
+    if (jobPay) {
       const b = jobBonus(this.p, G.job.type);
       if (b > 1) { const add = Math.round(v * (b - 1)); v += add; reason += ` · разряд +${Math.round((b - 1) * 100)} %`; }
     }
     this.p.cash += v; moneyWhy(reason);
-    if (v > 0 && G.job && JOB_PAY.test(reason)) {
+    if (jobPay) {
       const up = addJobXp(G.job.type, v);
       if (up) {
         const nm = JOB_NAME[G.job.type] || G.job.type;
@@ -304,7 +305,7 @@ export class Gameplay {
         chat.info(`[Работа] ${nm}: разряд ${up}. Надбавка к оплате +${Math.round((jobBonus(this.p, G.job.type) - 1) * 100)} %`);
       }
     }
-    if (v > 0 && /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
+    if (v > 0 && !/на такси/.test(reason) && /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/.test(reason)) (this.p.jobStats ||= {}).done = (this.p.jobStats.done || 0) + 1; // заказы — для достижений
     if (v > 0) { sfx.money(); track('earn', v); }
   }
 
