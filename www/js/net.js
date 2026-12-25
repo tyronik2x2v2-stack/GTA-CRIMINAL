@@ -3,7 +3,7 @@ import { G, angleLerp, VERSION, fmtMoney } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
 import { notify, msgBox, confirmBox } from './ui.js';
-import { showPacked } from './docs.js';
+import { showPacked, askShowDocs } from './docs.js';
 import { FACTIONS } from './factions.js';
 
 const VIP_TAG = ['', '★VIP', '★GOLD VIP', '★PLATINUM'];
@@ -529,7 +529,13 @@ export class Net {
         if (m.f === 'medic' && near < 6) { G.profile.health = 100; chat.info(`Медик ${m.name} вылечил вас`); }
         break;
       case 'pass':
-        if (near < 8) { if (!showPacked(String(m.text || ''), m.name)) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400)); }
+        if (near < 8 && !showPacked(String(m.text || ''), m.name, 'pass')) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+      case 'lic':
+        if (near < 8 && !showPacked(String(m.text || ''), m.name, 'lic')) msgBox(`Лицензии: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+      case 'askpass': // полицейский просит показать документы
+        if (near < 12) askShowDocs(m.name);
         break;
     }
   }

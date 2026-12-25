@@ -1,5 +1,6 @@
 // Меню взаимодействия с игроком: зажать палец на человеке (или G / правая кнопка мыши на ПК).
 // Вкладки «Общее», «Фракция», «Другое»; каждое действие вызывает уже существующую команду.
+import { openDocs } from './docs.js';
 import * as THREE from '../lib/three.module.min.js';
 import { G, fmtMoney } from './state.js';
 import { dialog, notify } from './ui.js';
@@ -235,6 +236,19 @@ export class Interact {
   idOf(t) { return t.kind === 'npc' ? '' : String(t.id); }
   run(cmd) { this.close(); runCommand(cmd); }
 
+  // полиция просит показать документы: игрок подтверждает, и его документ открывается у офицера
+  askDocs(t) {
+    this.close();
+    if (t.kind !== 'remote') {
+      chat.info(`${t.name} показал документы`);
+      openDocs('pass', { n: t.name, a: 20, g: '—', l: 1, id: t.id, h: 'нет', f: 'нет', c: true, w: false, d: Date.now(), s: 'Vexorium' }, `Документы: ${t.name}`);
+      return;
+    }
+    chat.me(this.p.name, `потребовал документы у ${t.name}`);
+    G.net?.act(t.id, 'askpass', 0, '');
+    notify(`Запрос документов отправлен: ${t.name}`, 'info');
+  }
+
   actions(t) {
     const id = this.idOf(t), p = this.p, F = FACTIONS[p.faction];
     const isNpc = t.kind === 'npc';
@@ -251,6 +265,7 @@ export class Interact {
     if (F && isLaw(p.faction)) {
       fac = [
         ['⛓', t.cuffed || t.anim === 'cuffed' ? 'Снять наручники' : 'Надеть наручники', () => this.run(t.cuffed || t.anim === 'cuffed' ? `/uncuff ${id}` : `/cuff ${id}`)],
+        ['🪪', 'Проверить документы', () => this.askDocs(t)],
         ['🔎', 'Обыскать', () => this.run(`/frisk ${id}`)],
         ['🔫', 'Изъять оружие', () => this.run(`/takegun ${id}`)],
         ['🧾', 'Выписать штраф', () => this.fineDlg(t)],

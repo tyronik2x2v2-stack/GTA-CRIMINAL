@@ -618,7 +618,7 @@ function handle(p, m) {
       const now = Date.now();
       if (now - p.lastAct < 300) return;
       p.lastAct = now;
-      const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
+      const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'askpass', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
       const to = players.get(num(m.to));
       if (!a || !to || to === p) return;
       const why = blocks(p, to, a); if (why) { if (now - (p.whyAt || 0) > 2500) { p.whyAt = now; sys(p, why, '#ffd43b'); } return; }
@@ -628,6 +628,7 @@ function handle(p, m) {
       // полицейские действия — только сотрудникам полиции и ФБР и только вблизи
       if (['fine', 'frisk', 'takegun'].includes(a) && (!LAW.includes(p.f) || d > 10)) return;
       if (['pass', 'lic', 'heal', 'cuff', 'givegun'].includes(a) && d > 10) return;
+      if (a === 'askpass' && (!LAW.includes(p.f) || d > 12)) return; // документы требовать может только полиция и только вблизи
       if (a === 'fine') {
         // штраф остаётся за нарушителем, пока не оплачен (сейчас или в банкомате) и подтверждён тому, кто его выписал
         n = int(m.n, 50, 10000);
