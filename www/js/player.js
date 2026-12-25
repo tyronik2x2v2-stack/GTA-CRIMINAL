@@ -346,14 +346,16 @@ export class Player extends Ped {
     this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
-    const dist = inCar ? Math.max(this.camDist, 4) + Math.min(24, this.vehicle.spec.len * 0.9) : this.camDist;
+    // как в GTA San Andreas: камера в машине держится близко за кормой (настройка «далеко» её не уносит) и почти не отъезжает от скорости
+    const dist = inCar ? clamp(this.camDist, 3.2, 4.6) + Math.min(2.2, this.vehicle.spec.len * 0.28) : this.camDist;
     const tx = this.x, tz = this.z;
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;
     const ty = (inCar ? (this.vehicle.gy ?? this.vehicle.y) + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
-    const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
-    const fov = 65 + fast * (inCar ? 10 : 6) - (this.aimZoom || 0) * (this.aimK || 0);
+    // угол обзора почти не меняется: раньше он расширялся на беге и на скорости, и от этого укачивало
+    const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 18) / 30, 0, 1) : 0;
+    const fov = 65 + fast * 3 - (this.aimZoom || 0) * (this.aimK || 0);
     if (Math.abs(G.camera.fov - fov) > 0.05) {
       G.camera.fov += (fov - G.camera.fov) * (1 - Math.exp(-dt * 4));
       G.camera.updateProjectionMatrix();
@@ -388,7 +390,7 @@ export class Player extends Ped {
     const want = new THREE.Vector3(fx, cy, fz);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
     if (sa && this.camPos.distanceToSquared(want) > 1600) this.camPos.copy(want);
-    this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 12)));
+    this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 26))); // камера держится за игроком плотно, без раскачки
     G.camera.position.copy(this.camPos);
     G.camera.lookAt(this.camTarget); if (pit !== this.camPitch) G.camera.rotateX(pit - this.camPitch);
   }
