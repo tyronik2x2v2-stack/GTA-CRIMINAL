@@ -52,7 +52,9 @@ jobs:
           VERSION=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" www/js/state.js)
           test -n "$VERSION"
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-          node tools/build-version.mjs "$VERSION" "Голосовой чат: держите кнопку с микрофоном (на ПК Tab) и говорите — слышат те, кто рядом. Чем дальше человек, тем тише;Одно нажатие на кнопку — разговор без рук;В настройках: громкость голосов, шёпот, обычный голос или крик, полное отключение;Нажмите на имя говорящего, чтобы его не слышать. Вернуть: /vmute и ID;Android обновит саму программу и один раз спросит доступ к микрофону. На iPhone слышно сразу, а чтобы говорить, установите свежий Vexorium.ipa"
+          # описание обновления пишут при сборке версии (tools/build-version.mjs), здесь оно берётся из www/version.json
+          node tools/build-version.mjs "$VERSION"
+          { echo 'notes<<VX_NOTES'; node -p "JSON.parse(require('fs').readFileSync('www/version.json', 'utf8')).notes.map((n) => '- ' + n).join('\n')"; echo VX_NOTES; } >> "$GITHUB_OUTPUT"
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';
@@ -89,9 +91,7 @@ jobs:
           body: |
             VEXORIUM v${{ steps.version.outputs.value }}
 
-            Физика машин как в GTA San Andreas: в прыжке нос опускается, машину крутит, она может упасть на бок или на крышу, загореться и взорваться. Под землю после прыжка машина больше не уходит. Переворот видят все игроки.
-
-            Новые кнопки: педаль газа и педаль тормоза (она же задний ход), стрелки руля слева, ручник, выход, большая кнопка бега. Руль можно вернуть на джойстик в настройках. Места кнопок в машине, настроенные раньше, сброшены: управление изменилось.
+            ${{ steps.version.outputs.notes }}
 
             Уже установленная игра обновится сама: откройте её и нажмите «Обновить». Код доступа не нужен.
 

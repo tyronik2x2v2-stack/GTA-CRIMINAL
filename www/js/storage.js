@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   drawDistance: 200,
   streamDistance: 768,
   shadows: false,
+  winter: true,           // снег на карте и новогодние украшения (только в сезон)
   showFps: false,
   volume: 0.7,
   voice: true, voiceVolume: 1, voiceRange: '1',
@@ -63,8 +64,11 @@ export function newProfile(name, gender, skin, age) {
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: skin, wardrobe: [],
     wanted: 0, jailT: 0,
+    fines: [], paidFines: [], fineTotal: 0, fineN: 0,   // штрафы: неоплаченные, оплаченные (чеки), сколько выписано всего
+    treasury: 0, treasuryN: 0, bankLog: [],              // казна штата и выписка по счёту
     pos: null,
     jobStats: {},
+    jobXp: {}, payAt: 0, payNext: 0, payN: 0,  // опыт работы по каждой работе и отметки PayDay (по общему времени игры)
     created: Date.now(), bumStart: true,
     weapons: {}, wsel: '',  // оружие: { pistol: патронов } и что в руках
   };
@@ -114,6 +118,13 @@ export function migrateProfile(p) {
     p.bumStart = true;
     if (!p.faction) { p.skin = p.gender === 'f' ? 16 : 0; p.civSkin = p.skin; }
     p.wardrobe = p.wardrobe || [];
+  }
+  if (p) {
+    // поля, которых не было в старых сохранениях
+    if (!Array.isArray(p.fines)) p.fines = [];
+    if (!Array.isArray(p.paidFines)) p.paidFines = [];
+    if (!Array.isArray(p.bankLog)) p.bankLog = [];
+    for (const k of ['fineTotal', 'fineN', 'treasury', 'treasuryN']) if (!(p[k] >= 0)) p[k] = 0;
   }
   return p;
 }

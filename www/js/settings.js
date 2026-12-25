@@ -4,6 +4,8 @@ import { $, toast } from './ui.js';
 import { sfx, setVolume } from './audio.js';
 import { input } from './input.js';
 import { openLayoutEditor } from './layout.js';
+import { season } from './winter.js';
+import { syncAppIcon } from './appicon.js';
 
 const FIELDS = [
   ['g', 'Графика'],
@@ -11,6 +13,7 @@ const FIELDS = [
   ['drawDistance', 'Дальность прорисовки', 'range', [120, 500, 10], (v) => v + ' м'],
   ['streamDistance', 'Дальность загрузки чанков карты', 'range', [384, 1536, 128], (v) => v + ' м'],
   ['shadows', 'Тени', 'switch'],
+  ...(season().winter ? [['winter', 'Зима: снег и украшения', 'switch']] : []),
   ['showFps', 'Показывать FPS', 'switch'],
   ['g', 'Звук'],
   ['volume', 'Громкость', 'range', [0, 1, 0.05], (v) => Math.round(v * 100) + '%'],
@@ -149,7 +152,7 @@ export function openSettings(settings, onChange, opts = {}) {
   btns.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
   const reset = document.createElement('button');
   reset.className = 'btn'; reset.textContent = 'Сбросить настройки';
-  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
+  reset.onclick = () => { Object.assign(settings, DEFAULT_SETTINGS); saveSettings(settings); syncAppIcon(settings); openSettings(settings, onChange, opts); onChange?.(); toast('Настройки сброшены'); };
   btns.appendChild(reset);
   if (opts.allowWipe) {
     const wipe = document.createElement('button');
@@ -162,6 +165,7 @@ export function openSettings(settings, onChange, opts = {}) {
 
   function commit(key) {
     saveSettings(settings);
+    if (key === 'winter') syncAppIcon(settings);
     if (needRestart.includes(key) && opts.inGame) toast('Качество графики применится полностью после перезахода');
     onChange?.();
   }

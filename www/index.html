@@ -10,8 +10,31 @@
 <meta name="theme-color" content="#0b0f17">
 <title>Vexorium</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="mask-icon" href="icons/icon-192.png">
+<script>
+// новогодняя иконка приложения (15 декабря — 14 января) — ставится до загрузки игры, чтобы браузер
+// и «на экран Домой» на iPhone сразу взяли нужную; дальше иконкой управляет js/appicon.js
+(function () {
+  try {
+    var n = new Date(), m = n.getMonth(), d = n.getDate(), s = JSON.parse(localStorage.getItem('crp_settings') || '{}');
+    var ny = (m === 11 && d >= 15) || (m === 0 && d < 15);
+    if (s.winter === false) ny = false;
+    var p = ny ? 'icons/ny/icon-192.png' : 'icons/plain/icon-192.png', q = ny ? 'icons/ny/icon-512.png' : 'icons/plain/icon-512.png';
+    document.querySelector('link[rel="icon"][sizes="192x192"]').href = p;
+    document.querySelector('link[rel="icon"][sizes="512x512"]').href = q;
+    document.querySelector('link[rel="apple-touch-icon"]').href = p;
+    document.querySelector('link[rel="mask-icon"]').href = p;
+    if (ny) {
+      var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest-ny.webmanifest';
+      document.querySelector('link[rel="manifest"]').replaceWith(l);
+      document.documentElement.classList.add('ny-icon');
+    }
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/map.css">
 <link rel="stylesheet" href="css/hud.css">
@@ -74,7 +97,7 @@
     </div>
   </div>
   <div class="news-backdrop" id="news-backdrop"></div>
-  <footer class="menu-footer"><span id="menu-ver"></span><i>•</i><a href="#" id="btn-about">Об игре</a><i>•</i><a href="#" id="btn-check-upd">Проверить обновления</a><a href="#" id="map-files" class="hidden">Выбрать файлы карты вручную</a><a href="#" id="map-key" class="hidden">Код доступа к карте</a><i>•</i><a href="#" id="btn-install">Установить на телефон</a></footer>
+  <footer class="menu-footer"><span id="menu-ver"></span><i>•</i><a href="#" id="btn-about">Об игре</a><i>•</i><a href="#" id="btn-check-upd">Проверить обновления</a><i class="chk-f hidden">•</i><a href="#" id="btn-check-files" class="chk-f hidden">Проверить файлы</a><a href="#" id="map-files" class="hidden">Выбрать файлы карты вручную</a><a href="#" id="map-key" class="hidden">Код доступа к карте</a><i>•</i><a href="#" id="btn-install">Установить на телефон</a></footer>
 </section>
 
 <!-- ===== Вход / Регистрация ===== -->
@@ -205,6 +228,8 @@
       <div class="sp-fuel"><span id="sp-fuel">0 л</span><div class="sp-gauge"><div id="sp-fuelbar"></div></div></div>
       <div class="sp-row"><span id="sp-eng">ДВС</span><span id="sp-lock">🔓</span></div>
       <div class="sp-row"><span id="sp-hp">100%</span></div>
+      <div class="sp-row"><span id="sp-road" class="sp-road hidden"></span></div>
+      <div class="sp-row"><span id="sp-svc" class="sp-svc hidden"></span></div>
     </div>
   </div>
   <div id="vx-mark">VEXORIUM <span>RolePlay</span></div>
@@ -225,6 +250,7 @@
       <button class="cb" id="btn-enter" data-act="enter" title="Сесть в транспорт" aria-label="Сесть в транспорт"><svg class="ic"><use href="#i-car"/></svg></button>
       <button class="cb fire hidden" id="btn-fire" data-act="fire"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
       <button class="cb aim hidden" id="btn-aim" data-hold="aimBtn" title="Прицелиться"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button class="cb snow hidden" id="btn-snow" data-act="snow" title="Бросить снежок" aria-label="Бросить снежок"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M12 6l-2.5-2.5M12 6l2.5-2.5M12 18l-2.5 2.5M12 18l2.5 2.5"/></svg></button>
       <button class="cb hit" id="btn-punch" data-act="punch" title="Удар" aria-label="Удар"><svg class="ic"><use href="#i-fist"/></svg></button>
       <button class="cb" id="btn-run" data-hold="runBtn" title="Бег" aria-label="Бег"><svg class="ic"><use href="#i-sprint"/></svg></button>
       <button class="cb small" id="btn-anim" data-act="quick" title="Быстрое меню" aria-label="Быстрое меню"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="4.6" r="2.5"/><circle cx="18.4" cy="8.3" r="2.5"/><circle cx="18.4" cy="15.7" r="2.5"/><circle cx="12" cy="19.4" r="2.5"/><circle cx="5.6" cy="15.7" r="2.5"/><circle cx="5.6" cy="8.3" r="2.5"/></svg></button>
@@ -343,6 +369,7 @@ window.addEventListener('error', function (e) { window.__bootErr((e.message || '
 window.addEventListener('unhandledrejection', function (e) { window.__bootErr(String(e.reason && e.reason.message || e.reason)); });
 </script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+<script src="js/appicon.js" type="module"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

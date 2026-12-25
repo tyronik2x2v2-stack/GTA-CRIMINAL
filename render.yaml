@@ -3,8 +3,9 @@
 # ADMIN_NAMES — ваш игровой ник (Имя_Фамилия): при входе он получит админку 5 уровня.
 services:
   - type: web
-    name: vexorium
+    name: vexorium-eu
     runtime: node
+    region: frankfurt # регион потом не меняется: сервер в США давал игрокам из Европы большой пинг
     plan: free
     branch: main
     autoDeploy: true
@@ -19,7 +20,7 @@ services:
       - key: SERVER_NAME
         value: Vexorium · Официальный сервер
       - key: APP_PUBLIC_URL
-        value: https://vexorium.onrender.com
+        value: https://vexorium-eu.onrender.com
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM

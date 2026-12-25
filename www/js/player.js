@@ -8,13 +8,16 @@ import { flies } from './crafts.js';
 import { engineSound, sfx } from './audio.js';
 import { updateFall } from './parachute.js';
 import { locked, stopFight } from './fight.js';
+import { startJump, endJump, stepJump, landJump, poseOf, DOWN } from './jump.js';
 import { setDoor, seatOf } from './cardoors.js';
+import { serviceTick } from './service.js';
 
 // позы, которые прерываются движением
 const STILL_ANIMS = new Set(['sit', 'wave', 'beg', 'handsup', 'phone', 'lie', 'dance']);
 
 const fpq = new THREE.Quaternion(), fpv = new THREE.Vector3();
 
+const UP_MAX = -0.8; // насколько можно поднять взгляд
 export class Player extends Ped {
   constructor(profile) {
     super(profile.skin, { kind: 'player' });
@@ -31,6 +34,9 @@ export class Player extends Ped {
     this.camPos = new THREE.Vector3();
     this.camTarget = new THREE.Vector3();
     this.camInit = false;
+    this.camY = undefined;   // сглаженная высота камеры
+    this.camKS = 1;          // сглаженное прижатие камеры к машине у стены
+    this.camWall = 1; this.camWallT = 0;
   }
 
   dress() {
@@ -43,8 +49,8 @@ export class Player extends Ped {
     if (this.carryMesh) { this.carryMesh.parent?.remove(this.carryMesh); this.carryMesh = null; }
     this.carry = kind;
     if (!kind) return;
-    const color = kind === 'box' ? '#a0743c' : kind === 'ore' ? '#c9a24a' : kind === 'bag' ? '#1c1d20' : '#c33';
-    const geo = kind === 'box' ? new THREE.BoxGeometry(0.7, 0.55, 0.55) : kind === 'bag' ? new THREE.DodecahedronGeometry(0.38, 1) : new THREE.DodecahedronGeometry(0.35, 0);
+    const color = kind === 'box' ? '#a0743c' : kind === 'ore' ? '#c9a24a' : kind === 'bag' ? '#1c1d20' : kind === 'case' ? this.caseColor || '#7a3b22' : '#c33';
+    const geo = kind === 'box' ? new THREE.BoxGeometry(0.7, 0.55, 0.55) : kind === 'case' ? new THREE.BoxGeometry(0.62, 0.44, 0.24) : kind === 'bag' ? new THREE.DodecahedronGeometry(0.38, 1) : new THREE.DodecahedronGeometry(0.35, 0);
     this.carryMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: kind === 'ore' ? 0.5 : 0.85, metalness: kind === 'ore' ? 0.6 : 0, flatShading: true }));
     this.carryMesh.position.set(0, 1.0, 0.42);
     this.carryMesh.castShadow = true;
@@ -74,7 +80,7 @@ export class Player extends Ped {
     // Во время посадки/выхода блокируем управление и проигрываем переходную позу.
     if (this.vehicleAction) {
       const a = this.vehicleAction;
-      this.cur = 0;
+      this.cur = 0; if (this.jump) endJump(this);
       if (a.act) {
         // анимация GTA: длительность зависит от пути до двери. Кнопкой движения подход можно отменить
         const mv = readMove();
@@ -82,7 +88,7 @@ export class Player extends Ped {
         const gone = this.anim !== 'enterCar' && this.anim !== 'exitCar';
         if (gone || (a.push && a.act.step === 'walk')) { a.act.finish(false); a.cancelled = true; }
         else a.time = a.act.update(dt) ? 1 : 0;
-        if (a.time > 0) { this.camYaw -= cdx * sens; this.camPitch = clamp(this.camPitch + cdy * sens, -0.2, 1.2); }
+        if (a.time > 0) { this.camYaw -= cdx * sens; this.camPitch = clamp(this.camPitch + cdy * sens, UP_MAX, 1.2); }
         if (a.act && !a.act.ok && a.time <= 0) a.cancelled = true;
         if (a.cancelled) {
           a.time = 0;
@@ -126,11 +132,12 @@ export class Player extends Ped {
     if (cdx || cdy) this.lastCamInput = 0;
     this.lastCamInput += dt;
     this.camYaw -= cdx * sens;
-    this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : -0.2, this.fp ? 1.1 : 1.2);
+    this.camPitch = clamp(this.camPitch + cdy * sens, this.fp ? -0.9 : UP_MAX, this.fp ? 1.1 : 1.2);
     if (zoom && !this.fp) this.camDist = clamp(this.camDist + zoom * 0.7, 1.8, 12);
 
     const mv = readMove();
     if (this.vehicle) {
+      if (this.jump) endJump(this);
       if ((this.vehicleSeat || 0) > 0) this.updatePassenger(dt);
       else this.updateDriving(dt, mv);
     } else this.updateWalking(dt, mv);
@@ -140,6 +147,7 @@ export class Player extends Ped {
   updateWalking(dt, mv) {
     if (this.chute && updateFall(this, dt)) return;
     if (this.busy > 0 || this.anim === 'cuffed') {
+      if (this.jump || this.jumpY) endJump(this);
       this.busy = Math.max(0, this.busy - dt);
       this.speed = 0; this.cur = 0;
       this.sync(dt);
@@ -177,13 +185,25 @@ export class Player extends Ped {
       if (!strafe) this.ry = angleLerp(this.ry, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
       this.mdx = dx; this.mdz = dz;
     }
-    // плавный разгон и торможение (инерция шага)
-    const currentSpeed = this.cur || 0;
-    const blend = 1 - Math.exp(-dt * (target > currentSpeed ? 7 : 10));
-    this.cur = currentSpeed + (target - currentSpeed) * blend;
-    if (this.cur < 0.05) this.cur = 0;
+    // прыжок (jump.js)
+    if (input.jump && !this.jump && this.jumpY <= 0.001 && (this.fall || 0) < 1 && !this.carry && !this.swim && !locked(this) && !G.gp?.dead) {
+      if (STILL_ANIMS.has(this.anim) || this.anim === 'tired') { this.anim = 'walk'; this.onStopEmote?.(); }
+      startJump(this, len > 0.1);
+    }
+    input.jump = false;
+    if (this.jump) {
+      const j = this.jump; stepJump(this, dt, len > 0.1, target);
+      if (!j.aim && j.st !== 'land') this.ry = angleLerp(this.ry, Math.atan2(j.x, j.z), 1 - Math.exp(-dt * 18));
+      if (j.st !== 'land') { this.mdx = j.x; this.mdz = j.z; }
+    } else {
+      // плавный разгон и торможение (инерция шага)
+      const currentSpeed = this.cur || 0;
+      const blend = 1 - Math.exp(-dt * (target > currentSpeed ? 7 : 10));
+      this.cur = currentSpeed + (target - currentSpeed) * blend;
+      if (this.cur < 0.05) this.cur = 0;
+      if (this.cur > 0 && this.mdx != null) this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
+    }
     if (this.cur > 0 && this.mdx != null) {
-      this.move(this.mdx * this.cur * dt, this.mdz * this.cur * dt);
       track('walk', this.cur * dt);
       if (this.cur > 4) track('run', this.cur * dt);
     }
@@ -195,24 +215,23 @@ export class Player extends Ped {
       this.h.moveS = this.cur * (this.mdx * cr - this.mdz * sr);
     }
     // шаги: по пройденному расстоянию (длина шага при беге больше)
-    if (target > 0.5 && this.jumpY <= 0.001) {
+    if (target > 0.5 && this.jumpY <= 0.001 && !this.jump) {
       this.stepD = (this.stepD || 0) + target * dt;
       const stride = target > 4 ? 2.1 : 1.15;
       if (this.stepD >= stride) { this.stepD -= stride; sfx.step(target > 4, this.groundKind()); }
     }
-    // прыжок
-    if (input.jump && this.jumpY <= 0.001 && !this.carry) this.vy = 5.5;
-    input.jump = false;
-    this.vy -= 15 * dt;
+    // высота прыжка
+    this.vy -= DOWN * dt;
     const wasAir = this.jumpY > 0;
     this.jumpY = Math.max(0, this.jumpY + this.vy * dt);
     if (this.swim && !this._swam && this.fallV > 4) sfx.splash?.(); this._swam = this.swim; this.fallV = this.fall || 0;
     if (this.swim) { this.jumpY = 0; this.cur = Math.min(this.cur, 2.2); }
+    if (this.swim && this.jump) endJump(this);
+    const hit = Math.max(wasAir ? -this.vy : 0, this.impact || 0); this.impact = 0;
+    if (!this.jump && hit > 10 && !this.swim) this.jump = { st: 'hard', t: 0, x: this.mdx || 0, z: this.mdz || 0, v: 0 }; // сорвался с высоты
     if (this.jumpY === 0) { if (wasAir && this.vy < -3) this.landT = 0.25; this.vy = 0; }
-    this.h.air = this.jumpY > 0;
-    this.h.jumpHeight = this.jumpY;
-    this.h.verticalSpeed = this.vy;
-    this.h.landing = this.landT || 0;
+    if (landJump(this, this.jumpY > 0 || this.fall, hit)) sfx.step(true, this.groundKind());
+    this.h.jump = poseOf(this); this.h.jumpT = this.jump?.t ?? 0;
     // столкновение с машинами
     if (!G.interior) for (const v of G.vehicles) {
       if (Math.hypot(this.x - v.x, this.z - v.z) > v.spec.len + 1) continue;
@@ -223,7 +242,7 @@ export class Player extends Ped {
       const px = B.w / 2 + 0.3 - Math.abs(lx), pz = B.l / 2 + 0.3 - Math.abs(lz);
       if (px <= 0 || pz <= 0) continue;
       if (Math.abs(v.speed) > 8 && v.driver !== this) {
-        this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина');
+        if (![...G.remotes.values()].some((r) => r.nb && r.vehicle === v)) this.hurt(Math.abs(v.speed) * 1.5, 'Вас сбила машина'); // новичок под защитой и сам никого не ранит
         this.move((dx / (d || 1)) * 3, (dz / (d || 1)) * 3);
       } else {
         const ox = px < pz ? Math.sign(lx || 1) * px : 0, oz = px < pz ? 0 : Math.sign(lz || 1) * pz;
@@ -252,6 +271,7 @@ export class Player extends Ped {
   }
 
   hurt(v, reason) {
+    if (G.nb) v = G.nb.guard(v, reason); if (!(v > 0)) return; // защита новичка
     if (v >= 4 && performance.now() - (this._ouch || 0) > 600) { this._ouch = performance.now(); sfx.pain?.(this); }
     G.profile.health = Math.max(0, G.profile.health - v);
     if (G.onHurt) G.onHurt(reason);
@@ -276,10 +296,16 @@ export class Player extends Ped {
     this.sync(dt); // модель водителя: на скутере сидит на седле, в машине скрыта
     engineSound(v.engine && v.fuel > 0, v.speed, v);
     if (Math.abs(v.speed) > 1) track('drive', Math.abs(v.speed) * dt);
+    serviceTick(v, dt); // масло, колодки, шины и аккумулятор снашиваются, пока мы едем
     if (Math.abs(v.speed) > 1 && this.lastCamInput > 1.2) {
-      // камера плавно уходит за машину
-      const at = v.camRy ?? v.ry, behind = v.speed >= 0 || v.tipped || v.air ? at + Math.PI : at;
-      this.camYaw = angleLerp(this.camYaw, behind, Math.min(1, dt * 2));
+      // камера плавно уходит за машину и ВСЕГДА держится за её кормой, как в GTA San Andreas.
+      // Раньше на заднем ходе она перескакивала вперёд машины, и каждый раз, когда сдаёшь назад
+      // (припарковаться, отъехать от стены, просто затормозить до нуля), камеру резко разворачивало —
+      // это и было «камера в машине иногда дёргается». Теперь направление одно и то же, а скорость
+      // поворота ограничена, так что камера поворачивается мягко, даже если машину занесло.
+      const at = v.camRy ?? v.ry;
+      const d = angleLerp(this.camYaw, at + Math.PI, Math.min(1, dt * 3)) - this.camYaw;
+      this.camYaw += clamp(d, -dt * 3.2, dt * 3.2);
     }
   }
 
@@ -330,14 +356,16 @@ export class Player extends Ped {
     this.kick = Math.max(0, (this.kick || 0) - dt * 4);
     if (this.fp) { this.updateFirstPerson(dt, inCar); return; }
     if (this.fpHidden) { this.fpHidden = false; this.setHeadVisible(true); G.camera.near = 0.25; G.camera.updateProjectionMatrix(); }
-    const dist = inCar ? Math.max(this.camDist, 4) + Math.min(24, this.vehicle.spec.len * 0.9) : this.camDist;
+    // как в GTA San Andreas: камера в машине держится близко за кормой (настройка «далеко» её не уносит) и почти не отъезжает от скорости
+    const dist = inCar ? clamp(this.camDist, 3.2, 4.6) + Math.min(2.2, this.vehicle.spec.len * 0.28) : this.camDist;
     const tx = this.x, tz = this.z;
     this.landT = Math.max(0, (this.landT || 0) - dt);
     const dip = this.landT > 0 ? Math.sin((this.landT / 0.25) * Math.PI) * 0.12 : 0;
     const ty = (inCar ? (this.vehicle.gy ?? this.vehicle.y) + this.vehicle.spec.h + 0.4 : this.y + 1.6 + this.jumpY - dip);
     // ощущение скорости: камера чуть расширяет угол обзора при беге и быстрой езде
-    const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 15) / 25, 0, 1) : clamp((this.speed - 4) / 2.5, 0, 1);
-    const fov = 65 + fast * (inCar ? 10 : 6) - (this.aimZoom || 0) * (this.aimK || 0);
+    // угол обзора почти не меняется: раньше он расширялся на беге и на скорости, и от этого укачивало
+    const fast = inCar ? clamp((Math.abs(this.vehicle.speed) - 18) / 30, 0, 1) : 0;
+    const fov = 65 + fast * 3 - (this.aimZoom || 0) * (this.aimK || 0);
     if (Math.abs(G.camera.fov - fov) > 0.05) {
       G.camera.fov += (fov - G.camera.fov) * (1 - Math.exp(-dt * 4));
       G.camera.updateProjectionMatrix();
@@ -353,9 +381,9 @@ export class Player extends Ped {
     const ty2 = ty + this.aimK * 0.05 + this.kick * 0.12 + (Math.random() - 0.5) * sh;
     const dist2 = dist * (1 - this.aimK * 0.38);
     this.camTarget.set(tx2, ty2, tz2);
-    const cx = tx2 + Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist2;
-    const cz = tz2 + Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist2;
-    let cy = ty2 + Math.sin(this.camPitch) * dist2;
+    const pit = Math.max(-0.2, this.camPitch), cx = tx2 + Math.sin(this.camYaw) * Math.cos(pit) * dist2; // ниже камера не опускается, дальше она поднимает взгляд в небо
+    const cz = tz2 + Math.cos(this.camYaw) * Math.cos(pit) * dist2;
+    let cy = ty2 + Math.sin(pit) * dist2;
     // простая проверка: камера не должна заходить в здания
     let k = 1;
     const sa = !G.interior && G.world.gta;
@@ -365,15 +393,32 @@ export class Player extends Ped {
       const r = (G.interior ? G.interiors : G.world).collide(px, pz, 0.3);
       if (r.hit && (r.x !== px || r.z !== pz)) { k = Math.max(0.15, s - 0.2); break; }
     }
+    // Стена, забор, столб или другая машина сзади. Раньше коэффициент менялся скачком: стоило
+    // проехать мимо забора, как камера прыгала к машине и обратно на 2–3 метра по несколько раз в
+    // секунду — в городе это и было сильное дёрганье. Теперь: упёрлись — прижимаемся быстро, но
+    // плавно, и держимся прижатыми ещё 0,3 с, чтобы между прутьями забора не дёргаться; когда
+    // препятствие кончилось, камера медленно отъезжает назад на своё место.
+    const raw = k;
+    if (raw < 0.99) { this.camWall = raw; this.camWallT = 0.3; }
+    else if ((this.camWallT = Math.max(0, (this.camWallT || 0) - dt)) > 0) k = Math.min(k, this.camWall ?? 1);
+    else this.camWall = 1;
+    const ks = Number.isFinite(this.camKS) ? this.camKS : 1;
+    this.camKS = ks + (k - ks) * (1 - Math.exp(-dt * (k < ks ? 18 : 2.5)));
+    k = Math.min(raw + 0.05, this.camKS); // сквозь стену камера всё равно не заходит
     const fx = tx2 + (cx - tx2) * k, fz = tz2 + (cz - tz2) * k;
     cy = Math.max(ty2 + (cy - ty2) * k, G.interior ? this.y + 0.4 : sa ? -1e9 : 0.5);
     if (sa) { const f = G.world.col.floor(fx, fz, cy, 0.1); if (f != null) cy = Math.max(cy, f + 0.3); const wy = G.world.col.waterY(fx, fz); if (wy != null && cy < wy + 0.3 && ty2 > wy) cy = wy + 0.3; }
     if (G.interior) cy = Math.min(cy, G.interiors.ceilY - 0.3);
     const want = new THREE.Vector3(fx, cy, fz);
-    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
-    if (sa && this.camPos.distanceToSquared(want) > 1600) this.camPos.copy(want);
-    this.camPos.lerp(want, 1 - Math.exp(-dt * (sa && k < 0.95 ? 30 : 12)));
+    // Высоту сглаживаем отдельно и мягче: под камерой бордюр, эстакада или лестница — и её
+    // подбрасывало вверх и вниз. Большие скачки (телепорт, падение с высоты) пропускаем сразу.
+    if (!Number.isFinite(this.camY) || Math.abs(want.y - this.camY) > 4) this.camY = want.y;
+    else this.camY += (want.y - this.camY) * (1 - Math.exp(-dt * 9));
+    want.y = this.camY;
+    if (!this.camInit) { this.camPos.copy(want); this.camInit = true; this.camY = want.y; this.camKS = 1; this.camWall = 1; this.camWallT = 0; }
+    if (sa && this.camPos.distanceToSquared(want) > 1600) { this.camPos.copy(want); this.camY = want.y; }
+    this.camPos.lerp(want, 1 - Math.exp(-dt * 26)); // камера держится за игроком плотно, без раскачки
     G.camera.position.copy(this.camPos);
-    G.camera.lookAt(this.camTarget);
+    G.camera.lookAt(this.camTarget); if (pit !== this.camPitch) G.camera.rotateX(pit - this.camPitch);
   }
 }

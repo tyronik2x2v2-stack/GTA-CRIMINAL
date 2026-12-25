@@ -2,14 +2,17 @@
 // системы игры работают без изменений; отличие — у каждой точки есть высота (y).
 import * as THREE from '../lib/three.module.min.js';
 import { G, rand, randi, pick, clamp, angleLerp } from './state.js';
+import { Traffic } from './traffic.js';
 import { GtaMap } from './gtasa-map.js';
 import { PLACES } from './gtasa-places.js';
+import { RACES, SPOTS } from './races.js';
 import { ZONE_NAMES } from './gtasa-names.js';
 import { CAR_COLORS, CAR_MODELS } from './models.js';
 import { nearbyVehicles } from './entities.js';
 import { castCar, castPed, carFor, fleetColor, trimModels } from './district.js';
 import { STANDS } from './fleet.js';
 import { fleetHas } from './assets.js';
+import { Atms } from './props.js';
 
 const PARK_MODELS = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport', 'van'];
 const G0 = 18; // ускорение падения
@@ -23,20 +26,23 @@ export class GtaWorld {
   constructor(scene, map, settings) {
     this.gta = true; this.scene = scene; this.map = map; this.col = map.col; this.paths = map.paths; this.quality = settings.graphics;
     const P = PLACES;
-    this.pois = P.pois.map((p) => ({ ...p })); this.houses = P.houses.map((h) => ({ ...h }));
+    this.pois = [...P.pois.map((p) => ({ ...p })), ...RACES.map((r) => ({ type: 'race', race: r.id, name: 'Гонка: ' + r.name, x: r.cp[0][0], y: r.cp[0][1], z: r.cp[0][2], color: '#ff3045', icon: '⚑' })), ...SPOTS.map(([x, y, z], i) => ({ type: 'stunt', spot: i, name: `Трамплин №${i + 1}`, x, y, z, color: '#7048e8', icon: '⤴' }))]; this.houses = P.houses.map((h) => ({ ...h }));
     for (const k of ['spawn', 'jail', 'loaderPick', 'loaderDrop', 'mineDrop', 'taxiSpawn', 'vanSpawn', 'busSpawn', 'garbageBase', 'garbageDrop']) this[k] = P[k];
     this.spawns = P.spawns;
+    this.porter = { pick: [[1702,1863],[1712,1862],[1722,1863],[1733,1861],[1776,1863],[1786,1862],[1796,1863],[1714,1876]].map(([x, z]) => ({ x, z, y: 12.58 })), drop: { x: 1757, z: 1859, y: 12.42 } }; // чемоданы у вокзала Юнити
     this.trashBins = (map.m.bins || []).map(([x, y, z]) => ({ x, y, z }));
     this.parkSlots = (map.m.cars || []).map(([x, y, z, ry]) => ({ x, y, z, ry }));
     this.parked = []; this.colliders = []; this.trees = [];
     this.hints = new Map(); this.temp = [];
-    for (const q of [...this.pois, ...this.houses, this.spawn, this.jail, this.jail.exit, this.loaderPick, this.loaderDrop, this.mineDrop, this.taxiSpawn, this.vanSpawn, this.busSpawn, this.garbageBase, this.garbageDrop, ...P.rocks, ...P.spawns.map((s) => s[1])]) this.addHint(q);
+    for (const q of [...this.pois, ...this.houses, this.spawn, this.jail, this.jail.exit, this.loaderPick, this.loaderDrop, this.mineDrop, this.taxiSpawn, this.vanSpawn, this.busSpawn, this.garbageBase, this.garbageDrop, ...P.rocks, ...P.spawns.map((s) => s[1]), ...this.porter.pick, this.porter.drop]) this.addHint(q);
     const seen = new Set(), size = {}; this.districtLabels = [];
     for (const z of map.m.zones) { const s = (z.b[2] - z.b[0]) * (z.b[3] - z.b[1]); if (!size[z.k] || size[z.k][0] < s) size[z.k] = [s, z]; }
     for (const [k, [s, z]] of Object.entries(size)) if (ZONE_NAMES[k] && !seen.has(k)) { seen.add(k); this.districtLabels.push([ZONE_NAMES[k], (z.b[0] + z.b[2]) / 2, (z.b[1] + z.b[3]) / 2, s]); }
     this.districtLabels.sort((a, b) => b[3] - a[3]);
     this.props = new THREE.Group(); scene.add(this.props);
     this.buildArena(); this.buildJail(); this.buildRocks();
+    this.atms = new Atms(this); this.atms.build();
+    // светофоры и штрафы за проезд на красный (traffic.js) — ставятся поверх карты
     this.apply(settings);
   }
 
@@ -45,7 +51,7 @@ export class GtaWorld {
     const lim = { low: 900, medium: 1300, high: 1536 }[s.graphics] || 1300;
     this.map.lodDist = clamp(s.streamDistance || 768, 384, lim);
     this.map.hdDist = clamp(s.drawDistance, 120, s.graphics === 'low' ? 200 : s.graphics === 'medium' ? 260 : 380);
-    this.fogFar = this.map.lodDist * 0.98;
+    this.fogFar = this.map.lodDist * 0.98; this.map.tex.smooth(s.graphics === 'low' ? 1 : 4);
   }
 
   // ---------- высота ----------
@@ -95,10 +101,12 @@ export class GtaWorld {
     if (w != null && e.y > w - 5 && (f == null || f < w - 1.3)) { g = w - 1.3; e.swim = e.y < w - 0.9; }
     if (g == null) return (e.y = this.resolveY(e.x, e.z)); // под ногами пусто — вернуть на поверхность
     if (g > e.y) { if (j) e.jumpY = Math.max(0, j - (g - e.y)); e.y = g; e.fall = 0; return g; }
-    if (e.y - g > 0.45 && dt > 0) {
+    // земля ушла из-под прыжка: дальше обычное падение, с той же скоростью
+    if (j > 0 && e.y - g > 0.45) { e.y += j; e.fall = -(e.vy || 0); e.jumpY = 0; e.vy = 0; }
+    if (e.y - g > (e.fall ? 0 : 0.45) && dt > 0) {
       e.fall = (e.fall || 0) + G0 * dt; e.y -= e.fall * dt;
-      if (e.y <= g) { if (e === G.player && !e.swim && e.fall > 13) e.hurt((e.fall - 13) * 7, 'Падение с высоты'); if (e.fall > 5) e.landT = 0.25; e.y = g; e.fall = 0; }
-    } else { e.y = g; e.fall = 0; }
+      if (e.y <= g) { if (e === G.player && !e.swim && e.fall > 13) e.hurt((e.fall - 13) * 7, 'Падение с высоты'); if (e.fall > 5) e.landT = 0.25; e.impact = e.fall; e.y = g; e.fall = 0; }
+    } else { if (j > 0) e.jumpY = j + e.y - g; e.y = g; e.fall = 0; }
     return e.y;
   }
 
@@ -226,7 +234,7 @@ export class GtaWorld {
   }
 
   update(dt, px, pz) {
-    const pl = G.player; trimModels(dt); this.map.update(dt, px, pl?.y ?? 0, pz);
+    const pl = G.player; trimModels(dt); this.map.update(dt, px, pl?.y ?? 0, pz); this.atms?.update(px, pz, dt);
     this.pt = (this.pt || 0) - dt; if (this.pt < 0) { this.pt = 0.35; if (!G.interior) this.updateParked(px, pz); for (const o of this.props.children) o.visible = Math.hypot(o.position.x - px, o.position.z - pz) < 260; }
   }
   setNight(k) { this.night = k; }
@@ -261,4 +269,4 @@ export class GtaWorld {
 }
 
 // Управление машиной ИИ на карте GTA: цель берётся из дорожного графа
-export function aiAngle(v, p) { const w = Math.atan2(p.x - v.x, p.z - v.z), d = w - v.ry; return Math.atan2(Math.sin(d), Math.cos(d)); }
+// aiAngle (на сколько радиан машине v повернуть, чтобы поехать к точке p) живёт в angles.js — здесь ради тех, кто брал её отсюда

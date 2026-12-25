@@ -9,6 +9,9 @@ globalThis.window ??= globalThis; globalThis.addEventListener ??= noop; globalTh
 globalThis.document ??= { createElement: el, getElementById: () => el(), querySelector: () => el(), querySelectorAll: () => [], addEventListener: noop, body: el(), documentElement: el(), hidden: false };
 // таймеры модулей игры не должны держать процесс проверки открытым
 for (const k of ['setInterval', 'setTimeout']) { const f = globalThis[k]; globalThis[k] = (...a) => { const t = f(...a); t.unref?.(); return t; }; }
+// «three» в браузере подставляет importmap (www/index.html), а в node его нет — модули, которые его так импортируют (gtasky.js, parachute.js),
+// грузим через свой загрузчик (tools/three-hook.mjs)
+if (!fs.existsSync(new URL('../../node_modules/three', import.meta.url))) await import('../three-register.mjs');
 const { G } = await import('../../www/js/state.js');
 const { Collision } = await import('../../www/js/gtasa-col.js');
 const { CarBody } = await import('../../www/js/carbody.js');
