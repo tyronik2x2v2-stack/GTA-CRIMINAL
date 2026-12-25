@@ -8,7 +8,8 @@ import { CAR_MODELS } from './models.js';
 import { fleetHas, loadFleet } from './assets.js';
 import { civilSkins } from './ai.js';
 import { chat } from './chat.js';
-import { notify, confirmBox } from './ui.js';
+import { notify, confirmBox, dialog } from './ui.js';
+import * as THREE from '../lib/three.module.min.js';
 import { sfx } from './audio.js';
 
 export const EXTRA = ['thief', 'truck', 'guard'];
@@ -17,7 +18,9 @@ export const isExtra = (t) => EXTRA.includes(t);
 export const EXTRA_NAME = { thief: 'Автоугонщик', truck: 'Дальнобойщик', guard: 'Охранник инкассатора' };
 export const EXTRA_DESC = {
   thief: 'Угоняйте машины и пригоняйте их в гараж. Работа опасная: после угона на вас объявят розыск.\nОплата: $3 000–20 000 за машину. Платят долю от стоимости машины, поэтому дорогая машина приносит в разы больше дешёвой.\nПремии: +20 % если машина цела, +15 % если уложились быстро, и до +50 % за серию угнанных подряд.\nНужен 3 уровень.',
-  truck: 'Берите груз на автобазе и везите его в другой город. Дальние рейсы, хорошие деньги.\nОплата: $2 000 за рейс плюс $2,2 за каждый метр — рейс через весь штат приносит $8 000–15 000.\nПремии: +20 % если груз цел, +15 % за быстрый рейс, +10 % за дальний рейс и до +50 % за серию доставок подряд.\nНужны права и 2 уровень.',
+  truck: 'Берите груз на автобазе и везите его в другой город: сначала выберите машину, потом подберётся груз.
+Оплата: $2 000 за рейс плюс $2,2 за метр; развозная — ×0,85, фура — ×1, тягач с прицепом — ×1,35.
+Грузы разные: электроника дороже, но боится ударов; стройматериалы дешевле, но им всё нипочём. Премии: +20 % если груз цел, +15 % за быстрый рейс, +10 % за дальний.',
   guard: 'Сопровождайте инкассаторскую машину по точкам: банки и магазины. На одной из точек на вас могут напасть.\nОплата: $900–1 400 за точку и $2 500 за весь маршрут, плюс бонус, если машина цела.\nНужны права и 2 уровень.',
 };
 const LABEL = { thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация' };
@@ -57,7 +60,18 @@ export function extraMenu(gp, type) {
   if (G.job) { notify('Сначала закончите текущую работу (/quitjob)', 'err'); return; }
   if ((type === 'truck' || type === 'guard') && !p.licenses?.car) { notify('Нужны водительские права', 'err'); return; }
   if (p.level < (type === 'thief' ? 3 : 2)) { notify(`Работа доступна с ${type === 'thief' ? 3 : 2} уровня`, 'err'); return; }
-  confirmBox(name, EXTRA_DESC[type], 'Начать работу', 'Отмена').then((ok) => { if (ok) startExtra(gp, type); });
+  confirmBox(name, EXTRA_DESC[type], 'Начать работу', 'Отмена').then((ok) => {
+    if (!ok) return;
+    if (type !== 'truck') return startExtra(gp, type);
+    // дальнобойщик сначала выбирает машину: зарплата зависит от грузовика, как в Arizona
+    dialog({
+      title: 'Выбор машины', text: 'Зарплата зависит от выбранного грузовика и груза.', items: [
+        { label: 'Развозная — рейсы короче, оплата ×0,85', right: 'лёгкая' },
+        { label: 'Фура — обычные дальние рейсы', right: 'стандарт' },
+        { label: 'Тягач с прицепом — длинные маршруты, оплата ×1,35', right: 'тяжёлая' },
+      ],
+    }).then((r) => { if (r.ok) startExtra(gp, type, ['van', 'truck', 'rig'][r.index]); });
+  });
 }
 
 const nearPoi = (type, x, z, not) => {
@@ -76,19 +90,63 @@ const carModels = () => { const l = G.world.gta ? known(['sentinel', 'bu llalo'.
 // ГАЗ-66 «Шишига». Фургон остаётся самым последним запасным вариантом, если грузовика в игре нет вовсе.
 const TRUCKS_SA = ['linerun', 'flatbed', 'yankee', 'dft30', 'mule'];
 const GUARD_SA = ['burrito', 'boxville', 'pony', 'rumpo'];
-const truckModel = () => {
-  if (G.world.gta) { const l = TRUCKS_SA.filter(hasAsset); if (l.length) return l[0]; }
+// Классы машин дальнобойщика: зарплата зависит от грузовика и груза — как в Arizona.
+const TRUCK_CLASS = {
+  van: { name: 'Развозная', models: ['mule', 'pony', 'boxville'], mul: 0.85, trailer: false },
+  truck: { name: 'Фура', models: ['linerun', 'yankee'], mul: 1, trailer: false },
+  rig: { name: 'Тягач с прицепом', models: ['flatbed', 'linerun'], mul: 1.35, trailer: true },
+};
+const truckModel = (cls) => {
+  const want = TRUCK_CLASS[cls] || TRUCK_CLASS.truck;
+  if (G.world.gta) { for (const m of want.models) if (hasAsset(m)) return m; const l = TRUCKS_SA.filter(hasAsset); if (l.length) return l[0]; }
   if (hasAsset('gaz66')) return 'gaz66';
   const l = known(['gaz66', 'pickup', 'van']).filter(hasAsset);
   return l.length ? l[0] : 'van';
 };
+// Грузы: дороже платят за хрупкое, но оно сильнее бьётся. Целый груз даёт +20%.
+const CARGO = [
+  { name: 'Продукты', mul: 1, fragile: 0.6 },
+  { name: 'Стройматериалы', mul: 0.9, fragile: 0.2 },
+  { name: 'Топливо', mul: 1.15, fragile: 0.8 },
+  { name: 'Электроника', mul: 1.3, fragile: 1.6 },
+  { name: 'Новые машины', mul: 1.5, fragile: 1.1 },
+];
+const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+// Прицеп тягача: кузов на сцепке едет следом за машиной (визуальный, без своей физики)
+function makeTrailer(v) {
+  const g = new THREE.Group();
+  const boxMat = new THREE.MeshStandardMaterial({ color: '#cfd4da', roughness: 0.6, metalness: 0.25 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#22252a', roughness: 0.9 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 7), boxMat); box.position.y = 2.1; g.add(box);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.5, 7.04), new THREE.MeshStandardMaterial({ color: '#c2255c', roughness: 0.5 })); stripe.position.y = 1.5; g.add(stripe);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 7.6), darkMat); frame.position.set(0, 0.65, 0.3); g.add(frame);
+  const wheelG = new THREE.CylinderGeometry(0.52, 0.52, 0.35, 14);
+  for (const [x, z] of [[-1.15, 2.6], [1.15, 2.6], [-1.15, 1.5], [1.15, 1.5]]) {
+    const w = new THREE.Mesh(wheelG, darkMat); w.rotation.z = Math.PI / 2; w.position.set(x, 0.52, z); g.add(w);
+  }
+  g.userData.ry = v.ry;
+  G.scene.add(g);
+  return g;
+}
+function trailerTick(gp, dt) {
+  const j = G.job, v = j.vehicle, tr = j.trailer;
+  if (!v || !tr) return;
+  const fx = Math.sin(v.ry), fz = Math.cos(v.ry);
+  const hx = v.x - fx * 4.8, hz = v.z - fz * 4.8; // точка сцепки позади кабины
+  const want = Math.atan2(hx - tr.position.x, hz - tr.position.z);
+  tr.userData.ry += angDiff(want, tr.userData.ry) * Math.min(1, dt * 2.5);
+  const tx = Math.sin(tr.userData.ry), tz = Math.cos(tr.userData.ry);
+  const cx = hx - tx * 3.6, cz = hz - tz * 3.6;
+  tr.position.set(cx, G.world.groundY(cx, cz), cz);
+  tr.rotation.y = tr.userData.ry;
+}
 const guardModel = () => {
   if (G.world.gta) { const l = GUARD_SA.filter(hasAsset); if (l.length) return l[0]; }
   const l = known(['gaz66', 'van']).filter(hasAsset);
   return l.length ? l[0] : 'van';
 };
 
-async function startExtra(gp, type) {
+async function startExtra(gp, type, cls) {
   const w = G.world, pl = G.player;
   G.job = { type, name: EXTRA_NAME[type], step: 0, earned: 0, count: 0, target: null, extra: true };
   chat.sys(`Вы начали работу: ${EXTRA_NAME[type]}. Закончить: /quitjob или в месте устройства.`);
@@ -96,7 +154,7 @@ async function startExtra(gp, type) {
   // дальнобойщик и инкассатор работают на служебной машине: она ждёт на стоянке рядом
   const base = nearestPoi(type, pl.x, pl.z) || { x: pl.x, z: pl.z, y: pl.y };
   const s = gp.roadSpotNear(base.x, base.z) || { x: base.x + 4, z: base.z + 4, y: base.y };
-  const model = type === 'truck' ? truckModel() : guardModel();
+  const model = type === 'truck' ? truckModel(cls) : guardModel();
   G.job.model = model;
   gp.jobText(type === 'truck' ? 'Готовим фуру…' : 'Готовим машину…');
   gp.setJobTarget(s.x, s.z);
@@ -106,6 +164,7 @@ async function startExtra(gp, type) {
   // owner обязателен: без него игра считала служебную фуру чужой и писала «Это не ваш транспорт»
   const v = new Vehicle(model, type === 'truck' ? '#3f3e45' : '#1f253b', s.x, s.z, Math.random() * 6.28, { kind: 'job', owner: G.profile.name, jobOf: G.profile.name, locked: false, y: s.y });
   G.job.vehicle = v;
+  if (type === 'truck') { G.job.cls = TRUCK_CLASS[cls] ? cls : 'truck'; if (TRUCK_CLASS[G.job.cls].trailer) { G.job.trailer = makeTrailer(v); trailerTick(gp, 0.016); } }
   G.job.base = { x: base.x, z: base.z };
   G.job.step = -1;
   G.job.target = { x: s.x, z: s.z };
@@ -172,12 +231,13 @@ function truckNext(gp) {
     j.phase = 'return';
   }
   j.way = Math.hypot(j.dest.x - v.x, j.dest.z - v.z);
-  j.cargo = true;
+  j.cargo = j.phase === 'return'; // груз только на пути туда, обратно едем пустые
+  j.cargoKind = j.cargo ? pick(CARGO) : null;
   j.hp0 = v.hp;
   j.goAt = G.time;
   gp.setJobTarget(j.dest.x, j.dest.z);
-  const est = truckPay(j.way);
-  gp.jobText(j.phase === 'return' ? `Везите груз: ${j.dest.name} · ${Math.round(j.way)} м · оплата ~${fmtMoney(est)}` : `Обратный рейс на базу · ${Math.round(j.way)} м`);
+  const est = Math.round(truckPay(j.way) * (TRUCK_CLASS[j.cls]?.mul || 1) * (j.cargoKind?.mul || 1) / 50) * 50;
+  gp.jobText(j.phase === 'return' ? `Везите груз (${j.cargoKind?.name || '—'}): ${j.dest.name} · ${Math.round(j.way)} м · оплата ~${fmtMoney(est)}` : `Обратный рейс на базу · ${Math.round(j.way)} м`);
   chat.info(`[Автобаза] Груз принят. Пункт назначения: ${j.dest.name || 'база'}, ${Math.round(j.way)} м. Оплата за рейс около ${fmtMoney(est)}${j.streak > 1 ? ` · серия ${j.streak} даёт надбавку` : ''}.`);
 }
 
@@ -221,6 +281,7 @@ function guardAttack(gp) {
 // ---------- каждый кадр ----------
 export function updateExtra(gp, dt) {
   const j = G.job, pl = G.player, v = j.vehicle, t = j.target;
+  if (j.type === 'truck') trailerTick(gp, dt); // прицеп едет следом за тягачом
   const d = t ? Math.hypot(t.x - pl.x, t.z - pl.z) : 1e9;
 
   if (j.type === 'thief') {
@@ -281,18 +342,21 @@ export function updateExtra(gp, dt) {
   if (j.type === 'truck') {
     if (dd < 12 && Math.abs(v.speed) < 3) {
       if (j.phase === 'return') {
-        const way = j.way || 0, hurt = Math.max(0, (j.hp0 ?? v.hp) - v.hp), whole = hurt < 40;
+        const way = j.way || 0, hurt = Math.max(0, (j.hp0 ?? v.hp) - v.hp), whole = hurt === 0;
         const took = (G.time - (j.goAt ?? G.time) + 1440) % 1440, quick = took < 12; // рейс без долгих остановок
-        let pay = 2000 + way * 2.2, plus = [];
+        let pay = (2000 + way * 2.2) * (TRUCK_CLASS[j.cls]?.mul || 1) * (j.cargoKind?.mul || 1), plus = [];
+        if (j.cargoKind?.mul > 1) plus.push(`${j.cargoKind.name} ×${j.cargoKind.mul}`);
+        if (hurt > 0) { const cut = Math.max(0.5, 1 - (hurt / 300) * (j.cargoKind?.fragile ?? 1)); pay *= cut; if (cut < 1) plus.push(`груз повреждён −${Math.round((1 - cut) * 100)} %`); }
         if (whole) { pay *= 1.2; plus.push('груз цел +20 %'); }
         if (quick) { pay *= 1.15; plus.push('быстро +15 %'); }
         if (way > (G.world.gta ? 2000 : 600)) { pay *= 1.1; plus.push('дальний рейс +10 %'); }
         j.streak = (j.streak || 0) + 1;
         if (j.streak > 1) { const k = Math.min(0.5, (j.streak - 1) * 0.1); pay *= 1 + k; plus.push(`серия ${j.streak} +${Math.round(k * 100)} %`); }
-        if (!whole) j.streak = 0;
-        pay = Math.min(22000, Math.round(pay / 50) * 50);
+        if (hurt >= 40) j.streak = 0;
+        pay = Math.min(j.cls === 'rig' ? 26000 : 22000, Math.round(pay / 50) * 50);
         j.earned += pay; j.count++;
         gp.addMoney(pay, `за рейс · ${Math.round(way)} м${plus.length ? ' · ' + plus.join(', ') : ''}`);
+        G.biz?.sale(pay); // долю с оплаты получает владелец ближайшего склада, если он есть
         chat.sys(`[Автобаза] Груз доставлен. Оплата ${fmtMoney(pay)}${plus.length ? ` (${plus.join(', ')})` : ''}.`);
         if (j.streak === 5) { chat.addLine('[Автобаза] Пять рейсов подряд без единой царапины — так держать!', '#ffd43b'); notify('Серия из пяти целых рейсов: платят больше', 'ok', 4000); }
         sfx.money();
@@ -361,6 +425,7 @@ export function endExtra(gp) {
   if (!j?.extra) return;
   if (j.stolen) { if (G.player.vehicle === j.stolen) gp.exitVehicle(true); j.stolen.dispose(); j.stolen = null; }
   if (j.vehicle) { if (G.player.vehicle === j.vehicle) gp.exitVehicle(true); j.vehicle.dispose(); j.vehicle = null; }
+  if (j.trailer) { try { G.scene.remove(j.trailer); } catch { /* уже убран */ } j.trailer = null; }
   for (const p of j.thugs || []) p.dispose?.();
   j.thugs = null;
 }

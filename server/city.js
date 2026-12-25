@@ -11,7 +11,7 @@ const has = (o, k) => Object.hasOwn(o, k), touch = () => { dirty = true; }, save
 export const TYPES = {
   shop: { price: 120000, hour: 3500 }, gas: { price: 240000, hour: 6500 }, gunshop: { price: 350000, hour: 9000 }, tuning: { price: 500000, hour: 12500 }, dealer: { price: 800000, hour: 19000 },
   food: { price: 90000, hour: 2600 }, bar: { price: 110000, hour: 3200 }, clothes: { price: 70000, hour: 2100 },
-  service: { price: 200000, hour: 5400 }, rental: { price: 160000, hour: 4400 }, casino: { price: 600000, hour: 16000 }, market: { price: 900000, hour: 24000 },
+  service: { price: 200000, hour: 5400 }, rental: { price: 160000, hour: 4400 }, casino: { price: 600000, hour: 16000 }, market: { price: 900000, hour: 24000 }, warehouse: { price: 300000, hour: 8000 },
 };
 // налоги как в Arizona: бизнес платит долю цены каждый час; долг больше 30% цены — конфискация
 export const TAX_HOUR = 0.0006, TAX_CAP = 0.3;
@@ -56,7 +56,7 @@ function bizMsg(p, m) {
   const acc = p.acc, b = B.find((x) => x.id === m.id), list = (more = {}) => send(p, { a: 'biz', list: B.map((x) => pubBiz(x, acc)), max: BIZ_MAX, ...more });
   if (m.a === 'biz') return list(); if (!b) return fail(p, 'Бизнес не найден');
   if (m.a === 'sale') { // покупатель оставил деньги в точке: десятая часть — владельцу
-    if (!['shop', 'gas', 'gunshop', 'food', 'bar', 'clothes'].includes(b.t)) return; const now = Date.now(); if (now - (p.saleAt || 0) > 60000) { p.saleAt = now; p.saleSum = 0; } const sum = Math.min(int(m.sum, 0, 1e6), 3000 - p.saleSum); if (sum > 0) { p.saleSum += sum; sale(b, acc, sum); } return;
+    if (!['shop', 'gas', 'gunshop', 'food', 'bar', 'clothes', 'warehouse'].includes(b.t)) return; const now = Date.now(); if (now - (p.saleAt || 0) > 60000) { p.saleAt = now; p.saleSum = 0; } const sum = Math.min(int(m.sum, 0, 1e6), 3000 - p.saleSum); if (sum > 0) { p.saleSum += sum; sale(b, acc, sum); } return;
   }
   if (m.a === 'buy') {
     if (S.biz[b.id]) return fail(p, 'У этого бизнеса уже есть владелец'); if (mine(acc).length >= BIZ_MAX) return fail(p, `Можно владеть не больше чем ${BIZ_MAX} бизнесами`);

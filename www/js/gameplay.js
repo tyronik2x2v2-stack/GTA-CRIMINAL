@@ -11,7 +11,7 @@ import { addJobXp, jobBonus, jobXpText, jobXpList, jobLevel, jobXpOf, JOB_NAME }
 const JOB_PAY = /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/;
 import { openDocs, docData, packDoc } from './docs.js';
 // у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
-const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1, bar: 1, food: 1, clothes: 1, gym: 1, service: 1 };
+const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1, bar: 1, food: 1, clothes: 1, gym: 1, service: 1, warehouse: 1 };
 import { bag } from './inventory.js';
 import { TREASURE_CD, quizOf, rewardOf, normAns } from './treasures.js'; // клады: викторина и награды
 import { ITEMS, itemInfo } from './items.js';
@@ -119,7 +119,7 @@ export class Gameplay {
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
       fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(), race: (poi) => G.fun.gate(poi),
-      bar: () => this.barMenu(), food: () => this.shop(), clothes: () => this.clothesMenu(), gym: () => this.gymStub(), service: () => this.workshop(),
+      bar: () => this.barMenu(), food: () => this.shop(), clothes: () => this.clothesMenu(), gym: () => this.gymStub(), service: () => this.workshop(), warehouse: () => G.biz?.openNear(),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Мастерская', school: 'Автошкола',
@@ -128,7 +128,7 @@ export class Gameplay {
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
       fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка', thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация',
-      bar: 'Бар', food: 'Кафе', clothes: 'Одежда', gym: 'Спортзал', service: 'Автосервис',
+      bar: 'Бар', food: 'Кафе', clothes: 'Одежда', gym: 'Спортзал', service: 'Автосервис', warehouse: 'Склад',
     };
     this.H = H; this.labels = labels;
     addJobPlaces(w); // угон, автобаза и инкассация: места устройства ставятся рядом с тем, что уже есть на карте
