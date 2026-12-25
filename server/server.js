@@ -955,7 +955,7 @@ function duelEnd(d, winner, why) {
 
 // ---------- админ-команды и команды лидеров ----------
 const ADMIN_HELP = [
-  [1, '/a [текст] — админ-чат · /ans [id] [ответ] — ответ на репорт · /admins · /goto [id] · /gethere [id]'],
+  [1, '/a [текст] — админ-чат · /ans [id] [ответ] — ответ на репорт · /admins · /goto [id] · /gethere [id] · /toroad [id] — на дорогу · /spec [id] — следить'],
   [1, '/kick [id] [причина] · /mute [id] [мин] [причина] · /unmute [id] · /freeze [id] · /unfreeze [id] · /slap [id]'],
   [2, '/jail [id] [мин] [причина] (деморган) · /unjail [id] · /sethp [id] [hp] · /tpc [x] [z] · /ann [текст] — объявление'],
   [3, '/ban [id или ник] [дней, 0 = навсегда] [причина] · /unban [ник] · /setskin [id] [скин] · /getstats [id]'],
@@ -1007,6 +1007,8 @@ function command(p, c, a) {
     case 'ans': { const t = target(t0); if (!t) return; sys(t, `[Ответ администратора ${p.name}]: ${rest(1)}`, '#ffd43b'); toAdmins(`[A] ${p.name} ответил ${t.name}: ${rest(1)}`, '#ffa8a8'); return; }
     case 'goto': { const t = target(t0); if (!t) return; send(p, { t: 'adm', a: 'tp', x: t.x + 1.5, y: t.mp ? t.y : undefined, z: t.z }); return; }
     case 'gethere': { const t = target(t0); if (!t) return; send(t, { t: 'adm', a: 'tp', x: p.x + 1.5, y: p.mp ? p.y : undefined, z: p.z }); sys(t, `Администратор ${p.name} телепортировал вас`); return; }
+    case 'toroad': { const t = a[0] ? target(t0) : p; if (a[0] && !t) return; send(t, { t: 'adm', a: 'toroad', by: p.name }); if (t !== p) { sys(t, `Администратор ${p.name} поставил вас на дорогу`); sys(p, 'Готово'); } return; }
+    case 'spec': { const t = target(t0); if (!t) return; toAdmins(`[A] ${p.name} следит за ${t.name}`); sys(p, `Вы следите за ${t.name}. Камера — мышью, выход в панели администратора`); return; }
     case 'kick': { const t = target(t0); if (!t) return; broadcast({ t: 'sys', text: `Администратор ${p.name} кикнул ${t.name}. Причина: ${rest(1) || 'не указана'}`, color: '#ff6b6b' }); setTimeout(() => t.ws.close(4000, 'admin-kick'), 300); return; }
     case 'mute': case 'unmute': {
       const t = target(t0); if (!t) return;
