@@ -148,7 +148,7 @@ try {
   });
   await step('испорчен файл карты: находит и восстанавливает', async () => {
     shell.spoil('files/gtasa/radar.png', 'x');
-    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    await js("document.querySelector('#btn-check-files').click(); return 1");
     const s = await until("S.btn === 'ОБНОВИТЬ'");
     ok('найден', s.sub.includes('Восстановить') && s.sub.endsWith('1'), s);
     await press(); await until("S.btn === 'ИГРАТЬ'", 120000);
@@ -156,7 +156,7 @@ try {
   });
   await step('испорчен файл обновления: возврат к встроенной версии', async () => {
     shell.spoil('update/8.0.1/js/state.js', 'x');
-    await js("document.querySelector('#btn-check-upd').click(); return 1");
+    await js("document.querySelector('#btn-check-files').click(); return 1");
     const s = await until("S.ver === '8.0.0' && S.btn === 'ОБНОВИТЬ'");
     await press(); await until("S.ver === '8.0.1' && S.btn === 'ИГРАТЬ'", 120000);
     ok('обновлена снова', true, s);
@@ -196,11 +196,11 @@ try {
       }
       console.log('  нажато в системных окнах:', tapped.join(', ') || 'ничего');
       steps.push('окна системы при замене программы: ' + (tapped.join(', ') || 'не появлялись'));
-      await sleep(5000);
-      const back = adb('shell', 'dumpsys activity activities | grep ResumedActivity').includes(PKG);
+      // система открывает игру не мгновенно: ждём, а не смотрим один раз (без открытых окон grep ничего не находит и сам завершается ошибкой)
+      let back = false; for (let i = 0; i < 20 && !back; i++) { await sleep(1000); back = adb('shell', 'dumpsys', 'activity', 'activities').split('\n').some((l) => /ResumedActivity/.test(l) && l.includes(PKG)); }
       steps.push('после замены программы игра открылась сама: ' + (back ? 'да' : 'нет'));
       shell.start();
-    } else await sleep(4000);
+    } else await until("S.ver === '8.2.0'", 120000); // прежнее окно закроется, когда новая программа скачана и распакована
     await enter();
     const n = await see();
     ok('версия и кнопка', n.ver === '8.2.0' && n.btn === 'ИГРАТЬ', { s, n });

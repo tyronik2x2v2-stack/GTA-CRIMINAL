@@ -5,7 +5,7 @@ export const VIP = [null,
   { name: 'Gold', vc: 650, pay: 1.5, off: 0.1, xp: 1.25, hour: 12, slots: 4 },
   { name: 'Platinum', vc: 1000, pay: 2, off: 0.2, xp: 1.5, hour: 20, slots: 6 }];
 export const VIP_DAYS = 30, HOUR_VC = 5, SLOTS = 10, SLOTS_MAX = 30;
-// k — вид: car (m — модель), skin (s — номер), acc (a — вещь, slot — место), srv — услуга; pass — только в пропуске
+// k — вид: car (m — модель), skin (s — номер), acc (a — вещь, slot — место), srv — услуга; pass — только в пропуске, ny — только за новогодние подарки
 export const GOODS = [
   { id: 'm5gold', k: 'car', m: 'm5gold', name: 'BMW M5 F90 «Gold»', vc: 1500, d: 'Кузов из золота · 317 км/ч' },
   { id: 'hotrina', k: 'car', m: 'hotrina', name: 'Hotring Racer', vc: 700, d: 'Гоночная машина стадиона' },
@@ -35,6 +35,8 @@ export const GOODS = [
   { id: 'dwings', k: 'acc', slot: 'back', name: 'Крылья демона', vc: 600 },
   { id: 'pack', k: 'acc', slot: 'back', name: 'Рюкзак', vc: 120 },
   { id: 'cap', k: 'acc', slot: 'head', name: 'Кепка VX', pass: 1 },
+  { id: 'deer', k: 'acc', slot: 'head', name: 'Оленьи рога', ny: 1 },
+  { id: 'sack', k: 'acc', slot: 'back', name: 'Мешок с подарками', ny: 1 },
   { id: 'nick', k: 'srv', name: 'Смена ника', vc: 150, d: 'Новое Имя_Фамилия. Старый ник останется за вами' },
   { id: 'slots', k: 'srv', name: '+2 места в гараже', vc: 120, d: 'Больше личного транспорта' },
   { id: 'lic', k: 'srv', name: 'Все лицензии', vc: 150, d: 'Права категории B и лицензия на оружие' },

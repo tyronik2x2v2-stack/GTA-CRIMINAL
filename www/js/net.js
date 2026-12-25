@@ -3,21 +3,28 @@ import { G, angleLerp, VERSION, fmtMoney } from './state.js';
 import { Ped, Vehicle } from './entities.js';
 import { chat } from './chat.js';
 import { notify, msgBox, confirmBox } from './ui.js';
+import { showPacked, askShowDocs } from './docs.js';
 import { FACTIONS } from './factions.js';
 
 const VIP_TAG = ['', '★VIP', '★GOLD VIP', '★PLATINUM'];
-const tagSub = (r) => [r.fm ? `[${r.fm[0]}]` : '', VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
+const tagSub = (r) => [r.nb ? 'новичок' : '', r.mt ? 'наставник' : '', r.fm ? `[${r.fm[0]}]` : '', VIP_TAG[r.vip] || '', r.f ? FACTIONS[r.f]?.tag : '', r.w ? '★'.repeat(r.w) : ''].filter(Boolean).join(' ');
 import { sfx } from './audio.js';
 import { isLaw } from './factions.js';
 import { RelaySocket } from './relay.js';
 import { onTerrNet } from './territory.js';
 import { parseTune, tuneStr } from './tunes.js';
 import { netPose, setNetPose, hurtBy } from './fight.js';
+import { stepNetJump } from './jump.js';
+import './holiday.js';
+import './newbie.js';
+import './fun.js';
+import './friends.js';
 import { Resume } from './resume.js';
+import { LOST_TEXT, rememberLost } from './connlost.js';
 
 const QUIET = 6; // проверок по 2 секунды: сервер шлёт положения игроков 10 раз в секунду, 12 секунд тишины — связи нет
 // ответы, после которых изменение уже записано в профиле на сервере
-const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
+const TIED = (m) => ['don', 'city', 'cars', 'market', 'fam', 'ny', 'inv', 'nb', 'fun', 'fr', 'mt'].includes(m.t) || (m.t === 'house' && m.ok) || (m.t === 'adm' && m.a !== 'money');
 const NEED = { cars: 1, buyhouse: 1, sellhouse: 1, terr: 1, cmd: 1, pay: 1, report: 1 }; // без связи не выполнить: об этом надо сказать
 
 export class Net {
@@ -35,6 +42,9 @@ export class Net {
     this.reconnectAttempts = 0;
     this.reconnectDisabled = false;
     this.onForcedExit = null;
+    this.kicked = false;
+    this.checking = false;
+    this.badChecks = 0;
     this.resume = new Resume(url);
   }
   // сервер есть, но связь с ним сейчас потеряна
@@ -145,16 +155,50 @@ export class Net {
         }
 
         if (!rejected && (accepted || extra.reconnect) && this.reauth && !this.reconnectDisabled) {
-          chat.err('Соединение с сервером потеряно. Можно играть дальше: прогресс сохранится, когда связь вернётся');
-          for (const id of [...G.remotes.keys()]) this.removeRemote(id);
-          G.online = false;
-          this.scheduleReconnect();
+          this.kickToLobby('связь с сервером пропала');
         }
       };
       socket.onerror = () => {
         if (isCurrent()) finish({ ok: false, error: 'Сервер недоступен' });
       };
     });
+  }
+
+  // Связь пропала или игра так залагала, что сервер перестал отвечать: игрока возвращает в лобби,
+  // а там его встречает окно «У вас пропало соединение с сервером. Подключаемся к серверу…».
+  kickToLobby(why) {
+    if (this.kicked) return;
+    this.kicked = true;
+    try { G.gp?.save(); } catch {}
+    try { if (this.reauth && G.profile) this.resume.store(G.profile); } catch {} // сделанное без связи не пропадёт
+    for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+    G.online = false;
+    this.connected = false;
+    clearInterval(this.awakeH);
+    if (G.gp) this.onForcedExit?.({ code: 1006, message: LOST_TEXT, lost: true, why });
+  }
+
+  // проверка «связь живая?» — когда браузер сказал, что интернет пропал, или когда игра залагала.
+  // Одна неудачная проверка — ещё не беда: на слабой сети ответ может просто задержаться, поэтому
+  // выкидываем только после двух проверок подряд, иначе игрока начнёт выбрасывать в лобби на ровном месте.
+  async checkAlive(again = true) {
+    if (this.checking || this.kicked) return;
+    this.checking = true;
+    let bad = '';
+    try {
+      if (!this.connected || !this.ws || this.ws.readyState !== 1) bad = 'нет соединения';
+      else {
+        let http;
+        try { const u = new URL(this.url); http = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.host + '/status'; } catch { return; }
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+        try { const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) bad = 'сервер не отвечает'; }
+        catch { bad = 'сервер не отвечает'; }
+        finally { clearTimeout(t); }
+      }
+    } finally { this.checking = false; }
+    if (!bad) { this.badChecks = 0; return; }
+    if (++this.badChecks >= 2 || !again) { this.kickToLobby(bad); return; }
+    setTimeout(() => this.checkAlive(false), 1500);
   }
 
   scheduleReconnect() {
@@ -211,8 +255,9 @@ export class Net {
 
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
+    this.watchConnection();
     G.playerId = this.welcome.id;
-    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); }
+    G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.fun?.set(this.welcome.fun); G.pals?.set(this.welcome.fr); G.mentor?.set(this.welcome.mt); G.bag?.set(this.welcome.things); }
     for (const p of this.welcome.players) this.addRemote(p);
     if (G.gp) G.gp.houseOwners = { ...(this.welcome.houses || {}) };
     const q = this.queue || [];
@@ -279,6 +324,15 @@ export class Net {
   }
 
   // бесплатный Render засыпает без HTTP-запросов — во время игры раз в 4 минуты дёргаем /status
+  // интернет выключили — сразу в лобби с окном; связь вернулась — окно в лобби повторит попытку само
+  watchConnection() {
+    if (this.watching) return;
+    this.watching = true;
+    addEventListener('offline', () => this.kickToLobby('интернет пропал'));
+    addEventListener('online', () => { if (!this.connected && !this.kicked) this.checkAlive(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.connected) this.checkAlive(); });
+  }
+
   keepAwake() {
     clearInterval(this.awakeH);
     let http;
@@ -306,7 +360,7 @@ export class Net {
     const ped = new Ped(p.skin || 0, { kind: 'remote', name: p.name, id: p.id });
     ped.x = ped.tx = p.x || 0; ped.z = ped.tz = p.z || 0; ped.tr = 0;
     ped.f = p.f || ''; ped.wanted = ped.w = p.w || 0;
-    ped.vip = p.vip || 0; ped.fm = p.fm; ped.setThings(p.on);
+    ped.nb = p.nb || 0; ped.mt = p.mt || 0; ped.vip = p.vip || 0; ped.fm = p.fm; ped.setThings(p.on);
     this.retag(ped);
     G.remotes.set(p.id, ped);
   }
@@ -406,9 +460,10 @@ export class Net {
         const ped = r || { x: m.x, z: m.z };
         if (m.k === 'say') chat.say(m.name, m.id, m.text, ped);
         else if (m.k === 'shout') chat.shout(m.name, m.id, m.text, ped);
-        else if (m.k === 'me') chat.me(m.name, m.text);
-        else if (m.k === 'do') chat.doo(m.name, m.text);
-        else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok);
+        else if (m.k === 'me') chat.me(m.name, m.text, ped);
+        else if (m.k === 'do') chat.doo(m.name, m.text, ped);
+        else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok, ped);
+        else if (m.k === 'roll') { const [n, of] = String(m.text).split('/'); chat.roll(m.name, Number(n) || 0, Number(of) || 100, ped); }
         else if (m.k === 'ooc') chat.ooc(m.name, m.id, m.text);
         else if (m.k === 'ad') chat.ad(m.name, m.id, m.text);
         else if (m.k === 'vip') chat.addLine(`[${['', 'VIP', 'GOLD', 'PLATINUM'][m.l] || 'VIP'}] ${m.name}[${m.id}]: ${m.text}`, ['', '#c9d3dd', '#ffc42e', '#7fe3ff'][m.l] || '#ffc42e');
@@ -419,6 +474,9 @@ export class Net {
         }
         break;
       }
+      case 'svcask': G.svc?.asked(m); break;
+      case 'svcdone': G.svc?.done(m); break;
+      case 'svcno': G.svc?.refused(m); break;
       case 'paid':
         G.profile.cash += m.sum;
         sfx.money();
@@ -440,13 +498,20 @@ export class Net {
       case 'city': G.biz?.onNet(m); break;
       case 'cars': G.don?.onCars(m); break;
       case 'market': G.market?.onNet(m); break;
+      case 'inv': G.bag?.onNet(m); break;
       case 'fam': G.fam?.onNet(m); break;
-      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
+      case 'ny': G.holiday?.onNet(m); break;
+      case 'nb': G.nb?.onNet(m); break;
+      case 'fun': G.fun?.onNet(m); break;
+      case 'fr': G.pals?.onNet(m); break;
+      case 'mt': G.mentor?.onNet(m); break;
+      case 'look': { const r = G.remotes.get(m.id); if (r) { r.setThings(m.on); if ((r.nb || 0) !== (m.nb || 0) || (r.mt || 0) !== (m.mt || 0) || (r.vip || 0) !== (m.vip || 0) || r.fm?.join() !== m.fm?.join()) { r.nb = m.nb || 0; r.mt = m.mt || 0; r.vip = m.vip || 0; r.fm = m.fm; this.retag(r); } } break; }
       case 'nick': { G.biz?.renamed(m.old, m.name); const r = G.remotes.get(m.id); if (r) { r.name = m.name; this.retag(r); } if (m.id !== G.playerId) chat.info(`${m.old} сменил ник на ${m.name}`); break; }
       case 'act': this.handleAct(m); break;
       case 'duel': G.duel?.onNet(m); break;
       case 'gun': G.weapons?.onNet(m); break;
       case 'terr': onTerrNet(m); break; // территории банд
+      case 'taxi': G.taxi?.onNet(m); break; // заказы такси от других игроков
       case 'ev':
         if (m.e === 'horn') { const r = G.remotes.get(m.id); if (r && Math.hypot(r.x - G.player.x, r.z - G.player.z) < 80) { const v = r.car || r.vehicle; sfx.horn(v?.spec ? v : null, { x: r.x, y: r.y ?? G.player.y, z: r.z }); } }
         break;
@@ -470,7 +535,7 @@ export class Net {
         c.wheelRot = (c.wheelRot + c.speed * Math.min(dt, 1 / 30) / 0.72) % (Math.PI * 2);
         c.sync(dt);
       }
-      r.sync(dt);
+      r.sync(dt); stepNetJump(r, dt);
       if (r.map && r.map !== (G.world.gta ? 'sa' : 'v')) { r.group.visible = false; if (r.car) r.car.group.visible = false; } else if (r.car) r.car.group.visible = true;
     }
     if (!this.connected) return;
@@ -516,7 +581,13 @@ export class Net {
         if (m.f === 'medic' && near < 6) { G.profile.health = 100; chat.info(`Медик ${m.name} вылечил вас`); }
         break;
       case 'pass':
-        if (near < 8) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400));
+        if (near < 8 && !showPacked(String(m.text || ''), m.name, 'pass')) msgBox(`Паспорт: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+      case 'lic':
+        if (near < 8 && !showPacked(String(m.text || ''), m.name, 'lic')) msgBox(`Лицензии: ${m.name}`, String(m.text || '').slice(0, 400));
+        break;
+      case 'askpass': // полицейский просит показать документы
+        if (near < 12) askShowDocs(m.name);
         break;
     }
   }
@@ -561,6 +632,7 @@ export class Net {
   chat(k, text, ok) { this.send({ t: 'chat', k, text, ok }); }
   pay(id, sum) { this.send({ t: 'pay', id, sum }); }
   event(e) { this.send({ t: 'ev', e }); }
+  taxi(c, o = {}) { this.send({ t: 'taxi', c, ...o }); }
   close() {
     this.reconnectDisabled = true;
     this.reconnecting = false;

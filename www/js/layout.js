@@ -5,6 +5,7 @@ import { saveSettings } from './storage.js';
 import { $, toast } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
+import { season } from './winter.js';
 
 // grp: foot — только пешком, car — только в машине, both — всегда
 export const LAYOUT_ITEMS = [
@@ -15,6 +16,7 @@ export const LAYOUT_ITEMS = [
   { id: 'btn-fire', name: 'Огонь', grp: 'foot' },
   { id: 'btn-aim', name: 'Прицел', grp: 'foot' },
   { id: 'btn-punch', name: 'Удар', grp: 'foot' },
+  ...(season().winter ? [{ id: 'btn-snow', name: 'Снежок', grp: 'foot' }] : []),
   { id: 'btn-run', name: 'Бег', grp: 'foot' },
   { id: 'btn-anim', name: 'Быстрое меню', grp: 'foot' },
   { id: 'btn-jump', name: 'Прыжок', grp: 'foot' },
@@ -69,7 +71,7 @@ function defOpacity(id) {
 }
 
 // Замер текущих позиций элементов в режиме «пешком» и «в машине»
-const SOMETIMES = ['btn-fire', 'btn-aim', 'btn-action']; // кнопки, которые появляются только по ситуации
+const SOMETIMES = ['btn-fire', 'btn-aim', 'btn-action', ...(season().winter ? ['btn-snow'] : [])]; // кнопки, которые появляются только по ситуации
 function measure() {
   const game = $('game');
   const res = {};

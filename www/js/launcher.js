@@ -4,7 +4,7 @@ import { $, dialog, toast } from './ui.js';
 import { sfx } from './audio.js';
 import { gtaNeed, gtaDownload } from './gtafiles.js';
 import { explain } from './errors.js';
-import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, needShell, filesNeed, filesOpen, enterKey } from './updater.js';
+import { checkLatest, needsUpdate, canPatch, canUpdateHere, patchSize, startUpdate, setUpdateUi, fmtMb, toShell as post, selfShell, needShell, filesNeed, filesOpen, enterKey, hasMap } from './updater.js';
 
 // отметка для отчёта о вылете: на каком шаге была игра
 export const step = (text) => post('step', { text });
@@ -45,13 +45,22 @@ async function verify(token, full) {
   try { return await checking; } finally { checking = null; }
 }
 
-// full: сверить суммы всех файлов карты. На iPhone обычная проверка смотрит, что они на месте; ПК и Android всегда сверяют суммы.
+// full: сверить суммы всех файлов карты — кнопка «Проверить файлы» и вход после сбоя карты.
+// На iPhone обычная проверка смотрит, что они на месте. ПК и Android умеют только сверять суммы, а это прочитать 17 тысяч файлов (750 МБ):
+// на жёстком диске — минуты при каждом входе в меню. Каждый файл уже сверен при установке, а чего не хватает, оболочка знает и без чтения (filesNeed).
+const settled = async () => selfShell() && await hasMap();
 const DEEP = 'vx_check_full';
 export const askDeepCheck = () => { try { localStorage.setItem(DEEP, '1'); } catch { /* проверит кнопка */ } };
-export async function runChecks(full = false) {
-  if (updating) return;
-  try { full ||= !!localStorage.getItem(DEEP); } catch { /* обычная проверка */ }
-  const token = ++run;
+let deep = null; // полная сверка начата и не закончена: меню, открытое ещё раз, ждёт её же; прерванная сменой аккаунта начнётся заново
+export function runChecks(full = false) {
+  if (updating) return Promise.resolve();
+  if (deep?.at === run) return deep.done;
+  try { full ||= !!deep || !!localStorage.getItem(DEEP); } catch { /* обычная проверка */ }
+  const at = ++run, done = check(at, full);
+  deep = full ? { at, done } : null;
+  return done;
+}
+async function check(token, full) {
   busy = true; checked = false; failed = ''; blocked = ''; badMap = 0; needMap = needPatch = false;
   pill.upd = 'wait'; pill.files = '';
   step('проверка обновлений');
@@ -66,11 +75,13 @@ export async function runChecks(full = false) {
   paint(0.05, 'Проверяю файлы игры...');
   if (selfShell()) { await gtaNeed(); mapSize = await filesNeed(); needMap = mapSize > 0; }
   else { pageSize = await gtaNeed().catch(() => 0); mapSize = (window.vxMapSize || 0) + pageSize; needMap = mapSize > 0; }
-  const r = await verify(token, full);
+  const r = !full && await settled() ? null : await verify(token, full);
   if (token !== run) return;
+  deep = null;
   if (full) { if (r?.map) askDeepCheck(); else try { localStorage.removeItem(DEEP); } catch { /* ничего */ } } // после восстановления сверяем ещё раз
   if (r?.game) blocked = 'Файлы изменены, переустановите игру';
-  if (r?.map) { needMap = true; badMap = r.map; if (selfShell()) mapSize = await filesNeed(); }
+  if (r && selfShell()) { mapSize = await filesNeed(); if (token !== run) return; needMap = mapSize > 0; } // сверка снимает отметки с испорченных частей
+  if (r?.map) { needMap = true; badMap = r.map; }
   pill.files = blocked ? 'bad' : needMap ? 'warn' : 'ok';
   busy = false; checked = true;
   step('меню');
@@ -137,5 +148,7 @@ async function askKey() {
 export function initLauncher() {
   $('map-files').onclick = (e) => { e.preventDefault(); sfx.click(); post('mapfiles'); };
   $('menu-ver').onclick = ownerTap;
+  $('btn-check-files').onclick = (e) => { e.preventDefault(); if (busy) return; sfx.click(); runChecks(true); };
+  document.querySelectorAll('.chk-f').forEach((x) => x.classList.toggle('hidden', !window.vxVerify));
   $('map-key').onclick = (e) => { e.preventDefault(); sfx.click(); askKey(); };
 }

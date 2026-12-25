@@ -9,6 +9,8 @@ import { carKey } from './gtafiles.js';
 import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { CarBody, rides } from './carbody.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
+import { roadGrip, roadWet } from './roadgrip.js';
+import { svcPerf } from './service.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 import { dressCar } from './cartune.js';
@@ -54,8 +56,15 @@ function moveVehicleInGrid(v, x = v.x, z = v.z) {
   v._gridCell = key;
 }
 
+export function invalidateVehicleGrid() { vehicleGridDirty = true; }
+
+// Сетку перестраивают заново, когда состав машин изменился (машина появилась или убрана — invalidateVehicleGrid) или когда это
+// случилось больше VEHICLE_GRID_KEEP секунд назад. Машины переставляются и без неё (moveVehicleInGrid), так что каждый
+// кадр строить её заново незачем: при 26 машинах это 7.6 мкс на кадр вместо 0.1 мкс, при 60 — вдвое больше
+const VEHICLE_GRID_KEEP = 2;
+let vehicleGridAt = -1e9;
 export function beginVehicleFrame() {
-  if (vehicleGridDirty) rebuildVehicleGrid();
+  if (vehicleGridDirty || performance.now() - vehicleGridAt > VEHICLE_GRID_KEEP * 1000) { rebuildVehicleGrid(); vehicleGridAt = performance.now(); }
 }
 
 export function nearbyVehicles(x, z, radius = 18) {
@@ -195,7 +204,7 @@ export class Ped {
     let dr = this.ry - (this.prevRy ?? this.ry);
     dr = Math.atan2(Math.sin(dr), Math.cos(dr));
     this.prevRy = this.ry;
-    const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.012, -0.2, 0.2) : 0;
+    const want = dt > 0 ? clamp((-dr / dt) * this.speed * 0.005, -0.07, 0.07) : 0; // пешеход чуть наклоняется, а не заваливается
     this.lean = (this.lean || 0) + (want - (this.lean || 0)) * Math.min(1, dt * 8);
     if (this.inCar) { this.inCar = false; thingsInCar(this.h, false); this.group.rotation.set(0, this.ry, 0); }
     this.group.rotation.z = this.lean;
@@ -322,24 +331,35 @@ export class Vehicle {
 
   // Физика по вводу: throttle -1..1, steer -1..1, brake bool
   drive(dt, throttle, steerIn, brake, handbrake = false, fly = null) {
+    this.brakeK = brake ? 1 : 0; this.skidK = handbrake ? 1 : 0; // колодки и шины снашиваются быстрее
     if (special(this)) { driveSpecial(this, dt, throttle, steerIn, brake, fly); return; }
     if (rides(this)) { (this.rig ??= new CarBody(this)).drive(dt, throttle, steerIn, brake, handbrake); return; }
     const oldSpeed = this.speed;
     this.handbrake = !!handbrake;
     const sp = this.spec;
     const pf = this.dmg.perf();
-    const max = sp.maxSpeed * pf.top;
+    // Обслуживание машины: старое масло не даёт тянуть, стёртые колодки удлиняют тормозной путь,
+    // лысые шины хуже держат дорогу. У чужих и служебных машин обслуживания нет — они всегда целы.
+    const sv = svcPerf(this);
+    const max = sp.maxSpeed * pf.top * sv.top;
     // Повреждённые/спущенные шины уменьшают сцепление в повороте.
-    this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
+    this.tireGrip = clamp((1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55) * sv.grip, 0.3, 1);
+    // Погода и дорога: 1 — сухой асфальт, меньше — дождь, снег, гололёд. На скорости по лужам
+    // колёса почти перестают держать (аквапланирование), поэтому сцепление падает ещё сильнее.
+    let grip = roadGrip();
+    const wetRoad = roadWet(), vAbs = Math.abs(this.speed);
+    if (wetRoad > 0.2 && vAbs > 15) grip *= 1 - wetRoad * clamp((vAbs - 15) / 22, 0, 1) * 0.28;
+    this.gripNow = grip;
     if (!this.engine || this.fuel <= 0 || this.hp <= 0) throttle = 0;
     if (brake) {
-      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt);
+      // На мокрой и обледеневшей дороге тормоза берут слабее — тормозной путь длиннее.
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt * (0.35 + 0.65 * grip) * sv.brake);
     } else if (handbrake) {
       // Ручник блокирует заднюю ось, не останавливая машину мгновенно.
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt);
     } else if (throttle > 0) {
       if (this.speed < 0) this.speed += 25 * dt * throttle;
-      else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7);
+      else this.speed += sp.accel * pf.acc * sv.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7) * (0.78 + 0.22 * grip); // на скользкой дороге колёса буксуют
     } else if (throttle < 0) {
       if (this.speed > 0) this.speed += 25 * dt * throttle;
       else this.speed += sp.accel * 0.6 * dt * throttle;
@@ -362,9 +382,14 @@ export class Vehicle {
     this.suspension.targetP = clamp(-longAccel * 0.006, -0.11, 0.11);
     this.suspension.targetR = this.spec.kind === 'bike' ? 0 : clamp(lateralAccel * 0.0045, -0.09, 0.09);
     if (handbrake && Math.abs(this.speed) > 3) {
-      const drift = clamp(this.steer * this.speed * 0.18, -4.5, 4.5) * dt;
+      const drift = clamp(this.steer * this.speed * 0.18, -4.5, 4.5) * dt * (1 + (1 - grip) * 0.8);
       this.slx += Math.cos(this.ry) * drift;
       this.slz -= Math.sin(this.ry) * drift;
+    } else if (grip < 0.95 && Math.abs(this.speed) > 5 && Math.abs(this.steer) > 0.08) {
+      // На скользкой дороге машину сносит в повороте тем сильнее, чем хуже сцепление и выше скорость.
+      const slide = clamp(this.steer * this.speed * 0.16, -3.2, 3.2) * (1 - grip) * dt * 3;
+      this.slx += Math.cos(this.ry) * slide;
+      this.slz -= Math.sin(this.ry) * slide;
     }
     if (this.engine && !sp.noFuel) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
     this.integrate(dt);
@@ -380,7 +405,8 @@ export class Vehicle {
     const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
     const forwardSlip = this.slx * slipFx + this.slz * slipFz;
     const sideSlip = this.slx * rightX + this.slz * rightZ;
-    const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1) * (this.spec.grip || 1);
+    // сцепление с дорогой: на мокром асфальте, снегу и льде занос гаснет медленнее — машина скользит
+    const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1) * (this.spec.grip || 1) * (0.35 + 0.65 * (this.gripNow ?? 1));
     const forwardNext = forwardSlip * Math.exp(-dt * 0.45);
     const sideNext = sideSlip * Math.exp(-dt * sideGrip);
     this.slx = slipFx * forwardNext + rightX * sideNext;
@@ -545,7 +571,7 @@ export class Vehicle {
     if (rig) { // кузов наклоняет подвеска, мотоцикл в повороте наклоняет седок
       if (rig.solo) this.m.body.rotation.z += (clamp(-this.speed * (this.yawRate || 0) / 20, -0.8, 0.8) - this.m.body.rotation.z) * Math.min(1, dt * 8);
       else this.m.body.rotation.set(0, 0, 0);
-    } else if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 15, -1, 1) * 0.4;
+    } else if (this.spec.kind === 'bike') this.m.body.rotation.z = this.steer * clamp(this.speed / 22, -1, 1) * 0.17; // крен небольшой, как в GTA SA
     else {
       const st = this.tiltStatic, su = this.suspension;
       this.m.body.rotation.set(this.tilt.p + (st ? st.p : 0) + su.p, 0, this.tilt.r + (st ? st.r : 0) + su.r);
@@ -601,7 +627,7 @@ export class Vehicle {
 // Маркер (кольцо-цилиндр как в RP-серверах)
 const markerGeo = new THREE.CylinderGeometry(1.2, 1.2, 1.2, 24, 1, true);
 export function makeMarker(color = '#ffcc00', size = 1) {
-  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+  const m = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false })); // цвет ровный: второй проход дал бы то же самое
   m.scale.set(size, 1, size);
   m.renderOrder = 5;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4), new THREE.MeshBasicMaterial({ color }));

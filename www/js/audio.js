@@ -446,6 +446,8 @@ export const sfx = {
   msg: () => either('msg', { gain: 0.4, wet: 0.1, pitch: 0 }, 'msg'),
   phone: () => either('phone', { gain: 0.45, wet: 0.1, pitch: 0 }, 'msg'),
   confirm: () => either('confirm', { gain: 0.4, wet: 0.1, pitch: 0 }, 'checkpoint'),
+  // банкомат печатает чек: стрекот печатающей головки и шелест бумаги
+  paper: () => { if (!ctx) return; for (let i = 0; i < 7; i++) noise({ dur: 0.035, gain: 0.05, type: 'bandpass', freq: 2400 + Math.random() * 900, q: 3, delay: i * 0.055, wet: 0 }); noise({ dur: 0.22, gain: 0.07, type: 'highpass', freq: 3200, freq2: 5200, delay: 0.42, wet: 0.05 }); },
   // деньги: звон монет (иногда — монета падает сверху)
   money: () => {
     if (!play('coins', { gain: 0.55, wet: 0.08 })) { stats.synth.money = (stats.synth.money || 0) + 1; return synth.money(); }
@@ -600,6 +602,9 @@ export function ambience(on, opts = {}) {
 }
 
 // ---------- музыка меню: записанный трек по кругу ----------
+// нота колокольчика: мелодия у новогодней ёлки
+export const bellNote = (freq, o) => { if (ctx) bell(freq, { d: 1.4, wet: 0.5, ratios: [1, 2, 3.01], ...o }); };
+
 export function menuMusic(on) {
   wantMusic = on;
   if (!ctx) return;
