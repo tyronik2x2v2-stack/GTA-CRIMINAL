@@ -15,7 +15,7 @@ function smoothIco(r, d) {
   return mergeVertices(g);
 }
 import { G, rand, randi, pick } from './state.js';
-import { N, LOT, ROAD, CELL, HALF, SIDEWALK_H, roadLine } from './citygrid.js';
+import { N, LOT, ROAD, CELL, HALF, SIDEWALK_H, roadLine, blockCenter } from './citygrid.js';
 import { Traffic, phaseOf } from './traffic.js';
 
 // Размеры встроенного города — в citygrid.js (здесь ради тех, кто брал их отсюда)
