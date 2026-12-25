@@ -460,9 +460,10 @@ export class Net {
         const ped = r || { x: m.x, z: m.z };
         if (m.k === 'say') chat.say(m.name, m.id, m.text, ped);
         else if (m.k === 'shout') chat.shout(m.name, m.id, m.text, ped);
-        else if (m.k === 'me') chat.me(m.name, m.text);
-        else if (m.k === 'do') chat.doo(m.name, m.text);
-        else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok);
+        else if (m.k === 'me') chat.me(m.name, m.text, ped);
+        else if (m.k === 'do') chat.doo(m.name, m.text, ped);
+        else if (m.k === 'try') chat.tryy(m.name, m.text, m.ok, ped);
+        else if (m.k === 'roll') { const [n, of] = String(m.text).split('/'); chat.roll(m.name, Number(n) || 0, Number(of) || 100, ped); }
         else if (m.k === 'ooc') chat.ooc(m.name, m.id, m.text);
         else if (m.k === 'ad') chat.ad(m.name, m.id, m.text);
         else if (m.k === 'vip') chat.addLine(`[${['', 'VIP', 'GOLD', 'PLATINUM'][m.l] || 'VIP'}] ${m.name}[${m.id}]: ${m.text}`, ['', '#c9d3dd', '#ffc42e', '#7fe3ff'][m.l] || '#ffc42e');
