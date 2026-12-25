@@ -29,6 +29,7 @@ import { initFriends, friendsMsg, friendsState } from './friends.js'; // при�
 import { initFun, funMsg, funState } from './fun.js'; // гонки, трюки, машины на заказ
 import { initHoliday, holidayMsg, holidayState } from './holiday.js'; // Новый год: подарки, салюты, снежки
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
+import { worldAt } from './world.js'; // общее время и погода для всех игроков
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -1102,6 +1103,9 @@ setInterval(() => {
 const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Вопрос администрации — /report', 'Аренда скутеров — у вокзала.', 'Организации набирают сотрудников — телефон → Организация'];
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
+
+// общий мир: время и погода одни для всех игроков — рассылаем раз в 2 секунды
+setInterval(() => { if (players.size) broadcast({ t: 'world', ...worldAt() }); }, 2000);
 
 await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); }, sale: saleNear, tagOf, famCar });
 await initMarket({ db, players, send, key });

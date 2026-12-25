@@ -361,7 +361,15 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     requestAnimationFrame(frame);
     const now = performance.now(), real = now - lastT, dt = Math.min(clock.getDelta(), 0.05); lastT = now;
     beginVehicleFrame();
-    G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
+    // Онлайн: время и погода серверные, одни для всех (приходят раз в 2 секунды).
+    // Без связи с сервером (оффлайн) время идёт локально, как раньше.
+    if (G.serverWorld && Date.now() - G.serverWorld.at < 15000) {
+      G.time = G.serverWorld.mins % 1440;
+      if (G.serverWorld.w) weather.force = G.serverWorld.w;
+    } else {
+      if (G.serverWorld && weather.force === G.serverWorld.w) weather.force = null;
+      G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
+    }
     if (!gp.dead) pl.update(dt);
     else pl.updateCamera(dt);
     G.ai.update(dt);

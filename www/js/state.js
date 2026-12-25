@@ -1,5 +1,5 @@
 // Общее состояние игры, которое используют все модули.
-export const VERSION = '4.56.0';
+export const VERSION = '4.57.0';
 
 export const G = {
   scene: null,
@@ -14,6 +14,7 @@ export const G = {
   remotes: new Map(), // игроки по сети
   interactables: [],  // точки взаимодействия
   time: 8 * 60,       // игровое время в минутах (0..1440)
+  serverWorld: null,  // онлайн: {mins, w, at} — общее время и погода от сервера
   paused: false,
   online: false,
   serverName: 'Оффлайн',
