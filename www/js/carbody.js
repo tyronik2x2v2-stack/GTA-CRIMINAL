@@ -6,6 +6,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { G, clamp } from './state.js';
 import { FX } from './fx.js';
 import { roadGrip, roadWet } from './roadgrip.js';
+import { svcPerf } from './service.js';
 
 const U = 50, GRAVITY = 20;              // шаг движка 1/50 с; 0,008 за шаг = 20 м/с²
 const SPRING = 40;                       // 0,016 за шаг: сила пружины на единицу жёсткости, м/с²
@@ -106,6 +107,7 @@ export class CarBody {
   wake() { this.sleep = false; this.still = 0; }
 
   drive(dt, throttle, steer, brake, handbrake) {
+    this.v.brakeK = brake ? 1 : 0; this.v.skidK = handbrake ? 1 : 0; // колодки и шины снашиваются быстрее
     const v = this.v, s = v.spec, w = G.world;
     if (v.m !== this.m) { v.rig = null; v.drive(dt, throttle, steer, brake, handbrake); return; }
     v.handbrake = !!handbrake;
@@ -142,9 +144,12 @@ export class CarBody {
     }
     v.steer = ang;
 
+    // Обслуживание машины: состояние масла, колодок и шин влияет и на разгон, и на торможение,
+    // и на сцепление. У чужих и служебных машин его нет — они всегда исправны.
+    const sv = svcPerf(v);
     // ---------- педали ----------
     let gas = 0, stop = brake ? 1 : 0;
-    if (!brake) { if (throttle > 0 && vf < -1 || throttle < 0 && vf > 1) stop = Math.abs(throttle); else if (throttle > 0) gas = s.accel * pf.acc * throttle * (1 - 0.7 * Math.max(0, vf) / Math.max(max, 1)) * clamp((max - vf) / 2, 0, 1); else if (throttle < 0) gas = s.accel * 0.6 * throttle * clamp((vf + max * 0.35) / 2, 0, 1); }
+    if (!brake) { if (throttle > 0 && vf < -1 || throttle < 0 && vf > 1) stop = Math.abs(throttle); else if (throttle > 0) gas = s.accel * pf.acc * sv.acc * throttle * (1 - 0.7 * Math.max(0, vf) / Math.max(max, 1)) * clamp((max - vf) / 2, 0, 1); else if (throttle < 0) gas = s.accel * 0.6 * throttle * clamp((vf + max * 0.35) / 2, 0, 1); }
 
     // ---------- опора: луч каждого колеса вниз по кузову ----------
     // Сцепление дороги прямо сейчас: 1 — сухой асфальт, меньше — дождь, снег, гололёд.
@@ -156,7 +161,7 @@ export class CarBody {
     // передок держит, зад срывается (доли потери сцепления по осям — их можно менять на лету)
     // Подобрано замерами в игре: при таком соотношении на мокром асфальте машину заметно заносит
     // (угол заноса вырастает вчетверо), а тормозной путь становится почти в полтора раза длиннее.
-    const slip = 1 - wgrip, wFront = 1 - slip * (this.wetF ?? 0.18), wRear = Math.max(0.25, 1 - slip * (this.wetR ?? 1.6));
+    const slip = 1 - wgrip, wFront = (1 - slip * (this.wetF ?? 0.18)) * sv.grip, wRear = Math.max(0.25, 1 - slip * (this.wetR ?? 1.6)) * sv.grip;
     V.y -= GRAVITY * h;
     const S = this.travel; let on = 0, drv = 0, high = 0, hard = 0;
     for (let i = 0; i < 4; i++) {
@@ -206,7 +211,7 @@ export class CarBody {
         // и его надо ловить рулём — как в GTA San Andreas и как на настоящей мокрой дороге.
         let grip = this.grip * gripOf(w.mat) * (F ? wFront : wRear) * h * (w.flat ? 0.65 : 1) * (npc ? 1.15 : two * Math.min(2, 4 * w.c * (F ? 2 * this.sb : 2 - 2 * this.sb) * this.F));
         if (w.skid) grip *= this.loss;
-        const lockd = hand && !F, driven = this.drv === '4' || this.drv === 'F' === F; let side = -sr / on, fwd = 0, br = stop ? this.brk / 4 * (F ? 2 * this.bb : 2 - 2 * this.bb) * stop * h : 0, thrust = false;
+        const lockd = hand && !F, driven = this.drv === '4' || this.drv === 'F' === F; let side = -sr / on, fwd = 0, br = stop ? this.brk * sv.brake / 4 * (F ? 2 * this.bb : 2 - 2 * this.bb) * stop * h : 0, thrust = false;
         if (w.flat) side += Math.min(Math.abs(sf), 7.5) * (Math.random() - 0.5) * 0.12;
         if (lockd) fwd = -sf / on;
         else if (br) { br = Math.min(br, grip * 0.92); fwd = clamp(-sf / on, -br, br); }

@@ -4,6 +4,7 @@ import { sfx } from './audio.js';
 import { input } from './input.js';
 import { drawHud } from './hud.js';
 import { road } from './roadgrip.js';
+import { serviceBadge } from './service.js';
 
 const $ = (id) => document.getElementById(id);
 export { $ };
@@ -163,6 +164,9 @@ export function updateHud() {
     // Состояние дороги: мокрый асфальт, снег, гололёд. Видно сразу, потому что тормозить надо заранее.
     const rd = $('sp-road');
     if (rd) { rd.textContent = road.name; rd.className = 'sp-road ' + road.kind + (road.name ? '' : ' hidden'); }
+    // Обслуживание: самая изношенная деталь своей машины. Появляется, когда уже пора в мастерскую.
+    const sb = $('sp-svc'), badge = serviceBadge(v);
+    if (sb) { sb.textContent = badge ? badge.text : ''; sb.className = 'sp-svc' + (badge ? (badge.bad ? ' bad' : ' warn') : ' hidden'); }
   }
 }
 export { expNeed } from './hud.js';

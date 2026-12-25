@@ -4,6 +4,7 @@ import { track } from './daily.js';
 import { G, rand, randi, pick, fmtMoney, clamp } from './state.js';
 import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
+import { serviceDo, serviceApply, serviceState, startEngine, svcOf } from './service.js';
 import { shop, bank } from './store.js';
 import { addJobPlaces, isExtra, extraMenu, updateExtra, extraAct, endExtra, EXTRA_NAME } from './jobs2.js';
 import { addJobXp, jobBonus, jobXpText, jobXpList, jobLevel, jobXpOf, JOB_NAME } from './jobxp.js';
@@ -107,7 +108,7 @@ export class Gameplay {
     const w = G.world;
     const H = {
       cityhall: () => this.cityHall(), bank: () => this.bank(false), atm: () => this.bank(true), shop: () => this.shop(),
-      gas: () => this.gasStation(), dealer: () => this.dealer(), tuning: () => tuning.open(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
+      gas: () => this.gasStation(), dealer: () => this.dealer(), tuning: () => this.workshop(), school: () => this.drivingSchool(), hospital: () => this.hospital(),
       police: () => this.police(), rent: () => this.rent(), loader: () => this.jobMenu('loader'), miner: () => this.jobMenu('miner'),
       taxi: () => this.jobMenu('taxi'), courier: () => this.jobMenu('courier'),
       garbage: () => this.jobMenu('garbage'), bus: () => this.jobMenu('bus'), gardener: () => this.jobMenu('gardener'), porter: () => this.jobMenu('porter'), pizza: () => this.jobMenu('pizza'),
@@ -118,7 +119,7 @@ export class Gameplay {
       fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(), race: (poi) => G.fun.gate(poi),
     };
     const labels = {
-      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Тюнинг', school: 'Автошкола',
+      cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Мастерская', school: 'Автошкола',
       hospital: 'Больница', police: 'Полиция', rent: 'Аренда', loader: 'Работа', miner: 'Работа', taxi: 'Работа', courier: 'Работа',
       garbage: 'Работа', bus: 'Работа', gardener: 'Работа', porter: 'Работа', pizza: 'Работа',
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
@@ -266,7 +267,7 @@ export class Gameplay {
     const pl = G.player;
     this.p.pos = pl.vehicle ? { x: pl.vehicle.x, y: pl.vehicle.y, z: pl.vehicle.z } : { x: pl.x, y: pl.y, z: pl.z };
     this.p.pos.map = G.world.gta ? 'sa' : 'v';
-    if (this.ownedVeh) this.ownedVeh.rec.fuel = this.ownedVeh.fuel;
+    if (this.ownedVeh) { this.ownedVeh.rec.fuel = this.ownedVeh.fuel; const sv = svcOf(this.ownedVeh); if (sv) this.ownedVeh.rec.svc = sv; }
     G.saveProfile?.();
   }
 
@@ -540,6 +541,12 @@ export class Gameplay {
     if (!v) return;
     if (v.fuel <= 0) { notify('Бак пуст! Используйте канистру или доберитесь до АЗС', 'err'); return; }
     if ((G.player.vehicleSeat || 0) > 0 || v.driver !== G.player) { notify('Двигателем управляет водитель', 'err'); return; }
+    if (!v.engine) {
+      // аккумулятор: разряженный, а зимой и замёрзший, крутит стартер через раз
+      const st = startEngine(v);
+      if (!st.ok) { notify(st.why, 'err', 5000); sfx.error(); return; }
+      if (st.slow) notify('Стартер крутит тяжело — аккумулятор почти сел', 'info', 3500);
+    }
     v.engine = !v.engine;
     chat.me(this.p.name, v.engine ? 'вставил ключ в замок зажигания и завёл двигатель' : 'заглушил двигатель');
     if (!v.engine) engineSound(false);
@@ -780,13 +787,59 @@ export class Gameplay {
     else if (k === 'repair' || k === 'canister') {
       const v = pl.vehicle || G.vehicles.find((x) => x.owner === p.name && Math.hypot(x.x - pl.x, x.z - pl.z) < 6);
       if (!v) { notify('Рядом нет вашего транспорта', 'err'); return; }
-      if (k === 'repair') { v.hp = 1000; chat.me(p.name, 'достал ремкомплект и починил транспорт'); }
+      if (k === 'repair') { v.hp = 1000; chat.me(p.name, 'достал ремкомплект и починил транспорт'); notify('Кузов и двигатель починены. Масло, колодки и шины меняют в мастерской', 'info', 4000); }
       else { v.fuel = Math.min(v.spec.tank, v.fuel + 10); chat.me(p.name, 'залил бензин из канистры'); }
     }
     p.inv[k]--;
   }
 
   gasStation() { this.fill(); }
+
+  // Мастерская: тюнинг и обслуживание в одном месте — приезжаешь и выбираешь, что нужно.
+  workshop() {
+    const v = this.ownNear();
+    dialog({
+      title: 'Мастерская', text: v ? 'Что делаем с машиной?' : 'Мастерская принимает свои машины из гаража. Пригоните машину и остановитесь рядом.',
+      items: v ? [{ label: 'Тюнинг', right: 'цвет, диски, номера' }, { label: 'Обслуживание', right: 'масло, колодки, шины, АКБ' }] : null,
+      ok: v ? 'Выбрать' : 'Понятно',
+    }).then((r) => { if (!r.ok || !v) return; if (r.index === 1) this.serviceMenu(); else tuning.open(); });
+  }
+
+  // Своя машина рядом с игроком: на ней приехали или она стоит в паре метров
+  ownNear() {
+    const pl = G.player, v = pl.vehicle;
+    if (v && v.rec) return v;
+    return G.vehicles.find((x) => x.rec && Math.hypot(x.x - pl.x, x.z - pl.z) < 8) || null;
+  }
+
+  // Обслуживание машины: список деталей, их состояние и цена замены.
+  serviceMenu() {
+    const v = this.ownNear(), p = this.p;
+    if (!v) { notify('Пригоните свою машину из гаража и остановитесь рядом', 'err', 4000); return; }
+    if (!svcOf(v)) { notify('Обслуживать можно только свою машину из гаража', 'err'); return; }
+    if (Math.abs(v.speed) > 1) { notify('Остановитесь', 'err'); return; }
+    const list = serviceState(v), all = serviceDo(v, 'all');
+    const items = list.map((d) => ({
+      label: `${d.ico} ${d.name}`,
+      right: d.now > 92 ? 'как новая' : `${d.now} % · ${fmtMoney(serviceDo(v, d.k).sum)}`,
+      color: d.bad ? '#ff8787' : d.now < 60 ? '#ffd43b' : undefined,
+    }));
+    items.push({ label: '🔧 Полное ТО', right: all.ok ? fmtMoney(all.sum) : 'не требуется', color: '#8ce99a' });
+    const km = Math.round(svcOf(v).km);
+    dialog({
+      title: 'Обслуживание', text: `Пробег: ${km} км. Деньги: ${fmtMoney(p.cash + p.bank)}.\nИзношенные детали портят езду: старое масло не тянет, стёртые колодки длиннее тормозят, лысые шины не держат дорогу, а севший аккумулятор зимой не заводит машину.`,
+      items, ok: 'Заменить', cancel: 'Уйти',
+    }).then((r) => {
+      if (!r.ok) return;
+      const key = r.index >= list.length ? 'all' : list[r.index].k;
+      const res = serviceDo(v, key);
+      if (!res.ok) { notify(res.why, 'info'); return; }
+      if (!this.spend(res.sum)) return;
+      serviceApply(v, res.list);
+      notify(`Готово: ${res.names.join(', ')} — ${fmtMoney(res.sum)}`, 'ok', 4000);
+      this.save();
+    });
+  }
 
   // Автосалон: разделы как в San Andreas; у катеров и авиации свои
   dealer() { dealer.open(); }
@@ -1270,7 +1323,7 @@ export class Gameplay {
       eat: () => this.useItem('burger'),
       inv: () => this.inventory(),
       car: () => this.carMenu(),
-      engine: () => this.toggleEngine(),
+      engine: () => this.toggleEngine(), service: () => this.serviceMenu(), to: () => this.serviceMenu(),
       lock: () => this.toggleLock(),
       fill: () => {
         const gas = G.world.pois.filter((x) => x.type === 'gas').some((g) => Math.hypot(g.x - G.player.x, g.z - G.player.z) < 10);
