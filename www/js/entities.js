@@ -1,6 +1,7 @@
 // Персонажи (игрок, NPC, боты, сетевые игроки) и транспорт с аркадной физикой.
 import * as THREE from '../lib/three.module.min.js';
 import { G, clamp, angleLerp } from './state.js';
+import { nameTexture } from './textures.js';
 import { sfx } from './audio.js';
 import { wearThings, thingsInCar } from './accessories.js';
 import { makeHuman, missingModel, animateHuman, makeNametag, makeCar, CAR_MODELS } from './models.js';
@@ -638,3 +639,32 @@ export function makeMarker(color = '#ffcc00', size = 1) {
   G.scene.add(m);
   return m;
 }
+const POI_ICON = { bank: '🏦', atm: '🏧', shop: '🛒', gas: '⛽', dealer: '🚗', tuning: '🔧', school: '🎓', hospital: '🏥', police: '🚓', rent: '🔑', casino: '🎰', race: '🏁', bar: '🍺', food: '🍔', clothes: '👕', gym: '🏋️', service: '🔧', market: '🏪', rental: '🚗', loader: '📦', miner: '⛏️', taxi: '🚕', courier: '🚚', garbage: '🗑️', bus: '🚌', gardener: '🌿', porter: '🧳', pizza: '🍕', thief: '🥷', truck: '🚛', guard: '🛡️', cityhall: '🏛️', station: '🚉', park: '🌳' };
+const iconTex = new Map();
+function poiIconTex(type, color) {
+  const k = type + '|' + color;
+  if (iconTex.has(k)) return iconTex.get(k);
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(80, 80, 72, 0, 7); g.fillStyle = 'rgba(8,10,16,0.78)'; g.fill();
+  g.lineWidth = 9; g.strokeStyle = color; g.stroke();
+  g.font = '82px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(POI_ICON[type] || '📍', 80, 86);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  iconTex.set(k, t); return t;
+}
+const beamGeo = new THREE.CylinderGeometry(0.34, 0.34, 9, 12, 1, true);
+// Декор точки на карте как на RP-серверах: столб света, круглая иконка типа и название сверху.
+export function poiDeco(m, type, name, color, size = 1, sub = '') {
+  if (!document.documentElement.classList.contains('lite')) {
+    const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 4.5; beam.renderOrder = 6; m.add(beam);
+  }
+  const ic = new THREE.Sprite(new THREE.SpriteMaterial({ map: poiIconTex(type, color), transparent: true, depthWrite: false }));
+  ic.scale.set(1.7 / size, 1.7 / size, 1); ic.position.y = 4.3; ic.renderOrder = 7; m.add(ic); m.userData.icon = ic;
+  if (name) {
+    const nm = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTexture(name, '#ffffff', sub || undefined), transparent: true, depthWrite: false }));
+    nm.scale.set(4.6 / size, 1.15 / size, 1); nm.position.y = 5.9; nm.renderOrder = 7; m.add(nm);
+  }
+}
+

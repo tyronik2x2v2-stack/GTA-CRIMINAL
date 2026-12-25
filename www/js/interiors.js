@@ -1148,10 +1148,130 @@ DEFS.mafia = {
     b.pt(6, -3.4, 'Дон семьи', 'svc', 1.5);
     b.light(-2, -3, 1.0); b.light(4, 3, 0.9);
   },
+  bar: {
+    H: 3.2, name: 'Бар', bounds: [-9, -8, 9, 7], bg: '#120d0a',
+    mats: () => ({ floor: TX.wood('#6b4a2f', '#4a2f1c'), floor2: TX.tiles('#3a2a20', '#241812'), wall: TX.plaster('#4a3826', '#2b1d12', '#1c130c'), wall2: TX.plaster('#5d4630', null, '#33241a') }),
+    build(b) {
+      b.floor(-9, -8, 9, 7); b.ceil(-9, -8, 9, 7);
+      b.room(-9, -8, 9, 7); b.exitDoor(0, 7);
+      b.sign('БАР', 0, 2.55, -7.85, 0, 4, 0.7, '#2b1a0e', '#ffd9a0');
+      F.counter(b, 0, -3.6, 0, 7.2, 0.8, 1.1, '#4a2c17', '#d8c9a8');
+      for (let i = -3; i <= 3; i += 1.5) F.seat(b, i, -2.3, Math.PI, '#7a3b2e');
+      b.npc(0, -5.1, 0, 'civ');
+      b.pt(0, -2.2, 'Заказать выпивку', 'svc', 1.7);
+      F.shelf(b, 0, -7.6, 0, 6, 1.9, 0.4);
+      for (const x of [-5.4, 5.4]) {
+        F.table(b, x, 0.5, 0, 1.3, 0.9);
+        F.chair(b, x - 0.95, 0.5, Math.PI / 2); F.chair(b, x + 0.95, 0.5, -Math.PI / 2);
+        F.sofa(b, x, 3.6, Math.PI, 2.4, '#5d2f23');
+      }
+      F.tv(b, 0, -7.75, 0, 2.4, 1.9);
+      F.chandelier(b, 0, -1);
+      F.plantTall(b, -7.8, 5.6); F.plantTall(b, 7.8, 5.6);
+      b.light(0, -4); b.light(-5, 2); b.light(5, 2);
+    },
+  },
+  food: {
+    H: 3.2, name: 'Закусочная', bounds: [-8, -7, 8, 6], bg: '#140f0a',
+    mats: () => ({ floor: TX.tiles('#e8e2d2', '#cfc4a8'), floor2: TX.tiles('#b7ab8e', '#9a8d6e'), wall: TX.plaster('#f2ead8', '#d8c9a8', '#8a7a58'), wall2: TX.plaster('#e2d6ba', null, '#8a7a58') }),
+    build(b) {
+      b.floor(-8, -7, 8, 6); b.ceil(-8, -7, 8, 6);
+      b.room(-8, -7, 8, 6); b.exitDoor(0, 6, true);
+      b.sign('ЗАКУСОЧНАЯ', 0, 2.55, -6.85, 0, 5.5, 0.7, '#7a2d12', '#ffe9c9');
+      F.counter(b, 0, -3.8, 0, 5.6, 0.8, 1.05, '#8a4a26', '#f0e6d2');
+      F.kitchen(b, 0, -6.4, 0, 5);
+      b.npc(0, -5.2, 0, 'civ');
+      b.pt(0, -2.4, 'Заказать еду', 'svc', 1.7);
+      for (const x of [-4.6, 4.6]) for (const z of [-0.6, 2.4]) {
+        F.table(b, x, z, 0, 1.3, 0.9, 0.76, '#a86436');
+        F.chair(b, x - 0.95, z, Math.PI / 2); F.chair(b, x + 0.95, z, -Math.PI / 2);
+      }
+      F.fridge(b, 6.6, -6.4, 0, 1.8);
+      F.plantTall(b, -7, 4.8); F.plantTall(b, 7, 4.8);
+      b.light(0, -3); b.light(-4, 2); b.light(4, 2);
+    },
+  },
+  clothes: {
+    H: 3.4, name: 'Магазин одежды', bounds: [-9, -7, 9, 7], bg: '#101014',
+    mats: () => ({ floor: TX.tiles('#ddd6c8', '#b8b0a0'), wall: TX.plaster('#efe8da', '#cbbfa5', '#6e6250'), wall2: TX.plaster('#d9d2c2', null, '#4a4438') }),
+    build(b) {
+      b.floor(-9, -7, 9, 7); b.ceil(-9, -7, 9, 7);
+      b.room(-9, -7, 9, 7); b.exitDoor(0, 7, true);
+      b.sign('МОДА', 0, 2.7, -6.85, 0, 4.5, 0.7, '#222222', '#ffffff');
+      F.counter(b, 4.6, -4.6, 0, 3, 0.8, 1.05, '#3a3a3a', '#e5e0d2');
+      b.npc(4.6, -5.9, 0, 'civ');
+      b.pt(4.6, -3.2, 'Переодеться', 'svc', 1.7);
+      for (const x of [-6.4, -3.2, 0, 3.2]) F.clothesRack(b, x, -4.6, 0, 2.4);
+      for (const x of [-5, 5]) for (const z of [-0.5, 2.2]) F.mannequin(b, x, z, '#c2255c');
+      F.mannequin(b, 0, 0.8, '#1971c2');
+      F.shelf(b, 0, -6.6, 0, 5, 1.9, 0.45);
+      F.rug(b, 0, 1.4, 7, 3.4, '#8a3049', '#d8c8a0');
+      F.sofa(b, -6.8, 4.6, Math.PI / 2, 2.2, '#5d5d68');
+      F.plantTall(b, 7.8, 5.6);
+      b.light(0, -3); b.light(-5, 2); b.light(5, 2);
+    },
+  },
+  gym: {
+    H: 3.6, name: 'Спортзал', bounds: [-11, -9, 11, 8], bg: '#0c0e12',
+    mats: () => ({ floor: TX.tiles('#3c4148', '#2c3036'), floor2: TX.tiles('#565d66', '#42474f'), wall: TX.plaster('#cdd3da', '#7d8894', '#39424e'), wall2: TX.plaster('#aab3bd', null, '#39424e') }),
+    build(b) {
+      b.floor(-11, -9, 11, 8); b.ceil(-11, -9, 11, 8);
+      b.floor(-6, -4, 6, 4, 'floor2');
+      b.room(-11, -9, 11, 8); b.exitDoor(0, 8);
+      b.sign('СПОРТЗАЛ', 0, 2.8, -8.85, 0, 5, 0.8, '#1c2b3a', '#9fd0ff');
+      for (const x of [-8, -4.5, 4.5, 8]) { // скамьи со стойками и штангой
+        F.bench(b, x, -6.6, 0, 2);
+        b.cyl('metal', x - 0.9, 0, -6.6, 0.05, 0.05, 1.5, '#8a95a0', 8);
+        b.cyl('metal', x + 0.9, 0, -6.6, 0.05, 0.05, 1.5, '#8a95a0', 8);
+        b.box('metal', x, 1.42, -6.6, 2.2, 0.07, 0.07, '#9aa4ae');
+        b.cyl('furn', x - 1.05, 0.32, -6.6, 0.34, 0.34, 0.1, '#22252a', 18);
+        b.cyl('furn', x + 1.05, 0.32, -6.6, 0.34, 0.34, 0.1, '#22252a', 18);
+        b.solid(x, -6.6, 2.6, 1.2);
+      }
+      for (const x of [-7, -3.5, 3.5, 7]) { // беговые дорожки
+        const s = b.at(x, 1.2, Math.PI);
+        s.box('furn', 0, 0.12, 0, 1.1, 0.24, 2.6, '#2b2f36');
+        s.box('gloss', 0, 0.26, 0, 0.9, 0.03, 2.2, '#565d66');
+        s.box('metal', -0.5, 0.55, -1.2, 0.06, 1.1, 0.06, '#8a95a0');
+        s.box('metal', 0.5, 0.55, -1.2, 0.06, 1.1, 0.06, '#8a95a0');
+        s.box('furn', 0, 1.05, -1.25, 1.1, 0.3, 0.15, '#22252a');
+        s.solid(0, 0, 1.2, 2.8);
+      }
+      F.shelf(b, 0, -8.5, 0, 6, 1.3, 0.5, ['#22252a', '#39424e', '#5c6670']);
+      F.lockers(b, -10.4, -1, Math.PI / 2, 6);
+      F.picture(b, 10.85, 2, 0, -Math.PI / 2, 5, 1.6, '#aeb9c4');
+      F.tv(b, 0, -8.8, 0, 2.2, 2);
+      b.npc(0, -4.6, 0, 'civ');
+      b.pt(0, -3.4, 'Тренироваться', 'svc', 1.7);
+      b.light(0, -4); b.light(-6, 2); b.light(6, 2);
+    },
+  },
+  service: {
+    H: 3.8, name: 'Автосервис', bounds: [-10, -8, 10, 8], bg: '#0e1113',
+    mats: () => ({ floor: TX.tiles('#6d7278', '#4c5157'), floor2: TX.tiles('#8a5f2c', '#6e4a22'), wall: TX.plaster('#c9cdd1', '#7d8894', '#39424e') }),
+    build(b) {
+      b.floor(-10, -8, 10, 8); b.ceil(-10, -8, 10, 8);
+      b.room(-10, -8, 10, 8); b.exitDoor(0, 8, true);
+      b.sign('АВТОСЕРВИС', 0, 2.9, -7.85, 0, 5.5, 0.8, '#23303a', '#ffd9a0');
+      for (const [x, z] of [[-2.2, -3.4], [2.2, -3.4], [-2.2, 0.6], [2.2, 0.6]])
+        b.cyl('metal', x, 0, z, 0.16, 0.2, 2.6, '#8a95a0', 10);
+      b.box('metal', 0, 1.15, -1.4, 5.2, 0.18, 4.6, '#5c6670');
+      b.solid(0, -1.4, 5.2, 4.6);
+      F.counter(b, 6.8, -5.4, 0, 3.4, 0.8, 1.05, '#33505e', '#d9d4c8');
+      b.npc(6.8, -6.7, 0, 'civ');
+      b.pt(6.8, -3.9, 'Ремонт и обслуживание', 'svc', 1.7);
+      for (const x of [-8.2, -5.6]) for (let i = 0; i < 3; i++)
+        b.cyl('furn', x, 0.2 + i * 0.36, -6.6, 0.42, 0.42, 0.34, '#1c1e20', 18);
+      F.shelf(b, -7, -7.7, 0, 4.4, 1.9, 0.45);
+      F.crate(b, 8.4, 2.5, 1.2); F.crate(b, 8.4, 2.5, 0.9, 0.4);
+      F.desk(b, -6.8, 3.4, 0, 2.4); F.pc(b, -6.8, 3.4, Math.PI, 1.05); F.chair(b, -6.8, 4.3, Math.PI);
+      b.light(0, -2); b.light(-6, 3); b.light(6, 3);
+    },
+  }
 };
 
 // тип точки (POI) → интерьер
-const TYPE2KEY = { casino: 'casino', school: 'school', police: 'police', cityhall: 'cityhall', hospital: 'hospital', bank: 'bank', shop: 'shop', gunshop: 'gunshop', dealer: 'dealer', fbi: 'fbi', gov: 'gov', news: 'news', army: 'army', fire: 'fire', gang_north: 'gang_north', gang_south: 'gang_south', gang_east: 'gang_east', mafia: 'mafia' };
+const TYPE2KEY = { casino: 'casino', school: 'school', police: 'police', cityhall: 'cityhall', hospital: 'hospital', bank: 'bank', shop: 'shop', gunshop: 'gunshop', dealer: 'dealer', fbi: 'fbi', gov: 'gov', news: 'news', army: 'army', fire: 'fire', gang_north: 'gang_north', gang_south: 'gang_south', gang_east: 'gang_east', mafia: 'mafia', bar: 'bar', food: 'food', clothes: 'clothes', gym: 'gym', service: 'service' };
 const NPC_SKIN = { police: 11, medic: 14, gov: 21, fbi: 17, army: 18, mafia: 19, news: 20, fire: 23, gang_north: 12, gang_south: 13, gang_east: 22 };
 
 // ================= Менеджер интерьеров =================

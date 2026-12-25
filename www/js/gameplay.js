@@ -11,11 +11,11 @@ import { addJobXp, jobBonus, jobXpText, jobXpList, jobLevel, jobXpOf, JOB_NAME }
 const JOB_PAY = /^за (участок|ящик|мешок|чемодан|руду|остановку|поездку|доставку|угон|рейс|охрану|маршрут|подачу)/;
 import { openDocs, docData, packDoc } from './docs.js';
 // у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
-const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1 };
+const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1, bar: 1, food: 1, clothes: 1, gym: 1, service: 1 };
 import { bag } from './inventory.js';
 import { TREASURE_CD, quizOf, rewardOf, normAns } from './treasures.js'; // клады: викторина и награды
 import { ITEMS, itemInfo } from './items.js';
-import { Vehicle, Ped, makeMarker } from './entities.js';
+import { Vehicle, Ped, makeMarker, poiDeco } from './entities.js';
 import { CAR_MODELS, CAR_COLORS, SKINS } from './models.js';
 import { special, flies } from './crafts.js';
 import { fleetHas } from './assets.js';
@@ -89,6 +89,7 @@ export class Gameplay {
       const door = TYPE_DOOR[poi.type];
       const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : door ? 1.5 : 1); // у входа в здание метка крупнее — её видно с улицы
       m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
+      poiDeco(m, poi.type, (poi.name || '').split(' · ')[0], poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : door ? 1.5 : 1, this.labels[poi.type] || ''); // столб света, иконка и название как на RP-серверах
       m.userData.poi = true; pt.marker = m; this.markers.push(m);
     }
     this.points.push(pt);
@@ -118,6 +119,7 @@ export class Gameplay {
       gang_east: () => G.factions.gangMenu('gang_east'), mafia: () => G.factions.orgMenu('mafia'), fbi: () => G.factions.orgMenu('fbi'),
       army: () => G.factions.orgMenu('army'), gov: () => G.factions.orgMenu('gov'), news: () => G.factions.orgMenu('news'),
       fire: () => G.factions.orgMenu('fire'), casino: () => this.casino(), arena: () => G.duel?.menu(), race: (poi) => G.fun.gate(poi),
+      bar: () => this.barMenu(), food: () => this.shop(), clothes: () => this.clothesMenu(), gym: () => this.gymStub(), service: () => this.workshop(),
     };
     const labels = {
       cityhall: 'Мэрия', bank: 'Банк', atm: 'Банкомат', shop: 'Магазин', gas: 'Заправить', dealer: 'Автосалон', tuning: 'Мастерская', school: 'Автошкола',
@@ -126,6 +128,7 @@ export class Gameplay {
       gang_north: 'Штаб банды', gang_south: 'Штаб банды', camp: 'Суп и ночлег',
       gang_east: 'Штаб банды', mafia: 'Особняк', fbi: 'ФБР', army: 'Воинская часть', gov: 'Правительство', news: 'Редакция СМИ',
       fire: 'Пожарная часть', casino: 'Казино', arena: 'Арена: дуэль', race: 'Гонка', thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация',
+      bar: 'Бар', food: 'Кафе', clothes: 'Одежда', gym: 'Спортзал', service: 'Автосервис',
     };
     this.H = H; this.labels = labels;
     addJobPlaces(w); // угон, автобаза и инкассация: места устройства ставятся рядом с тем, что уже есть на карте
@@ -162,6 +165,7 @@ export class Gameplay {
       if (!m.visible) continue;
       m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
       m.userData.arrow.rotation.y = t * 2;
+      if (m.userData.icon) m.userData.icon.position.y = 4.3 + Math.sin(t * 3 + 1.2) * 0.18; // иконка покачивается
     }
     for (const m of [this.jobMarker, this.gpsMarker]) {
       m.userData.arrow.position.y = 2.4 + Math.sin(t * 3) * 0.25;
@@ -259,6 +263,28 @@ export class Gameplay {
     });
   }
 
+
+  // Бар: выпивка и закуска; та же функция зовётся от стойки внутри интерьера
+  barMenu() {
+    const p = this.p;
+    dialog({
+      title: 'Бар', items: [
+        { label: 'Бутылка пива', right: '$25' },
+        { label: 'Закуска — бургер', right: '$40' },
+        { label: 'Вода', right: '$15' },
+      ],
+    }).then((r) => {
+      if (!r.ok) return;
+      const buy = (it, price, what) => { if (this.spend(price)) { p.inv[it] = (p.inv[it] || 0) + 1; G.biz?.sale(price); notify(what + ' — в инвентаре (B)', 'ok'); sfx.money(); this.save(); } };
+      if (r.index === 0) buy('bottle', 25, 'Бутылка у вас');
+      if (r.index === 1) buy('burger', 40, 'Бургер у вас');
+      if (r.index === 2) buy('water', 15, 'Вода у вас');
+    });
+  }
+
+  clothesMenu() { shop.open(); } // окно магазина: вкладка одежды — там весь гардероб
+
+  gymStub() { msgBox('Спортзал', 'Сила удара и выносливость скоро появятся: тренировки будут качать характеристики персонажа. Пока загляните внутрь — зал уже открыт для посещения.'); }
 
   // ---------- Казино ----------
   casino() {
