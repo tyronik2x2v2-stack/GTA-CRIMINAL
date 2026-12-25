@@ -6,6 +6,8 @@ import { enterCar, leaveCar, canAnimate } from './carentry.js';
 import { dealer, tuning, tickTrial } from './garage.js';
 import { shop, bank } from './store.js';
 import { addJobPlaces, isExtra, extraMenu, updateExtra, extraAct, endExtra, EXTRA_NAME } from './jobs2.js';
+// у этих точек есть вход в здание: метка крупнее и ставится там, где до двери можно дойти
+const TYPE_DOOR = { cityhall: 1, bank: 1, shop: 1, police: 1, hospital: 1, gunshop: 1, dealer: 1, casino: 1, school: 1, gov: 1, news: 1, army: 1, fire: 1, fbi: 1, mafia: 1 };
 import { bag } from './inventory.js';
 import { ITEMS, itemInfo } from './items.js';
 import { Vehicle, Ped, makeMarker } from './entities.js';
@@ -72,7 +74,8 @@ export class Gameplay {
     const pt = { x: poi.x, z: poi.z, y: poi.y, r: poi.type === 'gas' ? 7 : poi.type === 'race' ? 9 : poi.type === 'tuning' ? 5 : 2.2, label: this.labels[poi.type], fn: this.H[poi.type], car: ['gas', 'tuning', 'race'].includes(poi.type), type: poi.type, poi };
     if (poi.type !== 'gas') {
       const col = poi.type === 'atm' ? '#3ddc84' : FACTIONS[poi.type]?.color || (poi.type === 'police' ? '#4c6ef5' : '#ffcc00');
-      const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : 1);
+      const door = TYPE_DOOR[poi.type];
+      const m = makeMarker(poi.type === 'race' ? '#ff3045' : col, poi.type === 'atm' ? 0.6 : poi.type === 'race' ? 3 : door ? 1.5 : 1); // у входа в здание метка крупнее — её видно с улицы
       m.position.set(poi.x, w.groundY(poi.x, poi.z) + 0.6, poi.z);
       m.userData.poi = true; pt.marker = m; this.markers.push(m);
     }
@@ -165,7 +168,7 @@ export class Gameplay {
     const inCar = !!pl.vehicle;
     const here = G.interior?.id;
     for (const pt of this.points) {
-      if (inCar && !pt.car || G.fun.race && pt.type === 'race') continue;
+      if (inCar && !pt.car && !pt.door || G.fun.race && pt.type === 'race') continue; // в машине дверь тоже предлагается: из машины выходят и входят
       if (pt.y != null && !here && Math.abs(pt.y - pl.y) > 3.5) continue; // другой этаж или мост над точкой
       if (pt.int !== here) continue; // точки внутри зданий — только там (interiors.js)
       const dx = pt.x - pl.x, dz = pt.z - pl.z, d2 = dx * dx + dz * dz;
