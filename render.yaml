@@ -37,7 +37,7 @@ services:
     healthCheckPath: /status
     envVars:
       - key: DATABASE_URL
-        sync: false # та же строка Neon, что у основного сервера: аккаунты общие
+        sync: false # НОВАЯ отдельная пустая база Neon (vexorium_ru): аккаунты и прогресс с нуля, ничего с основного сервера
       - key: ADMIN_NAMES
         value: Stanislav_Belkin
       - key: SERVER_NAME
