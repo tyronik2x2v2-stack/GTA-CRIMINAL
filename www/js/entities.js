@@ -9,6 +9,7 @@ import { carKey } from './gtafiles.js';
 import { special, driveSpecial, syncSpecial } from './crafts.js';
 import { CarBody, rides } from './carbody.js';
 import { VehicleDamage, handling } from './vehicledamage.js';
+import { roadGrip, roadWet } from './roadgrip.js';
 import { seated, canAnimate, remoteEntry } from './carentry.js';
 import { FX } from './fx.js';
 import { dressCar } from './cartune.js';
@@ -338,15 +339,22 @@ export class Vehicle {
     const max = sp.maxSpeed * pf.top;
     // Повреждённые/спущенные шины уменьшают сцепление в повороте.
     this.tireGrip = clamp(1 - (pf.flat || 0) * 0.35 - (pf.gone || 0) * 0.55, 0.35, 1);
+    // Погода и дорога: 1 — сухой асфальт, меньше — дождь, снег, гололёд. На скорости по лужам
+    // колёса почти перестают держать (аквапланирование), поэтому сцепление падает ещё сильнее.
+    let grip = roadGrip();
+    const wetRoad = roadWet(), vAbs = Math.abs(this.speed);
+    if (wetRoad > 0.2 && vAbs > 15) grip *= 1 - wetRoad * clamp((vAbs - 15) / 22, 0, 1) * 0.28;
+    this.gripNow = grip;
     if (!this.engine || this.fuel <= 0 || this.hp <= 0) throttle = 0;
     if (brake) {
-      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt);
+      // На мокрой и обледеневшей дороге тормоза берут слабее — тормозной путь длиннее.
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (sp.brake || 30) * dt * (0.35 + 0.65 * grip));
     } else if (handbrake) {
       // Ручник блокирует заднюю ось, не останавливая машину мгновенно.
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 10 * dt);
     } else if (throttle > 0) {
       if (this.speed < 0) this.speed += 25 * dt * throttle;
-      else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7);
+      else this.speed += sp.accel * pf.acc * dt * throttle * (1 - this.speed / Math.max(max, 1) * 0.7) * (0.78 + 0.22 * grip); // на скользкой дороге колёса буксуют
     } else if (throttle < 0) {
       if (this.speed > 0) this.speed += 25 * dt * throttle;
       else this.speed += sp.accel * 0.6 * dt * throttle;
@@ -369,9 +377,14 @@ export class Vehicle {
     this.suspension.targetP = clamp(-longAccel * 0.006, -0.11, 0.11);
     this.suspension.targetR = this.spec.kind === 'bike' ? 0 : clamp(lateralAccel * 0.0045, -0.09, 0.09);
     if (handbrake && Math.abs(this.speed) > 3) {
-      const drift = clamp(this.steer * this.speed * 0.18, -4.5, 4.5) * dt;
+      const drift = clamp(this.steer * this.speed * 0.18, -4.5, 4.5) * dt * (1 + (1 - grip) * 0.8);
       this.slx += Math.cos(this.ry) * drift;
       this.slz -= Math.sin(this.ry) * drift;
+    } else if (grip < 0.95 && Math.abs(this.speed) > 5 && Math.abs(this.steer) > 0.08) {
+      // На скользкой дороге машину сносит в повороте тем сильнее, чем хуже сцепление и выше скорость.
+      const slide = clamp(this.steer * this.speed * 0.16, -3.2, 3.2) * (1 - grip) * dt * 3;
+      this.slx += Math.cos(this.ry) * slide;
+      this.slz -= Math.sin(this.ry) * slide;
     }
     if (this.engine && !sp.noFuel) this.fuel = Math.max(0, this.fuel - dt * (0.015 + Math.abs(this.speed) * 0.0035));
     this.integrate(dt);
@@ -387,7 +400,8 @@ export class Vehicle {
     const rightX = Math.cos(this.ry), rightZ = -Math.sin(this.ry);
     const forwardSlip = this.slx * slipFx + this.slz * slipFz;
     const sideSlip = this.slx * rightX + this.slz * rightZ;
-    const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1) * (this.spec.grip || 1);
+    // сцепление с дорогой: на мокром асфальте, снегу и льде занос гаснет медленнее — машина скользит
+    const sideGrip = (this.handbrake ? 1.8 : clamp(10 - Math.abs(this.speed) * 0.09, 4.5, 10)) * (this.tireGrip || 1) * (this.spec.grip || 1) * (0.35 + 0.65 * (this.gripNow ?? 1));
     const forwardNext = forwardSlip * Math.exp(-dt * 0.45);
     const sideNext = sideSlip * Math.exp(-dt * sideGrip);
     this.slx = slipFx * forwardNext + rightX * sideNext;
