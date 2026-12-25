@@ -5,7 +5,10 @@ const DAY = 864e5;
 export const FEE = 0.05, MAX_LOTS = 6, LIFE = 7 * DAY, ITEM_MAX = 50;
 // вещи и потолок цены за штуку: втрое дороже магазина
 export const ITEM_PRICE = { burger: 40, water: 15, medkit: 250, repair: 400, canister: 120, lockpick: 150, bottle: 3, mandarin: 20, sparkler: 60, salut: 500 };
-let ctx = null, S = null;
+let ctx = null;
+import { stProxy } from './db.js';
+const _fb = {};
+const S = stProxy(() => ctx?.st?.('market') || _fb); // лоты текущего мира
 const int = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0), has = (o, k) => Object.hasOwn(o, k), k = (n) => ctx.key(n);
 const save = (acc) => ctx.db.putAccount(k(acc.name), acc), commit = () => ctx.db.putKV('market', S), send = (p, m) => ctx.send(p, { t: 'market', ...m }), fail = (p, err) => send(p, { err });
 const money = (acc) => (Number(acc.profile.cash) || 0) + (Number(acc.profile.bank) || 0), rub = (n) => '$' + Number(n).toLocaleString('ru-RU');
@@ -14,7 +17,7 @@ const pub = (p, l) => ({ id: l.id, seller: l.seller, k: l.k, it: l.it, n: l.n, c
 const list = (p, more = {}) => send(p, { a: 'list', lots: S.lots.filter((l) => mine(p, l) || Date.now() < l.at + LIFE).sort((a, b) => b.at - a.at).slice(0, 300).map((l) => pub(p, l)), max: MAX_LOTS, fee: FEE, ...more });
 const addInv = (p, it, n) => { const pr = p.acc.profile; pr.inv = { ...pr.inv, [it]: Math.max(0, int(pr.inv?.[it]) + n) }; p.invAt = Date.now(); return { [it]: n }; };
 
-export async function initMarket(c) { ctx = c; S = (await c.db.getKV('market')) || {}; S.lots ||= []; S.due ||= {}; S.seq ||= 0; } // { db, players, send, key }
+export async function initMarket(c) { ctx = c; Object.assign(S, (await c.db.getKV('market')) || {}); S.lots ||= []; S.due ||= {}; S.seq ||= 0; } // { db, players, send, key }
 // деньги за проданное, пока игрока не было: зачисляются при входе
 export function marketJoin(acc) { const d = S.due[k(acc.name)]; if (!d) return []; delete S.due[k(acc.name)]; acc.profile.bank = (Number(acc.profile.bank) || 0) + d.reduce((s, x) => s + x.sum, 0); commit(); save(acc); return d.map((x) => x.text); }
 export function marketRenamed(old, name) { for (const l of S.lots) if (k(l.seller) === k(old)) l.seller = name; if (S.due[k(old)]) { S.due[k(name)] = S.due[k(old)]; delete S.due[k(old)]; } commit(); }

@@ -7,7 +7,7 @@ import { initDonate, don } from '../../server/donate.js';
 import { places } from '../places.mjs';
 
 const kv = {}, accs = new Map(), players = new Map(), all = [], key = (n) => n.toLowerCase(), B = JSON.parse(fs.readFileSync(new URL('../../server/places.json', import.meta.url)));
-const db = { getAccount: async (k) => accs.get(k) || null, putAccount: async (k, a) => { accs.set(k, a); }, getKV: async (k) => kv[k] ?? null, putKV: async (k, v) => { kv[k] = structuredClone(v); } }, send = (p, m) => p.out.push(m), broadcast = (m) => all.push(m), getAcc = async (n) => accs.get(key(n)) || null;
+const db = { getAccount: async (k) => accs.get(k) || null, putAccount: async (k, a) => { accs.set(k, a); }, getKV: async (k) => kv[k] ?? null, putKV: async (k, v) => { kv[k] = JSON.parse(JSON.stringify(v)); } }, send = (p, m) => p.out.push(m), broadcast = (m) => all.push(m), getAcc = async (n) => accs.get(key(n)) || null;
 await initDonate({ db, players, houses: {}, key, getAcc, send, sys: () => {}, broadcast, toAdmins: () => {}, findP: () => null, takeRate: () => true, nameRe: /./, reserved: () => false }); await initCity({ db, players, send, broadcast, sys: () => {}, key, getAcc, push: () => {} });
 let id = 0; const join = (name, prof = {}) => { const acc = { name, ach: Object.fromEntries(ACH.map((a) => [a.id, 1])), profile: { name, cash: 0, bank: 0, level: 1, playedMin: 0, cars: [], ...prof } }, p = { id: ++id, name, acc, x: 0, z: 0, out: [] }; accs.set(key(name), acc); players.set(p.id, p); return p; };
 const last = (p) => p.out.at(-1), at = (p, b) => { p.x = b.x; p.z = b.z; }, biz = (p, a, b, more) => cityMsg(p, { b: 'biz', a, id: b.id, ...more }), of = (t) => B.find((b) => b.t === t), total = (p) => p.acc.profile.cash + p.acc.profile.bank, HOUR = 3600e3;

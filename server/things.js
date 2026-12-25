@@ -4,14 +4,15 @@ import { don } from './donate.js';
 import { LIMIT, LAW_GUN, MELEE, isThing, gunOf, whole, kgOf, weigh, carried, maxKg } from './kg.js';
 
 export const LIFE = 10 * 60e3, NEAR = 5, STACK = 999, MY_DROPS = 20, ALL_DROPS = 400;
-let ctx = null, seq = 0; const ground = new Map();
+let ctx = null, seq = 0; const _fbG = new Map();
+const GM = () => (ctx.st ? ctx.st('ground') : _fbG); // выброшенные вещи текущего мира
 const int = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0), r2 = (v) => Math.round(v * 100) / 100;
 const save = (acc) => ctx.db.putAccount(ctx.key(acc.name), acc), send = (p, m) => ctx.send(p, { t: 'inv', ...m }), fail = (p, err) => send(p, { err });
 const pub = (d) => ({ i: d.i, k: d.k, n: d.n, x: d.x, y: d.y, z: d.z, mp: d.mp });
 export function initThings(c) { ctx = c; setInterval(sweep, 5000).unref(); } // { db, players, send, key, broadcast }
-export const dropsNow = () => [...ground.values()].map(pub);
-export function sweep(now = Date.now()) { for (const d of ground.values()) if (now > d.till) gone(d); }
-const gone = (d) => { ground.delete(d.i); ctx.broadcast({ t: 'inv', a: 'gone', i: d.i }); };
+export const dropsNow = () => [...GM().values()].map(pub);
+export function sweep(now = Date.now()) { for (const d of GM().values()) if (now > d.till) gone(d); }
+const gone = (d) => { GM().delete(d.i); ctx.broadcast({ t: 'inv', a: 'gone', i: d.i }); };
 
 // ---------- что где лежит ----------
 const have = (acc, k) => { const g = gunOf(k), pr = acc.profile; return int(g ? pr.weapons?.[g] : pr.inv?.[k]); };
@@ -39,7 +40,7 @@ export function thingsMsg(p, m, now = Date.now()) {
   const acc = p.acc, out = {}; if (m.a === 'open') { const back = settle(p, out); return send(p, { a: 'state', ...state(acc), ...out, ok: back ? 'Вещи из проданной машины или дома вернулись в инвентарь' : undefined }); }
   if (now - (p.thAt || 0) < 120) return fail(p, 'Подождите немного'); p.thAt = now; if (p.frozen || p.duel) return;
   if (m.a === 'take') {
-    const d = ground.get(int(m.i)); if (!d || now > d.till) return send(p, { a: 'gone', i: int(m.i), err: 'Этого здесь уже нет' }); if (p.v || p.i || p.mp !== d.mp || Math.hypot(p.x - d.x, p.z - d.z) > NEAR || (d.mp && Math.abs(p.y - d.y) > 4)) return fail(p, 'Подойдите ближе');
+    const d = GM().get(int(m.i)); if (!d || now > d.till) return send(p, { a: 'gone', i: int(m.i), err: 'Этого здесь уже нет' }); if (p.v || p.i || p.mp !== d.mp || Math.hypot(p.x - d.x, p.z - d.z) > NEAR || (d.mp && Math.abs(p.y - d.y) > 4)) return fail(p, 'Подойдите ближе');
     const n = fits(d.k, d.n, free(acc), have(acc, d.k)); if (n < 1) return fail(p, heavy(d.k, have(acc, d.k))); change(p, d.k, n, out); d.n -= n; if (d.n < 1) gone(d); else ctx.broadcast({ t: 'inv', a: 'put', d: pub(d) }); save(acc); return send(p, { a: 'took', k: d.k, n, ...out });
   }
   const k = m.k; if (!isThing(k)) return;
@@ -56,7 +57,7 @@ export function thingsMsg(p, m, now = Date.now()) {
     n = fits(k, n, free(q.acc), have(q.acc, k)); if (n < 1) return fail(p, `${q.name} больше не унесёт`); const got = {}; change(p, k, -n, out); change(q, k, n, got); save(acc); save(q.acc); console.log(`[вещи] ${p.name} → ${q.name}: ${k} ×${n}`); send(q, { a: 'got', from: p.id, name: p.name, k, n, ...got }); return send(p, { a: 'gave', to: q.id, name: q.name, k, n, ...out });
   }
   if (m.a === 'drop') {
-    if (p.v || p.i || p.y > 850) return fail(p, 'Выбросить вещь можно на улице, не в машине'); const my = [...ground.values()].filter((d) => d.by === acc.name).length; if (my >= MY_DROPS || ground.size >= ALL_DROPS) return fail(p, 'Вокруг уже слишком много брошенных вещей');
-    change(p, k, -n, out); const a = Math.random() * 6.28, d = { i: ++seq, k, n, x: r2(p.x + Math.sin(a) * 0.5), y: r2(p.y || 0), z: r2(p.z + Math.cos(a) * 0.5), mp: p.mp, by: acc.name, till: now + LIFE }; ground.set(d.i, d); save(acc); send(p, { a: 'dropped', k, n, ...out }); ctx.broadcast({ t: 'inv', a: 'put', d: pub(d) });
+    if (p.v || p.i || p.y > 850) return fail(p, 'Выбросить вещь можно на улице, не в машине'); const my = [...GM().values()].filter((d) => d.by === acc.name).length; if (my >= MY_DROPS || GM().size >= ALL_DROPS) return fail(p, 'Вокруг уже слишком много брошенных вещей');
+    change(p, k, -n, out); const a = Math.random() * 6.28, d = { i: ++seq, k, n, x: r2(p.x + Math.sin(a) * 0.5), y: r2(p.y || 0), z: r2(p.z + Math.cos(a) * 0.5), mp: p.mp, by: acc.name, till: now + LIFE }; GM().set(d.i, d); save(acc); send(p, { a: 'dropped', k, n, ...out }); ctx.broadcast({ t: 'inv', a: 'put', d: pub(d) });
   }
 }

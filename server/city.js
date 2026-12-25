@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { ownCars, don, vipOf } from './donate.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
-let ctx = null, B = [], S = null, dirty = false;
+let ctx = null, B = [], dirty = false;
+import { stProxy } from './db.js';
+const _fb = {};
+const S = stProxy(() => ctx?.st?.('city') || _fb); // состояние текущего мира (fallback — одиночный режим в тестах)
 const int = (v, lo, hi, d = lo) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.floor(Number(v)))) : d);
 const has = (o, k) => Object.hasOwn(o, k), touch = () => { dirty = true; }, save = (acc) => ctx.db.putAccount(ctx.key(acc.name), acc), commit = (acc) => { dirty = true; flush(); save(acc); }, same = (a, b) => !!a && !!b && ctx.key(a) === ctx.key(b);
 
@@ -101,7 +104,7 @@ export function rank(acc) {
 // ---------- общее ----------
 export async function initCity(c) {
   ctx = c; // { db, players, send, broadcast, sys, key, getAcc, push }
-  B = JSON.parse(await readFile(new URL('./places.json', import.meta.url), 'utf8')); S = (await c.db.getKV('city')) || {}; S.biz ||= {}; S.top ||= {};
+  B = JSON.parse(await readFile(new URL('./places.json', import.meta.url), 'utf8')); Object.assign(S, (await c.db.getKV('city')) || {}); S.biz ||= {}; S.top ||= {};
   for (const id of Object.keys(S.biz)) if (!B.some((b) => b.id === id)) delete S.biz[id];
   setInterval(() => { for (const p of ctx.players.values()) { checkAch(p); rank(p.acc); } }, 60000).unref(); setInterval(flush, 20000).unref(); setInterval(() => idle().catch((e) => console.error('city', e)), 6 * HOUR).unref(); setTimeout(() => idle().catch(() => {}), 60000).unref();
 }

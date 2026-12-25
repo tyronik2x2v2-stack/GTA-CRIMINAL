@@ -7,7 +7,7 @@ import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
-import { httpOf, pingOnce, addPing } from './ping.js';
+import { httpOf, statusOf, pingOnce, addPing } from './ping.js';
 import { loadAssets, loadPreview } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
@@ -222,7 +222,7 @@ let userPicked = false;
 async function probe(url) {
   if (url.startsWith('relay:')) return relayProbe(url.slice(6));
   // url вида ws(s)://host:port → http(s)://host:port/status
-  const http = httpOf(url) + '/status';
+  const http = statusOf(url);
   try {
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 2500);
@@ -235,7 +235,7 @@ async function probe(url) {
 // пинг меряем отдельно, когда соединение уже открыто; дальше число обновляется само, пока открыт лаунчер
 async function measure(s, n = 1) {
   if (!s.url || s.url.startsWith('relay:') || s.measuring) return; s.measuring = true;
-  try { for (let i = 0; i < n && servers.includes(s); i++) { addPing(s, await pingOnce(httpOf(s.url))); showPing(s); } } catch { /* сервер не ответил: остаётся прежнее число */ } finally { s.measuring = false; }
+  try { for (let i = 0; i < n && servers.includes(s); i++) { addPing(s, await pingOnce(statusOf(s.url))); showPing(s); } } catch { /* сервер не ответил: остаётся прежнее число */ } finally { s.measuring = false; }
 }
 setInterval(() => { if (!document.hidden && $('menu').classList.contains('active')) for (const s of servers) if (s.ok && !s.pending && !s.waking) measure(s); }, 4000);
 const pingHtml = (s) => { const k = s.ping == null ? 0 : s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1; return `<div class="srv-ping ${k === 2 ? 'mid' : k === 1 ? 'bad' : ''}"><em>${s.ping ?? '…'} мс</em>${[4, 6, 8, 10].map((h, i) => `<b style="height:${h}px" class="${i < k ? 'on' : ''}"></b>`).join('')}</div>`; };

@@ -6,16 +6,18 @@ import { join } from 'node:path';
 
 let Z = null;
 let ctx = null;       // { db, players, send, sys, broadcast }
-let state = null;     // { owners: {zoneId: gang}, cd: {zoneId: ts} }
-const wars = new Map(); // zoneId -> война
+import { stProxy } from './db.js';
+const _fb = {}, _fbWars = new Map();
+const state = stProxy(() => ctx?.st?.('terr') || _fb); // { owners: {zoneId: gang}, cd: {zoneId: ts} } текущего мира
+const WM = () => (ctx.st ? ctx.st('wars') : _fbWars); // zoneId -> война (текущий мир)
 const GANG_RANK_OK = (p) => (p.acc.profile.frank || 1) >= Z.CAPTURE.minRank;
 
 export async function initTerritory(c, wwwDir) {
   ctx = c;
   const src = await readFile(join(wwwDir, 'js', 'zones.js'), 'utf8');
   Z = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
-  state = (await ctx.db.getKV('territory')) || null;
-  if (!state || typeof state.owners !== 'object') state = { owners: Z.initialOwners(), cd: {} };
+  Object.assign(state, (await ctx.db.getKV('territory')) || {});
+  if (typeof state.owners !== 'object') Object.assign(state, { owners: Z.initialOwners(), cd: {} });
   state.cd ||= {};
   // старая база знала только территории встроенного города — добавляем карту GTA SA
   if (!Object.keys(state.owners).some((k) => Number(k) >= 1000)) for (const [k, g] of Object.entries(Z.initialOwners())) if (Number(k) >= 1000) state.owners[k] = g;
@@ -28,7 +30,7 @@ export async function initTerritory(c, wwwDir) {
 
 const save = () => ctx.db.putKV('territory', state);
 const pubWar = (w) => ({ zone: w.zone, att: w.att, def: w.def, left: Math.max(0, w.end - Date.now()), dur: w.dur, na: w.na, nd: w.nd });
-const snapshot = () => ({ t: 'terr', a: 'state', owners: state.owners, wars: [...wars.values()].map(pubWar) });
+const snapshot = () => ({ t: 'terr', a: 'state', owners: state.owners, wars: [...WM().values()].map(pubWar) });
 
 export function terrWelcome(p) { if (Z) ctx.send(p, snapshot()); }
 
@@ -50,9 +52,9 @@ export function terrMsg(p, m) {
   const zn = Z.zoneAt(p.x, p.z, p.mp || 'v');
   if (!zn) return fail('Здесь нет территории банд');
   if (state.owners[zn.id] === g) return fail('Это уже ваша территория');
-  if (wars.has(zn.id)) return fail('За эту территорию уже идёт война');
-  if ([...wars.values()].some((w) => w.att === g || w.def === g)) return fail('Ваша банда уже участвует в войне');
-  if (wars.size >= Z.CAPTURE.maxWars) return fail('Сейчас идёт слишком много войн — подождите');
+  if (WM().has(zn.id)) return fail('За эту территорию уже идёт война');
+  if ([...WM().values()].some((w) => w.att === g || w.def === g)) return fail('Ваша банда уже участвует в войне');
+  if (WM().size >= Z.CAPTURE.maxWars) return fail('Сейчас идёт слишком много войн — подождите');
   const now = Date.now();
   if ((state.cd[zn.id] || 0) > now) return fail(`Территорию можно атаковать через ${Math.ceil((state.cd[zn.id] - now) / 60000)} мин.`);
   if ((p.captureCd || 0) > now) return fail(`Вы сможете начать захват через ${Math.ceil((p.captureCd - now) / 1000)} сек.`);
@@ -60,21 +62,21 @@ export function terrMsg(p, m) {
   const def = state.owners[zn.id] || null;
   const dur = (Number(process.env.CAPTURE_SEC) || Z.CAPTURE.onlineSec) * 1000; // CAPTURE_SEC — для тестов
   const w = { zone: zn.id, att: g, def, start: now, end: now + dur, dur, by: p.name, na: 0, nd: 0 };
-  wars.set(zn.id, w);
+  WM().set(zn.id, w);
   ctx.broadcast({ t: 'terr', a: 'war', war: pubWar(w) });
   ctx.broadcast({ t: 'sys', text: `[Война] ${Z.GANG_SHORT[g]} начали захват территории ${zn.code}${def ? ' у банды ' + Z.GANG_SHORT[def] : ''}! (${dur >= 60000 ? Math.round(dur / 60000) + ' мин.' : Math.round(dur / 1000) + ' сек.'})`, color: '#ff6b6b' });
   console.log(`[капт] ${p.name} (${g}) → ${zn.code} (${def || 'ничья'})`);
 }
 
 function tick() {
-  if (!wars.size) return;
+  if (!WM().size) return;
   const now = Date.now();
-  for (const w of [...wars.values()]) {
+  for (const w of [...WM().values()]) {
     const zn = Z.ZONE_BY_ID.get(w.zone);
     const na = countIn(zn, w.att), nd = w.def ? countIn(zn, w.def) : 0;
     if (na !== w.na || nd !== w.nd) { w.na = na; w.nd = nd; ctx.broadcast({ t: 'terr', a: 'war', war: pubWar(w) }); }
     if (now < w.end) continue;
-    wars.delete(w.zone);
+    WM().delete(w.zone);
     // атакующие побеждают, если живых бойцов на территории больше, чем у защитников
     const win = na > nd && na > 0;
     state.cd[w.zone] = now + Z.CAPTURE.zoneCdMin * 60000;
@@ -105,8 +107,8 @@ function payIncome() {
 // для админов: /terreset — вернуть стартовое распределение
 export function terrReset() {
   if (!Z) return;
-  state = { owners: Z.initialOwners(), cd: {} };
-  wars.clear();
+  Object.assign(state, { owners: Z.initialOwners(), cd: {} });
+  WM().clear();
   save();
   ctx.broadcast(snapshot());
 }

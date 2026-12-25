@@ -19,7 +19,7 @@ test('VX_NS: запись идёт с префиксом, чтение проз�
   assert.deepEqual(await s.getKV('houses'), { 5: 'Ivan_Petrov' });
   assert.equal((await s.allAccounts()).length, 1);
   await s.flush();
-  const raw = JSON.parse(readFileSync(join(dir, 'db.json'), 'utf8'));
+  const raw = JSON.parse(readFileSync(join(dir, 'db-ru2.json'), 'utf8'));
   assert.deepEqual(Object.keys(raw.accounts), ['ru2:ivan_petrov'], 'аккаунт лежит в своём пространстве');
   assert.deepEqual(Object.keys(raw.kv), ['ru2:houses'], 'KV мира — тоже с префиксом');
 });

@@ -10,8 +10,11 @@ export const SPOT_PAY = 600, SPOTS_VC = 100, FIND_MS = 15 * 60000, WAIT_MS = 120
 // модель → сколько платит покупатель за целую машину
 export const WANTED = { sedan: 700, hatch: 600, suv: 1000, muscle: 1300, van: 650, sport: 2000, sultan: 1700, elegy: 1500, buffalo: 1400, sabre: 1100, admiral: 900, banshee: 2100, landstal: 1000, premier: 800, comet: 1900, washing: 1000 };
 
-let ctx = null, top = {}, dirty = false;
-export async function initFun(c) { ctx = c; top = (await c.db.getKV('races')) || {}; setInterval(flushFun, 5000).unref(); } // { db, send, broadcast, key }
+let ctx = null, dirty = false;
+import { stProxy } from './db.js';
+const _fb = {};
+const top = stProxy(() => ctx?.st?.('races') || _fb); // рекорды текущего мира
+export async function initFun(c) { ctx = c; Object.assign(top, (await c.db.getKV('races')) || {}); setInterval(flushFun, 5000).unref(); } // { db, send, broadcast, key }
 export const flushFun = () => { if (dirty) { dirty = false; ctx.db.putKV('races', top); } };
 const save = (acc) => ctx.db.putAccount(ctx.key(acc.name), acc), send = (p, m) => ctx.send(p, { t: 'fun', ...m }), fail = (p, err, more) => send(p, { err, ...more });
 

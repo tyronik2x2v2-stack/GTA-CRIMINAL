@@ -14,7 +14,7 @@ import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { openStore } from './db.js';
+import { openStore, als, dbProxy } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
 import { KG } from './kg.js';
 import { initThings, thingsMsg, thingsJoin, dropsNow } from './things.js'; // вещи: передать, выбросить, багажник, дом
@@ -52,9 +52,25 @@ const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
 const TOKEN_TTL = 180 * 864e5;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
-const db = await openStore();
-const players = new Map(); // id -> сессия
-const houses = (await db.getKV('houses')) || {}; // id дома -> ник владельца
+const _mainDb = await openStore();
+const _ruDb = await openStore({ ns: 'ru2' }); // «Русская зима»: тот же процесс и база, но всё с чистого листа
+const db = dbProxy(() => curW().db); // стор текущего мира (см. WORLDS ниже)
+// ---------- два мира в одном процессе: основной (/ws) и «Русская зима» (/wsru), всё изолировано ----------
+const WORLDS = {
+  MAIN: { id: 'main', db: _mainDb, players: new Map(), houses: {}, st: {} },
+  RU: { id: 'ru', db: _ruDb, players: new Map(), houses: {}, st: {} },
+};
+for (const w of Object.values(WORLDS)) {
+  w.houses = (await w.db.getKV('houses')) || {};
+  w.st = { city: {}, fam: {}, market: {}, bank: {}, terr: {}, promos: {}, plates: {}, races: {} };
+  w.st.famBy = new Map(); w.st.wars = new Map(); w.st.ground = new Map();
+}
+let W = WORLDS.MAIN;
+let players = WORLDS.MAIN.players;
+let houses = WORLDS.MAIN.houses;
+const setW = (w) => { if (w) { W = w; players = w.players; houses = w.houses; } };
+function curW() { return als.getStore() || W; }
+const FORCED_W = RU_WORLD ? WORLDS.RU : null; // старый отдельный сервис VX_WORLD=ru: весь процесс — мир RU
 
 // ---------- утилиты ----------
 const NAME_RE = /^[A-Z][a-z]{1,15}_[A-Z][a-z]{1,15}$/;
@@ -115,9 +131,9 @@ const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)
 const sys = (p, text, color) => send(p, { t: 'sys', text, color });
 function broadcast(obj, except) {
   const s = JSON.stringify(obj);
-  for (const [id, p] of players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
+  for (const [id, p] of curW().players) if (id !== except && p.ws.readyState === 1) p.ws.send(s);
 }
-const admins = () => [...players.values()].filter((p) => p.acc.admin > 0);
+const admins = () => [...curW().players.values()].filter((p) => p.acc.admin > 0);
 const toAdmins = (text, color = '#ff8787') => { for (const a of admins()) send(a, { t: 'sys', text, color }); };
 // аккаунт по нику; прежний ник ведёт к тому же аккаунту (смена ника в donate.js)
 async function getAcc(name) { let a = await db.getAccount(key(name)); for (let i = 0; a?.moved && i < 20; i++) a = await db.getAccount(key(a.moved)); return a?.moved ? null : a; }
@@ -428,9 +444,11 @@ const server = http.createServer(async (req, res) => {
     } catch (e) { console.error('[account api]', e); result = { status: 500, body: { ok: false, message: 'Временная ошибка сервера. Попробуйте позже.' } }; }
     res.writeHead(result.status, headers); res.end(JSON.stringify(result.body)); return;
   }
-  if (url.pathname === '/status') {
+  if (url.pathname === '/status' || url.pathname === '/statusru') {
+    const ru = url.pathname === '/statusru' || !!FORCED_W;
+    const w = ru ? WORLDS.RU : WORLDS.MAIN;
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'timing-allow-origin': '*', 'cache-control': 'no-store' }); // timing: лаунчер видит точное время ответа
-    res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true, ru: RU_WORLD ? 1 : 0 }));
+    res.end(JSON.stringify({ name: ru ? 'Vexorium · Русская зима' : NAME, online: w.players.size, max: MAX, accounts: true, ru: ru ? 1 : 0 }));
     return;
   }
   if (url.pathname.startsWith('/gtapack/')) { await sendPack(url.pathname.slice(9), req, res); return; }
@@ -464,18 +482,22 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 32768 });
+const wss = new WebSocketServer({ server, maxPayload: 32768 }); // путь /ws — основной мир, /wsru — «Русская зима»
 let nextId = 1;
 const freeIds = [];
 const pub = (p) => ({ id: p.id, name: p.name, skin: p.skin, x: p.x, z: p.z, f: p.f, w: p.w, adm: p.acc.admin > 0 ? 1 : 0, ...lookOf(p.acc) });
 
 wss.on('connection', (ws, req) => {
+  const pathname = (() => { try { return new URL(req.url || '/ws', 'http://x').pathname; } catch { return '/ws'; } })();
+  if (pathname !== '/ws' && pathname !== '/wsru') { ws.close(); return; }
+  const w = FORCED_W || (pathname === '/wsru' ? WORLDS.RU : WORLDS.MAIN);
   // без этого обработчика ошибка одного соединения роняет весь сервер
   ws.on('error', (e) => console.warn('ws', e.message));
   let p = null;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   let authTries = 0;
   ws.on('message', async (raw, bin) => {
+    setW(p ? p.world : w);
     if (bin) { if (p) try { voiceFrame(p, raw, players); } catch (e) { console.error('voice', e); } return; }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
@@ -496,6 +518,7 @@ wss.on('connection', (ws, req) => {
     try { handle(p, m); } catch (e) { console.error('handle', e); }
   });
   ws.on('close', () => {
+    if (p) setW(p.world);
     if (!p || players.get(p.id) !== p) return;
     if (p.duel) duelEnd(p.duel, p.duel.a === p ? p.duel.b : p.duel.a, 'соперник вышел из игры');
     for (const q of players.values()) if (q !== p && q.v?.d === p.id && (q.v.seat || 0) > 0) { q.v = null; send(q, { t: 'seatfail', reason: 'Водитель отключился — вы вышли из автомобиля' }); }
@@ -556,11 +579,11 @@ async function auth(ws, m, ip, tries) {
   const pr = acc.profile;
   initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const back = thingsJoin(acc), news = marketJoin(acc);
   if (!skinAllowed(acc, pr.skin)) pr.skin = 0;
-  const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
+  const p = { id, ws, acc, world: W, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, ru: RU_WORLD ? 1 : 0, don: stateOf(acc), city: cityState(), bk: bankState(acc), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, ru: W.id === 'ru' ? 1 : 0, don: stateOf(acc), city: cityState(), bk: bankState(acc), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -573,6 +596,7 @@ const SEATS = { scooter: 1, moto: 1, sport: 2, muscle: 2, van: 2, m5f90: 5, m5go
 for (const [n, l] of Object.entries({ 1: 'predator rhino rcbandit squalo pizzaboy speeder reefer tropic pcj600 faggio freeway rcbaron rcraider sanchez quad coastg dinghy rustler bmx marquis baggage dozer jetmax rcgoblin bike mtbike cropdust stunt hydra fcr900 nrg500 copbike forklift tractor combine vortex rctiger kart mower sweeper bf400 tug wayfarer dodo rccam launch', 2: 'bravura buffalo linerun dumper firetruk trash manana infernus voodoo mule cheetah leviathn esperant bobcat mrwhoop bfinject hunter banshee barracks hotknife artict1 previon stallion romero packer monster seaspar tram artict2 turismo flatbed yankee caddy skimmer sparrow hermes sabre zr350 walton comet maverick vcnmav rancher virgo hotring sandking blistac polmav benson mesa hotrina hotrinb rnchlure supergt journey beagle petro rdtrain majestic buccanee shamal cement towtruck fortune cadrona fbitruck feltzer remingtn slamvan blade freight streak bullet clover sadler firela hustler cargobob tampa utility nevada yosemite windsor monstera monsterb uranus jester elegy raindanc flash bandito freiflat streakc duneride broadway tornado at400 dft30 petrotr euros hotdog club freibox artict3 androm copcarru picador swatvan alpha phoenix sadlshit bagboxa bagboxb tugstair farmtr1 utiltr1' })) for (const m of l.split(' ')) SEATS[m] = Math.max(1, Math.min(5, +n));
 
 function handle(p, m) {
+  setW(p.world);
   switch (m.t) {
     case 'st':
       if (p.frozen) return;
@@ -1107,30 +1131,48 @@ async function banCmd(p, c, a) {
 
 // рассылка состояний 10 раз в секунду
 setInterval(() => {
-  if (!players.size) return;
-  const list = [...players.values()].map((p) => ({ id: p.id, mp: p.mp, x: p.x, y: p.y, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined, i: p.i || undefined }));
-  broadcast({ t: 'st', list });
+  for (const w of Object.values(WORLDS)) als.run(w, () => {
+    if (!w.players.size) return;
+    const list = [...w.players.values()].map((p) => ({ id: p.id, mp: p.mp, x: p.x, y: p.y, z: p.z, ry: p.ry, s: p.s, a: p.a, v: p.v, k: p.skin, f: p.f, w: p.w, wp: p.wp || undefined, i: p.i || undefined }));
+    broadcast({ t: 'st', list });
+  });
 }, 100);
 
 // объявления сервера
 const TIPS = ['Не забывайте про PayDay каждые 5 минут!', 'Права можно получить в автошколе.', 'Соблюдайте правила RP. Вопрос администрации — /report', 'Аренда скутеров — у вокзала.', 'Организации набирают сотрудников — телефон → Организация'];
 let tip = 0;
-setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
+setInterval(() => { for (const w of Object.values(WORLDS)) als.run(w, () => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] })); }, 10 * 60 * 1000);
 
 // общий мир: время и погода одни для всех игроков — рассылаем раз в 2 секунды
-setInterval(() => { if (players.size) broadcast({ t: 'world', ...worldAt() }); }, 2000);
+setInterval(() => { for (const w of Object.values(WORLDS)) als.run(w, () => { if (w.players.size) broadcast({ t: 'world', ...worldAt() }); }); }, 2000);
 
-await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); bankRenamed(a, b); }, sale: saleNear, tagOf, famCar });
-await initMarket({ db, players, send, key });
-await initFamily({ db, players, send, key, look: showLook });
-initStart({ db, players, send, key });
-initMentors({ db, players, send, key, getAcc, byName, muted: (p) => p.acc.mute > Date.now() });
-initFriends({ db, players, send, key, getAcc, byName });
-await initFun({ db, send, broadcast, key });
-await initHoliday({ db, players, send, broadcast, key });
-initThings({ db, players, send, broadcast, key });
-await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
-await initBank({ db, players, send, key });
-await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
+// общий прокси-контекст модулей: db/players/houses/st всегда указывают на ТЕКУЩИЙ мир
+const WCTX = {
+  get db() { return curW().db; }, get players() { return curW().players; }, get houses() { return curW().houses; },
+  send, sys, broadcast, toAdmins, key, findP, byName, getAcc, takeRate, nameRe: NAME_RE,
+  reserved: (k) => ADMINS.has(k),
+  renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); bankRenamed(a, b); },
+  sale: saleNear, tagOf, famCar, look: showLook, push: donPush,
+  muted: (p) => p.acc.mute > Date.now(),
+  st: (k) => curW().st[k],
+};
+// модули инициализируются в КАЖДОМ мире отдельно (внутри als.run мира): их таймеры
+// и сохранённое состояние (city/families/market/bank/territory/promos/races) — свои у каждого мира
+for (const w of Object.values(WORLDS)) {
+  await als.run(w, async () => {
+    await initDonate(WCTX);
+    await initMarket(WCTX);
+    await initFamily(WCTX);
+    initStart(WCTX);
+    initMentors(WCTX);
+    initFriends(WCTX);
+    await initFun(WCTX);
+    await initHoliday(WCTX);
+    initThings(WCTX);
+    await initCity(WCTX);
+    await initBank(WCTX);
+    await initTerritory(WCTX, WWW); // территории банд
+  });
+}
 
 server.listen(PORT, () => console.log(`Vexorium сервер: http://localhost:${PORT}  (ws: /ws)  админы: ${[...ADMINS.keys()].join(', ') || 'не заданы'}`));

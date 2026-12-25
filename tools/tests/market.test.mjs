@@ -5,7 +5,7 @@ import { initDonate, carMsg, don } from '../../server/donate.js';
 import { initMarket, marketMsg, marketJoin, marketRenamed, FEE, MAX_LOTS } from '../../server/market.js';
 import { initFamily, famMsg, famOf, famCar, famLeave, famRenamed, famSay, tagOf, PRICE, FAR } from '../../server/family.js';
 
-const kv = {}, accs = new Map(), players = new Map(), key = (n) => String(n).toLowerCase(), db = { getAccount: async (k) => accs.get(k) || null, putAccount: async (k, a) => { accs.set(k, a); }, getKV: async (k) => kv[k] ?? null, putKV: async (k, v) => { kv[k] = structuredClone(v); } }, send = (p, m) => p.out.push(m);
+const kv = {}, accs = new Map(), players = new Map(), key = (n) => String(n).toLowerCase(), db = { getAccount: async (k) => accs.get(k) || null, putAccount: async (k, a) => { accs.set(k, a); }, getKV: async (k) => kv[k] ?? null, putKV: async (k, v) => { kv[k] = JSON.parse(JSON.stringify(v)); } }, send = (p, m) => p.out.push(m);
 await initDonate({ db, players, houses: {}, key, getAcc: async () => null, send, sys: () => {}, broadcast: () => {}, toAdmins: () => {}, findP: () => null, takeRate: () => true, nameRe: /./, reserved: () => false, tagOf, famCar }); await initMarket({ db, players, send, key }); await initFamily({ db, players, send, key, look: () => {} });
 let id = 0; const join = (name, prof = {}) => { const acc = { name, profile: { name, cash: 0, bank: 0, cars: [], inv: {}, ...prof } }, p = { id: ++id, name, acc, out: [] }; accs.set(key(name), acc); players.set(p.id, p); return p; }, quit = (p) => players.delete(p.id);
 const last = (p) => p.out.at(-1), money = (p) => p.acc.profile.cash + p.acc.profile.bank, lots = (p) => { marketMsg(p, { a: 'list' }); return last(p).lots; };
