@@ -11,7 +11,8 @@ self.addEventListener('fetch', (e) => {
     const scope = new URL(self.registration.scope).pathname;
     let path = url.pathname.startsWith(scope) ? url.pathname.slice(scope.length) : url.pathname.slice(1);
     if (path === '') path = 'index.html';
-    const hit = await caches.match(path, { ignoreSearch: true }) || await caches.match(e.request, { ignoreSearch: true });
+    let hit = null;
+    for (const n of (await caches.keys()).filter((x) => x.startsWith('crp-v'))) { hit = await (await caches.open(n)).match(path, { ignoreSearch: true }); if (hit) break; }
     if (hit) return hit;
     try { return await fetch(e.request); } catch { return new Response('offline', { status: 503 }); }
   })());

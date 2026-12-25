@@ -653,15 +653,15 @@ function poiIconTex(type, color) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   iconTex.set(k, t); return t;
 }
-const beamGeo = new THREE.CylinderGeometry(0.34, 0.34, 9, 12, 1, true);
+const beamGeo = new THREE.CylinderGeometry(0.36, 0.36, 12, 12, 1, true);
 // Декор точки на карте как на RP-серверах: столб света, круглая иконка типа и название сверху.
 export function poiDeco(m, type, name, color, size = 1, sub = '') {
   if (!document.documentElement.classList.contains('lite')) {
     const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.15, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.y = 4.5; beam.renderOrder = 6; m.add(beam);
+    beam.position.y = 6; beam.renderOrder = 6; m.add(beam);
   }
   const ic = new THREE.Sprite(new THREE.SpriteMaterial({ map: poiIconTex(type, color), transparent: true, depthWrite: false }));
-  ic.scale.set(1.7 / size, 1.7 / size, 1); ic.position.y = 4.3; ic.renderOrder = 7; m.add(ic); m.userData.icon = ic;
+  ic.scale.set(2.1 / size, 2.1 / size, 1); ic.position.y = 4.3; ic.renderOrder = 7; m.add(ic); m.userData.icon = ic;
   if (name) {
     const nm = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTexture(name, '#ffffff', sub || undefined), transparent: true, depthWrite: false }));
     nm.scale.set(4.6 / size, 1.15 / size, 1); nm.position.y = 5.9; nm.renderOrder = 7; m.add(nm);
