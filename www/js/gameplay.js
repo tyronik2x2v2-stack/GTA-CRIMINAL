@@ -1297,6 +1297,14 @@ export class Gameplay {
     return `Имя: ${p.name.replace('_', ' ')}\nВозраст: ${p.age} лет\nПол: ${p.gender === 'f' ? 'женский' : 'мужской'}\nУровень: ${p.level}\nПрописка: ${p.house != null ? 'дом №' + p.house : 'без определённого места жительства'}\nВодительские права: ${p.licenses.car ? 'есть' : 'нет'}\nОрганизация: ${f}\nРозыск: ${G.crime?.wanted ? '★'.repeat(G.crime.wanted) : 'нет'}`;
   }
 
+  // показать документы игроку с таким именем (ответ на просьбу полицейского)
+  passportTo(name) {
+    const t = [...G.remotes.values(), ...G.ai.bots].find((x) => x.name === name);
+    if (!t) { notify('Игрок отошёл', 'err'); return; }
+    chat.me(this.p.name, `показал документы ${t.name}`);
+    if (t.kind === 'remote') G.net?.act(t.id, 'pass', 0, packDoc(docData(this.p)));
+  }
+
   passport(arg) {
     const pl = G.player;
     if (!arg) { openDocs('pass'); return; } // документы теперь картинкой, а не текстом
