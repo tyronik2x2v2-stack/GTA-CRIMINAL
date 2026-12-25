@@ -17,6 +17,7 @@ import { Trains, idleCrafts, special } from './crafts.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
+import { rememberLost, takeBackPos } from './connlost.js';
 import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
@@ -152,6 +153,13 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   } else if (server.url) {
     onLoad?.('Подключение к серверу...', 0.55);
     net = new Net(server.url);
+    net.onForcedExit = ({ message, lost }) => {
+      try {
+        if (lost) rememberLost({ server: server.id, name: profile.name, token: '' });
+        else sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.');
+      } catch {}
+      location.reload();
+    };
     const ok = await net.connect(profile);
     if (ok) { G.online = true; G.mp = true; G.net = net; }
     else { net = null; notify('Сервер недоступен — запущен оффлайн режим', 'err', 5000); }
@@ -172,6 +180,9 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   } else {
     pl.x = w.spawn.x; pl.z = w.spawn.z;
   }
+  // вернулись в игру после обрыва связи — ставим игрока туда же, где его застал обрыв
+  const back = takeBackPos();
+  if (back && back.map === (w.gta ? 'sa' : 'v')) { pl.x = back.x; pl.z = back.z; }
   if (w.gta) {
     onLoad?.('Загрузка района...', 0.75);
     const y = w.resolveY(pl.x, pl.z); await w.map.preload(pl.x, y, pl.z, 25000);
@@ -352,6 +363,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     else pl.updateCamera(dt);
     G.ai.update(dt);
     net?.update(dt);
+    if (net && real > 4000) net.checkAlive(); // игра залагала — проверяем, жива ли связь
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
     updateTutorial(dt);

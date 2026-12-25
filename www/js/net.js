@@ -20,6 +20,7 @@ import './newbie.js';
 import './fun.js';
 import './friends.js';
 import { Resume } from './resume.js';
+import { LOST_TEXT, rememberLost } from './connlost.js';
 
 const QUIET = 6; // проверок по 2 секунды: сервер шлёт положения игроков 10 раз в секунду, 12 секунд тишины — связи нет
 // ответы, после которых изменение уже записано в профиле на сервере
@@ -41,6 +42,9 @@ export class Net {
     this.reconnectAttempts = 0;
     this.reconnectDisabled = false;
     this.onForcedExit = null;
+    this.kicked = false;
+    this.checking = false;
+    this.badChecks = 0;
     this.resume = new Resume(url);
   }
   // сервер есть, но связь с ним сейчас потеряна
@@ -151,16 +155,50 @@ export class Net {
         }
 
         if (!rejected && (accepted || extra.reconnect) && this.reauth && !this.reconnectDisabled) {
-          chat.err('Соединение с сервером потеряно. Можно играть дальше: прогресс сохранится, когда связь вернётся');
-          for (const id of [...G.remotes.keys()]) this.removeRemote(id);
-          G.online = false;
-          this.scheduleReconnect();
+          this.kickToLobby('связь с сервером пропала');
         }
       };
       socket.onerror = () => {
         if (isCurrent()) finish({ ok: false, error: 'Сервер недоступен' });
       };
     });
+  }
+
+  // Связь пропала или игра так залагала, что сервер перестал отвечать: игрока возвращает в лобби,
+  // а там его встречает окно «У вас пропало соединение с сервером. Подключаемся к серверу…».
+  kickToLobby(why) {
+    if (this.kicked) return;
+    this.kicked = true;
+    try { G.gp?.save(); } catch {}
+    try { if (this.reauth && G.profile) this.resume.store(G.profile); } catch {} // сделанное без связи не пропадёт
+    for (const id of [...G.remotes.keys()]) this.removeRemote(id);
+    G.online = false;
+    this.connected = false;
+    clearInterval(this.awakeH);
+    if (G.gp) this.onForcedExit?.({ code: 1006, message: LOST_TEXT, lost: true, why });
+  }
+
+  // проверка «связь живая?» — когда браузер сказал, что интернет пропал, или когда игра залагала.
+  // Одна неудачная проверка — ещё не беда: на слабой сети ответ может просто задержаться, поэтому
+  // выкидываем только после двух проверок подряд, иначе игрока начнёт выбрасывать в лобби на ровном месте.
+  async checkAlive(again = true) {
+    if (this.checking || this.kicked) return;
+    this.checking = true;
+    let bad = '';
+    try {
+      if (!this.connected || !this.ws || this.ws.readyState !== 1) bad = 'нет соединения';
+      else {
+        let http;
+        try { const u = new URL(this.url); http = (u.protocol === 'wss:' ? 'https://' : 'http://') + u.host + '/status'; } catch { return; }
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+        try { const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) bad = 'сервер не отвечает'; }
+        catch { bad = 'сервер не отвечает'; }
+        finally { clearTimeout(t); }
+      }
+    } finally { this.checking = false; }
+    if (!bad) { this.badChecks = 0; return; }
+    if (++this.badChecks >= 2 || !again) { this.kickToLobby(bad); return; }
+    setTimeout(() => this.checkAlive(false), 1500);
   }
 
   scheduleReconnect() {
@@ -217,6 +255,7 @@ export class Net {
 
   // мир загружен: показать игроков и обработать накопившиеся сообщения
   start() {
+    this.watchConnection();
     G.playerId = this.welcome.id;
     G.don?.set(this.welcome.don); if (G.don?.s && G.gp) G.don.cars(G.profile.cars); if (G.gp) { G.biz?.set(this.welcome.city); G.market?.set(this.welcome.news); G.fam?.set(this.welcome.news); G.voice?.set(this.welcome.vox); G.holiday?.set(this.welcome.ny); G.nb?.set(this.welcome.nb); G.fun?.set(this.welcome.fun); G.pals?.set(this.welcome.fr); G.mentor?.set(this.welcome.mt); G.bag?.set(this.welcome.things); }
     for (const p of this.welcome.players) this.addRemote(p);
@@ -285,6 +324,15 @@ export class Net {
   }
 
   // бесплатный Render засыпает без HTTP-запросов — во время игры раз в 4 минуты дёргаем /status
+  // интернет выключили — сразу в лобби с окном; связь вернулась — окно в лобби повторит попытку само
+  watchConnection() {
+    if (this.watching) return;
+    this.watching = true;
+    addEventListener('offline', () => this.kickToLobby('интернет пропал'));
+    addEventListener('online', () => { if (!this.connected && !this.kicked) this.checkAlive(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.connected) this.checkAlive(); });
+  }
+
   keepAwake() {
     clearInterval(this.awakeH);
     let http;

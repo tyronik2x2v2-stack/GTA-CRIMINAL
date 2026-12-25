@@ -20,6 +20,7 @@ import { explain, kindOf } from './errors.js';
 import { isWinter, isNewYear } from './winter.js';
 import { syncAppIcon } from './appicon.js';
 import { isLite, watchLite } from './lite.js';
+import { LOST_TEXT, rememberLost, peekLost, forgetLost, openLost, setLost, closeLost, setBackPos } from './connlost.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -581,11 +582,109 @@ async function doRegister() {
 const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
 function newNet(s) {
   const net = new Net(s.url);
-  net.onForcedExit = ({ message }) => {
-    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+  net.onForcedExit = ({ message, lost }) => {
+    if (lost) {
+      // связь пропала: запоминаем, кем и на какой сервер входить снова, и уходим в лобби —
+      // там игрока встретит окно «У вас пропало соединение с сервером. Подключаемся к серверу…»
+      const at = G.player?.vehicle || G.player;
+      rememberLost({
+        server: s.id, name: session?.name || net.reauth?.name || '', token: session?.token || net.reauth?.token || '',
+        pos: at ? { x: +at.x.toFixed(1), z: +at.z.toFixed(1), map: G.world?.gta ? 'sa' : 'v' } : null,
+      });
+      try { sessionStorage.removeItem('vx_lobby_notice'); } catch {}
+    } else {
+      try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+    }
     location.reload();
   };
   return net;
+}
+
+// ================= ПРОПАЛО СОЕДИНЕНИЕ =================
+// Игрока выкинуло из города в лобби. Поверх лобби — окно «У вас пропало соединение с сервером.
+// Подключаемся к серверу…»: игра сама входит заново и возвращает игрока в город.
+let reconn = null;
+async function reconnectFlow(lost) {
+  if (reconn) return;
+  const st = { n: 0, stop: false, busy: false, timer: null };
+  reconn = st;
+  setBackPos(lost.pos); // запомнить, где игрока застал обрыв связи
+  const finish = () => { st.stop = true; clearTimeout(st.timer); removeEventListener('online', now); reconn = null; };
+  const toLobby = (text) => { forgetLost(); finish(); closeLost(); if (text) toast(text, 5000); openMenu(); };
+  const askLogin = (text) => {
+    forgetLost(); finish();
+    setLost({
+      title: 'Нужно войти заново', text: text || 'Не удалось войти автоматически. Введите пароль ещё раз.',
+      hint: '', spin: false,
+      buttons: [{ text: 'Войти', primary: true, fn: () => { closeLost(); if (lost.name) $('login-name').value = lost.name; openAuth(); } },
+        { text: 'Остаться в лобби', ghost: true, fn: () => toLobby() }],
+    });
+  };
+  openLost({ title: 'Нет соединения', text: LOST_TEXT, hint: 'Вы в лобби. Игра подключится сама.', spin: true, buttons: [] });
+
+  const tryOnce = async () => {
+    if (st.stop || st.busy) return;
+    st.busy = true;
+    clearTimeout(st.timer);
+    st.n++;
+    setLost({ hint: st.n > 1 ? `Попытка №${st.n}. Подключаемся к серверу…` : 'Подключаемся к серверу…' });
+    let net = null;
+    try {
+      if (navigator.onLine === false) throw new Error('На устройстве нет интернета');
+      // список серверов строится не сразу после перезагрузки — ждём свой сервер
+      let s = servers.find((x) => x.id === lost.server);
+      for (let i = 0; !s && i < 24 && !st.stop; i++) { await new Promise((r) => setTimeout(r, 500)); s = servers.find((x) => x.id === lost.server); }
+      if (st.stop) return;
+      if (!s || !s.url) throw new Error('Сервер не найден в списке');
+      if (!lost.token) { askLogin('Чтобы вернуться в игру, нужно ввести пароль ещё раз.'); return; }
+      net = newNet(s);
+      const r = await net.auth('token', lost.name, '', null, { token: lost.token });
+      if (st.stop) { net.close(); return; }
+      if (!r.ok) {
+        net.close();
+        if (r.relogin || r.update || r.authRejected) { askLogin(r.error); return; }
+        throw new Error(r.error || 'Сервер не ответил');
+      }
+      // получилось: вход выполнен, возвращаем игрока в город
+      const token = r.token || lost.token;
+      setRemember(s.id, { name: lost.name, token });
+      selected = Math.max(0, servers.indexOf(s));
+      signedIn(s, lost.name, token);
+      forgetLost();
+      setLost({ title: 'Соединение восстановлено', text: 'Вы снова на связи с сервером. Возвращаемся в игру…', hint: 'Готовим город…', spin: true, buttons: [] });
+      // после входа лаунчер заново проверяет файлы игры — ждём, пока он разрешит запуск
+      for (let i = 0; i < 44 && !st.stop && !canPlay(); i++) await new Promise((res) => setTimeout(res, 500));
+      if (st.stop) { net.close(); return; }
+      if (!canPlay()) {
+        net.close(); finish(); closeLost();
+        toast('Связь вернулась. Нажмите «ИГРАТЬ», чтобы вернуться в город', 6000);
+        return;
+      }
+      setLost({ hint: 'Продолжаем с того места, где связь пропала.' });
+      await new Promise((res) => setTimeout(res, 900));
+      if (st.stop) { net.close(); return; }
+      finish(); closeLost();
+      launch(r.profile, s, net);
+      return;
+    } catch (e) {
+      const why = String(e?.message || e || 'Сервер не ответил');
+      const long = st.n >= 3;
+      setLost({
+        title: 'Нет соединения', text: LOST_TEXT,
+        hint: `${why}. ${long ? 'Пробуем дальше…' : 'Пробуем снова через несколько секунд.'}`,
+        spin: true,
+        buttons: long ? [
+          { text: 'Попробовать сейчас', primary: true, fn: () => tryOnce() },
+          { text: 'Остаться в лобби', ghost: true, fn: () => toLobby('Вы в лобби. Когда связь вернётся — нажмите «ИГРАТЬ»') },
+        ] : [],
+      });
+    } finally { st.busy = false; }
+    if (st.stop) return;
+    st.timer = setTimeout(tryOnce, Math.min(12000, 1500 * Math.pow(1.7, Math.min(st.n, 5))));
+  };
+  const now = () => { if (!st.stop) { clearTimeout(st.timer); tryOnce(); } };
+  addEventListener('online', now);
+  st.timer = setTimeout(tryOnce, 700);
 }
 
 async function serverAuth(s, mode, name, pass, data, extra = {}) {
@@ -698,7 +797,7 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   booted();
-  offerNotificationPermission();
+  if (!peekLost()) offerNotificationPermission(); // игрока выкинуло из игры: сначала возвращаем связь, не отвлекаем
   menuMusic(true);
   try {
     const notice = sessionStorage.getItem('vx_lobby_notice');
@@ -707,6 +806,9 @@ async function boot() {
   initLauncher();
   const listed = buildServers();
   openAuth(false); // сохранённый вход — когда станет известен список серверов
+  // если игрока выкинуло из-за пропавшей связи — встречаем его окном и сразу подключаемся снова
+  const lost = peekLost();
+  if (lost) { try { sessionStorage.removeItem('vx_lobby_notice'); } catch {} reconnectFlow(lost); }
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
   // (где оболочка не умеет докачивать файлы — отдельным окном)
   let updateNoticeShown = false;
@@ -765,6 +867,7 @@ async function boot() {
   syncGender();
   // серверы найдены: возвращаемся в аккаунт (после обновления или «Запомнить меня»)
   await listed;
+  if (reconn) return; // игрока выкинуло из игры из-за пропавшей связи — сейчас подключаемся заново сами
   if (session && $('menu').classList.contains('active')) return; // игрок уже вошёл сам
   if (session) {
     const i = servers.findIndex((s) => s.id === session.server);
