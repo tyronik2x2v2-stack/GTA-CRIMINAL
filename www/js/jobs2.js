@@ -16,7 +16,7 @@ export const isExtra = (t) => EXTRA.includes(t);
 
 export const EXTRA_NAME = { thief: 'Автоугонщик', truck: 'Дальнобойщик', guard: 'Охранник инкассатора' };
 export const EXTRA_DESC = {
-  thief: 'Угоняйте машины и пригоняйте их в гараж. Работа опасная: после угона на вас объявят розыск.\nОплата: $2 500–6 000 за машину, чем дороже машина и дальше гараж, тем больше.\nНужен 3 уровень.',
+  thief: 'Угоняйте машины и пригоняйте их в гараж. Работа опасная: после угона на вас объявят розыск.\nОплата: $3 000–20 000 за машину. Платят долю от стоимости машины, поэтому дорогая машина приносит в разы больше дешёвой.\nПремии: +20 % если машина цела, +15 % если уложились быстро, и до +50 % за серию угнанных подряд.\nНужен 3 уровень.',
   truck: 'Берите груз на автобазе и везите его в другой город. Дальние рейсы, хорошие деньги.\nОплата: от $1 500 и дальше по $1,5 за метр — рейс через весь штат приносит $5 000–9 000.\nБонус за целый груз. Нужны права и 2 уровень.',
   guard: 'Сопровождайте инкассаторскую машину по точкам: банки и магазины. На одной из точек на вас могут напасть.\nОплата: $900–1 400 за точку и $2 500 за весь маршрут, плюс бонус, если машина цела.\nНужны права и 2 уровень.',
 };
@@ -124,21 +124,34 @@ const nearestPoi = (type, x, z) => {
 // ---------- автоугонщик ----------
 function thiefNext(gp) {
   const j = G.job, w = G.world, pl = G.player;
-  if (j.stolen) { if (G.player.vehicle === j.stolen) gp.exitVehicle(true); j.stolen.dispose(); j.stolen = null; }
+  if (j.stolen) { if (G.player.vehicle === j.stolen) gp.exitVehicle(true); try { j.stolen.dispose(); } catch { /* машина уже пропала из карты */ } j.stolen = null; }
   const base = nearestPoi('thief', pl.x, pl.z) || { x: pl.x, z: pl.z };
   const s = gp.roadSpotNear(base.x + rand(-60, 60), base.z + rand(-60, 60)) || { x: base.x + 20, z: base.z + 20, y: base.y };
-  const model = pick(carModels().filter((m) => !j.lastModel || m !== j.lastModel));
+  let pool = carModels().filter((m) => !j.lastModel || m !== j.lastModel);
+  // каждый четвёртый заказ — дорогая машина: риск больше, но и платят за неё в разы больше
+  j.n = (j.n || 0) + 1;
+  const rich = j.n % 4 === 0;
+  if (rich) { const dear = pool.filter((m) => (CAR_MODELS[m]?.price || 0) >= 40000); if (dear.length) pool = dear; }
+  const model = pick(pool.length ? pool : carModels());
   j.lastModel = model;
   const v = new Vehicle(model, pick(['#1f253b', '#661c26', '#20202c', '#46597a', '#3f3e45', '#223457']), s.x, s.z, Math.random() * 6.28, { kind: 'parked', locked: true, y: s.y });
-  j.stolen = v; j.step = 0; j.paid = false;
+  j.stolen = v; j.step = 0; j.paid = false; j.rich = rich;
   j.target = { x: s.x, z: s.z };
   gp.setJobTarget(s.x, s.z);
   gp.jobText(`Найдите машину и угоните её (${j.count + 1})`);
-  chat.info(`[Угон] Есть заказ: ${carName(v)}. Машина отмечена на карте. Пригоните её в гараж.`);
+  const price = carWorth(v);
+  chat.info(`[Угон] ${rich ? 'Дорогой заказ! ' : 'Есть заказ: '}${carName(v)} — оценка ${fmtMoney(price)} без дороги до гаража. Машина отмечена на карте.`);
 }
 
 const carName = (v) => v?.spec?.name || v?.model || 'машина';
-const carWorth = (v) => Math.max(1500, Math.min(4200, Math.round(((v?.spec?.price || 20000) / 10000) * 900)));
+// Сколько стоит угнанная машина. Раньше платили почти одинаково и за разбитую мелочь, и за спорткар
+// за полтора миллиона — оценка упиралась в потолок $4 200, и угонять дорогую машину смысла не было.
+// Теперь платят настоящую долю от стоимости: дешёвая машина — $3 000, дорогая — до $16 000.
+const carWorth = (v) => Math.max(3000, Math.min(16000, Math.round(((v?.spec?.price || 20000) * 0.11) / 100) * 100));
+// во сколько заказ оценивается для игрока: та же цена плюс дорога до гаража
+const carDeal = (v, way) => Math.round((carWorth(v) + Math.max(0, way) * 1.6) / 50) * 50;
+// розыск растёт вместе с ценой машины: за дешёвую — две звезды, за дорогую — три
+const starsFor = (v) => ((v?.spec?.price || 20000) >= 60000 ? 3 : 2);
 
 // ---------- дальнобойщик ----------
 function truckNext(gp) {
@@ -206,24 +219,37 @@ export function updateExtra(gp, dt) {
 
   if (j.type === 'thief') {
     const c = j.stolen;
-    if (!c || !c.group?.parent) { notify('Машина потеряна — заказ сорван', 'err'); gp.quitJob(); return; }
-    if (c.hp <= 120) { notify('Машина разбита — заказ сорван', 'err'); gp.quitJob(); return; }
+    // Раньше сорванный заказ заканчивал всю смену. Теперь работа продолжается: берём следующий заказ,
+    // сбивается только серия (а с ней и надбавка за неё) — так честнее и не обидно.
+    if (!c || !c.group?.parent) { notify('Машина потерялась — берём следующий заказ', 'err', 3500); j.streak = 0; thiefNext(gp); return; }
+    if (c.hp <= 120) { notify('Машина разбита — заказ сорван, берём следующий', 'err', 3500); j.streak = 0; thiefNext(gp); return; }
     if (j.step === 0) {
       if (d < 3.2 && !pl.vehicle) gp.setAction({ label: 'Угнать машину', fn: () => extraAct(gp) }, 'Угнать машину');
       else gp.setAction(null);
       if (pl.vehicle === c) { j.step = 1; thiefDeliver(gp); }
       return;
     }
-    if (pl.vehicle !== c) { gp.jobText('Вернитесь в угнанную машину'); j.target = { x: c.x, z: c.z }; return; }
+    if (pl.vehicle !== c) { gp.jobText(`Вернитесь в угнанную машину · оценка ${fmtMoney(carWorth(c))}`); j.target = { x: c.x, z: c.z }; return; }
     const dd = Math.hypot(j.dest.x - c.x, j.dest.z - c.z);
     if (dd < 9 && Math.abs(c.speed) < 2) {
-      const way = j.way || dd, pay = Math.round((carWorth(c) + way * 0.9) / 50) * 50;
+      const way = j.way || dd;
+      const whole = c.hp > (j.hp0 || 1000) - 60;              // машина почти не пострадала
+      const took = (G.time - (j.tookAt ?? G.time) + 1440) % 1440;
+      const quick = took < 4;                                   // сдал за четыре игровые минуты
+      const base = carDeal(c, way);
+      let pay = base, plus = [];
+      if (whole) { pay *= 1.2; plus.push('машина цела +20 %'); }
+      if (quick) { pay *= 1.15; plus.push('быстро +15 %'); }
+      j.streak = (j.streak || 0) + 1;
+      if (j.streak > 1) { const k = Math.min(0.5, (j.streak - 1) * 0.1); pay *= 1 + k; plus.push(`серия ${j.streak} +${Math.round(k * 100)} %`); }
+      pay = Math.min(20000, Math.round(pay / 50) * 50);
       j.earned += pay; j.count++; gp.addMoney(pay, 'за угон');
-      chat.sys(`[Угон] Машина сдана: ${carName(c)}. Оплата ${fmtMoney(pay)}. Следующий заказ уже готов.`);
+      chat.sys(`[Угон] Машина сдана: ${carName(c)}. Оплата ${fmtMoney(pay)}${plus.length ? ` (${plus.join(', ')})` : ''}. Следующий заказ уже готов.`);
+      if (j.streak === 5) { chat.addLine('[Угон] Пять машин подряд без срыва — так держать!', '#ffd43b'); notify('Серия из пяти угонов подряд: платят больше', 'ok', 4000); }
       sfx.money();
       thiefNext(gp);
     } else {
-      gp.jobText(`Везите машину в гараж · ${Math.round(dd)} м`);
+      gp.jobText(`Везите машину в гараж · ${Math.round(dd)} м · оценка ${fmtMoney(carDeal(c, j.way || dd))}`);
     }
     return;
   }
@@ -304,8 +330,11 @@ export function extraAct(gp) {
   if (!j || j.type !== 'thief' || !c) return;
   c.locked = false; c.stolen = true; c.engine = true;
   sfx.door?.();
-  G.crime?.commit?.('Угон автомобиля', 2);
+  j.tookAt = G.time; j.hp0 = c.hp;
+  const stars = starsFor(c);
+  G.crime?.commit?.('Угон автомобиля', stars);
   j.step = 1;
+  if (stars > 2) chat.addLine(`[Угон] Машина дорогая — розыск ${stars} звезды. Зато и платят за неё в разы больше.`, '#ffd43b');
   thiefDeliver(gp);
 }
 
