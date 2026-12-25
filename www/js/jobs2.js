@@ -17,7 +17,7 @@ export const isExtra = (t) => EXTRA.includes(t);
 export const EXTRA_NAME = { thief: 'Автоугонщик', truck: 'Дальнобойщик', guard: 'Охранник инкассатора' };
 export const EXTRA_DESC = {
   thief: 'Угоняйте машины и пригоняйте их в гараж. Работа опасная: после угона на вас объявят розыск.\nОплата: $3 000–20 000 за машину. Платят долю от стоимости машины, поэтому дорогая машина приносит в разы больше дешёвой.\nПремии: +20 % если машина цела, +15 % если уложились быстро, и до +50 % за серию угнанных подряд.\nНужен 3 уровень.',
-  truck: 'Берите груз на автобазе и везите его в другой город. Дальние рейсы, хорошие деньги.\nОплата: от $1 500 и дальше по $1,5 за метр — рейс через весь штат приносит $5 000–9 000.\nБонус за целый груз. Нужны права и 2 уровень.',
+  truck: 'Берите груз на автобазе и везите его в другой город. Дальние рейсы, хорошие деньги.\nОплата: $2 000 за рейс плюс $2,2 за каждый метр — рейс через весь штат приносит $8 000–15 000.\nПремии: +20 % если груз цел, +15 % за быстрый рейс, +10 % за дальний рейс и до +50 % за серию доставок подряд.\nНужны права и 2 уровень.',
   guard: 'Сопровождайте инкассаторскую машину по точкам: банки и магазины. На одной из точек на вас могут напасть.\nОплата: $900–1 400 за точку и $2 500 за весь маршрут, плюс бонус, если машина цела.\nНужны права и 2 уровень.',
 };
 const LABEL = { thief: 'Угон', truck: 'Автобаза', guard: 'Инкассация' };
@@ -155,6 +155,9 @@ const carDeal = (v, way) => Math.round((carWorth(v) + Math.max(0, way) * 1.6) / 
 const starsFor = (v) => ((v?.spec?.price || 20000) >= 60000 ? 3 : 2);
 
 // ---------- дальнобойщик ----------
+// Сколько платят за рейс без премий: раньше формула была $1 500 + $1,5 за метр, и рейс через весь
+// штат приносил меньше, чем час работы таксиста. Теперь $2 000 + $2,2 за метр, и это без премий.
+const truckPay = (way) => Math.round((2000 + Math.max(0, way) * 2.2) / 50) * 50;
 function truckNext(gp) {
   const j = G.job, w = G.world, v = j.vehicle;
   if (j.phase === 'return') { j.phase = 'out'; j.dest = j.base; }
@@ -171,9 +174,11 @@ function truckNext(gp) {
   j.way = Math.hypot(j.dest.x - v.x, j.dest.z - v.z);
   j.cargo = true;
   j.hp0 = v.hp;
+  j.goAt = G.time;
   gp.setJobTarget(j.dest.x, j.dest.z);
-  gp.jobText(j.phase === 'return' ? `Везите груз: ${j.dest.name} · ${Math.round(j.way)} м` : `Обратный рейс на базу · ${Math.round(j.way)} м`);
-  chat.info(`[Автобаза] Груз принят. Пункт назначения: ${j.dest.name || 'база'}, ${Math.round(j.way)} м.`);
+  const est = truckPay(j.way);
+  gp.jobText(j.phase === 'return' ? `Везите груз: ${j.dest.name} · ${Math.round(j.way)} м · оплата ~${fmtMoney(est)}` : `Обратный рейс на базу · ${Math.round(j.way)} м`);
+  chat.info(`[Автобаза] Груз принят. Пункт назначения: ${j.dest.name || 'база'}, ${Math.round(j.way)} м. Оплата за рейс около ${fmtMoney(est)}${j.streak > 1 ? ` · серия ${j.streak} даёт надбавку` : ''}.`);
 }
 
 // ---------- охранник инкассатора ----------
@@ -277,15 +282,23 @@ export function updateExtra(gp, dt) {
     if (dd < 12 && Math.abs(v.speed) < 3) {
       if (j.phase === 'return') {
         const way = j.way || 0, hurt = Math.max(0, (j.hp0 ?? v.hp) - v.hp), whole = hurt < 40;
-        let pay = Math.round((1500 + way * 1.5) / 50) * 50;
-        if (whole) pay = Math.round(pay * 1.15 / 50) * 50;
+        const took = (G.time - (j.goAt ?? G.time) + 1440) % 1440, quick = took < 12; // рейс без долгих остановок
+        let pay = 2000 + way * 2.2, plus = [];
+        if (whole) { pay *= 1.2; plus.push('груз цел +20 %'); }
+        if (quick) { pay *= 1.15; plus.push('быстро +15 %'); }
+        if (way > (G.world.gta ? 2000 : 600)) { pay *= 1.1; plus.push('дальний рейс +10 %'); }
+        j.streak = (j.streak || 0) + 1;
+        if (j.streak > 1) { const k = Math.min(0.5, (j.streak - 1) * 0.1); pay *= 1 + k; plus.push(`серия ${j.streak} +${Math.round(k * 100)} %`); }
+        if (!whole) j.streak = 0;
+        pay = Math.min(22000, Math.round(pay / 50) * 50);
         j.earned += pay; j.count++;
-        gp.addMoney(pay, `за рейс · ${Math.round(way)} м${whole ? ' · груз цел +15 %' : ''}`);
-        chat.sys(`[Автобаза] Груз доставлен. Оплата ${fmtMoney(pay)}.${whole ? ' Груз цел — премия начислена.' : ''}`);
+        gp.addMoney(pay, `за рейс · ${Math.round(way)} м${plus.length ? ' · ' + plus.join(', ') : ''}`);
+        chat.sys(`[Автобаза] Груз доставлен. Оплата ${fmtMoney(pay)}${plus.length ? ` (${plus.join(', ')})` : ''}.`);
+        if (j.streak === 5) { chat.addLine('[Автобаза] Пять рейсов подряд без единой царапины — так держать!', '#ffd43b'); notify('Серия из пяти целых рейсов: платят больше', 'ok', 4000); }
         sfx.money();
         truckNext(gp);
       } else {
-        j.earned += 500; gp.addMoney(500, 'за подачу машины');
+        j.earned += 800; gp.addMoney(800, 'за подачу машины');
         truckNext(gp);
       }
     } else {
