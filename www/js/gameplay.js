@@ -335,22 +335,24 @@ export class Gameplay {
     G.saveProfile?.();
   }
 
-  // PayDay идёт по общему наигранному времени (оно хранится в профиле и не сбрасывается при входе),
-  // а не по времени с начала работы. Выплата — раз в 30 минут, и только если игрок отыграл 15 минут.
+  // PayDay идёт по общему серверному расписанию: слоты каждые 30 минут от эпохи — одинаково для всех,
+  // а не от момента входа. Выплата — только если игрок отыграл 15 минут с прошлого PayDay.
+  // Ручной PayDay владельца (paydayNow) расписание не сдвигает: слот и payAt он не трогает.
   paydayTick() {
     const p = this.p, min = p.playedMin || 0;
-    if (p.payNext == null) p.payNext = (Math.floor(min / this.PAY_EVERY) + 1) * this.PAY_EVERY;
-    if (min < p.payNext) return;
+    const slot = Math.floor(Date.now() / (this.PAY_EVERY * 60000));
+    if (!p.paySlot) p.paySlot = slot;
+    if (slot <= p.paySlot) return;
     if (min - (p.payAt || 0) < this.PAY_NEED) return; // не отыграл 15 минут — ждём, деньги не сгорают
-    p.payAt = min; p.payN = (p.payN | 0) + 1; p.payNext = min + this.PAY_EVERY;
+    p.paySlot = slot; p.payAt = min; p.payN = (p.payN | 0) + 1;
     this.payday();
   }
 
   // сколько минут осталось до следующего PayDay
   paydayLeft() {
     const p = this.p, min = p.playedMin || 0;
-    const next = p.payNext == null ? (Math.floor(min / this.PAY_EVERY) + 1) * this.PAY_EVERY : p.payNext;
-    const wait = Math.max(0, next - min), need = Math.max(0, this.PAY_NEED - (min - (p.payAt || 0)));
+    const slotMs = this.PAY_EVERY * 60000, now = Date.now();
+    const wait = Math.max(0, ((Math.floor(now / slotMs) + 1) * slotMs - now) / 60000), need = Math.max(0, this.PAY_NEED - (min - (p.payAt || 0)));
     return { min: Math.ceil(Math.max(wait, need)), need: Math.ceil(need), every: this.PAY_EVERY, played: Math.floor(min) };
   }
 
@@ -393,15 +395,16 @@ export class Gameplay {
     sfx.levelup();
     track('payday');
     chat.sys('__________Банковский чек__________');
-    const interest = Math.min(500 + p.level * 150, Math.floor(p.bank * 0.005)); // вклад: 0,5% за PayDay, потолок растёт с уровнем
-    const benefit = p.level <= 3 ? 150 : 0;
+    let interest = Math.min(500 + p.level * 150, Math.floor(p.bank * 0.005)); // вклад: 0,5% за PayDay, потолок растёт с уровнем
+    let benefit = p.level <= 3 ? 150 : 0;
     // выплата штата: платят всем, кто отыграл 15 минут, — растёт с уровнем
-    const state = 200 + p.level * 100;
+    let state = 200 + p.level * 100;
     // надбавка за работу: чем выше разряд на этой работе, тем больше платят в PayDay
-    const salary = G.job ? 100 + jobLevel(jobXpOf(p, G.job.type)) * 100 : 0;
-    const fsal = G.factions?.salary() || 0;
+    let salary = G.job ? 100 + jobLevel(jobXpOf(p, G.job.type)) * 100 : 0;
+    let fsal = G.factions?.salary() || 0;
     let vip = Math.round((state + benefit + salary + fsal) * ((G.don?.pay || 1) - 1));
     if ((G.bankSrv?.debt || 0) > 0) { if (vip) chat.info('[Банк] Надбавка VIP не работает, пока есть долг в банке'); vip = 0; }
+    if (G.serverWorld?.x2) { interest *= 2; benefit *= 2; state *= 2; salary *= 2; fsal *= 2; vip *= 2; chat.info('[Выходные] Выплата PayDay ×2 — с пятницы до понедельника по Москве'); }
     p.bank += state + interest + benefit + salary + fsal + vip;
     p.exp += 1;
     chat.info(`Выплата штата: ${fmtMoney(state)} (уровень ${p.level}) | Проценты по вкладу: ${fmtMoney(interest)}${benefit ? ` | Пособие новичку: ${fmtMoney(benefit)}` : ''}${salary ? ` | Надбавка от работы: ${fmtMoney(salary)}` : ''}`);
@@ -413,8 +416,11 @@ export class Gameplay {
     else if (fineSum()) sayDebt('[Банк]');
     chat.sys('___________________________________');
     this.gainExp(0);
-    banner('PAYDAY', `На счёт: ${fmtMoney(state + interest + benefit + salary + fsal + vip)} · опыт +1 · следующий через ${this.PAY_EVERY} мин игры`, 'pay');
+    banner('PAYDAY', `На счёт: ${fmtMoney(state + interest + benefit + salary + fsal + vip)} · опыт +1 · следующий по серверному расписанию`, 'pay');
   }
+
+  // Ручной PayDay владельца сервера: выплата сейчас всем онлайн, без сдвига серверного расписания
+  paydayNow() { chat.sys('[PayDay] Владелец сервера выдал общий PayDay'); this.payday(); }
 
   // ---------- Смерть / здоровье ----------
   die() {

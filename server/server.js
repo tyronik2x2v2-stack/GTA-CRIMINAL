@@ -158,6 +158,7 @@ function counters(p, np, inc) {
   np.payAt = Math.max(num(np.payAt), Math.min(num(inc.payAt), np.playedMin));
   np.payNext = Math.max(0, Math.min(num(inc.payNext, np.payNext || 0), np.playedMin + 30));
   np.payN = Math.max(num(np.payN), Math.min(int(inc.payN, 0, 1e6, 0), num(np.payN) + 1));
+  np.paySlot = Math.max(0, Math.min(int(inc.paySlot, 0, 1e9, 0), Math.floor(Date.now() / 1800000) + 1)); // номер серверного слота PayDay
 }
 // опыт работы: список работ с очками, рост ограничен (не больше 400 очков за минуту игры)
 const JOB_KEYS = ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'porter', 'pizza', 'thief', 'truck', 'guard', 'ownTaxi'];
@@ -960,7 +961,7 @@ const ADMIN_HELP = [
   [2, '/jail [id] [мин] [причина] (деморган) · /unjail [id] · /sethp [id] [hp] · /tpc [x] [z] · /ann [текст] — объявление'],
   [3, '/ban [id или ник] [дней, 0 = навсегда] [причина] · /unban [ник] · /setskin [id] [скин] · /getstats [id]'],
   [4, '/givemoney [id] [сумма] · /setlevel [id] [lvl] · /makeleader [id] [орг] · /setfaction [id] [орг] [ранг]'],
-  [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома] · /terreset — сброс территорий банд'],
+  [5, '/makeadmin [id или ник] [0-5] · /freehouse [номер дома] · /terreset — сброс территорий банд · /payday — выдать общий PayDay всем онлайн'],
   [5, DON_HELP],
 ];
 
@@ -1082,6 +1083,7 @@ function command(p, c, a) {
       return;
     }
     case 'givevc': case 'setvip': case 'promo': case 'promos': case 'delpromo': donCmd(p, c, a).catch((e) => { console.error('donate', e); sys(p, 'Не удалось выполнить команду'); }); return; // донат
+    case 'payday': broadcast({ t: 'payday' }); broadcast({ t: 'sys', text: `[PayDay] ${p.name} выдал общий PayDay по всему серверу`, color: '#ffd43b' }); toAdmins(`[A] ${p.name} выдал общий PayDay`); console.log(`[payday] ${p.name} выдал общий PayDay`); return;
     case 'terreset': terrReset(); sys(p, 'Территории банд сброшены к стартовым'); return; // территории банд
     case 'freehouse': { const id = int(Number(t0), 0, 1e5); delete houses[id]; db.putKV('houses', houses); broadcast({ t: 'house', id, owner: null }); sys(p, `Дом №${id} освобождён`); return; }
   }

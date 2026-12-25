@@ -224,7 +224,7 @@ export class Phone {
           + `<div class="ph-sub">Мои работы и разряды</div>`
           + (my.length ? this.rows(my) : '<div class="ph-none">Вы ещё не работали</div>')
           + `<div class="ph-sub">PayDay</div>`
-          + this.rows([['Наиграно всего', `${pay.played} мин`], ['Следующий PayDay', `через ${pay.min} мин`], ['Как это работает', `раз в ${pay.every} мин игры, если отыграно ${gp.PAY_NEED} мин`]]));
+          + this.rows([['Наиграно всего', `${pay.played} мин`], ['Следующий PayDay', `через ${pay.min} мин`], ['Как это работает', `каждые ${pay.every} минут по серверному расписанию, если отыграно ${gp.PAY_NEED} мин`]]));
         this.bind(s, { quit: () => { gp.quitJob(); this.close(); }, list: () => { this.close(); gp.jobsList(); } });
         break;
       }
