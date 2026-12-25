@@ -1434,7 +1434,7 @@ export class Gameplay {
   // команды, которые выполняет сервер: админка, лидеры, репорты
   serverCommands() {
     const out = {};
-    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'givevc', 'setvip', 'promo', 'promos', 'delpromo', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers'];
+    const list = ['ahelp', 'a', 'admins', 'ans', 'goto', 'gethere', 'kick', 'mute', 'unmute', 'freeze', 'unfreeze', 'slap', 'jail', 'unjail', 'sethp', 'tpc', 'ann', 'ban', 'unban', 'setskin', 'getstats', 'givemoney', 'setlevel', 'makeleader', 'setfaction', 'givevc', 'setvip', 'promo', 'promos', 'delpromo', 'makeadmin', 'freehouse', 'invite', 'uninvite', 'giverank', 'lmembers', 'terreset', 'toroad', 'spec', 'payday'];
     for (const c of list) out[c] = (a, r) => { this.save(); G.net.cmd(c, r.filter(Boolean)); };
     out.vip = (a) => { if (a) G.net.chat('vip', a); else G.don?.open('vip'); };
     out.report = (a) => { if (!a) chat.info('Используйте: /report [вопрос администрации]'); else G.net.send({ t: 'report', text: a }); };
