@@ -103,7 +103,8 @@ async function startExtra(gp, type) {
   // модель грузовика могла ещё не подгрузиться — без этого машина вышла бы невидимой
   try { await loadFleet(model); } catch { /* не загрузилась — машина будет простой, но видимой */ }
   if (!G.job || G.job.type !== type) return; // игрок успел уволиться, пока грузилась модель
-  const v = new Vehicle(model, type === 'truck' ? '#3f3e45' : '#1f253b', s.x, s.z, Math.random() * 6.28, { kind: 'job', locked: false, y: s.y });
+  // owner обязателен: без него игра считала служебную фуру чужой и писала «Это не ваш транспорт»
+  const v = new Vehicle(model, type === 'truck' ? '#3f3e45' : '#1f253b', s.x, s.z, Math.random() * 6.28, { kind: 'job', owner: G.profile.name, jobOf: G.profile.name, locked: false, y: s.y });
   G.job.vehicle = v;
   G.job.base = { x: base.x, z: base.z };
   G.job.step = -1;
@@ -256,6 +257,9 @@ export function updateExtra(gp, dt) {
 
   // дальнобойщик и инкассатор: сначала сесть в служебную машину
   gp.setAction(null);
+  // модель машины ещё грузится — job.vehicle пока нет. Раньше здесь игра падала с ошибкой
+  // «Cannot read properties of undefined», и работа дальнобойщика срывалась на ровном месте.
+  if (!v) { gp.jobText(j.type === 'truck' ? 'Готовим фуру…' : 'Готовим машину…'); return; }
   if (j.step === -1) { if (pl.vehicle === v) { j.step = 0; if (j.type === 'truck') truckNext(gp); else guardNext(gp); } return; }
   if (pl.vehicle !== v) {
     gp.jobText('Вернитесь в рабочую машину');
