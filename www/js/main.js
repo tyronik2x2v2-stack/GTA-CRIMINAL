@@ -132,10 +132,18 @@ async function checkUpdates(manual = false) {
   const cacheName = CACHE_PREFIX + remote.version;
   const cached = hasCache && (await caches.has(cacheName));
   if (installed === remote.version && cached) {
-    status.textContent = `Установлена последняя версия v${remote.version}`;
-    bar.style.width = '100%';
-    await sleep(manual ? 900 : 400);
-    return remote.version;
+    // кэш может оказаться неполным, если прошлая загрузка прервалась: проверяем, что все файлы манифеста на месте
+    const c = await caches.open(cacheName);
+    let missing = 0;
+    for (const f of remote.files) { if (!(await c.match(f.path, { ignoreSearch: true }))) missing++; }
+    if (!missing) {
+      for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
+      status.textContent = `Установлена последняя версия v${remote.version}`;
+      bar.style.width = '100%';
+      await sleep(manual ? 900 : 400);
+      return remote.version;
+    }
+    status.textContent = `Не хватает файлов: ${missing} — докачиваем…`;
   }
   if (!hasCache) {
     status.textContent = 'Загрузка ресурсов...';
@@ -152,7 +160,7 @@ async function checkUpdates(manual = false) {
   // файлы, которые не изменились с прошлой версии, берём из старого кэша, а не из сети
   let known = {};
   try { known = JSON.parse(localStorage.getItem('crp_hashes')) || {}; } catch { /* первая установка */ }
-  const oldCache = installed && installed !== remote.version && (await caches.has(CACHE_PREFIX + installed)) ? await caches.open(CACHE_PREFIX + installed) : null;
+  const oldCache = installed && (await caches.has(CACHE_PREFIX + installed)) ? await caches.open(CACHE_PREFIX + installed) : null; // пригодится и неполный кэш той же версии
   // 4 файла одновременно: каждая загрузка ограничена по времени, чтобы сеть не зависала бесконечно.
   const queue = [...remote.files];
   await Promise.all(Array.from({ length: 4 }, async () => {
