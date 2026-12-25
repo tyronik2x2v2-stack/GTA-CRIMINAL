@@ -1028,3 +1028,22 @@ html.lite .vx-aurora { animation: none; mix-blend-mode: normal; }
 .docs-pic img { max-width: 100%; max-height: 58vh; width: auto; height: auto; display: block; border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.5); object-fit: contain; }
 .docs-foot { padding: 0 12px 10px; font-size: 11.5px; color: #9aa0ae; }
 @media (max-height: 420px) { .docs-pic img { max-height: 50vh; } .docs-top { padding: 7px 10px; font-size: 12.5px; } }
+
+/* ===== Нет соединения с сервером: окно поверх лобби ===== */
+.conn-lost { position: fixed; inset: 0; z-index: 10001; background: rgba(6, 8, 14, 0.82); display: flex; align-items: center; justify-content: center; padding: 14px; }
+.conn-lost.hidden { display: none; }
+.cl-card { width: min(420px, 94vw); background: linear-gradient(180deg, #171c28, #10131c); border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 20px 18px 16px; text-align: center; box-shadow: 0 18px 44px rgba(0,0,0,0.6); }
+.cl-ico { color: #ff6b6b; display: flex; justify-content: center; margin-bottom: 8px; }
+.cl-card h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #fff; }
+.cl-card p { margin: 0 0 12px; font-size: 14px; line-height: 1.4; color: #d6dae4; }
+.cl-hint { font-size: 12.5px; color: #98a0b2; min-height: 16px; margin-top: 8px; }
+.cl-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.cl-btns.hidden { display: none; }
+.cl-btns .btn { min-width: 132px; }
+.cl-dots { display: flex; gap: 7px; justify-content: center; margin: 2px 0 2px; }
+.cl-dots.hidden { display: none; }
+.cl-dots i { width: 9px; height: 9px; border-radius: 50%; background: #ffd43b; display: block; animation: clDot 1.05s infinite ease-in-out; }
+.cl-dots i:nth-child(2) { animation-delay: 0.16s; }
+.cl-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes clDot { 0%, 80%, 100% { opacity: 0.28; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.15); } }
+@media (max-height: 420px) { .cl-card { padding: 14px 14px 12px; } .cl-card h2 { font-size: 17px; } .cl-card p { font-size: 13px; margin-bottom: 8px; } }
