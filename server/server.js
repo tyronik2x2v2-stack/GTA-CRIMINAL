@@ -109,6 +109,7 @@ function cleanWeapons(w, faction) {
 }
 // предметы из сохранения: только известные, по 0..999 штук
 const cleanInv = (o) => Object.fromEntries(Object.keys(KG).map((k) => [k, int(Number(o && typeof o === 'object' ? o[k] : 0), 0, 999, 0)]));
+const cleanTreasures = (o) => { const out = {}; if (o && typeof o === 'object') for (const [k, v] of Object.entries(o).slice(0, 200)) { const id = int(k, 0, 999, -1), at = int(v, 0, 4e12, 0); if (id >= 0 && at > 0) out[id] = at; } return out; };
 const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)); };
 const sys = (p, text, color) => send(p, { t: 'sys', text, color });
 function broadcast(obj, except) {
@@ -137,7 +138,7 @@ function newProfile(name, d) {
   return {
     name, gender: f ? 'f' : 'm', skin: f ? 16 : 0, age: int(d?.age, 18, 70, 21),
     cash: 50, bank: 0, level: 1, exp: 0, playedMin: 0, health: 100, armor: 0, hunger: 100,
-    licenses: { car: false }, cars: [], house: null,
+    licenses: { car: false }, treasures: {}, cars: [], house: null,
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
     jobStats: {}, jobXp: {}, payAt: 0, payNext: 0, payN: 0, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
@@ -202,8 +203,9 @@ function acceptSave(p, incoming) {
   if (!incoming || typeof incoming !== 'object') return;
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
-  for (const k of [Date.now() - (p.invAt || 0) < 1500 ? '' : 'inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
+  for (const k of [Date.now() - (p.invAt || 0) < 1500 ? '' : 'inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak', 'treasures']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
   if (np.inv !== old.inv) np.inv = cleanInv(np.inv);
+  np.treasures = cleanTreasures(np.treasures);
   for (const k of ['tut', 'benefitTaken', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
