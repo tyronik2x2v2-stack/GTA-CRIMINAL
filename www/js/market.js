@@ -14,7 +14,7 @@ import { moneyWhy } from './hud.js';
 const CAR = 'M3 16v-3.5l2-1 2-4.5h9l3 4.5 2 1V16zM7 16a1.7 1.7 0 1 0 .01 0M17 16a1.7 1.7 0 1 0 .01 0', BOX = 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', TAG = 'M4 4h8l8 8-8 8-8-8zM8 8h.01', UP = 'M12 16V5M7 10l5-5 5 5M5 19h14';
 const TABS = [['car', 'Машины', CAR], ['item', 'Вещи', BOX], ['my', 'Мои лоты', TAG], ['sell', 'Продать', UP]];
 // цена вещи в магазине: втрое дороже выставить нельзя (server/market.js)
-const SHOP = { burger: 40, water: 15, medkit: 250, repair: 400, canister: 120, lockpick: 150, bottle: 3 };
+const SHOP = { burger: 40, water: 15, medkit: 250, repair: 400, canister: 120, lockpick: 150, bottle: 3, mandarin: 20, sparkler: 60, salut: 500 };
 export const TRADE = Object.keys(SHOP), carName = (c) => CAR_MODELS[c.model]?.name || c.model, owned = (n) => `У вас: ${n}`;
 export const carNote = (c) => { const t = c.tn || {}, up = Object.keys(PARTS).filter((k) => t[k] > 0).length + (t.n ? 1 : 0) + (t.w ? 1 : 0); return `<span class="vm-pl">${esc(c.pl || 'без номера')}</span>${up ? ` Тюнинг: ${up}` : ' Без тюнинга'}`; };
 export const carPic = (c) => () => picture({ car: c.model, color: c.color }), left = (till) => { const h = Math.max(0, (till - Date.now()) / 36e5); return h > 24 ? `ещё ${Math.round(h / 24)} дн.` : `ещё ${Math.ceil(h)} ч`; };

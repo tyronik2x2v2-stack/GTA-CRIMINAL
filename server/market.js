@@ -4,7 +4,7 @@ import { putCar, takeCar, slotsOf } from './donate.js';
 const DAY = 864e5;
 export const FEE = 0.05, MAX_LOTS = 6, LIFE = 7 * DAY, ITEM_MAX = 50;
 // вещи и потолок цены за штуку: втрое дороже магазина
-export const ITEM_PRICE = { burger: 40, water: 15, medkit: 250, repair: 400, canister: 120, lockpick: 150, bottle: 3 };
+export const ITEM_PRICE = { burger: 40, water: 15, medkit: 250, repair: 400, canister: 120, lockpick: 150, bottle: 3, mandarin: 20, sparkler: 60, salut: 500 };
 let ctx = null, S = null;
 const int = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0), has = (o, k) => Object.hasOwn(o, k), k = (n) => ctx.key(n);
 const save = (acc) => ctx.db.putAccount(k(acc.name), acc), commit = () => ctx.db.putKV('market', S), send = (p, m) => ctx.send(p, { t: 'market', ...m }), fail = (p, err) => send(p, { err });

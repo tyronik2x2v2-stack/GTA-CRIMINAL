@@ -1,5 +1,6 @@
 // Меню взаимодействия с игроком: зажать палец на человеке (или G / правая кнопка мыши на ПК).
 // Вкладки «Общее», «Фракция», «Другое»; каждое действие вызывает уже существующую команду.
+import { openDocs } from './docs.js';
 import * as THREE from '../lib/three.module.min.js';
 import { G, fmtMoney } from './state.js';
 import { dialog, notify } from './ui.js';
@@ -212,6 +213,7 @@ export class Interact {
     } else {
       actions.push(['🚪', d <= 7 ? 'Сесть за руль' : 'Подойти к машине', () => { this.close(); if (d <= 7) this.gp.tryEnter(v); else notify('Подойдите ближе к водительской двери', 'info'); }]);
       if (v.owner === this.p.name && d <= 12) actions.push(['🔒', v.locked ? 'Открыть транспорт' : 'Закрыть транспорт', () => { this.close(); this.gp.toggleLock(v); }]);
+      if (G.bag.has && G.bag.car() === v) actions.push(['🧳', 'Багажник', () => { this.close(); G.bag.open('all', 'car'); }]);
     }
     actions.push(['🔎', 'Осмотреть транспорт', () => { this.close(); notify(`${v.spec?.name || v.model || 'Транспорт'} · ${v.hp > 0 ? 'исправен' : 'повреждён'} · бензин ${Math.round(v.fuel || 0)} л`, 'info', 2200); }]);
     el.querySelector('.ia-x').type = 'button';
@@ -234,21 +236,36 @@ export class Interact {
   idOf(t) { return t.kind === 'npc' ? '' : String(t.id); }
   run(cmd) { this.close(); runCommand(cmd); }
 
+  // полиция просит показать документы: игрок подтверждает, и его документ открывается у офицера
+  askDocs(t) {
+    this.close();
+    if (t.kind !== 'remote') {
+      chat.info(`${t.name} показал документы`);
+      openDocs('pass', { n: t.name, a: 20, g: '—', l: 1, id: t.id, h: 'нет', f: 'нет', c: true, w: false, d: Date.now(), s: 'Vexorium' }, `Документы: ${t.name}`);
+      return;
+    }
+    chat.me(this.p.name, `потребовал документы у ${t.name}`);
+    G.net?.act(t.id, 'askpass', 0, '');
+    notify(`Запрос документов отправлен: ${t.name}`, 'info');
+  }
+
   actions(t) {
     const id = this.idOf(t), p = this.p, F = FACTIONS[p.faction];
     const isNpc = t.kind === 'npc';
     const common = isNpc ? [] : [
       ['💵', 'Передать деньги', () => this.payDlg(t)],
+      ...(t.kind === 'remote' && G.bag.has ? [['🎒', 'Передать вещь', () => { this.close(); G.bag.open('all', 'me', t.id); }]] : []),
+      ...(G.mentor?.can(t) ? [['🎓', 'Взять в ученики', () => { this.close(); G.mentor.take(t.id); }]] : []),
       ['🪪', 'Показать паспорт', () => this.run(`/pass ${id}`)],
       ['📜', 'Показать лицензии', () => this.run(`/lic ${id}`)],
       ['🤝', 'Пожать руку', () => this.rp(`пожал руку ${t.name}`, 'wave')],
       ['👋', 'Поприветствовать', () => this.rp(`поприветствовал ${t.name}`, 'wave')],
-      ['🙏', 'Попросить помощь', () => this.rp(`попросил ${t.name} о помощи`)],
     ];
     let fac = [];
     if (F && isLaw(p.faction)) {
       fac = [
         ['⛓', t.cuffed || t.anim === 'cuffed' ? 'Снять наручники' : 'Надеть наручники', () => this.run(t.cuffed || t.anim === 'cuffed' ? `/uncuff ${id}` : `/cuff ${id}`)],
+        ['🪪', 'Проверить документы', () => this.askDocs(t)],
         ['🔎', 'Обыскать', () => this.run(`/frisk ${id}`)],
         ['🔫', 'Изъять оружие', () => this.run(`/takegun ${id}`)],
         ['🧾', 'Выписать штраф', () => this.fineDlg(t)],
@@ -264,10 +281,12 @@ export class Interact {
     }
     if (F && !isNpc && (p.frank || 1) >= 5) fac.push(['📨', 'Пригласить во фракцию', () => (G.online ? this.run(`/invite ${id}`) : (this.close(), notify('Приглашение работает на сервере', 'info')))]);
     const other = isNpc ? [] : [
-      ['🔫', 'Передать оружие', () => this.run(`/givegun ${id}`)],
+      ...(t.kind === 'remote' && G.bag.has ? [] : [['🔫', 'Передать оружие', () => this.run(`/givegun ${id}`)]]),
+      ['🤝', 'Оказать услугу', () => this.close() || G.svc?.menu()],
       ['⚔️', 'Вызвать на дуэль', () => this.run(`/duel ${id}`)],
       ['🎲', 'Бросить кубик', () => this.run('/dice')],
       ['🫂', 'Обнять', () => this.rp(`обнял ${t.name}`)],
+      ['🙏', 'Попросить помощь', () => this.rp(`попросил ${t.name} о помощи`)],
     ];
     return { common, fac, other };
   }
@@ -335,7 +354,7 @@ export class Interact {
 
   async fineDlg(t) {
     this.close();
-    const s = await dialog({ title: `Штраф для ${t.name}`, text: 'Сумма от $50 до $10.000', input: { type: 'number', placeholder: 'Сумма, $', value: '500' }, ok: 'Далее', cancel: 'Отмена' });
+    const s = await dialog({ title: `Штраф для ${t.name}`, text: 'Сумма от $50 до $10.000. Нарушитель заплатит сразу или в банкомате', input: { type: 'number', placeholder: 'Сумма, $', value: '500' }, ok: 'Далее', cancel: 'Отмена' });
     if (!s.ok) return;
     const reasons = ['Нарушение ПДД', 'Нарушение общественного порядка', 'Неподчинение сотруднику', 'Езда без прав', 'Парковка в неположенном месте'];
     const r = await dialog({ title: 'Причина штрафа', items: reasons.map((x) => ({ label: x })), ok: 'Выписать', cancel: 'Отмена' });

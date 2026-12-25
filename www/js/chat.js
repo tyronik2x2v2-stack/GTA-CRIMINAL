@@ -1,14 +1,19 @@
 // Чат в стиле RP-серверов: локальный чат, /me, /do, /try, /s, /b, объявления, команды.
-import { G, pick, fmtMoney } from './state.js';
+import { G, pick, randi, fmtMoney } from './state.js';
 import { track } from './daily.js';
 import { $, notify } from './ui.js';
 import { input } from './input.js';
 import { sfx } from './audio.js';
+import { sayDebt, markAtm } from './fines.js';
 
 const COLORS = {
   say: '#ffffff', me: '#c2a2da', do: '#c2a2da', ooc: '#b9b9b9', shout: '#ffffff', ad: '#4fc864',
   sys: '#ffd166', info: '#74c0fc', err: '#ff6b6b', admin: '#ff6347', news: '#ffb000', money: '#51cf66', pay: '#33aa33',
 };
+
+// Дальность слышимости чата (в метрах). Как на RP-серверах: обычную речь и отыгрыш слышно только
+// рядом, крик — через квартал, шёпот — почти вплотную. НонРП и объявления слышны всем.
+export const HEAR = { say: 20, me: 20, do: 20, try: 20, roll: 20, shout: 60, w: 4, todo: 25 };
 
 const history = [];
 const sent = [];
@@ -164,17 +169,38 @@ export const chat = {
   err: (t) => addLine(t, COLORS.err, 'err'),
   say(name, id, text, ped) {
     const d = distTo(ped);
-    if (d > 25) return;
-    addLine(`${name}[${id}] говорит: ${text}`, fadeColor(COLORS.say, d, 25), 'say');
+    if (d > HEAR.say) return;
+    addLine(`${name}[${id}] говорит: ${text}`, fadeColor(COLORS.say, d, HEAR.say), 'say');
     if (ped && ped !== G.player) sfx.msg();
   },
   shout(name, id, text, ped) {
-    if (distTo(ped) > 50) return;
-    addLine(`${name}[${id}] кричит: ${text}!!`, COLORS.shout, 'shout');
+    const d = distTo(ped);
+    if (d > HEAR.shout) return;
+    // издалека крик слышно глуше — так понятно, что человек не рядом
+    const far = d > 25 ? ' (издалека)' : '';
+    addLine(`${name}[${id}] кричит: ${text}!!${far}`, fadeColor(COLORS.shout, d, HEAR.shout), 'shout');
   },
-  me: (name, text) => addLine(`${name} ${text}`, COLORS.me, 'rp'),
-  doo: (name, text) => addLine(`${text} (( ${name} ))`, COLORS.do, 'rp'),
-  tryy: (name, text, ok) => addLine(`${name} ${text} | ${ok ? 'Удачно' : 'Неудачно'}`, COLORS.me, 'rp'),
+  // отыгрыш тоже слышен только рядом; ped не передан — значит это своё сообщение, его видно всегда
+  me(name, text, ped) {
+    const d = ped ? distTo(ped) : 0;
+    if (d > HEAR.me) return;
+    addLine(`${name} ${text}`, ped ? fadeColor(COLORS.me, d, HEAR.me) : COLORS.me, 'rp');
+  },
+  doo(name, text, ped) {
+    const d = ped ? distTo(ped) : 0;
+    if (d > HEAR.do) return;
+    addLine(`${text} (( ${name} ))`, ped ? fadeColor(COLORS.do, d, HEAR.do) : COLORS.do, 'rp');
+  },
+  tryy(name, text, ok, ped) {
+    const d = ped ? distTo(ped) : 0;
+    if (d > HEAR.try) return;
+    addLine(`${name} ${text} | ${ok ? 'Удачно' : 'Неудачно'}`, ped ? fadeColor(COLORS.me, d, HEAR.try) : COLORS.me, 'rp');
+  },
+  roll(name, n, of, ped) {
+    const d = ped ? distTo(ped) : 0;
+    if (d > HEAR.roll) return;
+    addLine(`${name} бросил кубик (1-${of}). Выпало: ${n}`, ped ? fadeColor(COLORS.me, d, HEAR.roll) : COLORS.me, 'rp');
+  },
   ooc: (name, id, text) => addLine(`(( ${name}[${id}]: ${text} ))`, COLORS.ooc, 'ooc'),
   ad: (name, id, text) => addLine(`Объявление: ${text}. Отправил: ${name}[${id}]`, COLORS.ad, 'ad'),
   admin: (text) => addLine(`[A] Администратор: ${text}`, COLORS.admin, 'admin'),
@@ -346,6 +372,12 @@ export function rpCommands() {
       chat.tryy(p().name, a, ok); G.net?.chat('try', a, ok); track('rp');
     },
     s: (a) => { if (need(a, '/s [текст]')) { chat.shout(p().name, G.playerId, a, G.player); G.net?.chat('shout', a); } },
+    roll: (a) => {
+      const of = Math.max(2, Math.min(1000, Math.floor(Number(a) || 100)));
+      const n = randi(1, of);
+      chat.roll(p().name, n, of); G.net?.chat('roll', `${n}/${of}`); track('rp');
+    },
+    кубик: (a) => cmds.roll(a),
     b: (a) => { if (need(a, '/b [текст]')) { chat.ooc(p().name, G.playerId, a); G.net?.chat('ooc', a); } },
     ad: (a) => {
       if (!need(a, '/ad [текст объявления]')) return;
@@ -358,6 +390,10 @@ export function rpCommands() {
       chat.info('Ваш репорт отправлен администрации. Ожидайте ответа.');
       setTimeout(() => chat.admin(`${p().name}, ${pick(['ответ дан в /help', 'приятной игры!', 'по игровым вопросам смотрите телефон → Помощь', 'принято, разберёмся'])}`), 4000);
     },
+    fines: () => { if (sayDebt()) markAtm('Ближайший банкомат: '); },
+    штрафы: () => { if (sayDebt()) markAtm('Ближайший банкомат: '); },
+    atm: () => { markAtm('Ближайший банкомат: '); },
+    банкомат: () => { markAtm('Ближайший банкомат: '); },
     clear: () => { history.length = 0; render(); },
     time: () => {
       const d = new Date();
@@ -366,6 +402,7 @@ export function rpCommands() {
     help: () => {
       chat.sys('————— Помощь —————');
       chat.info('Чат: /me /do /try /todo фраза*действие /s (крик) /w (шёпот) /b или /n (НонРП) /ad (объявление $50) /report');
+      chat.info('Слышимость: обычная речь и отыгрыш — 20 м, крик — 60 м, шёпот — 4 м. /roll [число] — бросить кубик для спора');
       chat.info('Арена: /duel [id] — вызвать игрока на дуэль 1 на 1 на пистолетах (стрелять — кнопка-прицел или X)');
       chat.info('Новичку: /tutorial — пройти обучение заново, /daily — задания дня');
       chat.info('Персонаж: /stats /pay [id] [сумма] /eat /heal /pass [id] /lic [id] /dice /id [ник] /time');
@@ -376,6 +413,7 @@ export function rpCommands() {
       chat.info('Фракции: /r рация /f чат банды /d волна департаментов /duty /armory /quitfaction /capture /heal [id] /revive');
       chat.info('Полиция: /su /cuff /uncuff /arrest /m (мегафон) /fine [id] [сумма] [причина] /frisk [id] /takegun [id] /wanted');
       chat.info('Прочее: /gps /time /quitjob /home /online /clear. Драка — 👊 или Q');
+      chat.info('Деньги: /fines (или /штрафы) — неоплаченные штрафы и метка на банкомат, /atm (или /банкомат) — где ближайший банкомат. Оплата штрафов — в банкомате или в банке');
     },
     online: () => {
       const list = [`${p().name}[${G.playerId}]`, ...[...G.remotes.values()].map((r) => `${r.name}[${r.id}]`), ...G.ai.bots.map((b) => `${b.name}[${b.id}]`)];

@@ -7,6 +7,9 @@ import { ZONE_NAMES } from './gtasa-names.js';
 import { GameError, httpError, kindOf } from './errors.js';
 import { compactDevice } from './textures.js';
 import { Breakables } from './breakables.js';
+import { SNOW, snowU, setSnow, roadMask } from './winter.js';
+import { convert } from './etc.js';
+import { Turns } from './turns.js';
 
 const SCHEMA = 'vexorium.gtasa.map.v2';
 const MAGIC = 0x8c1a; // TEXTURE_2D_ARRAY
@@ -17,30 +20,31 @@ const LAYERS = {
   high: [[2048, 1800, 1200, 128], [560, 800, 520, 40]],
 };
 
-// ---------- запасная распаковка ETC для видеокарт без аппаратной поддержки (часть ПК) ----------
-const MOD = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
-const EAC = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12], [-2, -5, -8, -13, 1, 4, 7, 12], [-2, -4, -6, -13, 1, 3, 5, 12], [-3, -6, -8, -12, 2, 5, 7, 11], [-3, -7, -9, -11, 2, 6, 8, 10], [-4, -7, -8, -11, 3, 6, 7, 10], [-3, -5, -8, -11, 2, 4, 7, 10], [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9], [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
-const c8 = (v) => v < 0 ? 0 : v > 255 ? 255 : v;
-export function decodeEtc(src, o, s, alpha) {
-  const out = new Uint8Array(s * s * 4), q = new Uint8Array(6);
-  for (let by = 0; by < s; by += 4) for (let bx = 0; bx < s; bx += 4) {
-    const a = o; if (alpha) o += 8;
-    const f = src[o + 3];
-    for (let k = 0; k < 3; k++) {
-      const v = src[o + k];
-      if (f & 2) { const b = v >> 3; let d = v & 7; if (d > 3) d -= 8; const e = b + d; q[k] = b << 3 | b >> 2; q[k + 3] = e << 3 | e >> 2; } else { q[k] = (v >> 4) * 17; q[k + 3] = (v & 15) * 17; }
-    }
-    const t0 = MOD[f >> 5], t1 = MOD[f >> 2 & 7], msb = src[o + 4] << 8 | src[o + 5], lsb = src[o + 6] << 8 | src[o + 7]; o += 8;
-    for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
-      const i = x * 4 + y, half = (f & 1 ? y : x) > 1 ? 1 : 0, t = half ? t1 : t0, m = t[lsb >> i & 1] * (msb >> i & 1 ? -1 : 1), p = ((by + y) * s + bx + x) * 4;
-      out[p] = c8(q[half * 3] + m); out[p + 1] = c8(q[half * 3 + 1] + m); out[p + 2] = c8(q[half * 3 + 2] + m); out[p + 3] = 255;
-      if (alpha) { const bit = i * 3 + 16, B = bit >> 3, w = (src[a + B] << 8 | (B < 7 ? src[a + B + 1] : 0)) >> (13 - (bit & 7)) & 7; out[p + 3] = c8(src[a] + EAC[src[a + 1] & 15][w] * (src[a + 1] >> 4)); }
-    }
+// ---------- видеокарты ПК не понимают ETC: перевод в их формат идёт в рабочих потоках ----------
+class TexWork {
+  constructor() { this.jobs = new Map(); this.id = 0; this.list = []; const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)); for (let i = 0; i < n; i++) this.start(); }
+  start() {
+    try {
+      const w = new Worker(new URL('./texworker.js', import.meta.url), { type: 'module' }); w.n = 0; this.list.push(w);
+      w.onmessage = ({ data: d }) => {
+        const j = this.jobs.get(d.id); if (!j) return; this.jobs.delete(d.id); w.n--;
+        if (d.out) j.ok(d.out); else j.bad(d.status ? httpError(d.status, 'текстура') : Object.assign(new Error(d.message), { name: d.name || 'Error' }));
+      };
+      w.onerror = (e) => { // поток не запустился: переводим сами, как раньше
+        e.preventDefault?.(); this.list = this.list.filter((q) => q !== w); w.terminate(); for (const [k, j] of this.jobs) if (j.w === w) { this.jobs.delete(k); this.here(j.q).then(j.ok, j.bad); }
+      };
+    } catch { /* без потоков */ }
   }
-  return out;
+  run(q) {
+    const w = this.list.reduce((a, b) => (!a || b.n < a.n ? b : a), null); if (!w) return this.here(q);
+    return new Promise((ok, bad) => { const id = ++this.id; this.jobs.set(id, { ok, bad, w, q }); w.n++; w.postMessage({ id, ...q }); });
+  }
+  async here(q) { const r = await fetch(q.url); if (!r.ok) throw httpError(r.status, 'текстура'); return convert(new Uint8Array(await r.arrayBuffer()), q.size, q.levels, q.alpha, q.how); }
+  dispose() { for (const w of this.list) w.terminate(); this.list = []; }
 }
 
-const noEtc = () => { try { localStorage.removeItem('vx_noetc'); return Date.now() - Number(localStorage.getItem('vx_noetc2') || 0) < 14 * 864e5; } catch { return false; } };
+const lately = (k) => { try { return Date.now() - Number(localStorage.getItem(k) || 0) < 14 * 864e5; } catch { return false; } };
+const noEtc = () => { try { localStorage.removeItem('vx_noetc'); return lately('vx_noetc2'); } catch { return false; } };
 function glErrors(gl) { let first = 0; for (let i = 0, e; i < 16 && (e = gl.getError()); i++) if (!first || e === gl.OUT_OF_MEMORY) first = e; return first; }
 
 // ---------- пулы текстур: один массив на размер, слои занимаются и освобождаются по мере движения ----------
@@ -50,18 +54,20 @@ class Textures {
     // на iPhone сжатые текстуры есть всегда, а контекст пропадает и просто при сворачивании — распаковка съела бы вчетверо больше памяти
     const ios = location.protocol === 'app:';
     this.etc = (ios || !noEtc()) && !!this.gl.getExtension('WEBGL_compressed_texture_etc');
-    if (!this.etc && (ios || compactDevice())) quality = 'low'; // распакованные текстуры занимают вчетверо больше
+    // ПК: тот же размер в видеопамяти, но в формате BC, который есть у всех его видеокарт
+    this.bc = !this.etc && !ios && !lately('vx_nobc') && !!this.gl.getExtension('WEBGL_compressed_texture_s3tc'); if (!this.etc) this.work = new TexWork();
+    if (!this.etc && !this.bc && (ios || compactDevice())) quality = 'low'; // распакованные текстуры занимают вчетверо больше
     // Если видеодрайвер упал на сжатых текстурах, в следующий раз распаковываем их сами. Но контекст пропадает и просто
     // при сворачивании игры, поэтому считается только сбой сразу после создания текстур на открытом экране.
     const born = performance.now();
-    renderer.domElement.addEventListener('webglcontextlost', () => { if (this.etc && !ios && !document.hidden && performance.now() - born < 20000) localStorage.setItem('vx_noetc2', String(Date.now())); });
-    this.slots = new Map(); this.pools = []; this.over = 0;
+    renderer.domElement.addEventListener('webglcontextlost', () => { if ((this.etc || this.bc) && !ios && !document.hidden && performance.now() - born < 20000) localStorage.setItem(this.etc ? 'vx_noetc2' : 'vx_nobc', String(Date.now())); });
+    this.slots = new Map(); this.pools = []; this.over = 0; this.turns = new Turns(); // чтение и запись текстур — понемногу
     const maxL = this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS), L = LAYERS[quality] || LAYERS.medium;
     for (let c = 0; c < 8; c++) this.pools.push(this.makePool(sizes[c & 3], c > 3, Math.min(maxL, L[c >> 2][c & 3])));
   }
   makePool(size, alpha, layers) {
     const gl = this.gl, levels = Math.log2(size) - 1;
-    const fmt = this.etc ? (alpha ? 0x9278 : 0x9274) : alpha ? gl.RGBA8 : gl.RGB565;
+    const fmt = this.etc ? (alpha ? 0x9278 : 0x9274) : this.bc ? (alpha ? 0x83F3 : 0x83F0) : alpha ? gl.RGBA8 : gl.RGB565;
     let tex = null; glErrors(gl);
     // видеопамяти не дали — берём пул меньше: дальние дома останутся без текстур, но игра работает
     for (;; layers = Math.floor(layers * 0.6)) {
@@ -74,9 +80,13 @@ class Textures {
     }
     gl.texParameteri(MAGIC, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(MAGIC, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(MAGIC, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     const t = new THREE.DataArrayTexture(null, 1, 1, 1), p = this.r.properties.get(t); p.__webglTexture = tex; p.__webglInit = true; // готовая GL-текстура внутри three
     return { t, tex, size, alpha, levels, fmt, free: Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i), layers };
+  }
+  // чёткость наклонных поверхностей вдали: на слабом устройстве она занимает заметную часть кадра
+  smooth(k) {
+    const gl = this.gl, an = gl.getExtension('EXT_texture_filter_anisotropic'), st = this.r.state; if (!an || this.an === k) return; this.an = k;
+    for (const p of this.pools) { st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, p.tex); gl.texParameterf(MAGIC, an.TEXTURE_MAX_ANISOTROPY_EXT, k); }
   }
   acquire(id) {
     let s = this.slots.get(id);
@@ -95,20 +105,22 @@ class Textures {
     this.slots.set(id, s); return s;
   }
   release(s) { if (s.dead) return; if (--s.refs <= 0) { s.refs = 0; s.t = performance.now(); if (s.none) this.slots.delete(s.id); } }
-  dispose() { for (const p of this.pools) { this.gl.deleteTexture(p.tex); p.t.dispose(); } this.pools = []; this.slots.clear(); }
+  dispose() { this.work?.dispose(); for (const p of this.pools) { this.gl.deleteTexture(p.tex); p.t.dispose(); } this.pools = []; this.slots.clear(); }
   async load(id, s) {
-    const r = await fetch(`${this.base}tex/${id >> 8}/${id}.bin`); if (!r.ok) throw httpError(r.status, 'текстура ' + id);
-    const b = new Uint8Array(await r.arrayBuffer()), { P } = s, gl = this.gl, st = this.r.state;
+    const url = `${this.base}tex/${id >> 8}/${id}.bin`, { P } = s; let b;
+    if (this.work) b = await this.turns.run(() => this.work.run({ url: new URL(url, document.baseURI).href, size: P.size, levels: P.levels, alpha: P.alpha, how: this.bc ? 'bc' : 'raw' }));
+    else { const r = await this.turns.run(() => fetch(url)); if (!r.ok) throw httpError(r.status, 'текстура ' + id); b = new Uint8Array(await r.arrayBuffer()); }
+    await this.turns.run(() => this.write(s, b));
+  }
+  write(s, b) {
+    const { P } = s, gl = this.gl, st = this.r.state; if (!this.pools.length) return;
     st.activeTexture(gl.TEXTURE0); st.bindTexture(MAGIC, P.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(0x9243, 0);
     let o = 0;
     for (let l = 0, n = P.size; l < P.levels; l++, n >>= 1) {
-      const len = (n >> 2) * (n >> 2) * (P.alpha ? 16 : 8);
-      if (this.etc) gl.compressedTexSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, P.fmt, b, o, len);
-      else {
-        const px = decodeEtc(b, o, n, P.alpha);
-        if (P.alpha) gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        else { const q = new Uint16Array(n * n); for (let i = 0; i < q.length; i++) q[i] = px[i * 4] >> 3 << 11 | px[i * 4 + 1] >> 2 << 5 | px[i * 4 + 2] >> 3; gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, q); }
-      }
+      const raw = !this.etc && !this.bc, len = raw ? n * n * (P.alpha ? 4 : 2) : (n >> 2) * (n >> 2) * (P.alpha ? 16 : 8);
+      if (!raw) gl.compressedTexSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, P.fmt, b, o, len);
+      else if (P.alpha) gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, b, o);
+      else gl.texSubImage3D(MAGIC, l, 0, 0, s.layer, n, n, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, new Uint16Array(b.buffer, o, n * n));
       o += len;
     }
   }
@@ -116,7 +128,7 @@ class Textures {
 
 const VS = `
 attribute float aL; attribute vec2 aU; attribute vec2 aC;
-uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform float uNight; varying vec3 vC; varying vec4 vT; varying vec3 vP; varying float vO;
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
@@ -124,7 +136,7 @@ vec3 u565(float v){ float r=floor(v/2048.); v-=r*2048.; float g=floor(v/32.); re
 void main(){
   float a=floor(aL/4096.);
   vT=vec4((aU-32768.)/1024., aL-a*4096., a/15.);
-  vC=mix(u565(aC.x),u565(aC.y),uNight);
+  vec3 day=u565(aC.x); vC=mix(day,u565(aC.y),uNight); vO=smoothstep(.03,.2,dot(day,vec3(.33))); // vO — под открытым небом: под мостами и навесами запечённый свет тёмный
   vec4 mvPosition=modelViewMatrix*vec4(position,1.);
   vP=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
   gl_Position=projectionMatrix*mvPosition;
@@ -139,7 +151,7 @@ export const UNPOST = `vec3 unPost(vec3 c){
   c=(-b+sqrt(max(b*b-4.*a*d,0.)))/(2.*a); return max(inverse(A)*c,0.)*.6/uPost;
 }`;
 const FS = `
-uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost,uFade; varying vec3 vC; varying vec4 vT; varying vec3 vP;
+uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPost,uFade; varying vec3 vC; varying vec4 vT; varying vec3 vP; varying float vO;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
@@ -148,6 +160,7 @@ uniform sampler2DArray uT; uniform vec3 uTint,uAmb,uSun,uDir; uniform float uPos
 #include <shadowmask_pars_fragment>
 // обратное к sRGB + ACES из OutputPass: цвет карты уже экранный, постобработка не должна менять его второй раз
 ${UNPOST}
+${SNOW}
 void main(){
   vec4 t=texture(uT,vec3(vT.xy,floor(vT.z+.5)));
   #if KIND==1
@@ -162,7 +175,11 @@ void main(){
   vec3 N=normalize(cross(dFdx(vP),dFdy(vP)));
   vec3 L=vC*uTint+uAmb+uSun*max(0.,dot(N,uDir));
   L*=mix(.55,1.,getShadowMask()); // тени людей и машин
-  gl_FragColor=vec4(t.rgb*min(L,vec3(1.15)),al);
+  vec4 sn=snowOf(t.rgb,N,vP+cameraPosition,length(vP),vO);
+  #if KIND==2
+    al*=1.-sn.a*.7; // тени и пятна, нарисованные на земле, под снегом почти не видны
+  #endif
+  gl_FragColor=vec4(mix(t.rgb*min(L,vec3(1.15)),sn.rgb*min(mix(L,vec3(dot(L,vec3(.34))),.55),vec3(1.04)),sn.a),al);
   #include <fog_fragment>
   if(uPost>0.) gl_FragColor.rgb=unPost(gl_FragColor.rgb);
 }`;
@@ -176,14 +193,14 @@ export class GtaMap {
     if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
     const [p, breaks] = await Promise.all([fetch(base + 'paths.bin'), Breakables.load(m.report)]); if (!p.ok) throw httpError(p.status, 'paths.bin');
     const paths = new Paths(await p.arrayBuffer()), map = new GtaMap(renderer, scene, quality, base, m); // текстуры карты создаются последними
-    map.paths = paths; map.breaks = breaks; breaks?.attach(map); return map;
+    map.paths = paths; roadMask(paths); map.breaks = breaks; breaks?.attach(map); return map;
   }
 
   constructor(renderer, scene, quality, base, m) {
     this.gl = renderer.getContext(); this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
     const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
     this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
-    this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() } };
+    this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, ...snowU };
     this.mats = {};
     this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
     this.hdDist = 220; this.lodDist = 1400; this.hour = 12;
@@ -275,7 +292,7 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   update(dt, x, y, z) {
     this.waterU.uTime.value += dt; this.t += dt; this.col.update(x, z); this.breaks?.update(dt, x, z);
     if (this.t < 0.15) return; this.t = 0;
-    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside;
+    const inside = y > 850, now = performance.now(), q = []; this.inside = inside; this.water.visible = !inside; setSnow(inside);
     const night = this.hour >= 20 || this.hour < 6;
     const show = (c, on, near) => { if (c.st !== 2) return; for (const M of c.meshes) { const g = M.userData, v = on && (!g.t || (g.t === 2) === night) && (near || g.far > 0); M.visible = v; if (v) M.geometry.setDrawRange(0, near ? g.all : g.far); } };
     const want = (c, d, R, pr) => { c.d = d; if (d < R) { c.drop = false; if (!c.st && !(c.retry > now)) q.push([pr + d, c]); } else if (d > R + 90 && c.st) this.unload(c); };
@@ -292,15 +309,18 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   ready(x, z) { return this.col.has(x, z) && !this.lists.hd.some((c) => c.st !== 2 && this.dist(c, x, z) < 60 && !(c.retry > performance.now())); }
   // Дождаться земли и ближних домов вокруг точки (старт игры, телепорт)
   async preload(x, y, z, ms = 20000) {
-    const t0 = performance.now(); await this.col.ensure(x, z);
-    for (;;) {
-      this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
-      if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
-      await new Promise((r) => setTimeout(r, 60));
-    }
+    const t0 = performance.now(), T = this.tex.turns; T.fast++;
+    try {
+      await this.col.ensure(x, z);
+      for (;;) {
+        this.t = 9; this.update(0, x, y, z); const L = y > 850 ? this.lists.int : this.lists.hd;
+        if (!L.some((c) => c.d < 90 && c.st !== 2 && !(c.retry > performance.now())) || performance.now() - t0 > ms) break;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+    } finally { T.fast--; }
     this.t = 9; this.update(0, x, y, z);
   }
-  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, cut: this.tex.cut || 0, col: this.col.cells.size, fails: this.fails }; }
+  stats() { const n = (l) => l.filter((c) => c.st === 2).length; return { hd: n(this.lists.hd), lod: n(this.lists.lod), int: n(this.lists.int), queue: this.queue.length, tex: this.tex.slots.size, texOver: this.tex.over, free: this.tex.pools.map((p) => p.free.length), etc: this.tex.etc, bc: this.tex.bc, cut: this.tex.cut || 0, col: this.col.cells.size, fails: this.fails }; }
   // День/ночь: k 0…1, цвет солнца и неба
   light(k, dusk, hour, fog, dir, wx = null) {
     this.hour = hour; const u = this.u, d = 1 - k; u.uNight.value = k;

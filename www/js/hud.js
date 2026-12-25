@@ -1,7 +1,7 @@
 // HUD: здоровье, броня, сытость и силы с цифрами, оружие с патронами, деньги, розыск, уровень;
 // всплывающие суммы, новый уровень, название района и машины, красный край экрана при уроне.
 import { G, clamp, fmtMoney } from './state.js';
-import { gunPic } from './gunpics.js';
+import { gunPic, gunPicReady, gunPicSoon } from './gunpics.js';
 
 const $ = (id) => document.getElementById(id);
 export const expNeed = (lvl) => 4 + lvl * 2;
@@ -45,13 +45,24 @@ function drawGun() {
   const g = G.weapons?.hudInfo?.() || {}, key = [g.k, g.mag, g.left, Math.round((g.reload ?? -1) * 20)].join('|'); if (key === gunKey) return;
   const swap = gunKey.split('|')[0] !== (g.k || ''); gunKey = key;
   if (swap) {
-    const im = $('gun-pic'), u = g.k ? gunPic(g.k) : null; im.classList.toggle('hidden', !u); if (u) im.src = u;
-    $('gun-fist').classList.toggle('hidden', !!u); again($('hud-gun'), 'swap');
+    const show = (u) => { const im = $('gun-pic'); im.classList.toggle('hidden', !u); if (u) im.src = u; $('gun-fist').classList.toggle('hidden', !!u); again($('hud-gun'), 'swap'); };
+    show(g.k && gunPicReady(g.k) ? gunPic(g.k) : null);
+    if (g.k && !gunPicReady(g.k)) gunPicSoon(g.k).then((u) => { if (u && gunKey.split('|')[0] === g.k) show(u); });
   }
   const gun = g.mag != null, re = g.reload >= 0;
   $('gun-ammo').classList.toggle('hidden', !gun); if (gun) { $('gun-mag').textContent = re ? '…' : g.mag; $('gun-left').textContent = g.left; }
   $('hud-gun').classList.toggle('reload', re); $('hud-gun').classList.toggle('empty', gun && !re && !g.mag);
   $('gun-ring').style.strokeDashoffset = 100 - 100 * (re ? g.reload : gun ? clamp(g.mag / g.max, 0, 1) : 0);
+}
+
+// под звёздами розыска — сколько осталось до снятия следующей (каждая гаснет через 15 минут игры)
+export function drawStarTimer(sec) {
+  const el = $('hud-wanted'); if (!el) return;
+  let t = el.querySelector('b');
+  if (!sec) { if (t) t.remove(); return; }
+  const m = Math.ceil(sec / 60), txt = m + ' мин';
+  if (!t) { t = document.createElement('b'); el.append(t); }
+  if (t.textContent !== txt) t.textContent = txt;
 }
 
 export function drawStars(n) {

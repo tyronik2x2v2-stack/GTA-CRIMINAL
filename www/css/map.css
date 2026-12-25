@@ -46,7 +46,7 @@
 .bm-btn.close { background: var(--vx, #ff3045); border-color: transparent; }
 #bm-clear { font-size: 12px; }
 #bigmap .bm-legend { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 58px; bottom: 10px; width: 186px; overflow-y: auto; pointer-events: auto;
-  background: rgba(12,15,21,0.86); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  background: rgba(12,15,21,0.86); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; font-size: 12px; }
 #bigmap .bm-legend.collapsed { display: none; }
 .bm-legend-toggle { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: 10px; display: none; font-size: 12px !important; }
 .lg-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: #8d96a3; margin: 4px 0 5px; }
@@ -69,3 +69,10 @@
   #bigmap .bm-legend { bottom: 56px; }
   #bigmap .bm-legend:not(.collapsed) + .bm-legend-toggle, .bm-legend-toggle { display: block; }
 }
+/* Новичок: карточка следующего шага под картой */
+#nb-card { position: absolute; left: 0; top: calc(100% + 43px); width: calc(100% + 16px); padding: 5px 9px 6px; border: 0; border-left: 3px solid #ffc53d; border-radius: 4px 9px 9px 4px; background: linear-gradient(90deg, rgba(14,11,18,.88), rgba(14,11,18,.55)); color: #fff; text-align: left; font: 700 11.5px/1.2 system-ui, sans-serif; cursor: pointer; pointer-events: auto; animation: zlIn .5s ease-out; }
+#nb-card.hidden, .staged #nb-card { display: none; } #nb-card small { display: block; font-size: 9px; letter-spacing: .3px; color: #ffc53d; text-transform: uppercase; } #nb-card b { display: block; margin: 1px 0; } #nb-card span { font-size: 10px; color: #b9c0cc; }
+#nb-card.gift { border-left-color: #6df08a; animation: nbGift 1.6s ease-in-out infinite; } #nb-card.gift small { color: #6df08a; } @keyframes nbGift { 50% { background: linear-gradient(90deg, rgba(24,74,40,.92), rgba(24,74,40,.55)); } }
+#fun-bar { position: absolute; left: 50%; bottom: 124px; transform: translateX(-50%); max-width: 62vw; background: rgba(10,12,20,.8); padding: 8px 14px; border-radius: 10px; text-align: center; z-index: 5; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; } #fun-bar .bar { width: 180px; } #fun-bar.foot { bottom: 54px; } #fun-bar.hidden { display: none; }
+#fun-count { position: absolute; left: 50%; top: 34%; z-index: 14; font: 400 72px/1 var(--fh); color: #ffc53d; text-shadow: 0 3px 0 #000a, 0 0 26px #ff304580; pointer-events: none; transform: translate(-50%,-50%); animation: funCount .95s ease-out both; } @keyframes funCount { 0% { opacity: 0; transform: translate(-50%,-50%) scale(1.8); } 20% { opacity: 1; transform: translate(-50%,-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.vk input + .vs-acts { margin-top: 10px; }

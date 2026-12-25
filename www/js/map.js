@@ -31,10 +31,10 @@ const DIRT = new Set(['mine', 'camp', 'gang_north', 'gang_south', 'gang_east']);
 // категории меток (легенда большой карты)
 export const POI_CATS = [
   { id: 'gov', name: 'Госструктуры', types: ['cityhall', 'gov', 'police', 'fbi', 'army', 'fire', 'hospital', 'jail', 'news'] },
-  { id: 'jobs', name: 'Работы', types: ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'rent', 'school'] },
+  { id: 'jobs', name: 'Работы', types: ['porter', 'pizza', 'loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'rent', 'school'] },
   { id: 'gangs', name: 'Банды', types: ['gang_north', 'gang_south', 'gang_east', 'mafia', 'camp'] },
   { id: 'shops', name: 'Магазины и услуги', types: ['shop', 'gas', 'bank', 'dealer', 'tuning', 'station', 'atm'] },
-  { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena'] },
+  { id: 'fun', name: 'Отдых', types: ['park', 'casino', 'arena', 'race', 'stunt'] },
 ];
 const catOf = (t) => POI_CATS.find((c) => c.types.includes(t))?.id || 'shops';
 const SET_KEY = 'vx_map_opts';
@@ -236,7 +236,7 @@ export function computeRoute(sx, sz, tx, tz) {
 
 // кэш маршрута к текущей цели
 const route = { pts: null, tx: NaN, tz: NaN, px: NaN, pz: NaN, t: 0, len: 0 };
-export const gpsTarget = () => G.job?.target || G.waypoint || null;
+export const gpsTarget = () => G.job?.target || G.fun?.target || G.waypoint || null;
 function updateRoute() {
   const t = gpsTarget(), pl = G.player;
   if (!t || !pl) { route.pts = null; return null; }
@@ -331,6 +331,12 @@ function arrow(g, x, y, ang, s, fill = '#ffffff') {
   g.restore();
 }
 
+function gift(g, x, y, s, tree) {
+  g.lineWidth = Math.max(1, s * 0.25); g.strokeStyle = '#fff'; g.fillStyle = tree ? '#1f9d55' : '#e03131';
+  if (tree) { g.beginPath(); g.moveTo(x, y - s * 1.7); g.lineTo(x + s * 1.2, y + s); g.lineTo(x - s * 1.2, y + s); g.closePath(); g.fill(); g.stroke(); return; }
+  g.fillRect(x - s, y - s, s * 2, s * 2); g.strokeRect(x - s, y - s, s * 2, s * 2); g.fillStyle = '#ffd43b'; g.fillRect(x - s * 0.25, y - s, s * 0.5, s * 2); g.fillRect(x - s, y - s * 0.25, s * 2, s * 0.5);
+}
+
 function pin(g, x, y, s, color) {
   g.save(); g.translate(x, y);
   g.beginPath(); g.moveTo(0, 0);
@@ -422,6 +428,7 @@ export function drawMinimap() {
     const h = w.houses[G.profile.house], [sx, sy] = toScreen(h.x, h.z);
     if (inside(sx, sy, 6)) badge(g, sx, sy, br, '#51cf66', '⌂');
   }
+  for (const q of G.holiday?.marks() || []) { const [sx, sy] = toScreen(q[0], q[1]); if (inside(sx, sy, 4)) gift(g, sx, sy, 4.6 * dpr, q[2]); } // новогодние подарки и ёлки
   // игроки по сети: свои по банде/фракции — цветом фракции
   const myF = G.profile?.faction;
   for (const r of G.remotes.values()) {

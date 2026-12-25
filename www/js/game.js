@@ -2,6 +2,12 @@
 import * as THREE from '../lib/three.module.min.js';
 import { G, randi, clamp, lerp } from './state.js';
 import { World } from './world.js';
+import { Traffic } from './traffic.js';
+import { TaxiService } from './taxi.js';
+import { farCars } from './carfar.js';
+import { Pace, setPlain, tooSlow } from './lite.js';
+import { Sharpness, carSamples, leanScene, warmShaders } from './lean.js';
+import { gunPicSoon } from './gunpics.js';
 import { GtaWorld } from './gtasa-world.js';
 import { useZones } from './zones.js';
 import { Player } from './player.js';
@@ -11,6 +17,8 @@ import { Trains, idleCrafts, special } from './crafts.js';
 import { Gameplay } from './gameplay.js';
 import { Phone } from './phone.js';
 import { Net } from './net.js';
+import { rememberLost, takeBackPos } from './connlost.js';
+import { Services } from './services.js';
 import { initInput, on, input } from './input.js';
 import { chat, initChat, openChat, rpCommands, closeChat } from './chat.js';
 import { $, updateHud, drawMinimap, openBigMap, notify, dialogOpen, confirmBox, dialog } from './ui.js';
@@ -21,6 +29,9 @@ import { updateGtaSound, muteWorld } from './gtasound.js';
 import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
+import { roadWeather, updateRoad, roadNews } from './roadgrip.js';
+import { newYear } from './newyear.js';
+import { holiday } from './holiday.js';
 import { openDaily, dailyLogin } from './daily.js';
 import { donate } from './donate.js';
 import { city } from './city.js';
@@ -66,9 +77,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   // ---------- Рендер ----------
   const renderer = new THREE.WebGLRenderer({ antialias: settings.graphics === 'high', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.debug.checkShaderErrors = false; // проверка каждого шейдера останавливала загрузку до конца его сборки
   $('canvas-wrap').appendChild(renderer.domElement);
   G.renderer = renderer;
-  const scene = new THREE.Scene();
+  const scene = leanScene(new THREE.Scene());
   G.scene = scene;
   const camera = new THREE.PerspectiveCamera(65, 1, 0.25, 4500);
   G.camera = camera;
@@ -78,7 +90,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     try { G.gp?.save(); sessionStorage.setItem('vx_lobby_notice', 'Система забрала видеопамять, пока игра была свёрнута или занята. Прогресс сохранён, нажмите «Играть».'); } catch { /* без сообщения */ }
     setTimeout(() => location.reload(), 300);
   });
-  window.addEventListener('pageshow', () => { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
+  window.addEventListener('pageshow', () => { const w = window.innerWidth, h = window.innerHeight, q = renderer.getSize(new THREE.Vector2()); if (q.x !== w || q.y !== h) renderer.setSize(w, h, false); camera.aspect = window.innerWidth / Math.max(1, window.innerHeight); camera.updateProjectionMatrix(); });
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
@@ -130,6 +142,8 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   useZones(G.world ? 'sa' : 'v');
   if (!G.world) await loadCity((k) => onLoad?.('Загрузка города...', 0.3 + k * 0.2), renderer);
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }
+  new TaxiService(); // такси на своей машине: шашка на крыше и заказы в телефоне
+  G.world.traffic = new Traffic(); G.traffic = G.world.traffic; G.traffic.init(); // светофоры и штрафы за проезд на красный
   G.world.spawnParked(Vehicle);
   if (G.world.gta) await loadSky();
   if (G.world.gta && A.fleet?.size) G.trains = new Trains(G.world.map.m.rails, Vehicle);
@@ -141,6 +155,13 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   } else if (server.url) {
     onLoad?.('Подключение к серверу...', 0.55);
     net = new Net(server.url);
+    net.onForcedExit = ({ message, lost }) => {
+      try {
+        if (lost) rememberLost({ server: server.id, name: profile.name, token: '' });
+        else sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.');
+      } catch {}
+      location.reload();
+    };
     const ok = await net.connect(profile);
     if (ok) { G.online = true; G.mp = true; G.net = net; }
     else { net = null; notify('Сервер недоступен — запущен оффлайн режим', 'err', 5000); }
@@ -161,6 +182,9 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   } else {
     pl.x = w.spawn.x; pl.z = w.spawn.z;
   }
+  // вернулись в игру после обрыва связи — ставим игрока туда же, где его застал обрыв
+  const back = takeBackPos();
+  if (back && back.map === (w.gta ? 'sa' : 'v')) { pl.x = back.x; pl.z = back.z; }
   if (w.gta) {
     onLoad?.('Загрузка района...', 0.75);
     const y = w.resolveY(pl.x, pl.z); await w.map.preload(pl.x, y, pl.z, 25000);
@@ -174,6 +198,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   G.ai = new AI(G.online ? { traffic: 0, peds: 0, bots: 0 } : COUNTS[settings.graphics] || COUNTS.medium);
   const gp = new Gameplay();
   G.gp = gp;
+  new Services(gp); // услуги между игроками: механик, медик, адвокат (G.svc)
   G.duel = new Duel(gp, net);
   G.weapons = new Weapons(gp, net);
   G.interact = new Interact(gp);
@@ -217,7 +242,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   on('phone', () => phone.toggle());
   on('map', () => openBigMap());
   on('camera', () => notify(pl.cycleCamView(), 'info', 1500));
-  on('fire', () => G.weapons.fire());
+  on('fire', () => G.weapons.fire()); on('snow', () => G.holiday.snowball());
   on('reload', () => G.weapons.reload());
   on('interact', () => G.interact.openNearest());
   on('inventory', () => gp.inventory());
@@ -235,7 +260,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     if (e.key === 'Escape') G.interact?.close();
   });
 
-  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
+  initChat({ ...rpCommands(), ...gp.commands(), ...G.weapons.commands(), ...G.rp.commands(), ...G.svc.commands(), settings: () => openSettings(applySettings), menu: () => togglePause(), daily: () => openDaily(), tutorial: () => startTutorial(gp, true), duel: (arg) => (arg ? G.duel.invite(Number(arg.split(' ')[0])) : G.duel.menu()), ...G.territory.commands() });
 
   function applySettings() {
     const s = G.settings;
@@ -243,9 +268,10 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     const dpr = window.devicePixelRatio || 1;
     // телефоны с dpr 3 рисуют в 9 раз больше пикселей — ограничиваем
     prMax = s.graphics === 'low' ? Math.min(dpr, 1) * 0.7 : s.graphics === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.6);
+    dyn.reset(prMax, clamp(430 / Math.max(1, window.innerHeight), 0.4, 0.55)); // на большом экране слабому ПК можно спуститься ниже
     prCur = prMax;
     const pr = prCur;
-    renderer.setPixelRatio(pr);
+    setPlain(s.graphics !== 'high'); // размытие под кнопками — только на высокой графике и быстром устройстве
     // свечение (bloom) — на высоком качестве
     if (s.graphics === 'high' && !composer) {
       composer = new EffectComposer(renderer);
@@ -274,36 +300,37 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     resize();
   }
 
-  function resize() {
+  // размер и чёткость ставим одним разом: каждая смена заново выделяет память кадра
+  function resize(pr = prCur) {
     const wv = window.innerWidth, hv = window.innerHeight;
-    renderer.setSize(wv, hv, false);
+    renderer.setDrawingBufferSize(wv, hv, pr);
     composer?.setSize(wv, hv);
     camera.aspect = wv / hv;
     camera.updateProjectionMatrix();
   }
-  window.addEventListener('resize', resize);
-  let prMax = 1, prCur = 1, dynT = 0, dynN = 0;
+  window.addEventListener('resize', () => resize(G.stage ? Math.min(window.devicePixelRatio || 1, 2) : prCur));
+  let prMax = 1, prCur = 1; const dyn = new Sharpness();
   // динамическое разрешение: при низком FPS снижаем, при высоком — возвращаем
-  G.dynRes = (dt) => {
+  const pace = new Pace(4000, 4);
+  G.dynRes = (ms) => {
     if (G.stage) return;
-    dynT += dt; dynN++;
-    if (dynT < 2) return;
-    const fps = dynN / dynT; dynT = 0; dynN = 0;
-    let next = prCur;
-    if (fps < 38) next = Math.max(0.55, prCur - 0.12);
-    else if (fps > 55) next = Math.min(prMax, prCur + 0.06);
-    if (Math.abs(next - prCur) > 0.01) { prCur = next; renderer.setPixelRatio(prCur); composer?.setPixelRatio(Math.min(prCur, 1.5)); resize(); }
+    if (pace.tick(ms)) tooSlow();
+    const next = dyn.frame(ms); if (!next) return;
+    prCur = next; composer?.setPixelRatio(Math.min(prCur, 1.5)); resize();
   };
   // подиум (донат, автосалон): мир не рисуется, поэтому модель показываем чётко на любой графике
-  G.sharp = (on) => { renderer.setPixelRatio(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur); resize(); };
+  G.sharp = (on) => resize(on ? Math.min(window.devicePixelRatio || 1, 2) : prCur);
   applySettings();
+  onLoad?.('Подготовка изображения...', 0.93);
+  await tick(); updateSky(); gunPicSoon('pistol'); /* шейдер картинок оружия — тоже заранее */ G.warmed = carSamples(Object.values(A.cars).map((c) => c?.scene)); G.warm = await warmShaders(renderer, scene, camera, composer?.renderTarget1, 8000, G.warmed);
 
   // ---------- Приветствие ----------
   chat.sys(`Добро пожаловать на ${G.serverName}, ${profile.name}!`);
   if (G.online) chat.info(`Вы подключены к серверу. Ваш ID: ${G.playerId}. Игроков онлайн: ${G.remotes.size + 1}`);
   else chat.info('Оффлайн режим: в городе живут боты-жители. Для игры с друзьями запустите свой сервер (см. README).');
   chat.info('Помощь — /help. Меню (выход, настройки, задания дня) — красная кнопка ☰ справа вверху.');
-  if (profile.level === 1 && !profile.benefitTaken) {
+  if (!G.nb.srv) G.nb.set(null);
+  if (profile.level === 1 && !profile.benefitTaken && !G.nb.step) {
     chat.sys('[Подсказка] Зайдите в мэрию (жёлтый маркер, иконка «М») и получите пособие новичка.');
     const ch = w.pois.find((x) => x.type === 'cityhall');
     G.waypoint = { x: ch.x, z: ch.z };
@@ -329,16 +356,25 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
 
   // ---------- Главный цикл ----------
   const clock = new THREE.Clock();
-  let fpsT = 0, fpsN = 0, mmT = 0, skyUpdateT = 0;
+  let fpsT = 0, fpsN = 0, mmT = 0, skyUpdateT = 0, lastT = performance.now();
   function frame() {
     requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const now = performance.now(), real = now - lastT, dt = Math.min(clock.getDelta(), 0.05); lastT = now;
     beginVehicleFrame();
-    G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
+    // Онлайн: время и погода серверные, одни для всех (приходят раз в 2 секунды).
+    // Без связи с сервером (оффлайн) время идёт локально, как раньше.
+    if (G.serverWorld && Date.now() - G.serverWorld.at < 15000) {
+      G.time = G.serverWorld.mins % 1440;
+      if (G.serverWorld.w) weather.force = G.serverWorld.w;
+    } else {
+      if (G.serverWorld && weather.force === G.serverWorld.w) weather.force = null;
+      G.time = (G.time + dt) % 1440; // 1 сек = 1 игровая минута
+    }
     if (!gp.dead) pl.update(dt);
     else pl.updateCamera(dt);
     G.ai.update(dt);
     net?.update(dt);
+    if (net && real > 4000) net.checkAlive(); // игра залагала — проверяем, жива ли связь
     if (!net) for (const r of G.remotes.values()) r.sync(dt);
     gp.update(dt);
     updateTutorial(dt);
@@ -346,12 +382,18 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     G.interact.update(dt);
     G.weapons.update(dt);
     G.territory.update(dt);
-    updateWeather(dt); updateGtaSound(dt);
+    updateWeather(dt); newYear.update(dt); holiday.update(dt); G.nb.update(dt); G.fun.update(dt); G.bag.update(dt); updateGtaSound(dt);
+    // Дорога: сколько сейчас дождя и снега — и насколько скользкий асфальт. Если дорога только что
+    // стала скользкой или высохла, говорим об этом игроку один раз, а не каждый кадр.
+    roadWeather(weather.rain, weather.snow, weather.storm);
+    const roadKind = updateRoad(dt);
+    if (roadKind && pl.vehicle) { const n = roadNews(roadKind); if (n) notify(n[0], n[1], 5000); }
     ambience(true, { dt, night: G.time < 330 || G.time > 1290, inCar: !!pl.vehicle });
+    G.traffic.update(dt);
     G.world.update(dt, pl.x, pl.z);
     // невостребованные машины без водителя (свои/рабочие) стоят на месте
     for (const v of G.vehicles) if (!v.driver && v.kind !== 'traffic' && v.kind !== 'remote' && !special(v) && v.awake() && !(FX.ready && FX.movers.has(v))) v.drive(dt, 0, 0, true);
-    idleCrafts(dt); G.trains?.update(dt);
+    idleCrafts(dt); G.trains?.update(dt); farCars();
     // Освещение и небо меняются медленно — обновляем их 6 раз/сек вместо каждого кадра.
     skyUpdateT += dt;
     if (skyUpdateT >= 0.16) {
@@ -362,7 +404,7 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
     updateHud();
     mmT += dt;
     if (mmT > 0.08) { mmT = 0; drawMinimap(); }
-    G.dynRes(dt);
+    G.dynRes(real);
     if (!G.webglLost) { if (G.stage) G.stage.render(dt); else if (composer) composer.render(); else renderer.render(scene, camera); }
     fpsT += dt; fpsN++;
     if (fpsT > 1) { $('fps').textContent = `FPS ${fpsN} · ${G.online ? 'online' : 'offline'} · draw ${renderer.info.render.calls}`; fpsT = 0; fpsN = 0; }

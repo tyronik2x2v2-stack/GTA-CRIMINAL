@@ -7,6 +7,7 @@ import { initAudio, sfx, menuMusic } from './audio.js';
 import { openSettings } from './settings.js';
 import { makeHuman, animateHuman, SKINS } from './models.js';
 import { startGame } from './game.js';
+import { httpOf, pingOnce, addPing } from './ping.js';
 import { loadAssets, loadPreview } from './assets.js';
 import { relayProbe } from './relay.js';
 import { Net } from './net.js';
@@ -16,6 +17,10 @@ import { offerNotificationPermission } from './notifications.js';
 import { loadGtaSound } from './gtasound.js';
 import { afterCrash, lowerGraphics } from './crash.js';
 import { explain, kindOf } from './errors.js';
+import { isWinter, isNewYear } from './winter.js';
+import { syncAppIcon } from './appicon.js';
+import { isLite, watchLite } from './lite.js';
+import { LOST_TEXT, rememberLost, peekLost, forgetLost, openLost, setLost, closeLost, setBackPos } from './connlost.js';
 
 const settings = loadSettings();
 G.settings = settings;
@@ -31,6 +36,7 @@ const INSTALLED_KEY = 'crp_installed_version';
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $(id).classList.add('active');
+  if (id === 'menu' || id === 'auth') watchLite(() => ['menu', 'auth'].some((i) => $(i).classList.contains('active')));
 }
 // ================= ОФОРМЛЕНИЕ ЛАУНЧЕРА =================
 // вырез экрана (Android передаёт размеры из MainActivity) — на случай, если WebView не отдаёт env(safe-area-inset-*)
@@ -43,11 +49,21 @@ function applyCutout() {
 window.vxSetCutout = (c) => { localStorage.setItem('vx_cut', JSON.stringify(c)); applyCutout(); };
 applyCutout();
 
+// зимой вместо искр падает снег, к Новому году — другой фон и гирлянда
+function dressLauncher() {
+  const h = document.documentElement.classList; h.toggle('winter', isWinter()); h.toggle('ny', isNewYear()); syncAppIcon(settings); if (!isNewYear() || document.querySelector('.vx-garland')) return;
+  const n = 26, y = (x) => 5 + 13 * Math.abs(Math.sin(x * Math.PI * 5)), hue = ['#ff4757', '#ffc53d', '#3ddc84', '#4aa8ff', '#ff7ad9'];
+  let wire = 'M0 5'; for (let i = 1; i <= 100; i++) wire += `L${i * 10} ${y(i / 100).toFixed(1)}`;
+  const html = `<svg viewBox="0 0 1000 24" preserveAspectRatio="none"><path d="${wire}"/></svg>${Array.from({ length: n }, (_, i) => { const x = (i + 0.5) / n; return `<i style="left:${(x * 100).toFixed(1)}%;top:${y(x).toFixed(1)}px;--c:${hue[i % 5]};animation-delay:${-(i % 5) * 0.45}s"></i>`; }).join('')}`;
+  for (const id of ['boot', 'menu', 'auth']) { const e = document.createElement('div'); e.className = 'vx-garland'; e.innerHTML = html; $(id)?.querySelector('.vx-bg')?.after(e); }
+}
+dressLauncher();
+
 // летящие «искры» на фоне (только CSS-анимации transform/opacity — дёшево для GPU)
 function initEmbers() {
   document.querySelectorAll('.vx-embers').forEach((box) => {
     if (box.childElementCount) return;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (isWinter() ? 40 : 16); i++) {
       const e = document.createElement('i');
       const st = e.style;
       st.setProperty('--x', (Math.random() * 100).toFixed(1) + '%');
@@ -70,6 +86,7 @@ const BOOT_TIPS = [
   'Отыгрывайте роль: /me — действие, /do — описание, /try — попытка.',
   'Вызовите игрока на дуэль у арены или командой /duel [id].',
   'Ежедневные задания и бонус за вход приносят деньги и опыт.',
+  'Инвентарь не резиновый: лишнее уберите в багажник своей машины или в шкаф дома.',
   'Вопрос администрации — команда /report.',
 ];
 function initBootUi() {
@@ -197,16 +214,24 @@ let userPicked = false;
 async function probe(url) {
   if (url.startsWith('relay:')) return relayProbe(url.slice(6));
   // url вида ws(s)://host:port → http(s)://host:port/status
-  const http = url.replace(/^ws/, 'http').replace(/\/ws\/?$/, '') + '/status';
-  const t0 = performance.now();
+  const http = httpOf(url) + '/status';
   try {
     const ctl = new AbortController();
     setTimeout(() => ctl.abort(), 2500);
     const r = await fetch(http, { signal: ctl.signal, cache: 'no-store' });
     const j = await r.json();
-    return { ok: true, online: j.online, max: j.max, name: j.name, ping: Math.round(performance.now() - t0) };
+    return { ok: true, online: j.online, max: j.max, name: j.name };
   } catch { return { ok: false }; }
 }
+
+// пинг меряем отдельно, когда соединение уже открыто; дальше число обновляется само, пока открыт лаунчер
+async function measure(s, n = 1) {
+  if (!s.url || s.url.startsWith('relay:') || s.measuring) return; s.measuring = true;
+  try { for (let i = 0; i < n && servers.includes(s); i++) { addPing(s, await pingOnce(httpOf(s.url))); showPing(s); } } catch { /* сервер не ответил: остаётся прежнее число */ } finally { s.measuring = false; }
+}
+setInterval(() => { if (!document.hidden && $('menu').classList.contains('active')) for (const s of servers) if (s.ok && !s.pending && !s.waking) measure(s); }, 4000);
+const pingHtml = (s) => { const k = s.ping == null ? 0 : s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1; return `<div class="srv-ping ${k === 2 ? 'mid' : k === 1 ? 'bad' : ''}"><em>${s.ping ?? '…'} мс</em>${[4, 6, 8, 10].map((h, i) => `<b style="height:${h}px" class="${i < k ? 'on' : ''}"></b>`).join('')}</div>`; };
+function showPing(s) { const e = [...$('server-list').children].find((x) => x.dataset.id === s.id)?.querySelector('.srv-ping'); if (e) e.outerHTML = pingHtml(s); }
 
 async function buildServers() {
   servers.length = 0;
@@ -228,7 +253,7 @@ async function buildServers() {
   // Сначала локальный список с того же хоста, что и игра; GitHub — только резерв.
   let remoteServers = await loadServerList('servers.json?t=' + Date.now());
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
-    remoteServers = await loadServerList('https://vexorium.onrender.com/servers.json?t=' + Date.now());
+    remoteServers = await loadServerList('https://vexorium-eu.onrender.com/servers.json?t=' + Date.now());
   }
   if (!Array.isArray(remoteServers) || !remoteServers.length) {
     remoteServers = await loadServerList('https://raw.githubusercontent.com/tyronik2x2v2-stack/Vexorium/main/www/servers.json?t=' + Date.now());
@@ -244,7 +269,7 @@ async function buildServers() {
     const r = await probe(s.url);
     s.pending = false;
     s.ok = r.ok;
-    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; }
+    if (r.ok) { s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; measure(s, 4); }
     else if (isAccountServer(s) && s.id !== 'host') wakeServer(s); // бесплатный сервер спит — будим и даём зайти
     prune();
     renderServers();
@@ -266,7 +291,7 @@ function wakeServer(s) {
   const retry = async () => {
     if (!servers.includes(s) || !s.waking) return;
     const r = await probe(s.url);
-    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); return; }
+    if (r.ok) { s.waking = false; s.online = r.online; s.max = r.max; s.ping = r.ping; if (r.name) s.name = r.name; renderServers(); measure(s, 4); return; }
     if (Date.now() - t0 < 120000) setTimeout(retry, 4000);
   };
   setTimeout(retry, 3000);
@@ -301,18 +326,17 @@ function renderServers() {
     if (s.ok && !s.waking && s.online != null) { total += s.online; any = true; }
     const d = document.createElement('div');
     d.className = 'srv' + (i === selected ? ' sel' : '') + (!s.pending && !s.ok ? ' off' : '');
-    d.style.setProperty('--c', s.color);
+    d.style.setProperty('--c', s.color); d.dataset.id = s.id;
     let info;
     if (s.pending) info = '<span class="st-wait">проверка</span>';
     else if (s.waking) info = '<span class="st-wait">запускается…</span>';
     else if (!s.ok) info = '<span class="st-off">недоступен</span>';
     else if (s.online == null) info = '<div class="srv-online">∞</div><span class="st-bots">боты-жители</span>';
     else {
-      const bars = s.ping < 80 ? 4 : s.ping < 150 ? 3 : s.ping < 300 ? 2 : 1;
       const load = s.max ? Math.min(100, Math.max(3, (s.online / s.max) * 100)) : 0;
       info = `<div class="srv-online"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>${s.online}<small>/${s.max}</small></div>`
         + `<div class="srv-load"><i style="width:${load.toFixed(0)}%"></i></div>`
-        + `<div class="srv-ping ${bars >= 3 ? '' : bars === 2 ? 'mid' : 'bad'}"><em>${s.ping} мс</em>${[4, 6, 8, 10].map((h, k) => `<b style="height:${h}px" class="${k < bars ? 'on' : ''}"></b>`).join('')}</div>`;
+        + pingHtml(s);
     }
     const tags = srvTags(s);
     d.innerHTML = `<div class="srv-ico"><i class="srv-chk"></i></div><div class="srv-main"><div class="srv-name"></div><div class="srv-desc"></div>${tags.length ? `<div class="srv-tags">${tags.map((t, k) => `<span class="${k === 0 && isAccountServer(s) ? 'hot' : ''}">${t}</span>`).join('')}</div>` : ''}</div><div class="srv-info">${info}</div>`;
@@ -369,7 +393,7 @@ function renderNews() {
   if (!notes.length) notes = ['Первый релиз мобильной RP-игры'];
   const ver = localStorage.getItem(INSTALLED_KEY) || VERSION;
   $('news-card').innerHTML = `<div class="news-head"><h3>Что нового</h3><span class="ver">v${ver}</span><button class="news-x" aria-label="Закрыть">✕</button></div><ul class="news-list">${notes.map(() => '<li></li>').join('')}</ul>
-    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь грузчиком или шахтёром, сдайте на права и купите первую машину.</div>`;
+    <div class="news-tip"><b>Совет:</b> начните с мэрии — получите пособие, устройтесь носильщиком на вокзале, сдайте на права и купите первую машину.</div>`;
   $('news-card').querySelectorAll('li').forEach((li, i) => (li.textContent = notes[i]));
   $('news-card').querySelector('.news-x').onclick = () => { sfx.click(); toggleNews(false); };
 }
@@ -425,17 +449,18 @@ function startPreview() {
     scene.add(human.group);
   };
   setSkin(skinIdx);
-  let t = 0, alive = true;
+  let t = 0, alive = true, last = performance.now();
   // до первого обновления файлов GTA ещё нет: вместо персонажа — подсказка
   loadPreview(SKINS.filter((s) => s.start).map((s) => s.model)).then(() => { ready = true; if (alive) { $('skin-wait').classList.add('hidden'); setSkin(skinIdx); } }).catch((e) => { console.warn('Скин не показан:', e); if (alive) $('skin-wait').classList.remove('hidden'); });
   const loop = () => {
     if (!alive) return;
     requestAnimationFrame(loop);
-    t += 0.016;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const w = canvas.clientWidth, h = canvas.clientHeight, now = performance.now(), ms = now - last;
+    if (!w || !h || ms < (isLite() ? 30 : 4)) return; // вкладка «Вход» открыта — персонажа не видно и рисовать его незачем
+    const dt = Math.min(0.05, ms / 1000); last = now; t += dt;
     if (canvas.width !== Math.floor(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     if (human) human.group.rotation.y = Math.sin(t * 0.5) * 0.6;
-    if (human) animateHuman(human, 0.016, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
+    if (human) animateHuman(human, dt, t, 0, SKINS[skinIdx].start ? 'beg' : 'idle');
     renderer.render(scene, cam);
   };
   loop();
@@ -557,11 +582,109 @@ async function doRegister() {
 const isAccountServer = (s) => !!s.url && !s.url.startsWith('relay:');
 function newNet(s) {
   const net = new Net(s.url);
-  net.onForcedExit = ({ message }) => {
-    try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+  net.onForcedExit = ({ message, lost }) => {
+    if (lost) {
+      // связь пропала: запоминаем, кем и на какой сервер входить снова, и уходим в лобби —
+      // там игрока встретит окно «У вас пропало соединение с сервером. Подключаемся к серверу…»
+      const at = G.player?.vehicle || G.player;
+      rememberLost({
+        server: s.id, name: session?.name || net.reauth?.name || '', token: session?.token || net.reauth?.token || '',
+        pos: at ? { x: +at.x.toFixed(1), z: +at.z.toFixed(1), map: G.world?.gta ? 'sa' : 'v' } : null,
+      });
+      try { sessionStorage.removeItem('vx_lobby_notice'); } catch {}
+    } else {
+      try { sessionStorage.setItem('vx_lobby_notice', message || 'Сетевой сеанс завершён.'); } catch {}
+    }
     location.reload();
   };
   return net;
+}
+
+// ================= ПРОПАЛО СОЕДИНЕНИЕ =================
+// Игрока выкинуло из города в лобби. Поверх лобби — окно «У вас пропало соединение с сервером.
+// Подключаемся к серверу…»: игра сама входит заново и возвращает игрока в город.
+let reconn = null;
+async function reconnectFlow(lost) {
+  if (reconn) return;
+  const st = { n: 0, stop: false, busy: false, timer: null };
+  reconn = st;
+  setBackPos(lost.pos); // запомнить, где игрока застал обрыв связи
+  const finish = () => { st.stop = true; clearTimeout(st.timer); removeEventListener('online', now); reconn = null; };
+  const toLobby = (text) => { forgetLost(); finish(); closeLost(); if (text) toast(text, 5000); openMenu(); };
+  const askLogin = (text) => {
+    forgetLost(); finish();
+    setLost({
+      title: 'Нужно войти заново', text: text || 'Не удалось войти автоматически. Введите пароль ещё раз.',
+      hint: '', spin: false,
+      buttons: [{ text: 'Войти', primary: true, fn: () => { closeLost(); if (lost.name) $('login-name').value = lost.name; openAuth(); } },
+        { text: 'Остаться в лобби', ghost: true, fn: () => toLobby() }],
+    });
+  };
+  openLost({ title: 'Нет соединения', text: LOST_TEXT, hint: 'Вы в лобби. Игра подключится сама.', spin: true, buttons: [] });
+
+  const tryOnce = async () => {
+    if (st.stop || st.busy) return;
+    st.busy = true;
+    clearTimeout(st.timer);
+    st.n++;
+    setLost({ hint: st.n > 1 ? `Попытка №${st.n}. Подключаемся к серверу…` : 'Подключаемся к серверу…' });
+    let net = null;
+    try {
+      if (navigator.onLine === false) throw new Error('На устройстве нет интернета');
+      // список серверов строится не сразу после перезагрузки — ждём свой сервер
+      let s = servers.find((x) => x.id === lost.server);
+      for (let i = 0; !s && i < 24 && !st.stop; i++) { await new Promise((r) => setTimeout(r, 500)); s = servers.find((x) => x.id === lost.server); }
+      if (st.stop) return;
+      if (!s || !s.url) throw new Error('Сервер не найден в списке');
+      if (!lost.token) { askLogin('Чтобы вернуться в игру, нужно ввести пароль ещё раз.'); return; }
+      net = newNet(s);
+      const r = await net.auth('token', lost.name, '', null, { token: lost.token });
+      if (st.stop) { net.close(); return; }
+      if (!r.ok) {
+        net.close();
+        if (r.relogin || r.update || r.authRejected) { askLogin(r.error); return; }
+        throw new Error(r.error || 'Сервер не ответил');
+      }
+      // получилось: вход выполнен, возвращаем игрока в город
+      const token = r.token || lost.token;
+      setRemember(s.id, { name: lost.name, token });
+      selected = Math.max(0, servers.indexOf(s));
+      signedIn(s, lost.name, token);
+      forgetLost();
+      setLost({ title: 'Соединение восстановлено', text: 'Вы снова на связи с сервером. Возвращаемся в игру…', hint: 'Готовим город…', spin: true, buttons: [] });
+      // после входа лаунчер заново проверяет файлы игры — ждём, пока он разрешит запуск
+      for (let i = 0; i < 44 && !st.stop && !canPlay(); i++) await new Promise((res) => setTimeout(res, 500));
+      if (st.stop) { net.close(); return; }
+      if (!canPlay()) {
+        net.close(); finish(); closeLost();
+        toast('Связь вернулась. Нажмите «ИГРАТЬ», чтобы вернуться в город', 6000);
+        return;
+      }
+      setLost({ hint: 'Продолжаем с того места, где связь пропала.' });
+      await new Promise((res) => setTimeout(res, 900));
+      if (st.stop) { net.close(); return; }
+      finish(); closeLost();
+      launch(r.profile, s, net);
+      return;
+    } catch (e) {
+      const why = String(e?.message || e || 'Сервер не ответил');
+      const long = st.n >= 3;
+      setLost({
+        title: 'Нет соединения', text: LOST_TEXT,
+        hint: `${why}. ${long ? 'Пробуем дальше…' : 'Пробуем снова через несколько секунд.'}`,
+        spin: true,
+        buttons: long ? [
+          { text: 'Попробовать сейчас', primary: true, fn: () => tryOnce() },
+          { text: 'Остаться в лобби', ghost: true, fn: () => toLobby('Вы в лобби. Когда связь вернётся — нажмите «ИГРАТЬ»') },
+        ] : [],
+      });
+    } finally { st.busy = false; }
+    if (st.stop) return;
+    st.timer = setTimeout(tryOnce, Math.min(12000, 1500 * Math.pow(1.7, Math.min(st.n, 5))));
+  };
+  const now = () => { if (!st.stop) { clearTimeout(st.timer); tryOnce(); } };
+  addEventListener('online', now);
+  st.timer = setTimeout(tryOnce, 700);
 }
 
 async function serverAuth(s, mode, name, pass, data, extra = {}) {
@@ -674,7 +797,7 @@ async function boot() {
   $('menu-ver').textContent = 'Версия ' + ver;
   renderNews();
   booted();
-  offerNotificationPermission();
+  if (!peekLost()) offerNotificationPermission(); // игрока выкинуло из игры: сначала возвращаем связь, не отвлекаем
   menuMusic(true);
   try {
     const notice = sessionStorage.getItem('vx_lobby_notice');
@@ -683,6 +806,9 @@ async function boot() {
   initLauncher();
   const listed = buildServers();
   openAuth(false); // сохранённый вход — когда станет известен список серверов
+  // если игрока выкинуло из-за пропавшей связи — встречаем его окном и сразу подключаемся снова
+  const lost = peekLost();
+  if (lost) { try { sessionStorage.removeItem('vx_lobby_notice'); } catch {} reconnectFlow(lost); }
   // обязательное обновление приложения: проверяем при каждом запуске и потом каждые 5 минут
   // (где оболочка не умеет докачивать файлы — отдельным окном)
   let updateNoticeShown = false;
@@ -704,7 +830,7 @@ async function boot() {
   $('about-modal').onclick = (e) => { if (e.target === $('about-modal')) $('about-modal').classList.add('hidden'); };
   $('btn-news').onclick = () => { sfx.click(); toggleNews(!$('menu').classList.contains('news-open')); };
   $('news-backdrop').onclick = () => toggleNews(false);
-  $('btn-check-upd').onclick = (e) => { e.preventDefault(); sfx.click(); runChecks(true); };
+  $('btn-check-upd').onclick = (e) => { e.preventDefault(); sfx.click(); runChecks(); };
   $('btn-install').onclick = (e) => {
     e.preventDefault();
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
@@ -741,6 +867,8 @@ async function boot() {
   syncGender();
   // серверы найдены: возвращаемся в аккаунт (после обновления или «Запомнить меня»)
   await listed;
+  if (reconn) return; // игрока выкинуло из игры из-за пропавшей связи — сейчас подключаемся заново сами
+  if (session && $('menu').classList.contains('active')) return; // игрок уже вошёл сам
   if (session) {
     const i = servers.findIndex((s) => s.id === session.server);
     if (i >= 0) { selected = i; userPicked = true; closePreview(); openMenu(); return; }

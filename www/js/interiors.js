@@ -984,6 +984,7 @@ const DEFS = {
       F.rug(b, -4.5, -2.4, 3, 1.6, '#4a6a5a', '#e0d8c0');
       F.picture(b, -5.5, 1.7, -5.88, 0, 1.2, 0.7, '#c8906a');
       b.pt(-3.8, -3.6, 'Дом: меню', 'svc', 1.4);
+      b.pt(-0.4, -4.5, 'Шкаф: вещи', () => G.bag.open('all', 'home'), 1.2);
       // ванная
       b.box('gloss', 6.7, 0, -4.9, 1.6, 0.6, 0.85, '#ffffff', { solid: true });
       b.box('emis', 6.7, 0.5, -4.9, 1.4, 0.05, 0.65, '#bfe6ff');
@@ -1166,18 +1167,9 @@ export class Interiors {
     G.interiors = this;
     G.interior = null;
     G.sameSpace = (q) => (q?.kind === 'remote' ? (q.int || '') === (G.interior?.id || '') : !G.interior || !!q?.intStaff);
-    const cnt = {};
-    for (const pt of [...gp.points]) {
-      if (pt.house) { this.hookHouse(pt); continue; }
-      const key = TYPE2KEY[pt.type];
-      if (!key || pt.car) continue;
-      cnt[pt.type] = (cnt[pt.type] || 0) + 1;
-      const inst = { id: pt.type + cnt[pt.type], key, x: pt.x, z: pt.z, name: pt.poi?.name || DEFS[key].name, svc: pt.fn, label: pt.label, pts: null };
-      this.insts.push(inst);
-      pt.label = 'Войти: ' + (pt.label || inst.name);
-      pt.fn = () => this.enter(inst);
-      pt.door = inst;
-    }
+    this.cnt = {};        // сколько зданий каждого типа уже получило вход
+    this.scanT = 0;
+    for (const pt of [...gp.points]) this.hookPoint(pt);
     // затемнение при входе/выходе
     const f = document.createElement('div');
     f.id = 'int-fade';
@@ -1191,6 +1183,64 @@ export class Interiors {
     this.bg = new THREE.Color('#0b0c10');
   }
 
+  // Подключить вход к одной точке действия. Точки появляются не только на старте: мир достраивает город вокруг игрока,
+  // банкоматы и точки организаций добавляются позже. Поэтому вход цепляется и к тем точкам, что пришли после старта игры.
+  hookPoint(pt) {
+    if (!pt || pt.door || pt.int) return null;
+    if (pt.house) { if (!pt.houseHooked) { pt.houseHooked = true; this.hookHouse(pt); } return null; }
+    const key = TYPE2KEY[pt.type];
+    if (!key || pt.car) return null;
+    const cnt = this.cnt, n = (cnt[pt.type] = (cnt[pt.type] || 0) + 1);
+    const inst = { id: pt.type + n, key, x: pt.x, z: pt.z, name: pt.poi?.name || DEFS[key].name, svc: pt.fn, label: pt.label, pts: null };
+    this.insts.push(inst);
+    pt.label = 'Войти: ' + (pt.label || inst.name);
+    pt.fn = () => this.enterDoor(inst);
+    pt.door = inst;
+    this.doorStep(pt, inst);
+    return inst;
+  }
+
+  // раз в полторы секунды проверяем: не появились ли точки зданий без входа (мир достроил квартал, добавилась организация)
+  scan() {
+    this.scanT = 0;
+    let n = 0;
+    for (const pt of this.gp.points) if (!pt.door && !pt.int && TYPE2KEY[pt.type] && !pt.car) { if (this.hookPoint(pt)) n++; }
+    return n;
+  }
+
+  // Вход в здание должен стоять там, где игрок может встать. Точка здания на карте часто лежит внутри дома (это его середина),
+  // поэтому вокруг неё ищется свободное место на земле — там и ставится вход, и туда переезжает метка. Радиус входа большой,
+  // чтобы действие предлагалось с улицы, а не только в двух шагах от двери.
+  doorSpot(x, z, y) {
+    const c = G.world?.col;
+    if (!c?.floor) return null;
+    const y0 = Number.isFinite(y) ? y : (G.world.groundY?.(x, z) ?? 0);
+    for (let r = 1.5; r <= 16; r += 1.5) {
+      for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        const f = c.floor(px, pz, y0 + 2.5);
+        if (f == null || Math.abs(f - y0) > 3) continue;
+        if (c.collide(px, pz, 0.45, f, 0.62, 1.7).hit) continue;
+        return { x: px, y: f, z: pz };
+      }
+    }
+    return null;
+  }
+
+  // перенести точку входа и её метку на свободное место у стены
+  doorStep(pt, inst) {
+    const s = this.doorSpot(pt.x, pt.z, pt.y);
+    if (s) {
+      pt.x = s.x; pt.z = s.z; pt.y = s.y;
+      inst.x = s.x; inst.z = s.z; inst.y = s.y;
+      if (pt.poi) { pt.poi.doorX = s.x; pt.poi.doorZ = s.z; }
+      // метка входа переезжает туда же — на свободное место у самой двери
+      if (pt.marker) pt.marker.position.set(s.x, (G.world.groundY?.(s.x, s.z) ?? s.y) + 0.6, s.z);
+    }
+    pt.r = Math.max(pt.r || 2.2, 6); // действие предлагается с улицы и из машины, а не в двух шагах от двери
+    pt.doorStep = true;
+  }
+
   hookHouse(pt) {
     const h = pt.house;
     const svc = pt.fn;
@@ -1198,8 +1248,16 @@ export class Interiors {
     this.insts.push(inst);
     const own = () => G.profile.house === h.id;
     Object.defineProperty(pt, 'label', { get: () => (own() ? 'Войти домой' : 'Дом №' + h.id), set() {}, configurable: true });
-    pt.fn = () => (own() ? this.enter(inst) : svc());
+    pt.fn = () => (own() ? this.enterDoor(inst) : svc());
     pt.door = inst;
+    this.doorStep(pt, inst);
+  }
+
+  // вход с улицы: если игрок за рулём — сначала выходит из машины, потом входит в здание
+  enterDoor(inst) {
+    if (this.busy) return;
+    if (G.player.vehicle) this.gp.exitVehicle(true);
+    this.enter(inst);
   }
 
   fade(on) {
@@ -1388,6 +1446,7 @@ export class Interiors {
 
   // каждый кадр после неба: фон, слои, сетевые игроки, персонал
   frame(dt) {
+    if ((this.scanT = (this.scanT || 0) + dt) > 1.5) this.scan(); // точки зданий могли появиться уже после старта игры
     const I = G.interior, pl = G.player;
     const my = I?.id || '';
     for (const r of G.remotes.values()) {

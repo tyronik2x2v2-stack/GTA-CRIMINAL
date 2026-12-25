@@ -16,11 +16,20 @@ import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypt
 import { WebSocketServer } from 'ws';
 import { openStore } from './db.js';
 import { initTerritory, terrMsg, terrWelcome, terrReset } from './territory.js'; // территории банд
+import { KG } from './kg.js';
+import { initThings, thingsMsg, thingsJoin, dropsNow } from './things.js'; // вещи: передать, выбросить, багажник, дом
 import { initDonate, donMsg, donCmd, DON_HELP, carMsg, initCars, mergeCars, stateOf, lookOf, vipOf, vipSay, skinAllowed, lookCar, push as donPush, showLook } from './donate.js'; // донат и личный транспорт
 import { voiceFrame } from './voice.js'; // голос рядом
 import { initMarket, marketMsg, marketJoin, marketRenamed } from './market.js'; // рынок игроков
 import { initFamily, famMsg, famLeave, famRenamed, famCar, famSay, tagOf } from './family.js'; // семьи
+import { initStart, startMsg, startState } from './start.js'; // новичок: первый день
+import { blocks, shielded } from './shield.js'; // защита новичка до 2 уровня
+import { initMentors, mentorsMsg, mentorState } from './mentors.js'; // наставники
+import { initFriends, friendsMsg, friendsState } from './friends.js'; // приведи друга
+import { initFun, funMsg, funState } from './fun.js'; // гонки, трюки, машины на заказ
+import { initHoliday, holidayMsg, holidayState } from './holiday.js'; // Новый год: подарки, салюты, снежки
 import { initCity, cityMsg, cityState, renamed, saleNear } from './city.js'; // бизнесы, достижения, рейтинг
+import { worldAt } from './world.js'; // общее время и погода для всех игроков
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX = Number(process.env.MAX_PLAYERS) || 200;
@@ -83,6 +92,9 @@ const WPN = {
 };
 const LAW = ['police', 'fbi'];
 const DEP = ['police', 'fbi', 'army', 'gov', 'medic', 'fire'];
+
+// дальность, на которую слышно сообщение (метры); 0 — слышно всем
+const HEAR = { say: 22, me: 22, do: 22, try: 22, roll: 22, shout: 65, w: 5, todo: 28 };
 const wkey = (v) => (typeof v === 'string' && Object.hasOwn(WPN, v) ? v : '');
 // оружие из сохранения: только известные виды, патроны 0..999, шокер и дубинка — только у силовиков
 function cleanWeapons(w, faction) {
@@ -94,6 +106,8 @@ function cleanWeapons(w, faction) {
   }
   return out;
 }
+// предметы из сохранения: только известные, по 0..999 штук
+const cleanInv = (o) => Object.fromEntries(Object.keys(KG).map((k) => [k, int(Number(o && typeof o === 'object' ? o[k] : 0), 0, 999, 0)]));
 const send = (p, o) => { if (p?.ws.readyState === 1) p.ws.send(JSON.stringify(o)); };
 const sys = (p, text, color) => send(p, { t: 'sys', text, color });
 function broadcast(obj, except) {
@@ -125,7 +139,8 @@ function newProfile(name, d) {
     licenses: { car: false }, cars: [], house: null,
     inv: { burger: 1, water: 1, medkit: 0, repair: 0, canister: 0, lockpick: 0, bottle: 0 },
     faction: null, frank: 1, fexp: 0, civSkin: f ? 16 : 0, wardrobe: [], wanted: 0, jailT: 0, pos: null,
-    jobStats: {}, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
+    jobStats: {}, jobXp: {}, payAt: 0, payNext: 0, payN: 0, created: Date.now(), bumStart: true, weapons: {}, wsel: '',
+    fines: [], paidFines: [], fineTotal: 0, fineN: 0, treasury: 0, treasuryN: 0, bankLog: [],
   };
 }
 
@@ -136,7 +151,50 @@ function counters(p, np, inc) {
   const now = Date.now(), min = Math.max(0, now - (p.cntAt || p.joined)) / 60000; p.cntAt = now;
   const was = num(np.playedMin); np.playedMin = Math.min(Math.max(was, num(inc.playedMin)), was + min * 1.05);
   const done = num(np.jobStats?.done); p.jobRoom = Math.min(40, (p.jobRoom ?? 5) + min * 8); const add = Math.min(Math.max(0, Math.floor(num(inc.jobStats?.done)) - done), Math.floor(p.jobRoom)); p.jobRoom -= add; np.jobStats = { done: done + add };
+  // опыт работы по каждой работе и отметки PayDay: клиент присылает, но расти они могут не быстрее настоящей игры
+  np.jobXp = jobXpIn(inc.jobXp, np.jobXp, p, min);
+  np.payAt = Math.max(num(np.payAt), Math.min(num(inc.payAt), np.playedMin));
+  np.payNext = Math.max(0, Math.min(num(inc.payNext, np.payNext || 0), np.playedMin + 30));
+  np.payN = Math.max(num(np.payN), Math.min(int(inc.payN, 0, 1e6, 0), num(np.payN) + 1));
 }
+// опыт работы: список работ с очками, рост ограничен (не больше 400 очков за минуту игры)
+const JOB_KEYS = ['loader', 'miner', 'taxi', 'courier', 'garbage', 'bus', 'gardener', 'porter', 'pizza', 'thief', 'truck', 'guard', 'ownTaxi'];
+function jobXpIn(inc, old, p, min) {
+  const out = {}, src = inc && typeof inc === 'object' ? inc : {};
+  let room = Math.floor(min * 400) + 60;
+  for (const k of JOB_KEYS) {
+    const was = num(old?.[k]?.xp), wasDone = num(old?.[k]?.done);
+    const want = Math.max(0, Math.floor(num(src[k]?.xp)) - was);
+    const add = Math.min(want, room); room -= add;
+    const xp = was + add;
+    if (xp > 0) out[k] = { xp: Math.min(xp, 1e6), done: Math.max(wasDone, Math.min(int(src[k]?.done, 0, 1e6, 0), wasDone + add + 1)) };
+  }
+  return out;
+}
+// Штрафы и выписка по счёту: список приходит от клиента, поэтому каждая запись проверяется и урезается до нужных полей
+const fineKind = (k) => (k === 'light' || k === 'court' ? k : 'police');
+function finesIn(np, inc, old) {
+  const fine = (f) => f && typeof f === 'object' && int(f.sum, 0, 10000, 0) >= 50;
+  const open = Array.isArray(inc.fines) ? inc.fines.slice(-25).filter(fine).map((f) => ({
+    id: int(f.id, 0, 2e9, 0), sum: int(f.sum, 50, 10000), reason: clip(f.reason, 80) || 'Нарушение ПДД', by: clip(f.by, 40) || 'Полиция',
+    kind: fineKind(f.kind), officer: int(f.officer, 0, 1e9, 0), at: int(f.at, 0, 4e12, 0),
+  })) : null;
+  if (open) np.fines = open;
+  else if (!Array.isArray(old.fines)) np.fines = [];
+  const paid = Array.isArray(inc.paidFines) ? inc.paidFines.slice(-20).filter((f) => f && typeof f === 'object' && int(f.sum, 0, 10000, 0) > 0).map((f) => ({
+    sum: int(f.sum, 1, 10000), reason: clip(f.reason, 80), by: clip(f.by, 40), at: int(f.at, 0, 4e12, 0),
+  })) : null;
+  if (paid) np.paidFines = paid;
+  else if (!Array.isArray(old.paidFines)) np.paidFines = [];
+  // казна и счётчики только растут, и не быстрее чем может быть штрафов (25 новых штрафов по 10 000 за одно сохранение — с запасом)
+  for (const k of ['fineTotal', 'fineN', 'treasury', 'treasuryN']) {
+    const was = int(old[k], 0, 1e9, 0), v = int(inc[k], 0, 1e9, was);
+    np[k] = v < was ? was : Math.min(v, was + (k.endsWith('N') ? 60 : 250000));
+  }
+  if (Array.isArray(inc.bankLog)) np.bankLog = inc.bankLog.slice(-30).filter((e) => e && typeof e === 'object').map((e) => ({ text: clip(e.text ?? e.t, 80), sum: int(e.sum, -1e9, 1e9, 0), at: int(e.at, 0, 4e12, 0) }));
+  else if (!Array.isArray(old.bankLog)) np.bankLog = [];
+}
+
 // Проверка сохранения от клиента: деньги и уровень не могут вырасти больше, чем позволяет игра.
 function acceptSave(p, incoming) {
   const acc = p.acc, old = acc.profile;
@@ -144,7 +202,8 @@ function acceptSave(p, incoming) {
   if (JSON.stringify(incoming).length > 24000) return;
   const np = { ...old };
   for (const k of [Date.now() - (p.invAt || 0) < 1500 ? '' : 'inv', 'licenses', 'wardrobe', 'pos', 'daily', 'streak']) if (incoming[k] !== undefined && JSON.stringify(incoming[k]).length < 6000) np[k] = incoming[k];
-  for (const k of ['tut', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
+  if (np.inv !== old.inv) np.inv = cleanInv(np.inv);
+  for (const k of ['tut', 'benefitTaken', 'introShown', 'bumStart', 'duty', 'civSkin', 'begTotal', 'captureCd', 'gender', 'age']) if (incoming[k] !== undefined && typeof incoming[k] !== 'object') np[k] = incoming[k];
   np.cars = mergeCars(acc, incoming.cars); // машины — только через сервер
   np.skin = skinNum(incoming.skin);
   if (!skinAllowed(acc, np.skin)) np.skin = skinNum(old.skin);
@@ -169,9 +228,10 @@ function acceptSave(p, incoming) {
   if (f && f !== old.faction && !p.inviteOk?.[f]) np.frank = 1;
   if (acc.leader && acc.leader !== f) acc.leader = null;
   np.fexp = int(incoming.fexp, 0, 1e6);
-  np.weapons = cleanWeapons(incoming.weapons, np.faction);
+  np.weapons = Date.now() - (p.gunAt || 0) < 1500 ? old.weapons || {} : cleanWeapons(incoming.weapons, np.faction);
   np.wsel = np.weapons[wkey(incoming.wsel)] ? wkey(incoming.wsel) : '';
   np.house = old.house; // дом — только через сервер
+  finesIn(np, incoming, old);
   // деньги: рост ограничен (заработок в минуту + переводы и выдача от админа)
   const now = Date.now();
   const before = num(old.cash) + num(old.bank);
@@ -359,7 +419,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(result.status, headers); res.end(JSON.stringify(result.body)); return;
   }
   if (url.pathname === '/status') {
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'timing-allow-origin': '*', 'cache-control': 'no-store' }); // timing: лаунчер видит точное время ответа
     res.end(JSON.stringify({ name: NAME, online: players.size, max: MAX, accounts: true }));
     return;
   }
@@ -484,13 +544,13 @@ async function auth(ws, m, ip, tries) {
   if (ADMINS.has(own) && (acc.admin || 0) < ADMINS.get(own)) acc.admin = ADMINS.get(own);
   const id = freeIds.length ? freeIds.shift() : nextId++;
   const pr = acc.profile;
-  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const news = marketJoin(acc);
+  initCars(acc); if (pr.name !== acc.name) pr.name = acc.name; const back = thingsJoin(acc), news = marketJoin(acc);
   if (!skinAllowed(acc, pr.skin)) pr.skin = 0;
   const p = { id, ws, acc, name: acc.name, ip, skin: pr.skin, f: fac(pr.faction || ''), w: pr.wanted || 0, x: pr.pos?.x || 0, z: pr.pos?.z || 0, ry: 0, s: 0, a: 'walk', v: null, joined: Date.now(), lastChat: 0, lastAct: 0, allowance: 0, inviteOk: {}, hp: int(pr.health, 0, 100, 100), wp: '', lastShot: {}, vip: vipOf(acc) };
   players.set(id, p);
   acc.lastIp = ip; acc.lastSeen = Date.now();
   db.putAccount(own, acc);
-  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
+  send(p, { t: 'welcome', id, token, don: stateOf(acc), city: cityState(), ny: holidayState(acc), nb: startState(acc), fun: funState(acc), fr: friendsState(acc), mt: mentorState(p), things: { drops: dropsNow(), back }, news, vox: 1, room: Math.floor(Math.min(ROOM, (acc.room ?? ROOM) + 6000 * Math.max(0, Date.now() - (acc.roomAt || Date.now())) / 60000)), profile: pr, admin: acc.admin || 0, leader: acc.leader || null, houses, name: NAME, players: [...players.values()].filter((q) => q !== p).map(pub) });
   broadcast({ t: 'join', p: pub(p) }, id);
   terrWelcome(p); // территории банд
   if (acc.admin) toAdmins(`[A] Администратор ${acc.name} (${acc.admin} lvl) зашёл на сервер`, '#ffa8a8');
@@ -535,25 +595,28 @@ function handle(p, m) {
         }
       }
       break;
-    case 'save': acceptSave(p, m.p); break;
+    case 'save': { const green = shielded(p.acc); acceptSave(p, m.p); if (green && !shielded(p.acc)) showLook(p); break; }
     case 'vox': p.voxOff = !m.on; break; // голосовой чат выключен в настройках
     case 'chat': {
       const now = Date.now();
       if (now - p.lastChat < 600) return;
       p.lastChat = now;
       if (p.acc.mute > now) { sys(p, `У вас бан чата ещё ${Math.ceil((p.acc.mute - now) / 60000)} мин.`, '#ff6b6b'); return; }
-      const k = ['say', 'shout', 'me', 'do', 'try', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip', 'fam'].includes(m.k) ? m.k : 'say';
+      const k = ['say', 'shout', 'me', 'do', 'try', 'roll', 'ooc', 'ad', 'fac', 'w', 'todo', 'dep', 'vip', 'fam'].includes(m.k) ? m.k : 'say';
       const text = clip(m.text, 120);
       if (!text) return;
       if (k === 'dep' && !DEP.includes(p.f)) return;
       if (k === 'fam') { if (!famSay(p, text)) sys(p, 'Вы не состоите в семье: телефон → Семья', '#ffd43b'); return; }
       if (k === 'vip') { if (!vipSay(p, text)) sys(p, 'VIP-чат доступен владельцам VIP: /donate', '#ffd43b'); return; }
       const msg = JSON.stringify({ t: 'chat', id: p.id, name: p.name, k, text, ok: !!m.ok, x: p.x, z: p.z });
+      // Слышимость как на RP-серверах: обычную речь и отыгрыш слышат только те, кто рядом, крик — через
+      // квартал, шёпот — почти вплотную. НонРП, объявления и каналы организаций идут всем, кому положено.
+      const far = HEAR[k] || 0;
       for (const [i, q] of players) {
         if (i === p.id || q.ws.readyState !== 1) continue;
         if (k === 'fac' && !(p.f && q.f === p.f)) continue;
         if (k === 'dep' && !DEP.includes(q.f)) continue;
-        if (k === 'w' && Math.hypot(q.x - p.x, q.z - p.z) > 6) continue; // шёпот слышат только рядом
+        if (far && Math.hypot(q.x - p.x, q.z - p.z) > far) continue;
         q.ws.send(msg);
       }
       break;
@@ -562,22 +625,29 @@ function handle(p, m) {
       const now = Date.now();
       if (now - p.lastAct < 300) return;
       p.lastAct = now;
-      const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
+      const a = ['hit', 'su', 'cuff', 'heal', 'pass', 'lic', 'askpass', 'fine', 'finepaid', 'frisk', 'friskres', 'takegun', 'givegun'].includes(m.a) ? m.a : null;
       const to = players.get(num(m.to));
       if (!a || !to || to === p) return;
+      const why = blocks(p, to, a); if (why) { if (now - (p.whyAt || 0) > 2500) { p.whyAt = now; sys(p, why, '#ffd43b'); } return; }
       const d = Math.hypot(to.x - p.x, to.z - p.z);
       let n = int(m.n, 0, 100);
       let text = clip(m.text, 400);
       // полицейские действия — только сотрудникам полиции и ФБР и только вблизи
       if (['fine', 'frisk', 'takegun'].includes(a) && (!LAW.includes(p.f) || d > 10)) return;
       if (['pass', 'lic', 'heal', 'cuff', 'givegun'].includes(a) && d > 10) return;
+      if (a === 'askpass' && (!LAW.includes(p.f) || d > 12)) return; // документы требовать может только полиция и только вблизи
       if (a === 'fine') {
+        // штраф остаётся за нарушителем, пока не оплачен (сейчас или в банкомате) и подтверждён тому, кто его выписал
         n = int(m.n, 50, 10000);
-        to.fine = { by: p.id, sum: n, until: now + 120000 };
+        const list = (to.finesOut || []).filter((f) => f.by === p.id);
+        if (list.length >= 5) list.shift();
+        list.push({ by: p.id, sum: n });
+        to.finesOut = (to.finesOut || []).filter((f) => f.by !== p.id).concat(list);
       } else if (a === 'finepaid') {
-        // подтверждение оплаты только на выписанный этому игроку штраф
-        if (!p.fine || p.fine.by !== to.id || p.fine.until < now) return;
-        n = Math.min(p.fine.sum, int(m.n, 0, 10000)); p.fine = null;
+        // подтверждение оплаты только на штраф, который этот игрок действительно выписал
+        const list = p.finesOut || [], k = list.findIndex((f) => f.by === to.id);
+        if (k < 0) return;
+        n = Math.min(list[k].sum, int(m.n, 0, 10000)); list.splice(k, 1);
       } else if (a === 'frisk') {
         to.friskBy = { id: p.id, until: now + 20000 };
       } else if (a === 'friskres') {
@@ -604,6 +674,50 @@ function handle(p, m) {
       break;
     }
     case 'gun': gunMsg(p, m); break;
+    // ===== Услуги между игроками: механик чинит машину, медик лечит, адвокат снижает штраф =====
+    case 'svc': {
+      const now = Date.now();
+      if (now - (p.svcAt || 0) < 2500) return;
+      p.svcAt = now;
+      const to = players.get(num(m.to));
+      const k = ['repair', 'treat', 'defend'].includes(m.k) ? m.k : null;
+      const sum = int(m.sum, 0, 20000);
+      if (!to || to === p || !k || sum < 50) return;
+      if (Math.hypot(to.x - p.x, to.z - p.z) > 14) { sys(p, 'Подойдите к игроку ближе (12 м)', '#ffd43b'); return; }
+      const lic = p.acc.profile?.licenses || {};
+      if (k === 'treat' && p.f !== 'medic') { sys(p, 'Лечить других могут только медики: устройтесь в больницу', '#ff6b6b'); return; }
+      if (k === 'repair' && !lic.mech) { sys(p, 'Нужна лицензия автомеханика — её продают в тюнинге', '#ff6b6b'); return; }
+      if (k === 'defend' && !lic.law) { sys(p, 'Нужна лицензия адвоката — её продают в мэрии', '#ff6b6b'); return; }
+      if (to.svc && now - to.svc.at < 45000) { sys(p, `${to.name} уже думает над другим предложением`, '#ffd43b'); return; }
+      to.svc = { from: p.id, k, sum, at: now };
+      send(to, { t: 'svcask', from: p.id, name: p.name, k, sum });
+      sys(p, `Предложение отправлено: ${to.name}. Ждём ответа…`, '#8ce99a');
+      break;
+    }
+    case 'svca': {
+      const o = p.svc;
+      const to = players.get(num(m.to));
+      if (!o || !to || to.id !== o.from || o.k !== m.k) return;
+      p.svc = null;
+      if (Date.now() - o.at > 60000) { sys(p, 'Предложение устарело', '#ffd43b'); break; }
+      if (!m.ok) { send(to, { t: 'svcno', name: p.name }); break; }
+      const sum = o.sum;
+      const have = num(p.acc.profile.cash) + (p.allowance || 0);
+      if (have < sum) { sys(p, `Не хватает наличных: нужно $${sum}`, '#ff6b6b'); send(to, { t: 'svcno', name: p.name }); break; }
+      p.allowance = (p.allowance || 0) - sum;   // заплатил
+      to.allowance = (to.allowance || 0) + sum; // получил
+      p.moneyAt = to.moneyAt = Date.now();
+      if (o.k === 'treat') p.hp = 100;
+      if (o.k === 'defend') {
+        // штрафы уменьшаются вдвое по-настоящему — в аккаунте, а не только на экране
+        const f = p.acc.profile.fines;
+        if (Array.isArray(f)) for (const x of f) if (num(x.sum) > 0) { x.was = x.was || x.sum; x.sum = Math.max(50, Math.round(x.sum / 2)); }
+      }
+      send(to, { t: 'svcdone', role: 'seller', k: o.k, sum, name: p.name });
+      send(p, { t: 'svcdone', role: 'buyer', k: o.k, sum, name: to.name });
+      console.log(`[услуга] ${to.name} → ${p.name}: ${o.k} $${sum}`);
+      break;
+    }
     case 'pay': {
       const to = players.get(num(m.id));
       const sum = Math.floor(num(m.sum));
@@ -657,13 +771,53 @@ function handle(p, m) {
       break;
     }
     // донат, личный транспорт, город: после них сохранение со старыми деньгами, которое уже летит, деньги не вернёт
-    case 'don': case 'cars': case 'city': case 'market': case 'fam': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
+    case 'don': case 'cars': case 'city': case 'market': case 'fam': case 'ny': case 'inv': case 'nb': case 'fun': case 'fr': case 'mt': { const b = wallet(p); ({ don: donMsg, cars: carMsg, city: cityMsg, market: marketMsg, fam: famMsg, ny: holidayMsg, inv: thingsMsg, nb: startMsg, fun: funMsg, fr: friendsMsg, mt: mentorsMsg })[m.t](p, m); if (wallet(p) !== b) p.moneyAt = Date.now(); break; }
     case 'duel': duelMsg(p, m); break;
     case 'terr': terrMsg(p, m); break; // территории банд
     case 'cmd': command(p, clip(m.c, 20).toLowerCase(), (Array.isArray(m.a) ? m.a : []).slice(0, 30).map((x) => clip(x, 120))); break;
     case 'ev':
       if (m.e === 'horn') broadcast({ t: 'ev', id: p.id, e: 'horn' }, p.id);
       break;
+    case 'taxi': taxiMsg(p, m); break; // заказы такси: пассажир зовёт, водители на смене видят заказ в телефоне
+  }
+}
+
+// ---------- Такси: заказы игроков ----------
+// Пассажир вызывает такси из телефона, заказ видят все, кто сейчас на смене такси (клиент сам решает, показывать ли).
+// Заказ живёт три минуты; принявший его водитель получает пассажира, остальным заказ убирают.
+const taxiOrders = new Map();
+function taxiMsg(p, m) {
+  const now = Date.now();
+  for (const [k, o] of taxiOrders) if (now - o.at > 180000) taxiOrders.delete(k);
+  const c = m.c, num = (v, lo, hi) => int(v, lo, hi, lo);
+  if (c === 'call') {
+    if (taxiOrders.has(p.id)) return;
+    const o = { id: p.id, name: p.name, x: num(m.x, -20000, 20000), z: num(m.z, -20000, 20000), tx: num(m.tx, -20000, 20000), tz: num(m.tz, -20000, 20000), tname: clip(m.tname, 40) || 'Точка', sum: num(m.sum, 0, 20000), at: now };
+    taxiOrders.set(p.id, o);
+    broadcast({ t: 'taxi', e: 'order', o }, p.id);
+  } else if (c === 'take') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by) return;
+    o.by = p.id;
+    const pas = players.get(o.id);
+    if (pas) send(pas, { t: 'taxi', e: 'taken', id: p.id, name: p.name });
+    broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id);
+  } else if (c === 'near') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by !== p.id) return;
+    const pas = players.get(o.id);
+    if (pas) send(pas, { t: 'taxi', e: 'near', id: p.id });
+  } else if (c === 'done') {
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (!o || o.by !== p.id) return;
+    taxiOrders.delete(o.id);
+    broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id);
+  } else if (c === 'cancel') {
+    // отменить может пассажир (свой заказ) или водитель (взятый им заказ)
+    const own = taxiOrders.get(p.id);
+    if (own) { taxiOrders.delete(p.id); broadcast({ t: 'taxi', e: 'gone', id: p.id }); return; }
+    const o = taxiOrders.get(int(m.id, 0, 1e9, 0));
+    if (o && o.by === p.id) { o.by = null; taxiOrders.delete(o.id); const pas = players.get(o.id); if (pas) send(pas, { t: 'taxi', e: 'cancel', id: p.id }); broadcast({ t: 'taxi', e: 'gone', id: o.id }, p.id); }
   }
 }
 
@@ -692,6 +846,7 @@ function gunMsg(p, m) {
   const d = Math.hypot(to.x - p.x, to.z - p.z);
   if (d > w.range * 1.2 + 3) { send(p, { t: 'gun', a: 'deny', why: 'Слишком далеко' }); return; }
   if (to.hp <= 0) return;
+  const why = blocks(p, to, w.stun ? 'stun' : 'gun'); if (why) { if (now - (p.whyAt || 0) > 2500) { p.whyAt = now; send(p, { t: 'gun', a: 'deny', why }); } return; }
   const lawful = LAW.includes(p.f) && to.w > 0;
   if (w.stun) {
     send(to, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg: 0, stun: w.stun });
@@ -724,7 +879,7 @@ function boomMsg(p, m, k, w, now) {
     if (q !== p && d < 260) q.ws.send(ev);
     if (d >= w.boom || q.hp <= 0 || q.duel || q.i !== p.i) continue;
     const dmg = Math.round((w.dmg[0] + Math.random() * (w.dmg[1] - w.dmg[0])) * (1 - d / w.boom));
-    if (dmg < 1) continue;
+    if (dmg < 1 || (q !== p && blocks(p, q, 'boom'))) continue;
     q.hp = Math.max(0, q.hp - dmg); q.hurtAt = now;
     send(q, { t: 'gun', a: 'hurt', from: p.id, name: p.name, w: k, dmg, hp: q.hp });
     if (q === p) continue;
@@ -891,7 +1046,7 @@ function command(p, c, a) {
       toAdmins(`[A] ${p.name} выдал $${sum} игроку ${t.name}`, '#ffa8a8');
       return;
     }
-    case 'setlevel': { const t = target(t0); if (!t) return; const l = int(Number(a[1]), 1, 200, 1); t.acc.profile.level = l; send(t, { t: 'adm', a: 'level', level: l }); sys(p, 'Готово'); return; }
+    case 'setlevel': { const t = target(t0); if (!t) return; const l = int(Number(a[1]), 1, 200, 1); t.acc.profile.level = l; showLook(t); send(t, { t: 'adm', a: 'level', level: l }); sys(p, 'Готово'); return; }
     case 'makeleader': case 'setfaction': {
       const t = target(t0); if (!t) return;
       const f = fac(a[1] || '');
@@ -949,9 +1104,18 @@ const TIPS = ['Не забывайте про PayDay каждые 5 минут!'
 let tip = 0;
 setInterval(() => broadcast({ t: 'sys', text: TIPS[tip++ % TIPS.length] }), 10 * 60 * 1000);
 
+// общий мир: время и погода одни для всех игроков — рассылаем раз в 2 секунды
+setInterval(() => { if (players.size) broadcast({ t: 'world', ...worldAt() }); }, 2000);
+
 await initDonate({ db, players, send, sys, broadcast, toAdmins, key, findP, takeRate, getAcc, nameRe: NAME_RE, reserved: (k) => ADMINS.has(k), houses, renamed: (a, b) => { renamed(a, b); marketRenamed(a, b); famRenamed(a, b); }, sale: saleNear, tagOf, famCar });
 await initMarket({ db, players, send, key });
 await initFamily({ db, players, send, key, look: showLook });
+initStart({ db, players, send, key });
+initMentors({ db, players, send, key, getAcc, byName, muted: (p) => p.acc.mute > Date.now() });
+initFriends({ db, players, send, key, getAcc, byName });
+await initFun({ db, send, broadcast, key });
+await initHoliday({ db, players, send, broadcast, key });
+initThings({ db, players, send, broadcast, key });
 await initCity({ db, players, send, sys, broadcast, key, getAcc, push: donPush });
 await initTerritory({ db, players, send, sys, broadcast }, WWW); // территории банд
 

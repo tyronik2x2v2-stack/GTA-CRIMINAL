@@ -12,7 +12,7 @@ export const carKey = (model) => SAME[model] || model;
 const selfShell = () => !!(window.VxNative || window.vxPost); // оболочка качает файлы сама
 // Google Диск не отдаёт файлы страницам. Их передаёт приложение iPhone (tools/ios/main.m) или сервер игры (server/server.js) — адрес один и тот же;
 // прежнее приложение iPhone этого не умеет, для него есть официальный сервер.
-const SOURCES = ['', 'https://vexorium.onrender.com/'];
+const SOURCES = ['', 'https://vexorium-eu.onrender.com/'];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // ---------- хранилище ----------

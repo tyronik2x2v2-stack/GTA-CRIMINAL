@@ -207,6 +207,7 @@ export function trimFleet(inUse, limit = 40) {
   const l = [...fleetUsed].filter(([m]) => A.cars[m] && fleetHas(m) && !inUse.has(m)).sort((a, b) => a[1] - b[1]);
   for (let i = 0; i < l.length + inUse.size - limit && i < l.length; i++) {
     const [m] = l[i], g = A.cars[m]; delete A.cars[m]; fleetUsed.delete(m);
+    for (const far of g.scene.userData.far?.values() || []) for (const q of far) q.geo.dispose(); // склейки для вида издалека (carfar.js)
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.dispose(); A.lightMats.delete(o.material);
@@ -403,6 +404,9 @@ function prepareCars(list = Object.entries(A.cars)) {
       } else if (/Interior|Dash|Tire|Plastic/.test(m.name)) {
         o.castShadow = !/Interior|Dash/.test(m.name);
       }
+      // линзы и мелочь: тень кузова от них не меняется, а рисовать их пришлось бы второй раз
+      if (/^(Lens|Plate|Badge|Seat|Engine|Dash|Caliper|Seam|Turn|HeadLight|TailLight|DoorTrim|Grille)/.test(m.name)) o.castShadow = false;
+      if (m.transparent) m.forceSinglePass = true;
       if (/^(tub|interior)/.test(o.name) || /^(tub|interior)/.test(o.parent?.name || '')) o.castShadow = false;
     });
   }
