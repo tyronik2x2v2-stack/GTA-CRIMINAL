@@ -25,22 +25,28 @@ const NIC = { ok: '✔', err: '✕', info: 'i' };
 // радаром, чатом и карточкой игрока, а внизу свободно. Полоску задания, спидометр и название района
 // сообщения не закрывают: место считается по ним каждый раз.
 function placeNotices(box) {
-  let top = innerHeight;                       // выше этого места сообщения не поднимаются
+  // высота окна есть не всегда (проверки запускают код без браузера) — тогда просто ничего не двигаем
+  const H = Number.isFinite(globalThis.innerHeight) ? globalThis.innerHeight : 0;
+  const boxR = box.getBoundingClientRect && box.getBoundingClientRect();
+  if (!H || !boxR || !Number.isFinite(boxR.top)) return;
+  const rect = (el) => {
+    const r = el && el.getBoundingClientRect && el.getBoundingClientRect();
+    return r && Number.isFinite(r.top) && Number.isFinite(r.height) && Number.isFinite(r.width) ? r : null;
+  };
+  let top = H;                                // выше этого места сообщения не поднимаются
   for (const id of ['job-bar', 'speedo', 'area-title', 'toast']) {
-    const el = $(id);
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width > 2 && r.height > 2 && r.top > innerHeight * 0.4) top = Math.min(top, r.top);
+    const r = rect($(id));
+    if (r && r.width > 2 && r.height > 2 && r.top > H * 0.4) top = Math.min(top, r.top);
   }
-  let floor = 6;                               // а ниже чата не опускаются — чат читают
-  const chat = $('chat-lines');
-  if (chat) { const r = chat.getBoundingClientRect(); if (r.height > 2) floor = Math.max(floor, r.bottom + 4); }
-  box.style.bottom = Math.max(8, Math.min(innerHeight * 0.42, innerHeight - top + 10)) + 'px';
+  let floor = 6;                              // а ниже чата не опускаются — чат читают
+  const cr = rect($('chat-lines'));
+  if (cr && cr.height > 2) floor = Math.max(floor, cr.bottom + 4);
+  box.style.bottom = Math.max(8, Math.min(H * 0.42, H - top + 10)) + 'px';
   // на маленьком экране между чатом и спидометром бывает всего пара строк — тогда старые сообщения
   // просто уходят, зато новые всегда видно и они ничего не закрывают
   for (let i = 0; i < 3 && box.children.length > 1; i++) {
     const r = box.getBoundingClientRect();
-    if (r.top >= floor) break;
+    if (!Number.isFinite(r.top) || r.top >= floor) break;
     box.firstChild.remove();
   }
 }
