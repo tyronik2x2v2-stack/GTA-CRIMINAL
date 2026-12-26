@@ -163,11 +163,9 @@ jobs:
           git rebase origin/arena/ed3d8c38-vexorium
           git push origin HEAD:arena/ed3d8c38-vexorium
           tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
-          git add tools/rumap/result.json tools/rumap/manifest-summary.json tools/rumap/build.log tools/rumap/pack-progress.txt
-          git commit -m "chore(ru-map): converted packs report [skip ci]" -q
-          git fetch origin arena/ed3d8c38-vexorium
-          git rebase origin/arena/ed3d8c38-vexorium
-          git push origin HEAD:arena/ed3d8c38-vexorium
+          { git add tools/rumap/result.json tools/rumap/manifest-summary.json tools/rumap/build.log tools/rumap/pack-progress.txt &&
+          git commit -m "chore(ru-map): converted packs report [skip ci]" -q &&
+          git push origin HEAD:arena/ed3d8c38-vexorium; } > tools/rumap/maincommit.log 2>&1; cat tools/rumap/maincommit.log
       - name: Commit diagnostics on failure
         if: failure()
         continue-on-error: true
@@ -175,7 +173,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           { echo "=== git status ==="; git status --porcelain | head -40; echo "=== build.log tail ==="; tail -c 200000 tools/rumap/build.log 2>/dev/null; } > tools/rumap/diag.txt || true
-          git add tools/rumap/diag.txt tools/rumap/build.log tools/rumap/pack-progress.txt 2>/dev/null || true
+          git add tools/rumap/diag.txt tools/rumap/build.log tools/rumap/pack-progress.txt tools/rumap/result.json tools/rumap/manifest-summary.json tools/rumap/maincommit.log 2>/dev/null || true
           git commit -m "chore(ru-map): diagnostics [skip ci]" -q || true
           git fetch origin arena/ed3d8c38-vexorium || true
           git rebase origin/arena/ed3d8c38-vexorium || true
