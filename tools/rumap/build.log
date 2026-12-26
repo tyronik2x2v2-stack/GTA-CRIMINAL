@@ -1,0 +1,23 @@
+нет data/default.ide
+нет data/maps/russia/ruprops.ide
+нет data/maps/russia/builds.ide
+нет data/maps/generic/vegepart.ide
+нет data/maps/generic/barriers.ide
+нет data/maps/generic/dynamic.ide
+нет data/maps/generic/dynamic2.ide
+нет data/maps/generic/multiobj.ide
+нет data/maps/generic/procobj.ide
+нет data/maps/leveldes/levelxre.ide
+нет data/maps/leveldes/seabed.ide
+нет data/maps/russia/grnds.ide
+нет data/maps/veh_mods/veh_mods.ide
+нет data/txdcut.ide
+0.0 с объектов 0 входов 0
+0.0 с уникальных текстур 0
+0.1 с текстуры сжаты
+0.1 с hd ячеек 0 0 МБ, всего вершин 0 треугольников 0
+0.1 с lod ячеек 0 0 МБ, всего вершин 0 треугольников 0
+0.1 с int ячеек 0 0 МБ, всего вершин 0 треугольников 0
+0.1 с коллизии 0 ячеек 0 МБ; без COL 0
+0.1 с узлов дорог 89 лодочных 0 связей 178
+0.1 с готово; нет текстур 0 [] машин 0 районов 378 [ 'SUNMA', 'SUNNN', 'BATTP' ]

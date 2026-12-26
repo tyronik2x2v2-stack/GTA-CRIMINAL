@@ -1,0 +1,29 @@
+{
+ "packs": [
+  {
+   "id": "rumap1",
+   "file": "rumap1.bin",
+   "size": 7601,
+   "sha": "70bf76a6d7bbb273d6f53af3dc88d1d38ae539116596e9aab3902d0762f1371d"
+  }
+ ],
+ "manifest": {
+  "cells": 3,
+  "report": {
+   "instances": 0,
+   "textures": 0,
+   "vertices": 0,
+   "triangles": 0,
+   "missingDefinitions": [],
+   "missingModels": [],
+   "missingTextures": [],
+   "borrowedTextures": [],
+   "noCollision": []
+  },
+  "zones": 378,
+  "cars": 0,
+  "enex": 0,
+  "files": 3
+ },
+ "totalMB": 0
+}
