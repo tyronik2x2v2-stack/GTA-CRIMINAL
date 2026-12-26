@@ -1,8 +1,9 @@
 {
- "version": "4.70.1",
- "date": "2026-12-25",
+ "version": "4.71.0",
+ "date": "2026-12-26",
  "notes": [
-  "Исправлена ошибка «Can't find variable: blockCenter» при входе на сервер «Русская зима»: в world.js не хватало локального импорта blockCenter из citygrid.js (был только реэкспорт)"
+  "Сервер «Русская зима»: настоящая скачанная карта России (54 МБ, два пака rumap1/rumap2) вместо встроенного города — качается при первом входе с прогрессом, при любой неудаче остаётся встроенный город",
+  "Спавн и все точки (банк, рынок, заправка, мэрия, работы, клады) — у ближайшей к центру застройки дороги"
  ],
  "shell": 1,
  "shells": {
@@ -107,8 +108,8 @@
   },
   {
    "path": "assets/private.json",
-   "size": 2311,
-   "hash": "26051980773a8df5970c60c3abdb2521030e590d5ae30b85a6c13f7e7ab855b5"
+   "size": 2841,
+   "hash": "1a8c15d82fe82788755aa30086c55758e13e02108ae061eeb3a50cb2ca133bc9"
   },
   {
    "path": "assets/rig.glb",
@@ -882,8 +883,8 @@
   },
   {
    "path": "js/game.js",
-   "size": 29865,
-   "hash": "7bd4b84f62c84a88cab711de7c74b641f3a581db8db38bbfd43dd16ab5524463"
+   "size": 30654,
+   "hash": "0ae3547333cca4f7d7642ec8859fd5dc34d883eb3de16ff474fb674c9198341a"
   },
   {
    "path": "js/gameplay.js",
@@ -902,18 +903,23 @@
   },
   {
    "path": "js/gtafiles.js",
-   "size": 10198,
-   "hash": "50beae6e68dd35dbb5459066a330a9ebcc5b067949a85a48bd2e6380d4db4cf2"
+   "size": 10655,
+   "hash": "76902d815e5dbbd2b333fc4a4689cee353383f174665474ba2222b5637e852f3"
+  },
+  {
+   "path": "js/gtaru-places.js",
+   "size": 3110,
+   "hash": "a0f836bdf7a9f6c817effd7da28c6d5f3ad80a5b35505b9bd6ff3671d821ff6e"
   },
   {
    "path": "js/gtasa-col.js",
-   "size": 13809,
-   "hash": "5c6130c78cf099371d347425b2d4cc0c30bc586c31bb732364665ed3e1f21083"
+   "size": 13882,
+   "hash": "60ada945f2cdf65f59a7d4cdc3d2da671bb7eb305dbfbe57f55340a6da09c37c"
   },
   {
    "path": "js/gtasa-map.js",
-   "size": 27071,
-   "hash": "92cdd59044dfbe0747a0ef91db966c68548f3db30385b77d0777e85feb453725"
+   "size": 27845,
+   "hash": "842daa3da2f5fc3b12417697fadcba92c303b8e18e27bb5990ed3d8d57fed0b8"
   },
   {
    "path": "js/gtasa-names.js",
@@ -932,8 +938,8 @@
   },
   {
    "path": "js/gtasa-world.js",
-   "size": 25330,
-   "hash": "7f4dffdda808feaf741bdbbb14af93330004aa0c5d1fed0529bc8c992e8769c1"
+   "size": 26494,
+   "hash": "126242ee2614622661a7c458f07fd9779b6011d1b0c384e161cd3a3455040c65"
   },
   {
    "path": "js/gtasky.js",
@@ -1188,7 +1194,7 @@
   {
    "path": "js/state.js",
    "size": 1641,
-   "hash": "f841f7a801bdaf7957589a90c41a861fef1ff4e101a034c435f2267f47f02ada"
+   "hash": "39134c37cfa906aef9697d83ea24ee3f0ced92e407af3f2c925582a3b3d15602"
   },
   {
    "path": "js/storage.js",
