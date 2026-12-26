@@ -73,7 +73,7 @@ jobs:
                   total += os.path.getsize(os.path.join(dp, f))
           print('package MB:', round(total / 1e6))
           PY
-      - name: Pack into bins, publish release, commit report
+      - name: Pack into bins and publish release
         env:
           GH_TOKEN: ${{ github.token }}
           RUNNER_TEMP: ${{ runner.temp }}
@@ -92,6 +92,7 @@ jobs:
                   chunks.append(cur); cur, cur_sz = [], 0
               cur.append(rel); cur_sz += sz
           if cur: chunks.append(cur)
+          pathlib.Path('tools/rumap/pack-progress.txt').write_text('packing started\n')
           out = pathlib.Path('work/bins'); out.mkdir(parents=True, exist_ok=True)
           packs = []
           for k, chunk in enumerate(chunks, 1):
@@ -115,11 +116,16 @@ jobs:
           PY
           gh release delete rumap-packs --yes --cleanup-tag 2>/dev/null || true
           gh release create rumap-packs work/bins/rumap*.bin --prerelease --title "RU map packs" --notes "Converted Russian map package bins (VXMAP01) for Vexorium RU world."
+          echo PACK_OK > tools/rumap/pack-progress.txt
+      - name: Commit report to branch
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
-          git add tools/rumap/result.json tools/rumap/gtasa-manifest.json tools/rumap/build.log
+          git add tools/rumap/result.json tools/rumap/gtasa-manifest.json tools/rumap/build.log tools/rumap/pack-progress.txt
           git commit -m "chore(ru-map): converted packs report [skip ci]" -q
+          git fetch origin arena/ed3d8c38-vexorium
+          git rebase origin/arena/ed3d8c38-vexorium
           git push origin HEAD:arena/ed3d8c38-vexorium
       - name: Commit diagnostics on failure
         if: failure()
@@ -128,6 +134,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           { echo "=== git status ==="; git status --porcelain | head -40; echo "=== build.log tail ==="; tail -c 200000 tools/rumap/build.log 2>/dev/null; } > tools/rumap/diag.txt || true
-          git add tools/rumap/diag.txt tools/rumap/build.log 2>/dev/null || true
+          git add tools/rumap/diag.txt tools/rumap/build.log tools/rumap/pack-progress.txt 2>/dev/null || true
           git commit -m "chore(ru-map): diagnostics [skip ci]" -q || true
+          git fetch origin arena/ed3d8c38-vexorium || true
+          git rebase origin/arena/ed3d8c38-vexorium || true
           git push origin HEAD:arena/ed3d8c38-vexorium || true
