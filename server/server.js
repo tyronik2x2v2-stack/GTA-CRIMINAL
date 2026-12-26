@@ -410,7 +410,7 @@ async function accountAction(p, m) {
 async function sendPack(id, req, res) {
   const cors = { 'access-control-allow-origin': '*' };
   let p = null;
-  try { p = JSON.parse(await readFile(join(WWW, 'assets/private.json'), 'utf8')).packs.find((x) => x.dir === 'gta' && x.id === id); } catch { /* нет списка */ }
+  try { p = JSON.parse(await readFile(join(WWW, 'assets/private.json'), 'utf8')).packs.find((x) => ['gta', 'gtaru'].includes(x.dir) && x.id === id); } catch { /* нет списка */ }
   if (!p || req.method !== 'GET') { res.writeHead(404, cors); res.end('Not found'); return; }
   const ctl = new AbortController(); res.on('close', () => ctl.abort());
   try {

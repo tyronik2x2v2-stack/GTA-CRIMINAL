@@ -49,7 +49,8 @@ function glErrors(gl) { let first = 0; for (let i = 0, e; i < 16 && (e = gl.getE
 
 // ---------- пулы текстур: один массив на размер, слои занимаются и освобождаются по мере движения ----------
 class Textures {
-  constructor(renderer, sizes, cls, base, quality) {
+  constructor(renderer, sizes, cls, base, quality, load = null) {
+    this.texLoad = load ? (id) => load(`tex/${id >> 8}/${id}.bin`) : null;
     this.r = renderer; this.gl = renderer.getContext(); this.cls = cls; this.base = base; this.sizes = sizes;
     // на iPhone сжатые текстуры есть всегда, а контекст пропадает и просто при сворачивании — распаковка съела бы вчетверо больше памяти
     const ios = location.protocol === 'app:';
@@ -108,7 +109,8 @@ class Textures {
   dispose() { this.work?.dispose(); for (const p of this.pools) { this.gl.deleteTexture(p.tex); p.t.dispose(); } this.pools = []; this.slots.clear(); }
   async load(id, s) {
     const url = `${this.base}tex/${id >> 8}/${id}.bin`, { P } = s; let b;
-    if (this.work) b = await this.turns.run(() => this.work.run({ url: new URL(url, document.baseURI).href, size: P.size, levels: P.levels, alpha: P.alpha, how: this.bc ? 'bc' : 'raw' }));
+    if (this.texLoad) b = convert(new Uint8Array(await this.turns.run(() => this.texLoad(id))), P.size, P.levels, P.alpha, this.bc ? 'bc' : 'raw');
+    else if (this.work) b = await this.turns.run(() => this.work.run({ url: new URL(url, document.baseURI).href, size: P.size, levels: P.levels, alpha: P.alpha, how: this.bc ? 'bc' : 'raw' }));
     else { const r = await this.turns.run(() => fetch(url)); if (!r.ok) throw httpError(r.status, 'текстура ' + id); b = new Uint8Array(await r.arrayBuffer()); }
     await this.turns.run(() => this.write(s, b));
   }
@@ -185,21 +187,26 @@ void main(){
 }`;
 
 export class GtaMap {
-  static async open(renderer, scene, quality, base = './assets/gtasa/') {
+  static async open(renderer, scene, quality, base = './assets/gtasa/', load = null) {
     // null — карты нет (не скачана); установленная, но не открывшаяся карта — ошибка с настоящей причиной
-    const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (r.status === 404 || r.ok && /html/.test(r.headers.get('content-type') || '')) return null;
-    if (!r.ok) throw httpError(r.status, 'карта');
-    let m; try { m = await r.json(); } catch { throw new GameError('data', 'manifest.json карты повреждён'); }
+    // load(name) — байты пакета из хранилища (карта «Русской зимы» живёт в скачанных паках, не в папке)
+    let m;
+    if (load) { try { m = JSON.parse(new TextDecoder().decode(await load('manifest.json'))); } catch { return null; } }
+    else {
+      const r = await fetch(base + 'manifest.json', { cache: 'no-store' }); if (r.status === 404 || r.ok && /html/.test(r.headers.get('content-type') || '')) return null;
+      if (!r.ok) throw httpError(r.status, 'карта');
+      try { m = await r.json(); } catch { throw new GameError('data', 'manifest.json карты повреждён'); }
+    }
     if (m.schema !== SCHEMA || m.ready !== true) { console.warn('[GTA SA] пакет карты другого формата:', m.schema); return null; }
-    const [p, breaks] = await Promise.all([fetch(base + 'paths.bin'), Breakables.load(m.report)]); if (!p.ok) throw httpError(p.status, 'paths.bin');
-    const paths = new Paths(await p.arrayBuffer()), map = new GtaMap(renderer, scene, quality, base, m); // текстуры карты создаются последними
+    const [pb, breaks] = await Promise.all([load ? load('paths.bin') : (async () => { const p = await fetch(base + 'paths.bin'); if (!p.ok) throw httpError(p.status, 'paths.bin'); return p.arrayBuffer(); })(), Breakables.load(m.report)]);
+    const paths = new Paths(pb), map = new GtaMap(renderer, scene, quality, base, m, load); // текстуры карты создаются последними
     map.paths = paths; roadMask(paths); map.breaks = breaks; breaks?.attach(map); return map;
   }
 
-  constructor(renderer, scene, quality, base, m) {
-    this.gl = renderer.getContext(); this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
+  constructor(renderer, scene, quality, base, m, load = null) {
+    this.load = load; this.gl = renderer.getContext(); this.m = m; this.base = base; this.scene = scene; this.cell = m.cell;
     const cls = Uint8Array.from(atob(m.texClass), (c) => c.charCodeAt(0));
-    this.tex = new Textures(renderer, m.texSizes, cls, base, quality);
+    this.tex = new Textures(renderer, m.texSizes, cls, base, quality, load);
     this.u = { uPost: { value: 0 }, uFade: { value: 1 }, uNight: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(0.2, 0.2, 0.2) }, uSun: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, ...snowU };
     this.mats = {};
     this.group = new THREE.Group(); this.group.name = 'GTA SA'; scene.add(this.group);
@@ -209,7 +216,7 @@ export class GtaMap {
     this.hdOf = new Map(this.lists.hd.map((c) => [c.k, c]));
     for (const c of this.lists.lod) c.hd = this.hdOf.get(c.k) || null;
     this.queue = []; this.flying = 0; this.t = 9; this.fails = 0;
-    this.col = new Collision(base, m.cell, new Set(m.col), m.water);
+    this.col = new Collision(base, m.cell, new Set(m.col), m.water, load);
     this.buildWater();
   }
 
@@ -253,8 +260,8 @@ void main(){ vec2 p=vW.xz; float t=uTime;
   async loadCell(c) {
     c.st = 1; const ids = [];
     try {
-      const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw httpError(r.status, c.n + '/' + c.k);
-      const buf = await r.arrayBuffer(); if (c.drop) throw null;
+      const buf = this.load ? await this.load(`${c.n}/${c.k}.bin`) : await (async () => { const r = await fetch(`${this.base}${c.n}/${c.k}.bin`); if (!r.ok) throw httpError(r.status, c.n + '/' + c.k); return r.arrayBuffer(); })();
+      if (c.drop) throw null;
       const hl = new Uint32Array(buf, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
       const slots = h.tex.map((id) => { if (id < 0) return null; const s = this.tex.acquire(id); ids.push(s); return s; });
       c.short = slots.some((s) => s && s.none);

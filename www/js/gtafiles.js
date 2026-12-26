@@ -50,22 +50,22 @@ export function packFiles(u) {
 export const unpack = (data, size) => inflateSync(new Uint8Array(data), { out: new Uint8Array(size) });
 
 // ---------- скачивание ----------
-let packs = null;
-async function packList() {
-  if (packs) return packs;
+const packCache = {};
+async function packList(dir = 'gta') {
+  if (packCache[dir]) return packCache[dir];
   const r = await fetch('assets/private.json', { cache: 'no-store' }); if (!r.ok) throw httpError(r.status, 'список файлов');
-  return (packs = (await r.json()).packs.filter((p) => p.dir === 'gta'));
+  return (packCache[dir] = (await r.json()).packs.filter((p) => p.dir === dir));
 }
 // отдаёт ли файлы сама программа (ПК, Android, сервер разработчика)
 let served = null;
 const isServed = () => (served ??= fetch(DIR + 'peds/index.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((l) => Array.isArray(l) && l.length > 0).catch(() => false));
-const missing = async () => { const out = []; for (const p of await packList()) if (await read('packs', p.id) !== p.sha) out.push(p); return out; };
+const missing = async (dir = 'gta') => { const out = []; for (const p of await packList(dir)) if (await read('packs', p.id) !== p.sha) out.push(p); return out; };
 
 // Сколько ещё нужно скачать странице (0 — всё на месте или качает оболочка)
-export async function gtaNeed() {
+export async function gtaNeed(dir = 'gta') {
   served = null; // оболочка могла только что докачать файлы
-  if (selfShell() || await isServed()) return 0;
-  return (await missing()).reduce((s, p) => s + p.size, 0);
+  if (dir === 'gta' && (selfShell() || await isServed())) return 0; // папки-оболочки — только для основного набора
+  return (await missing(dir)).reduce((s, p) => s + p.size, 0);
 }
 async function pull(url, p, onBytes) {
   const u = new Uint8Array(p.size), ctl = new AbortController(); let n = 0, timer = 0;
@@ -97,14 +97,14 @@ async function pullAny(p, onBytes) {
   throw err;
 }
 let running = null;
-export const gtaDownload = (onProgress) => (running ??= (async () => {
-  const l = await missing(), all = l.reduce((s, p) => s + p.size, 0) || 1; let had = 0;
+export const gtaDownload = (onProgress, dir = 'gta', prefix = '') => (running ??= (async () => {
+  const l = await missing(dir), all = l.reduce((s, p) => s + p.size, 0) || 1; let had = 0;
   navigator.storage?.persist?.().catch(() => {});
   for (const p of l) {
     const u = await pullAny(p, (n) => onProgress?.((had + n) / all * 0.94, had + n, all));
     const files = packFiles(u);
     for (let i = 0; i < files.length; i += 40) {
-      await write('files', files.slice(i, i + 40).map(([name, at, packed, size]) => [name, { size, data: u.slice(at, at + packed).buffer }]));
+      await write('files', files.slice(i, i + 40).map(([name, at, packed, size]) => [prefix + name, { size, data: u.slice(at, at + packed).buffer }]));
     }
     await write('packs', [[p.id, p.sha]]); // отметка — последней: оборванная запись начнётся заново
     had += p.size;
@@ -119,6 +119,10 @@ export async function gtaBytes(name) {
       try { const r = await fetch(DIR + name); if (!r.ok) throw httpError(r.status, DIR + name); return await r.arrayBuffer(); } catch (e) { if (i >= 2 || e.kind === 'missing') throw e; await wait(500 * (i + 1)); }
     }
   }
+  return packBytes(name);
+}
+// Байты напрямую из скачанного пакета, без проверки «отдаёт ли папка»: карта «Русской зимы» (gtaru/)
+export async function packBytes(name) {
   const f = await read('files', name).catch(() => null);
   if (!f) throw new GameError('missing', 'нет файла ' + DIR + name + ', обновите игру');
   return unpack(f.data, f.size).buffer;
