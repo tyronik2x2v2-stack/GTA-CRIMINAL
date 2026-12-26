@@ -1,0 +1,78 @@
+788	01 - Import to gta3.img\Nodes9.dat
+788	01 - Import to gta3.img\Nodes10.dat
+788	01 - Import to gta3.img\Nodes11.dat
+788	01 - Import to gta3.img\Nodes12.dat
+788	01 - Import to gta3.img\Nodes13.dat
+788	01 - Import to gta3.img\Nodes14.dat
+788	01 - Import to gta3.img\Nodes15.dat
+788	01 - Import to gta3.img\Nodes16.dat
+788	01 - Import to gta3.img\Nodes17.dat
+788	01 - Import to gta3.img\Nodes18.dat
+788	01 - Import to gta3.img\Nodes19.dat
+788	01 - Import to gta3.img\Nodes20.dat
+788	01 - Import to gta3.img\Nodes21.dat
+788	01 - Import to gta3.img\Nodes22.dat
+788	01 - Import to gta3.img\Nodes23.dat
+788	01 - Import to gta3.img\Nodes24.dat
+788	01 - Import to gta3.img\Nodes25.dat
+788	01 - Import to gta3.img\Nodes26.dat
+788	01 - Import to gta3.img\Nodes27.dat
+3140	01 - Import to gta3.img\Nodes28.dat
+3056	01 - Import to gta3.img\Nodes29.dat
+788	01 - Import to gta3.img\Nodes30.dat
+788	01 - Import to gta3.img\Nodes32.dat
+788	01 - Import to gta3.img\Nodes31.dat
+788	01 - Import to gta3.img\Nodes33.dat
+788	01 - Import to gta3.img\Nodes34.dat
+788	01 - Import to gta3.img\Nodes35.dat
+788	01 - Import to gta3.img\Nodes36.dat
+788	01 - Import to gta3.img\Nodes37.dat
+788	01 - Import to gta3.img\Nodes38.dat
+788	01 - Import to gta3.img\Nodes39.dat
+788	01 - Import to gta3.img\Nodes40.dat
+788	01 - Import to gta3.img\Nodes41.dat
+788	01 - Import to gta3.img\Nodes42.dat
+788	01 - Import to gta3.img\Nodes43.dat
+788	01 - Import to gta3.img\Nodes44.dat
+788	01 - Import to gta3.img\Nodes45.dat
+788	01 - Import to gta3.img\Nodes46.dat
+788	01 - Import to gta3.img\Nodes47.dat
+788	01 - Import to gta3.img\Nodes48.dat
+788	01 - Import to gta3.img\Nodes49.dat
+788	01 - Import to gta3.img\Nodes50.dat
+788	01 - Import to gta3.img\Nodes51.dat
+788	01 - Import to gta3.img\Nodes52.dat
+788	01 - Import to gta3.img\Nodes53.dat
+788	01 - Import to gta3.img\Nodes54.dat
+788	01 - Import to gta3.img\Nodes55.dat
+788	01 - Import to gta3.img\Nodes56.dat
+788	01 - Import to gta3.img\Nodes57.dat
+788	01 - Import to gta3.img\Nodes58.dat
+788	01 - Import to gta3.img\Nodes59.dat
+788	01 - Import to gta3.img\Nodes60.dat
+788	01 - Import to gta3.img\Nodes61.dat
+788	01 - Import to gta3.img\Nodes62.dat
+788	01 - Import to gta3.img\Nodes63.dat
+1157	00 - Copy to game folder\data\gta.dat
+436	00 - Copy to game folder\data\map.zon
+28139	00 - Copy to game folder\data\info.zon
+39973	00 - Copy to game folder\data\timecyc.dat
+164	00 - Copy to game folder\data\water.dat
+40520	00 - Copy to game folder\data\timecycp.dat
+164	00 - Copy to game folder\data\water1.dat
+7591	00 - Copy to game folder\data\maps\builds_1.IPL
+1447	00 - Copy to game folder\data\maps\grnds.IDE
+1440	00 - Copy to game folder\data\maps\builds.IDE
+2609	00 - Copy to game folder\data\maps\grnds_1.IPL
+27238	00 - Copy to game folder\data\maps\props_1.IPL
+1341	00 - Copy to game folder\data\maps\ruprops.IDE
+24012	00 - Copy to game folder\data\script\MAIN.scm
+9629	00 - Copy to game folder\data\script\MAIN.txt
+4096	00 - Copy to game folder\data\script\script.img
+144566272	00 - Copy to game folder\models\modfiles.img
+3713	Readme - ru.txt
+2892	Readme - en.txt
+3058	Readme - fr.txt
+3058	Readme - de.txt
+3054	Readme - es.txt
+2981	Readme - pt.txt
