@@ -1,0 +1,28 @@
+name: RU map fetch (one-off)
+# Одноразовый конвейер: скачивает архив русской карты с Google Диска (по публичной ссылке),
+# печатает состав архива в лог и выкладывает архив ассетом релиза ru-map-src —
+# оттуда песочница (интернет только GitHub) забирает его для импорта нашим импортёром карт.
+on:
+  push:
+    branches: [arena/ed3d8c38-vexorium]
+    paths: ['tools/rumap/**', '.github/workflows/ru-map-fetch.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download archive from Google Drive
+        run: |
+          pip install --quiet gdown
+          python3 -m gdown "$(cat tools/rumap/drive-id.txt)" -O rumap.zip
+          ls -la rumap.zip
+          echo "=== archive contents (first 120) ==="
+          (unzip -l rumap.zip 2>/dev/null || python3 -c "import zipfile; [print(i.filename, i.file_size) for i in zipfile.ZipFile('rumap.zip').infolist()[:120]]") | head -120
+      - name: Publish source archive as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ru-map-src --yes --cleanup-tag 2>/dev/null || true
+          gh release create ru-map-src rumap.zip --prerelease --title "RU map source (from Drive)" --notes "One-off fetch of user-provided Russian map archive for import inspection."
