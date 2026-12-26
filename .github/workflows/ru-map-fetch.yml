@@ -63,7 +63,8 @@ jobs:
           PY
       - name: Build map package
         run: |
-          node --max-old-space-size=6144 tools/gtasa/build-package.mjs --input "$PWD/work/input" --output "$RUNNER_TEMP/pkg" --workers 3
+          set -o pipefail
+          node --max-old-space-size=6144 tools/gtasa/build-package.mjs --input "$PWD/work/input" --output "$RUNNER_TEMP/pkg" --workers 3 2>&1 | tee tools/rumap/build.log
           python3 - <<'PY'
           import os
           root = os.environ['RUNNER_TEMP'] + '/pkg'
