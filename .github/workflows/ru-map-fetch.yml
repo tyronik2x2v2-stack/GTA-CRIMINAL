@@ -73,15 +73,6 @@ jobs:
                   total += os.path.getsize(os.path.join(dp, f))
           print('package MB:', round(total / 1e6))
           PY
-      - name: Commit build log (diagnostics)
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
-          git add tools/rumap/build.log
-          git diff --cached --quiet || git commit -m "chore(ru-map): build log [skip ci]" -q
-          git push origin HEAD:arena/ed3d8c38-vexorium || true
       - name: Pack into bins, publish release, commit report
         env:
           GH_TOKEN: ${{ github.token }}
