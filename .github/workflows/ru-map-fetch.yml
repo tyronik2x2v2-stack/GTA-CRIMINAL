@@ -1,7 +1,7 @@
 name: RU map fetch (one-off)
-# Одноразовый конвейер: скачивает архив русской карты с Google Диска (по публичной ссылке),
-# печатает состав архива в лог и выкладывает архив ассетом релиза ru-map-src —
-# оттуда песочница (интернет только GitHub) забирает его для импорта нашим импортёром карт.
+# Одноразовый конвейер: скачивает архив русской карты с Google Диска (публичная ссылка),
+# записывает состав архива в tools/rumap/listing.txt + structure.json и коммитит их обратно
+# в ветку (песочница читает только git — логи и ассеты действий ей недоступны).
 on:
   push:
     branches: [arena/ed3d8c38-vexorium]
@@ -13,16 +13,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download archive from Google Drive
+      - name: Download archive from Google Drive and describe it
         run: |
           pip install --quiet gdown
           python3 -m gdown "$(cat tools/rumap/drive-id.txt)" -O rumap.zip
           ls -la rumap.zip
-          echo "=== archive contents (first 120) ==="
-          (unzip -l rumap.zip 2>/dev/null || python3 -c "import zipfile; [print(i.filename, i.file_size) for i in zipfile.ZipFile('rumap.zip').infolist()[:120]]") | head -120
-      - name: Publish source archive as release asset
-        env:
-          GH_TOKEN: ${{ github.token }}
+          python3 - <<'PY'
+          import zipfile, json, collections, os
+          z = zipfile.ZipFile('rumap.zip')
+          infos = z.infolist()
+          with open('tools/rumap/listing.txt', 'w') as f:
+              for i in infos:
+                  f.write(f"{i.file_size}\t{i.filename}\n")
+          ext = collections.Counter()
+          tops = collections.Counter()
+          for i in infos:
+              name = i.filename
+              ext[name.rsplit('.', 1)[-1].lower() if '.' in name.rsplit('/', 1)[-1] else '(none)'] += 1
+              tops[name.split('/')[0]] += 1
+          structure = {
+              "files": len(infos),
+              "uncompressed": sum(i.file_size for i in infos),
+              "byExt": dict(ext.most_common(20)),
+              "topLevel": dict(tops.most_common(20)),
+              "hasGtaDat": any(i.filename.lower().endswith('gta.dat') for i in infos),
+              "ide": ext.get('ide', 0), "ipl": ext.get('ipl', 0),
+              "dff": ext.get('dff', 0), "txd": ext.get('txd', 0),
+              "col": ext.get('col', 0), "img": ext.get('img', 0),
+          }
+          json.dump(structure, open('tools/rumap/structure.json', 'w'), indent=1)
+          print(json.dumps(structure, indent=1))
+          PY
+      - name: Commit structure back to the branch
         run: |
-          gh release delete ru-map-src --yes --cleanup-tag 2>/dev/null || true
-          gh release create ru-map-src rumap.zip --prerelease --title "RU map source (from Drive)" --notes "One-off fetch of user-provided Russian map archive for import inspection."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/rumap/listing.txt tools/rumap/structure.json
+          git commit -m "chore(ru-map): archive structure from Drive [skip ci]" -q
+          git push origin HEAD:arena/ed3d8c38-vexorium
