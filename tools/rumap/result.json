@@ -3,17 +3,23 @@
   {
    "id": "rumap1",
    "file": "rumap1.bin",
-   "size": 7601,
-   "sha": "70bf76a6d7bbb273d6f53af3dc88d1d38ae539116596e9aab3902d0762f1371d"
+   "size": 21637723,
+   "sha": "3f9f3ccf64221b6e8301422d920f71f6cf84a444c9b856ae65c47473c41c6ad6"
+  },
+  {
+   "id": "rumap2",
+   "file": "rumap2.bin",
+   "size": 32144385,
+   "sha": "3f630c92333a7403eb552eed1c47eaf930f3e436627b12f01dd8698cea2c8b7a"
   }
  ],
  "manifest": {
   "cells": 3,
   "report": {
-   "instances": 0,
-   "textures": 0,
-   "vertices": 0,
-   "triangles": 0,
+   "instances": 390,
+   "textures": 422,
+   "vertices": 2009821,
+   "triangles": 1017839,
    "missingDefinitions": [],
    "missingModels": [],
    "missingTextures": [],
@@ -23,7 +29,7 @@
   "zones": 378,
   "cars": 0,
   "enex": 0,
-  "files": 3
+  "files": 547
  },
- "totalMB": 0
+ "totalMB": 54
 }
