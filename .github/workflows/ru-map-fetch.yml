@@ -67,7 +67,7 @@ jobs:
           fixed = 0
           for kind, rel in _re.findall(r'^(IDE|IPL)\s+(\S+)', dat, _re.M | _re.I):
               reln = rel.replace('\\', '/').lower()
-              dest = inp / 'data' / reln
+              dest = inp / reln
               if not dest.exists() and dest.name in by_name:
                   dest.parent.mkdir(parents=True, exist_ok=True)
                   shutil.copy2(by_name[dest.name], dest)
