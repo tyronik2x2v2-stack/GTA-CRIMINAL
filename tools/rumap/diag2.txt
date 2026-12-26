@@ -1,6 +1,6 @@
 result.json: exists=True size=487
 gtasa-manifest.json: exists=False size=-
 manifest-summary.json: exists=True size=27155
-build.log: exists=False size=-
+build.log: exists=True size=1110
 pack-progress.txt: exists=True size=8
-rumap dir: drive-id.txt, listing.txt, manifest-summary.json, pack-progress.txt, result.json, structure.json
+rumap dir: build.log, diag2.txt, drive-id.txt, listing.txt, manifest-summary.json, pack-progress.txt, result.json, structure.json
