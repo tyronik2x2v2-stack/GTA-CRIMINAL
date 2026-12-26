@@ -1,0 +1,42 @@
+{
+ "files": 78,
+ "uncompressed": 144822944,
+ "byExt": {
+  "dat": 60,
+  "txt": 7,
+  "ipl": 3,
+  "ide": 3,
+  "zon": 2,
+  "img": 2,
+  "scm": 1
+ },
+ "topLevel": {
+  "01 - Import to gta3.img\\Nodes9.dat": 1,
+  "01 - Import to gta3.img\\Nodes10.dat": 1,
+  "01 - Import to gta3.img\\Nodes11.dat": 1,
+  "01 - Import to gta3.img\\Nodes12.dat": 1,
+  "01 - Import to gta3.img\\Nodes13.dat": 1,
+  "01 - Import to gta3.img\\Nodes14.dat": 1,
+  "01 - Import to gta3.img\\Nodes15.dat": 1,
+  "01 - Import to gta3.img\\Nodes16.dat": 1,
+  "01 - Import to gta3.img\\Nodes17.dat": 1,
+  "01 - Import to gta3.img\\Nodes18.dat": 1,
+  "01 - Import to gta3.img\\Nodes19.dat": 1,
+  "01 - Import to gta3.img\\Nodes20.dat": 1,
+  "01 - Import to gta3.img\\Nodes21.dat": 1,
+  "01 - Import to gta3.img\\Nodes22.dat": 1,
+  "01 - Import to gta3.img\\Nodes23.dat": 1,
+  "01 - Import to gta3.img\\Nodes24.dat": 1,
+  "01 - Import to gta3.img\\Nodes25.dat": 1,
+  "01 - Import to gta3.img\\Nodes26.dat": 1,
+  "01 - Import to gta3.img\\Nodes27.dat": 1,
+  "01 - Import to gta3.img\\Nodes28.dat": 1
+ },
+ "hasGtaDat": true,
+ "ide": 3,
+ "ipl": 3,
+ "dff": 0,
+ "txd": 0,
+ "col": 0,
+ "img": 2
+}
