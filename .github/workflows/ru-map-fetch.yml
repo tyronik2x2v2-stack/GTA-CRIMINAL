@@ -130,12 +130,16 @@ jobs:
           pathlib.Path('tools/rumap/result.json').write_text(json.dumps(result, indent=1, ensure_ascii=False))
           summary = {'zones': manifest.get('zones', []), 'enex': manifest.get('enex', []),
                      'cars': manifest.get('cars', [])}
-          cells = manifest.get('cells', [])
-          if cells:
-              try:
-                  summary['cellBounds'] = {'n': len(cells), 'first': cells[0], 'keys': sorted(cells[0].keys()) if isinstance(cells[0], dict) else str(cells[0])[:80]}
-              except Exception as e:
-                  summary['cellBounds'] = {'error': str(e)}
+          cells = manifest.get('cells', {})
+          cb = {}
+          if isinstance(cells, dict):
+              for layer, lst in cells.items():
+                  names = list(lst.keys()) if isinstance(lst, dict) else [str(x) for x in lst]
+                  cb[layer] = {'count': len(names), 'sample': names[:6]}
+          elif isinstance(cells, list):
+              cb['list'] = {'count': len(cells), 'sample': [str(x)[:40] for x in cells[:6]]}
+          summary['cellBounds'] = cb
+          summary['manifestKeys'] = sorted(manifest.keys())
           pathlib.Path('tools/rumap/manifest-summary.json').write_text(json.dumps(summary, ensure_ascii=False))
           pathlib.Path('tools/rumap/pack-progress.txt').write_text('manifest MB: %.2f\n' % ((pkg / 'manifest.json').stat().st_size / 1e6))
           print(json.dumps(result, indent=1, ensure_ascii=False))
