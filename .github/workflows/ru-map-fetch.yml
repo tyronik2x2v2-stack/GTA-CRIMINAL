@@ -1,0 +1,176 @@
+name: RU map convert (one-off)
+# Одноразовый конвейер русской карты: архив с Google Диска → наш игровой пакет карты.
+# Скачивает архив (публичная ссылка), собирает входную папку игры, гоняет tools/gtasa/build-package.mjs,
+# пакует результат в VXMAP01-бины (tools/private/packs.mjs), выкладывает их релизом ru-packs,
+# а маленький отчёт (result.json + manifest карты) коммитит обратно в ветку — песочница читает только git.
+on:
+  push:
+    branches: [arena/ed3d8c38-vexorium]
+    paths: ['tools/rumap/**', '.github/workflows/ru-map-fetch.yml', 'tools/gtasa/build-package.mjs']
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download archive from Google Drive
+        run: |
+          pip install --quiet gdown
+          python3 -m gdown "$(cat tools/rumap/drive-id.txt)" -O rumap.zip
+          ls -la rumap.zip
+      - name: Assemble game input folder
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, shutil, pathlib
+          z = zipfile.ZipFile('rumap.zip')
+          raw = pathlib.Path('work/raw')
+          for i in z.infolist():
+              name = i.filename.replace('\\', '/')
+              if name.endswith('/'):
+                  continue
+              dest = raw / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              with z.open(i) as src, open(dest, 'wb') as out:
+                  shutil.copyfileobj(src, out)
+          # папка data: та, что содержит gta.dat
+          data_dir = next(p.parent for p in raw.rglob('gta.dat'))
+          inp = pathlib.Path('work/input')
+          shutil.copytree(data_dir, inp / 'data')
+          # модели: все .img из папок models/ (не script.img)
+          (inp / 'models').mkdir(parents=True, exist_ok=True)
+          n = 0
+          for p in raw.rglob('*.img'):
+              if 'models' in p.parts:
+                  shutil.copy2(p, inp / 'models' / p.name)
+                  n += 1
+          # пути: Nodes*.dat куда бы они ни лежали → data/paths/nodes*.dat
+          import re
+          (inp / 'data' / 'paths').mkdir(parents=True, exist_ok=True)
+          nn = 0
+          for p in raw.rglob('*'):
+              if p.is_file() and re.fullmatch(r'nodes\d+\.dat', p.name.lower()):
+                  shutil.copy2(p, inp / 'data' / 'paths' / p.name.lower())
+                  nn += 1
+          print('path node files:', nn)
+          # ремонт путей по gta.dat: если IDE/IPL лежит не там, где ждёт gta.dat, — копируем по совпадению имени файла
+          import re as _re
+          dat = (inp / 'data' / 'gta.dat').read_text(encoding='latin1')
+          by_name = {}
+          for p in raw.rglob('*'):
+              if p.is_file():
+                  by_name.setdefault(p.name.lower(), p)
+          fixed = 0
+          for kind, rel in _re.findall(r'^(IDE|IPL)\s+(\S+)', dat, _re.M | _re.I):
+              reln = rel.replace('\\', '/').lower()
+              dest = inp / reln
+              if not dest.exists() and dest.name in by_name:
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(by_name[dest.name], dest)
+                  fixed += 1
+          print('gta.dat path fixes:', fixed)
+          print('data:', data_dir)
+          print('input/data files:', sum(len(f) for _, _, f in os.walk(inp / 'data')))
+          print('input/models imgs:', n, [p.name for p in (inp / 'models').iterdir()])
+          PY
+      - name: Build map package
+        run: |
+          set -o pipefail
+          node --max-old-space-size=6144 tools/gtasa/build-package.mjs --input "$PWD/work/input" --output "$RUNNER_TEMP/pkg" --workers 3 2>&1 | tee tools/rumap/build.log
+          python3 - <<'PY'
+          import os
+          root = os.environ['RUNNER_TEMP'] + '/pkg'
+          total = 0
+          for dp, _, fs in os.walk(root):
+              for f in fs:
+                  total += os.path.getsize(os.path.join(dp, f))
+          print('package MB:', round(total / 1e6))
+          PY
+      - name: Pack into bins and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, shutil, subprocess, hashlib, json
+          pkg = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pkg'
+          files = []
+          for p in sorted(pkg.rglob('*')):
+              if p.is_file():
+                  files.append((p.relative_to(pkg).as_posix(), p.stat().st_size))
+          CHUNK = 55 * 1024 * 1024
+          chunks, cur, cur_sz = [], [], 0
+          for rel, sz in files:
+              if cur and cur_sz + sz > CHUNK:
+                  chunks.append(cur); cur, cur_sz = [], 0
+              cur.append(rel); cur_sz += sz
+          if cur: chunks.append(cur)
+          pathlib.Path('tools/rumap/pack-progress.txt').write_text('packing started\n')
+          out = pathlib.Path('work/bins'); out.mkdir(parents=True, exist_ok=True)
+          packs = []
+          for k, chunk in enumerate(chunks, 1):
+              stage = pathlib.Path(f'work/stage{k}'); stage.mkdir(parents=True, exist_ok=True)
+              for rel in chunk:
+                  d = stage / rel; d.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(pkg / rel, d)
+              binp = out / f'rumap{k}.bin'
+              subprocess.run(['node', 'tools/private/packs.mjs', 'pack', str(stage), str(binp)], check=True)
+              data = binp.read_bytes()
+              packs.append({'id': f'rumap{k}', 'file': binp.name, 'size': len(data), 'sha': hashlib.sha256(data).hexdigest()})
+              shutil.rmtree(stage)
+          manifest = json.loads((pkg / 'manifest.json').read_text())
+          report = {'cells': len(manifest.get('cells', [])), 'report': manifest.get('report'),
+                    'zones': len(manifest.get('zones', [])), 'cars': len(manifest.get('cars', [])),
+                    'enex': len(manifest.get('enex', [])), 'files': len(files)}
+          result = {'packs': packs, 'manifest': report, 'totalMB': round(sum(p['size'] for p in packs) / 1e6)}
+          pathlib.Path('tools/rumap/result.json').write_text(json.dumps(result, indent=1, ensure_ascii=False))
+          summary = {'zones': manifest.get('zones', []), 'enex': manifest.get('enex', []),
+                     'cars': manifest.get('cars', [])}
+          cells = manifest.get('cells', {})
+          cb = {}
+          if isinstance(cells, dict):
+              for layer, lst in cells.items():
+                  names = list(lst.keys()) if isinstance(lst, dict) else [str(x) for x in lst]
+                  cb[layer] = {'count': len(names), 'sample': names[:6]}
+          elif isinstance(cells, list):
+              cb['list'] = {'count': len(cells), 'sample': [str(x)[:40] for x in cells[:6]]}
+          summary['cellBounds'] = cb
+          summary['manifestKeys'] = sorted(manifest.keys())
+          pathlib.Path('tools/rumap/manifest-summary.json').write_text(json.dumps(summary, ensure_ascii=False))
+          pathlib.Path('tools/rumap/pack-progress.txt').write_text('manifest MB: %.2f\n' % ((pkg / 'manifest.json').stat().st_size / 1e6))
+          print(json.dumps(result, indent=1, ensure_ascii=False))
+          PY
+          gh release delete rumap-packs --yes --cleanup-tag 2>/dev/null || true
+          gh release create rumap-packs work/bins/rumap*.bin --prerelease --title "RU map packs" --notes "Converted Russian map package bins (VXMAP01) for Vexorium RU world."
+          echo PACK_OK >> tools/rumap/pack-progress.txt
+          tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error
+          repo = os.environ['GITHUB_REPOSITORY']; branch = 'arena/ed3d8c38-vexorium'; tok = os.environ['GH_TOKEN']
+          def api(method, path, body=None):
+              req = urllib.request.Request(f'https://api.github.com/repos/{repo}{path}', method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={'Authorization': f'Bearer {tok}', 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json'})
+              with urllib.request.urlopen(req) as r: return json.loads(r.read())
+          files = ['tools/rumap/result.json', 'tools/rumap/manifest-summary.json', 'tools/rumap/build.log', 'tools/rumap/pack-progress.txt']
+          last = None
+          for attempt in range(3):
+              try:
+                  parent = api('GET', f'/git/ref/heads/{branch}')['object']['sha']
+                  base_tree = api('GET', f'/git/commits/{parent}')['tree']['sha']
+                  entries = []
+                  for f in files:
+                      blob = api('POST', '/git/blobs', {'content': base64.b64encode(open(f, 'rb').read()).decode(), 'encoding': 'base64'})
+                      entries.append({'path': f, 'mode': '100644', 'type': 'blob', 'sha': blob['sha']})
+                  tree = api('POST', '/git/trees', {'base_tree': base_tree, 'tree': entries})
+                  commit = api('POST', '/git/commits', {'message': 'chore(ru-map): converted packs report [skip ci]', 'tree': tree['sha'], 'parents': [parent]})
+                  api('PATCH', f'/git/refs/heads/{branch}', {'sha': commit['sha'], 'force': False})
+                  print('committed', commit['sha']); last = None; break
+              except urllib.error.HTTPError as e:
+                  last = e; print('attempt', attempt, 'failed', e.code)
+          if last: raise last
+          PY

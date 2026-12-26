@@ -3,7 +3,7 @@ const BIN = 4;
 const STEP = 0.62; // на такую высоту человек и машина поднимаются сами
 
 export class Collision {
-  constructor(base, cell, keys, water) { this.base = base; this.cell = cell; this.keys = keys; this.cells = new Map(); this.wait = new Map(); this.n = Math.ceil(cell / BIN); this.water = water; this.extra = []; this.normal = { x: 0, y: 1, z: 0 }; }
+  constructor(base, cell, keys, water, load = null) { this.load = load; this.base = base; this.cell = cell; this.keys = keys; this.cells = new Map(); this.wait = new Map(); this.n = Math.ceil(cell / BIN); this.water = water; this.extra = []; this.normal = { x: 0, y: 1, z: 0 }; }
   key(x, z) { return Math.floor(x / this.cell) + '_' + Math.floor(z / this.cell); }
   at(x, z) { return this.cells.get(this.key(x, z)); }
   has(x, z) { return this.cells.has(this.key(x, z)) || !this.keys.has(this.key(x, z)); }
@@ -17,7 +17,7 @@ export class Collision {
   async ensure(x, z) { const cx = Math.floor(x / this.cell), cz = Math.floor(z / this.cell), w = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) w.push(this.load(cx + i + '_' + (cz + j))); await Promise.all(w); }
   load(k) {
     if (this.cells.has(k) || !this.keys.has(k)) return null; let p = this.wait.get(k); if (p) return p;
-    p = fetch(`${this.base}col/${k}.bin`).then((r) => { if (!r.ok) throw new Error('col ' + k); return r.arrayBuffer(); }).then((b) => { const C = this.index(k, b); this.onCell?.(k, C); this.cells.set(k, C); }).catch((e) => console.warn('[GTA SA]', e.message)).finally(() => this.wait.delete(k));
+    p = (this.load ? this.load(`col/${k}.bin`) : fetch(`${this.base}col/${k}.bin`).then((r) => { if (!r.ok) throw new Error('col ' + k); return r.arrayBuffer(); })).then((b) => { const C = this.index(k, b); this.onCell?.(k, C); this.cells.set(k, C); }).catch((e) => console.warn('[GTA SA]', e.message)).finally(() => this.wait.delete(k));
     this.wait.set(k, p); return p;
   }
   index(k, b) {

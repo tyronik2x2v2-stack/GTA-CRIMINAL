@@ -49,6 +49,20 @@
       "list": "e69c7c07834a85198cdfaff8da9d9a4ae18ce8c35f7dda913c74250d706b5062",
       "dir": "gta",
       "over": true
+    },
+    {
+      "id": "rumap1",
+      "url": "https://github.com/tyronik2x2v2-stack/Vexorium/releases/download/rumap-packs/rumap1.bin",
+      "size": 21637723,
+      "sha": "3f9f3ccf64221b6e8301422d920f71f6cf84a444c9b856ae65c47473c41c6ad6",
+      "dir": "gtaru"
+    },
+    {
+      "id": "rumap2",
+      "url": "https://github.com/tyronik2x2v2-stack/Vexorium/releases/download/rumap-packs/rumap2.bin",
+      "size": 32144385,
+      "sha": "3f630c92333a7403eb552eed1c47eaf930f3e436627b12f01dd8698cea2c8b7a",
+      "dir": "gtaru"
     }
   ]
 }

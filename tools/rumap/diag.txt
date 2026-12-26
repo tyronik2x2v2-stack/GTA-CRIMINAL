@@ -1,0 +1,27 @@
+=== git status ===
+ M tools/rumap/build.log
+ M tools/rumap/diag.txt
+ M tools/rumap/result.json
+?? rumap.zip
+?? work/
+=== build.log tail ===
+нет data/default.ide
+нет data/maps/generic/vegepart.ide
+нет data/maps/generic/barriers.ide
+нет data/maps/generic/dynamic.ide
+нет data/maps/generic/dynamic2.ide
+нет data/maps/generic/multiobj.ide
+нет data/maps/generic/procobj.ide
+нет data/maps/leveldes/levelxre.ide
+нет data/maps/leveldes/seabed.ide
+нет data/maps/veh_mods/veh_mods.ide
+нет data/txdcut.ide
+0.0 с объектов 390 входов 0
+0.1 с уникальных текстур 422
+19.6 с текстуры сжаты
+20.5 с hd ячеек 30 41 МБ, всего вершин 1963882 треугольников 990060
+20.5 с lod ячеек 29 1 МБ, всего вершин 2009785 треугольников 1017821
+20.5 с int ячеек 1 0 МБ, всего вершин 2009821 треугольников 1017839
+20.6 с коллизии 62 ячеек 3 МБ; без COL 0
+20.6 с узлов дорог 89 лодочных 0 связей 178
+20.6 с готово; нет текстур 0 [] машин 0 районов 378 [ 'SUNMA', 'SUNNN', 'BATTP' ]

@@ -5,6 +5,7 @@ import { G, rand, randi, pick, clamp, angleLerp } from './state.js';
 import { Traffic } from './traffic.js';
 import { GtaMap } from './gtasa-map.js';
 import { PLACES } from './gtasa-places.js';
+import { ruPlaces } from './gtaru-places.js';
 import { RACES, SPOTS } from './races.js';
 import { ZONE_NAMES } from './gtasa-names.js';
 import { CAR_COLORS, CAR_MODELS } from './models.js';
@@ -18,18 +19,29 @@ const PARK_MODELS = ['sedan', 'hatch', 'hatch', 'suv', 'muscle', 'sedan', 'sport
 const G0 = 18; // ускорение падения
 
 export class GtaWorld {
-  static async open(renderer, scene, settings) {
-    const map = await GtaMap.open(renderer, scene, settings.graphics);
-    return map && new GtaWorld(scene, map, settings);
+  static async open(renderer, scene, settings, load = null) {
+    const map = await GtaMap.open(renderer, scene, settings.graphics, './assets/gtasa/', load);
+    if (!map) return null;
+    if (load) { // «Русская зима»: все точки — у ближайшей к центру карты автомобильной дороги
+      const P = map.paths; let cx = 0, cz = 0; const hd = Object.values(map.m.cells.hd || {});
+      for (const b of hd) { cx += (b[0] + b[3]) / 2; cz += (b[2] + b[5]) / 2; }
+      if (hd.length) { cx /= hd.length; cz /= hd.length; }
+      const near = (r, car) => { let b = null, bd = Infinity; for (const i of P.around(cx, cz, r)) { if (car && !P.car(i)) continue; const d = (P.x(i) - cx) ** 2 + (P.z(i) - cz) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+      const at = near(700, true) ?? near(1600, false) ?? near(3200, false);
+      const spawn = at == null ? { x: cx, y: 60, z: cz } : { x: P.x(at), y: P.y(at) + 1.5, z: P.z(at) };
+      return new GtaWorld(scene, map, settings, ruPlaces(spawn));
+    }
+    return new GtaWorld(scene, map, settings);
   }
 
-  constructor(scene, map, settings) {
+  constructor(scene, map, settings, places = PLACES) {
     this.gta = true; this.scene = scene; this.map = map; this.col = map.col; this.paths = map.paths; this.quality = settings.graphics;
-    const P = PLACES;
-    this.pois = [...P.pois.map((p) => ({ ...p })), ...RACES.map((r) => ({ type: 'race', race: r.id, name: 'Гонка: ' + r.name, x: r.cp[0][0], y: r.cp[0][1], z: r.cp[0][2], color: '#ff3045', icon: '⚑' })), ...SPOTS.map(([x, y, z], i) => ({ type: 'stunt', spot: i, name: `Трамплин №${i + 1}`, x, y, z, color: '#7048e8', icon: '⤴' }))]; this.houses = P.houses.map((h) => ({ ...h }));
+    const P = places; this._places = P;
+    this.pois = [...P.pois.map((p) => ({ ...p })), ...(places === PLACES ? RACES : []).map((r) => ({ type: 'race', race: r.id, name: 'Гонка: ' + r.name, x: r.cp[0][0], y: r.cp[0][1], z: r.cp[0][2], color: '#ff3045', icon: '⚑' })), ...(places === PLACES ? SPOTS : []).map(([x, y, z], i) => ({ type: 'stunt', spot: i, name: `Трамплин №${i + 1}`, x, y, z, color: '#7048e8', icon: '⤴' }))]; this.houses = P.houses.map((h) => ({ ...h }));
     for (const k of ['spawn', 'jail', 'loaderPick', 'loaderDrop', 'mineDrop', 'taxiSpawn', 'vanSpawn', 'busSpawn', 'garbageBase', 'garbageDrop']) this[k] = P[k];
     this.spawns = P.spawns;
-    this.porter = { pick: [[1702,1863],[1712,1862],[1722,1863],[1733,1861],[1776,1863],[1786,1862],[1796,1863],[1714,1876]].map(([x, z]) => ({ x, z, y: 12.58 })), drop: { x: 1757, z: 1859, y: 12.42 } }; // чемоданы у вокзала Юнити
+    this.porter = { pick: [[1702,1863],[1712,1862],[1722,1863],[1733,1861],[1776,1863],[1786,1862],[1796,1863],[1714,1876]].map(([x, z]) => ({ x, z, y: 12.58 })), drop: { x: 1757, z: 1859, y: 12.42 } };
+    if (places !== PLACES) this.porter = { pick: [P.spawn], drop: P.spawn }; // чемоданы у вокзала Юнити
     this.trashBins = (map.m.bins || []).map(([x, y, z]) => ({ x, y, z }));
     this.parkSlots = (map.m.cars || []).map(([x, y, z, ry]) => ({ x, y, z, ry }));
     this.parked = []; this.colliders = []; this.trees = [];
@@ -245,7 +257,7 @@ export class GtaWorld {
     const c = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h, y0: y - 1, y1: y + h, top: !cover }; this.col.extra.push(c); return c;
   }
   buildArena() {
-    const { cx, cz, y } = PLACES.arena, W = 26, D = 21, wallM = new THREE.MeshStandardMaterial({ color: '#8d2430', roughness: 0.8 }), block = new THREE.MeshStandardMaterial({ color: '#9a9ea6', roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: '#8a6a3a', roughness: 0.85 });
+    const { cx, cz, y } = this._places.arena, W = 26, D = 21, wallM = new THREE.MeshStandardMaterial({ color: '#8d2430', roughness: 0.8 }), block = new THREE.MeshStandardMaterial({ color: '#9a9ea6', roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: '#8a6a3a', roughness: 0.85 });
     for (const s of [-1, 1]) { this.box(cx, cz + s * D, y, W * 2, 0.5, 1.8, wallM, true); this.box(cx + s * W, cz, y, 0.5, D * 2, 1.8, wallM, true); }
     const covers = [], C = (x, z, w, d, h, m) => covers.push(this.box(cx + x, cz + z, y, w, d, h, m, true));
     for (const s of [-1, 1]) { C(-12, s * 9, 4, 1, 1.3, block); C(12, s * 9, 4, 1, 1.3, block); C(0, s * 6, 1.4, 1.4, 1.4, wood); C(-20, s * 3, 1.3, 1.3, 1.3, wood); C(20, s * 3, 1.3, 1.3, 1.3, wood); }
@@ -263,7 +275,7 @@ export class GtaWorld {
   }
   buildTreasures() { // холмики кладов: видны всем, а копать можно только с лицензией (логика — в gameplay.js)
     const M = new THREE.MeshStandardMaterial({ color: '#6e4f30', roughness: 1 });
-    this.treasures = (PLACES.treasures || []).map((p) => {
+    this.treasures = (this._places.treasures || []).map((p) => {
       const g = new THREE.Group();
       const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 20), M); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05;
       const mound = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 12), M); mound.position.y = 0.18;
@@ -274,7 +286,7 @@ export class GtaWorld {
 
   buildRocks() {
     const M = [new THREE.MeshStandardMaterial({ color: '#7d6f5f', roughness: 0.95, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#a8853a', roughness: 0.45, metalness: 0.6, flatShading: true })];
-    this.minerRocks = PLACES.rocks.map((p, i) => { const g = new THREE.IcosahedronGeometry(1.5, 1), a = g.attributes.position; for (let k = 0; k < a.count; k++) { const s = 1 + 0.22 * Math.sin(a.getX(k) * 5 + i) * Math.cos(a.getY(k) * 4 + a.getZ(k) * 3); a.setXYZ(k, a.getX(k) * s, a.getY(k) * s * 0.8, a.getZ(k) * s); } g.computeVertexNormals(); const m = new THREE.Mesh(g, M[i % 2]); m.position.set(p.x, p.y + 0.6, p.z); m.castShadow = true; this.props.add(m); this.col.extra.push({ minX: p.x - 1.2, maxX: p.x + 1.2, minZ: p.z - 1.2, maxZ: p.z + 1.2, y0: p.y - 1, y1: p.y + 1.6 }); const t = i / PLACES.rocks.length * 6.283; return this.note({ x: p.x - Math.cos(t) * 2.4, y: p.y, z: p.z + Math.sin(t) * 2.4, mesh: m }); });
+    this.minerRocks = this._places.rocks.map((p, i) => { const g = new THREE.IcosahedronGeometry(1.5, 1), a = g.attributes.position; for (let k = 0; k < a.count; k++) { const s = 1 + 0.22 * Math.sin(a.getX(k) * 5 + i) * Math.cos(a.getY(k) * 4 + a.getZ(k) * 3); a.setXYZ(k, a.getX(k) * s, a.getY(k) * s * 0.8, a.getZ(k) * s); } g.computeVertexNormals(); const m = new THREE.Mesh(g, M[i % 2]); m.position.set(p.x, p.y + 0.6, p.z); m.castShadow = true; this.props.add(m); this.col.extra.push({ minX: p.x - 1.2, maxX: p.x + 1.2, minZ: p.z - 1.2, maxZ: p.z + 1.2, y0: p.y - 1, y1: p.y + 1.6 }); const t = i / PLACES.rocks.length * 6.283; return this.note({ x: p.x - Math.cos(t) * 2.4, y: p.y, z: p.z + Math.sin(t) * 2.4, mesh: m }); });
     for (const r of this.minerRocks) this.addHint(r);
   }
 }

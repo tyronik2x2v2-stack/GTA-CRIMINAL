@@ -28,6 +28,7 @@ import { FX } from './fx.js';
 import { updateGtaSound, muteWorld } from './gtasound.js';
 import { watchInGame, isNative } from './updater.js';
 import { askDeepCheck } from './launcher.js';
+import { gtaNeed, gtaDownload, packBytes } from './gtafiles.js';
 import { loadSky, skyColors, updateWeather, weather } from './gtasky.js';
 import { roadWeather, updateRoad, roadNews } from './roadgrip.js';
 import { newYear } from './newyear.js';
@@ -137,9 +138,18 @@ export async function startGame({ profile, server, settings, net: authNet, saveP
   onLoad?.('Загрузка карты...', 0.3);
   await tick();
   // Карта GTA San Andreas — из приватного локального пакета www/assets/gtasa/. Без пакета — встроенный город.
+  // «Русская зима»: скачанная карта России (паки dir=gtaru в IndexedDB); любая неудача — встроенный город, вход не блокируется.
   let mapError = null;
-  if (server?.ru || G.ruWorld) G.ruWorld = true; // второй сервер «Русская зима»: только своя карта, без GTA
-  G.world = G.ruWorld ? null : await GtaWorld.open(renderer, scene, settings).catch((e) => { console.error('[GTA SA]', e); mapError = e; return null; });
+  if (server?.ru || G.ruWorld) G.ruWorld = true; // второй сервер «Русская зима»
+  if (G.ruWorld) {
+    try {
+      if (await gtaNeed('gtaru') > 0) {
+        onLoad?.('Скачивание карты России...', 0.32);
+        await gtaDownload((f) => onLoad?.('Скачивание карты России... ' + Math.round(f * 100) + '%', 0.32 + f * 0.15), 'gtaru', 'gtaru/');
+      }
+      G.world = await GtaWorld.open(renderer, scene, settings, (name) => packBytes('gtaru/' + name)).catch((e) => { console.error('[RU map]', e); mapError = e; return null; });
+    } catch (e) { console.error('[RU map]', e); mapError = e; G.world = null; }
+  } else G.world = await GtaWorld.open(renderer, scene, settings).catch((e) => { console.error('[GTA SA]', e); mapError = e; return null; });
   useZones(G.world ? 'sa' : 'v');
   if (!G.world) await loadCity((k) => onLoad?.('Загрузка города...', 0.3 + k * 0.2), renderer);
   if (!G.world) { G.world = new World(scene, settings.graphics); G.world.drawDistance = settings.drawDistance; }

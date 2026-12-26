@@ -19,8 +19,11 @@ test('сервер: мир RU — по пути /wsru (и форсом VX_WORLD=
   assert.ok(net.includes('G.ruWorld = !!message.ru'), 'клиент запоминает флаг из welcome');
 });
 
-test('клиент: на русском зимнем сервере пропускается карта GTA, зима вечная', () => {
-  assert.ok(game.includes('G.world = G.ruWorld ? null : await GtaWorld.open'), 'своя карта принудительно');
+test('клиент: на русском зимнем сервере карта России качается паками, зима вечная', () => {
+  assert.ok(game.includes("gtaNeed('gtaru')"), 'паки карты России нужны только миру RU');
+  assert.ok(game.includes("packBytes('gtaru/' + name)"), 'карта открывается из скачанных паков');
+  assert.ok(game.includes('Скачивание карты России'), 'прогресс скачивания');
+  assert.ok(game.includes('if (!G.world) await loadCity('), 'при неудаче — встроенный город');
   assert.ok(winter.includes('(S.winter || G.ruWorld)'), 'зима круглый год');
 });
 

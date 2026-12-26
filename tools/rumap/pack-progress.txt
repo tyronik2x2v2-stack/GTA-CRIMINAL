@@ -1,0 +1,2 @@
+manifest MB: 0.03
+PACK_OK

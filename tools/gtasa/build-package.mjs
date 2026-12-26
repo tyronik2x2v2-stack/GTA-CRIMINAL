@@ -41,7 +41,9 @@ const files = new Map();
 (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const r = rel + e.name.toLowerCase(); e.isDirectory() ? walk(path.join(d, e.name), r + '/') : files.set(r, path.join(d, e.name)); } })(input, '');
 const need = (r) => { if (!files.has(r)) throw new Error('Нет файла: ' + r); return files.get(r); };
 const text = (r) => fs.readFileSync(need(r), 'latin1');
-const imgs = [need('models/gta3.img'), need('models/gta_int.img')], img = new ImgSet(imgs);
+// Все .img из models/ (у обычной SA это gta3.img + gta_int.img, у мод-карт может быть свой архив, напр. modfiles.img)
+const imgs = [...files.keys()].filter((f) => f.startsWith('models/') && f.endsWith('.img')).map((f) => files.get(f)).sort((a, b) => ((/(^|[\\/])gta3\.img$/i.test(a) ? 0 : 1) - (/(^|[\\/])gta3\.img$/i.test(b) ? 0 : 1)) || a.localeCompare(b));
+const img = new ImgSet(imgs);
 for (const d of ['hd', 'lod', 'int', 'col', 'tex']) fs.rmSync(path.join(output, d), { recursive: true, force: true });
 for (const d of ['hd', 'lod', 'int', 'col']) fs.mkdirSync(path.join(output, d), { recursive: true });
 const t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + ' с', ...a);
@@ -191,7 +193,8 @@ for (const l of text('data/water.dat').split(/\r?\n/)) { const n = l.trim().spli
 // ---------- граф дорог и тротуаров ----------
 const areas = [], N = []; let base = 0;
 for (let a = 0; a < 64; a++) {
-  const b = fs.readFileSync(need(`data/paths/nodes${a}.dat`)), [n, nv, , nn, nl] = [0, 4, 8, 12, 16].map((o) => b.readUInt32LE(o)); areas.push({ b, n, nv, nn, nl, base, navi: 20 + n * 28, link: 20 + n * 28 + nn * 14 }); base += n;
+  const p = `data/paths/nodes${a}.dat`, b = files.has(p) ? fs.readFileSync(files.get(p)) : Buffer.alloc(20); // у мод-карт часть файлов путей может отсутствовать — пустая область
+  const [n, nv, , nn, nl] = [0, 4, 8, 12, 16].map((o) => b.readUInt32LE(o)); areas.push({ b, n, nv, nn, nl, base, navi: 20 + n * 28, link: 20 + n * 28 + nn * 14 }); base += n;
 }
 const link = { s: new Uint32Array(base + 1), to: [], lane: [] }; let boats = 0;
 for (const A of areas) for (let i = 0; i < A.n; i++) {
