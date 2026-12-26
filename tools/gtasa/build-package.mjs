@@ -193,7 +193,8 @@ for (const l of text('data/water.dat').split(/\r?\n/)) { const n = l.trim().spli
 // ---------- граф дорог и тротуаров ----------
 const areas = [], N = []; let base = 0;
 for (let a = 0; a < 64; a++) {
-  const b = fs.readFileSync(need(`data/paths/nodes${a}.dat`)), [n, nv, , nn, nl] = [0, 4, 8, 12, 16].map((o) => b.readUInt32LE(o)); areas.push({ b, n, nv, nn, nl, base, navi: 20 + n * 28, link: 20 + n * 28 + nn * 14 }); base += n;
+  const p = `data/paths/nodes${a}.dat`, b = files.has(p) ? fs.readFileSync(files.get(p)) : Buffer.alloc(20); // у мод-карт часть файлов путей может отсутствовать — пустая область
+  const [n, nv, , nn, nl] = [0, 4, 8, 12, 16].map((o) => b.readUInt32LE(o)); areas.push({ b, n, nv, nn, nl, base, navi: 20 + n * 28, link: 20 + n * 28 + nn * 14 }); base += n;
 }
 const link = { s: new Uint32Array(base + 1), to: [], lane: [] }; let boats = 0;
 for (const A of areas) for (let i = 0; i < A.n; i++) {

@@ -48,6 +48,15 @@ jobs:
               if 'models' in p.parts:
                   shutil.copy2(p, inp / 'models' / p.name)
                   n += 1
+          # пути: Nodes*.dat куда бы они ни лежали → data/paths/nodes*.dat
+          import re
+          (inp / 'data' / 'paths').mkdir(parents=True, exist_ok=True)
+          nn = 0
+          for p in raw.rglob('*'):
+              if p.is_file() and re.fullmatch(r'nodes\d+\.dat', p.name.lower()):
+                  shutil.copy2(p, inp / 'data' / 'paths' / p.name.lower())
+                  nn += 1
+          print('path node files:', nn)
           print('data:', data_dir)
           print('input/data files:', sum(len(f) for _, _, f in os.walk(inp / 'data')))
           print('input/models imgs:', n, [p.name for p in (inp / 'models').iterdir()])
@@ -64,6 +73,15 @@ jobs:
                   total += os.path.getsize(os.path.join(dp, f))
           print('package MB:', round(total / 1e6))
           PY
+      - name: Commit build log (diagnostics)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
+          git add tools/rumap/build.log
+          git diff --cached --quiet || git commit -m "chore(ru-map): build log [skip ci]" -q
+          git push origin HEAD:arena/ed3d8c38-vexorium || true
       - name: Pack into bins, publish release, commit report
         env:
           GH_TOKEN: ${{ github.token }}
