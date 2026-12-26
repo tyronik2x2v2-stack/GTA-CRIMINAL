@@ -126,6 +126,17 @@ jobs:
           gh release create rumap-packs work/bins/rumap*.bin --prerelease --title "RU map packs" --notes "Converted Russian map package bins (VXMAP01) for Vexorium RU world."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/rumap/result.json tools/rumap/gtasa-manifest.json
+          tail -c 300000 tools/rumap/build.log > tools/rumap/build.log.tail && mv tools/rumap/build.log.tail tools/rumap/build.log
+          git add tools/rumap/result.json tools/rumap/gtasa-manifest.json tools/rumap/build.log
           git commit -m "chore(ru-map): converted packs report [skip ci]" -q
           git push origin HEAD:arena/ed3d8c38-vexorium
+      - name: Commit diagnostics on failure
+        if: failure()
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          { echo "=== git status ==="; git status --porcelain | head -40; echo "=== build.log tail ==="; tail -c 200000 tools/rumap/build.log 2>/dev/null; } > tools/rumap/diag.txt || true
+          git add tools/rumap/diag.txt tools/rumap/build.log 2>/dev/null || true
+          git commit -m "chore(ru-map): diagnostics [skip ci]" -q || true
+          git push origin HEAD:arena/ed3d8c38-vexorium || true
